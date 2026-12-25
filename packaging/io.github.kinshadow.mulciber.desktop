@@ -1,6 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=mulciber
+Name=Mulciber
+Comment=View and edit 3D models for printing
 Exec=mulciber %f
-Categories=AudioVideo;
+Categories=Graphics;3DGraphics;Viewer;
+MimeType=model/3mf;application/vnd.ms-3mfdocument;application/vnd.ms-package.3dmanufacturing-3dmodel+xml;model/stl;model/x.stl-ascii;model/x.stl-binary;model/obj;
 Terminal=false

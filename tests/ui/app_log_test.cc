@@ -2,10 +2,15 @@
 
 #include <gtest/gtest.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QUrl>
+#include <array>
+
+#include "ui/main_thread_watch.h"
 
 namespace mulciber {
 namespace {
@@ -43,6 +48,22 @@ TEST(AppLogTest, KeepsMessagesAndLimitsItsSize) {
   log.Start(folder, kMaxSize);
   log.Stop();
   EXPECT_EQ(QFileInfo(path).size(), size);
+}
+
+TEST(MainThreadWatchTest, ReportsWhenInputHadToWait) {
+  int argc = 1;
+  std::array<char, 5> name = {"test"};
+  std::array<char*, 2> argv = {name.data(), nullptr};
+  const QCoreApplication app(argc, argv.data());
+  const QTemporaryDir files;
+  AppLog& log = AppLog::Instance();
+  log.Start(files.path(), 10'000);
+  const QString path = log.file().toLocalFile();
+  const MainThreadWatch watch;
+  QTest::qSleep(4 * MainThreadWatch::kLimitMs);
+  QCoreApplication::processEvents();
+  log.Stop();
+  EXPECT_EQ(Read(path).count("input had to wait for "), 1);
 }
 
 }  // namespace

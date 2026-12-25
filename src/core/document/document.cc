@@ -1,9 +1,37 @@
 #include "core/document/document.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <set>
 #include <utility>
 
 namespace mulciber {
+namespace {
+
+std::size_t SizeOf(const SurfaceColors& colors) {
+  return colors.corners.size() * sizeof(SurfaceColors::Corners) +
+         colors.painted.size() * sizeof(SurfaceColors::Painted) + colors.paint_text.size();
+}
+
+// About how much memory `scene` uses, without what is in `counted` already. Adds to that.
+std::size_t CountMemory(const Scene& scene, std::set<const void*>& counted) {
+  std::size_t bytes = sizeof(Scene);
+  for (const Object& object : scene.objects) {
+    bytes += sizeof(Object) + object.instances.size() * sizeof(Instance) +
+             object.parts.size() * sizeof(Part);
+    for (const Part& part : object.parts) {
+      if (counted.insert(part.mesh.get()).second) {
+        bytes += part.mesh->size_bytes();
+      }
+      if (part.surface && counted.insert(part.surface.get()).second) {
+        bytes += SizeOf(*part.surface);
+      }
+    }
+  }
+  return bytes;
+}
+
+}  // namespace
 
 Bounds Scene::WorldBounds(const Object& object, const Instance& instance) const {
   const Matrix4 world = WorldTransform(instance);
@@ -99,6 +127,27 @@ void Document::Commit(std::string name, Scene scene) {
   undo_.push_back({std::move(name), std::move(scene_)});
   redo_.clear();
   scene_ = std::make_shared<const Scene>(std::move(scene));
+  ForgetOldSteps();
+}
+
+void Document::SetUndoMemory(std::size_t bytes) {
+  undo_memory_ = bytes;
+  ForgetOldSteps();
+}
+
+void Document::ForgetOldSteps() {
+  std::set<const void*> counted;
+  CountMemory(*scene_, counted);
+  std::size_t used = 0;
+  std::size_t kept = 0;
+  while (kept < undo_.size()) {
+    used += CountMemory(*undo_[undo_.size() - 1 - kept].scene, counted);
+    if (kept > 0 && used > undo_memory_) {
+      break;
+    }
+    ++kept;
+  }
+  undo_.erase(undo_.begin(), undo_.end() - static_cast<std::ptrdiff_t>(kept));
 }
 
 bool Document::Undo() {

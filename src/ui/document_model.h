@@ -1,7 +1,9 @@
 #ifndef MULCIBER_UI_DOCUMENT_MODEL_H_
 #define MULCIBER_UI_DOCUMENT_MODEL_H_
 
+#include <QElapsedTimer>
 #include <QObject>
+#include <QSizeF>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -27,6 +29,8 @@ class DocumentModel : public QObject {
   QML_ELEMENT
   Q_PROPERTY(int objectCount READ objectCount NOTIFY changed)
   Q_PROPERTY(qint64 triangleCount READ triangleCount NOTIFY changed)
+  // The width and depth of each plate, in millimeters.
+  Q_PROPERTY(QSizeF plateSize READ plateSize NOTIFY changed)
   // The names of the steps, such as "Add Box", or empty if there is none.
   Q_PROPERTY(QString undoName READ undoName NOTIFY changed)
   Q_PROPERTY(QString redoName READ redoName NOTIFY changed)
@@ -65,6 +69,7 @@ class DocumentModel : public QObject {
   const ScenePtr& scene() const { return document_.scene(); }
   int objectCount() const;
   qint64 triangleCount() const;
+  QSizeF plateSize() const { return {scene()->plate_width_mm, scene()->plate_depth_mm}; }
 
   // Copies that no longer exist are taken out. Not part of undo.
   const Selection& selection() const { return selection_; }
@@ -101,6 +106,9 @@ class DocumentModel : public QObject {
   // saved.
   Q_INVOKABLE void open(const QUrl& file);
   Q_INVOKABLE void cancelOpening();
+  // Writes to the log how long it took until the opened file was visible. Does nothing if the user
+  // was asked something meanwhile.
+  void LogShown();
   // Answers unitNeeded(). With 0, the file isn't opened.
   Q_INVOKABLE void chooseUnit(double millimeters);
 
@@ -174,6 +182,8 @@ class DocumentModel : public QObject {
   QString loading_name_;
   std::shared_ptr<LoadProgress> progress_;  // Null unless a file is being opened.
   QTimer progress_timer_;
+  QElapsedTimer opening_timer_;  // Not valid if there is nothing to tell in LogShown().
+  bool is_opened_ = false;       // False while the file of opening_timer_ is still being read.
 };
 
 }  // namespace mulciber

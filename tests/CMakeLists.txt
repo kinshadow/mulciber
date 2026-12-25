@@ -1,4 +1,4 @@
-find_package(Qt6 6.8 REQUIRED COMPONENTS QuickTest)
+find_package(Qt6 6.8 REQUIRED COMPONENTS QuickTest Test)
 
 # Uses an installed GoogleTest if there is one, otherwise downloads the pinned release.
 include(FetchContent)
@@ -53,7 +53,7 @@ endif()
 add_subdirectory(plugins)
 
 add_executable(mulciber_log_tests ui/app_log_test.cc)
-target_link_libraries(mulciber_log_tests PRIVATE mulciber_ui GTest::gtest_main)
+target_link_libraries(mulciber_log_tests PRIVATE mulciber_ui Qt6::Test GTest::gtest_main)
 set_project_warnings(mulciber_log_tests)
 add_test(NAME log COMMAND mulciber_log_tests)
 

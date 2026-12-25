@@ -102,6 +102,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void Click(const Press& press);
   void SetSelectionBox(const QRectF& box);
   void FitTo(const Bounds& bounds);
+  // Tells the document once the next picture is on the screen.
+  void LogWhenShown();
   Ray RayAt(const QPointF& position) const;
   // What the camera turns around when no pointer is used.
   Vec3d MiddleOfView() const;
@@ -117,6 +119,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Camera camera_;
   std::optional<Press> press_;
   QRectF selection_box_;
+  QMetaObject::Connection shown_connection_;
   Vec3d anchor_;
   std::optional<QPointF> anchor_position_;  // Nothing if anchor_ is out of date.
   QColor background_color_ = Qt::white;

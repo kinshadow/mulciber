@@ -1,5 +1,6 @@
 #include <QCoreApplication>
 #include <QFile>
+#include <QFileOpenEvent>
 #include <QObject>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -34,6 +35,12 @@ class TestFiles : public QObject {
     if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size()) {
       qFatal("can't write a test file");
     }
+  }
+
+  // Does what macOS does when a file is opened in the Finder.
+  Q_INVOKABLE void openFromSystem(const QUrl& url) const {
+    QFileOpenEvent event(url);
+    QCoreApplication::sendEvent(QCoreApplication::instance(), &event);
   }
 
   // Opens a profile, as the app does when it starts.

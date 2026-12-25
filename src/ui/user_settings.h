@@ -28,6 +28,10 @@ class UserSettings : public QObject {
   // A number from mulciber::ViewStyle.
   Q_PROPERTY(int viewStyle READ viewStyle WRITE setViewStyle NOTIFY changed)
   Q_PROPERTY(bool orthographic READ orthographic WRITE setOrthographic NOTIFY changed)
+  // How much memory undo steps may need.
+  Q_PROPERTY(int undoMemoryMib READ undoMemoryMib WRITE setUndoMemoryMib NOTIFY undoMemoryChanged)
+  Q_PROPERTY(int minimumUndoMemoryMib READ minimumUndoMemoryMib CONSTANT)
+  Q_PROPERTY(int maximumUndoMemoryMib READ maximumUndoMemoryMib CONSTANT)
   // A number from mulciber::OrbitCenter.
   Q_PROPERTY(int orbitCenter READ orbitCenter WRITE setOrbitCenter NOTIFY changed)
   Q_PROPERTY(double orbitSpeed READ orbitSpeed WRITE setOrbitSpeed NOTIFY changed)
@@ -80,6 +84,10 @@ class UserSettings : public QObject {
   void setViewStyle(int value);
   bool orthographic() const { return settings_.projection == Projection::kOrthographic; }
   void setOrthographic(bool value);
+  int undoMemoryMib() const { return settings_.undo_memory_mib; }
+  void setUndoMemoryMib(int value);
+  static int minimumUndoMemoryMib() { return kMinimumUndoMemory; }
+  static int maximumUndoMemoryMib() { return kMaximumUndoMemory; }
   int orbitCenter() const { return static_cast<int>(settings_.controls.orbit_center); }
   void setOrbitCenter(int value);
   double orbitSpeed() const { return settings_.controls.orbit_speed; }
@@ -114,6 +122,7 @@ class UserSettings : public QObject {
  signals:
   void changed();
   void inputsChanged();
+  void undoMemoryChanged();
   void stateChanged();
 
  private:

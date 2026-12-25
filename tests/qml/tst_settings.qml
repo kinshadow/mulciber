@@ -44,6 +44,24 @@ TestCase {
         verify(String(testFiles.read(file)).includes('<pan speed="2" />'));
     }
 
+    function test_the_memory_for_undo_can_be_chosen() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        compare(UserSettings.undoMemoryMib, 1024);
+        UserSettings.undoMemoryMib = 1;
+        compare(UserSettings.undoMemoryMib, 64);
+        const dialog = findChild(window, "settingsDialog");
+        dialog.open();
+        tryCompare(dialog, "opened", true);
+        const box = findChild(window, "undoMemoryBox");
+        compare(box.value, 64);
+        box.increase();
+        box.valueModified();
+        compare(UserSettings.undoMemoryMib, 320);
+        model.addBox();
+        verify(model.undoName !== "");
+    }
+
     function test_settings_change_how_the_view_moves() {
         testFiles.write(testFiles.url("moves.xml"), profile(`<controls>
             <orbit speed="2" reverseHorizontal="true"/>

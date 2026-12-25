@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "core/geometry/primitives.h"
+#include "user_settings.h"
 
 namespace mulciber {
 namespace {
@@ -168,6 +169,16 @@ DocumentModel::DocumentModel(QObject* parent)
   progress_timer_.setInterval(kProgressIntervalMs);
   connect(&progress_timer_, &QTimer::timeout, this, &DocumentModel::loadingProgressChanged);
   connect(&checker_, &MeshChecker::checked, this, &DocumentModel::meshesChecked);
+  const auto limit_undo = [this] {
+    constexpr std::size_t kBytesPerMib = 1 << 20;
+    document_.SetUndoMemory(
+        static_cast<std::size_t>(UserSettings::Instance().settings().undo_memory_mib) *
+        kBytesPerMib);
+    // Steps may have been forgotten.
+    emit changed();
+  };
+  limit_undo();
+  connect(&UserSettings::Instance(), &UserSettings::undoMemoryChanged, this, limit_undo);
 }
 
 DocumentModel::~DocumentModel() {
@@ -193,6 +204,8 @@ void DocumentModel::open(const QUrl& file) {
   progress_ = std::make_shared<LoadProgress>();
   loading_name_ = info.fileName();
   progress_timer_.start();
+  opening_timer_.start();
+  is_opened_ = false;
   emit loadingNameChanged();
 
   const std::filesystem::path path = info.filesystemAbsoluteFilePath();
@@ -208,6 +221,15 @@ void DocumentModel::open(const QUrl& file) {
     promise->addResult(Read(path, *plugins, *progress));
     promise->finish();
   });
+}
+
+void DocumentModel::LogShown() {
+  // The call may be about an earlier file.
+  if (is_opened_ && opening_timer_.isValid()) {
+    qCInfo(lcDocument) << "shown" << opening_timer_.elapsed() << "ms after it was chosen,"
+                       << triangleCount() << "triangles";
+    opening_timer_.invalidate();
+  }
 }
 
 void DocumentModel::cancelOpening() {
@@ -234,6 +256,7 @@ void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult 
     imported_ = std::move(*imported);
     imported_path_ = path;
     if (imported_->NeedsUnit()) {
+      opening_timer_.invalidate();
       emit unitNeeded(ToQString(path.filename()));
     } else {
       FinishImporting(imported_->millimeters_per_unit.value_or(1));
@@ -246,6 +269,7 @@ void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult 
   stamp_ = project.stamp;
   can_rewrite_ = project.is_own_project;
   Show(std::move(project.scene), path);
+  is_opened_ = true;
   emit opened(notice);
 }
 
@@ -273,6 +297,7 @@ void DocumentModel::FinishImporting(double millimeters_per_unit) {
   stamp_.reset();
   can_rewrite_ = true;
   Show(PlaceImported(file, millimeters_per_unit), {});
+  is_opened_ = true;
   emit opened(notices.join('\n'));
 }
 

@@ -214,6 +214,8 @@ line of text that says what will happen:
 - If the pointer isn't over a plate, files go to the current plate. If several don't fit, they are
   placed beside it and marked as outside (VI5).
 - After adding, the new objects are selected.
+- Adding to an open document comes in M2 (DO12, DO13). Until then, one file is opened in place of what
+  is open, and the text says so.
 - Some systems don't say what is being dragged until it is dropped. Then the text says "Drop to
   open", and a file that isn't supported gets a message afterwards.
 - **File → Open** and **File → Add Files…** do the same without dragging, and accept several files.

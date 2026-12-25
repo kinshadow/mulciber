@@ -83,10 +83,35 @@ void Viewport::setDocument(DocumentModel* document) {
     });
     connect(document_, &DocumentModel::selectionChanged, this, &QQuickItem::update);
     connect(document_, &DocumentModel::meshesChecked, this, &QQuickItem::update);
-    connect(document_, &DocumentModel::opened, this, &Viewport::zoomToFit);
+    connect(document_, &DocumentModel::opened, this, [this] {
+      zoomToFit();
+      LogWhenShown();
+    });
   }
   update();
   emit documentChanged();
+}
+
+void Viewport::LogWhenShown() {
+  disconnect(shown_connection_);
+  if (window() == nullptr) {
+    return;
+  }
+  // The first picture to be finished may have been started before the file was open.
+  shown_connection_ = connect(
+      window(), &QQuickWindow::frameSwapped, this,
+      [this, is_second = false]() mutable {
+        if (!is_second) {
+          is_second = true;
+          update();
+          return;
+        }
+        disconnect(shown_connection_);
+        if (document_) {
+          document_->LogShown();
+        }
+      },
+      Qt::QueuedConnection);
 }
 
 void Viewport::setAzimuth(double degrees) {

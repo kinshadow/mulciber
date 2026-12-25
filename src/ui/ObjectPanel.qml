@@ -81,7 +81,18 @@ Pane {
                 Accessible.selected: selected
                 onClicked: {
                     ListView.view.currentIndex = index;
+                    ListView.view.forceActiveFocus();
                     objectModel.activate(index, Controls.clickAction());
+                }
+
+                // Shows where the keyboard is, which can be a row that isn't selected.
+                Rectangle {
+                    objectName: "keyboardMark"
+                    anchors.fill: parent
+                    visible: row.ListView.isCurrentItem && row.ListView.view.activeFocus
+                    color: "transparent"
+                    border.width: 2
+                    border.color: row.highlighted ? row.palette.highlightedText : row.palette.highlight
                 }
 
                 contentItem: RowLayout {

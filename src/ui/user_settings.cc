@@ -124,6 +124,7 @@ void UserSettings::useDefaults() {
 
 void UserSettings::Use(const Profile& profile) {
   const bool inputs_differ = profile.settings.controls.inputs != settings_.controls.inputs;
+  const bool undo_differs = profile.settings.undo_memory_mib != settings_.undo_memory_mib;
   settings_ = profile.settings;
   saved_ = settings_;
   notes_ = profile.notes;
@@ -138,6 +139,9 @@ void UserSettings::Use(const Profile& profile) {
   if (inputs_differ) {
     input_map_ = InputMap(settings_.controls.inputs);
     emit inputsChanged();
+  }
+  if (undo_differs) {
+    emit undoMemoryChanged();
   }
   ShowAppearance();
   emit changed();
@@ -167,6 +171,14 @@ void UserSettings::Set(Value& setting, const Value& value) {
     setting = value;
     save_timer_.start();
     emit changed();
+  }
+}
+
+void UserSettings::setUndoMemoryMib(int value) {
+  value = std::clamp(value, kMinimumUndoMemory, kMaximumUndoMemory);
+  if (value != settings_.undo_memory_mib) {
+    Set(settings_.undo_memory_mib, value);
+    emit undoMemoryChanged();
   }
 }
 

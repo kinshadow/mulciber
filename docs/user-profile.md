@@ -46,6 +46,7 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
 <mulciberProfile version="1">
   <general appearance="system" />
   <view showFaults="true" style="shaded" projection="perspective" />
+  <undo memoryMiB="1024" />
   <controls>
     <orbit center="selection-then-pointer" speed="1.2" reverseVertical="false" />
     <pan speed="1" reverse="false" />

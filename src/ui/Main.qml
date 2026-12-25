@@ -83,6 +83,18 @@ ApplicationWindow {
         }
         if (initialFile.toString() !== "")
             documentModel.open(initialFile);
+        OpenRequests.start();
+    }
+
+    Connections {
+        target: OpenRequests
+
+        function onRequested(file: url) {
+            window.raise();
+            window.requestActivate();
+            if (!window.hasOpenDialog)
+                window.openAfterAsking(file);
+        }
     }
 
     // Calls `next`, which removes what is open. If that would lose changes, asks first.
@@ -622,6 +634,7 @@ ApplicationWindow {
             anchors.rightMargin: 12
 
             Label {
+                objectName: "statusText"
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 text: {
@@ -631,7 +644,8 @@ ApplicationWindow {
                         return qsTr("Measuring…");
                     if (window.isSaving)
                         return qsTr("Saving %1…").arg(documentModel.savingName);
-                    return qsTr("Objects: %1 · Triangles: %2").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0));
+                    const plate = [documentModel.plateSize.width, documentModel.plateSize.height].map(size => size.toLocaleString(Qt.locale(), "g", 6));
+                    return qsTr("Objects: %1 · Triangles: %2 · Plate: %3 × %4 mm").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0)).arg(plate[0]).arg(plate[1]);
                 }
             }
 
@@ -794,18 +808,39 @@ ApplicationWindow {
     DropArea {
         id: dropArea
 
-        // The first dropped file that can be opened, or empty.
-        property url file
+        // Those that are dragged over the window and can be opened.
+        property list<url> files
 
-        anchors.fill: parent
-        onEntered: drag => {
-            file = drag.urls.find(url => documentModel.canOpen(url)) ?? "";
+        // What dropping will do.
+        readonly property string description: {
+            if (files.length === 0)
+                return qsTr("Mulciber can't open this kind of file");
+            const name = decodeURIComponent(files[0].toString().split("/").pop());
+            const open = documentModel.objectCount > 0 ? qsTr("Open “%1” in place of what is open now").arg(name) : qsTr("Open “%1”").arg(name);
+            return files.length > 1 ? qsTr("%1\nOnly one file can be opened at a time").arg(open) : open;
         }
+
+        function offer(urls: list<url>) {
+            files = urls.filter(url => documentModel.canOpen(url));
+        }
+
+        // Some systems tell only now what was dragged.
+        function finish(urls: list<url>): bool {
+            offer(urls);
+            if (files.length > 0)
+                window.openAfterAsking(files[0]);
+            else
+                window.showMessage(qsTr("The file wasn't opened"), description + ".");
+            return files.length > 0;
+        }
+
+        objectName: "dropArea"
+        anchors.fill: parent
+        enabled: !window.hasOpenDialog && !window.isSaving
+        onEntered: drag => offer(drag.urls)
         onDropped: drop => {
-            if (file.toString() !== "") {
+            if (finish(drop.urls))
                 drop.accept();
-                window.openAfterAsking(file);
-            }
         }
 
         Rectangle {
@@ -817,8 +852,11 @@ ApplicationWindow {
 
             Label {
                 anchors.centerIn: parent
+                width: parent.width - 48
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
                 font.pixelSize: 20
-                text: dropArea.file.toString() !== "" ? qsTr("Open this file") : qsTr("Mulciber can't open this kind of file yet")
+                text: dropArea.description
             }
         }
     }

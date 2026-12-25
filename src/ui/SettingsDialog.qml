@@ -58,7 +58,7 @@ Dialog {
             Layout.fillWidth: true
 
             TabButton {
-                text: qsTr("Appearance")
+                text: qsTr("General")
             }
             TabButton {
                 text: qsTr("Controls")
@@ -96,6 +96,28 @@ Dialog {
                     text: qsTr("Show faults on the model")
                     checked: UserSettings.showFaults
                     onToggled: UserSettings.showFaults = checked
+                }
+                RowLayout {
+                    spacing: 12
+
+                    Label {
+                        text: qsTr("Memory for undo, in MB")
+                    }
+                    SpinBox {
+                        objectName: "undoMemoryBox"
+                        editable: true
+                        from: UserSettings.minimumUndoMemoryMib
+                        to: UserSettings.maximumUndoMemoryMib
+                        stepSize: 256
+                        value: UserSettings.undoMemoryMib
+                        onValueModified: UserSettings.undoMemoryMib = value
+                        Accessible.name: qsTr("Memory for undo, in MB")
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("If undo needs more, the oldest steps can no longer be undone.")
                 }
                 Item {
                     Layout.fillHeight: true

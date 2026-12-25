@@ -2,8 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <random>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "core/geometry/primitives.h"
 
@@ -64,6 +67,87 @@ TEST(DocumentTest, NeverUsesAnIdTwice) {
   document.Undo();
   AddBox(document, "B");
   EXPECT_NE(document.scene()->objects.at(0).id, first);
+}
+
+TEST(DocumentTest, UndoingRandomChangesGivesBackEveryScene) {
+  std::mt19937 random(1);  // NOLINT(cert-msc51-cpp): the same on every run.
+  Document document;
+  std::vector<ScenePtr> scenes = {document.scene()};
+  for (int i = 0; i < 300; ++i) {
+    Scene scene = *document.scene();
+    const std::size_t choice = random() % 4;
+    if (scene.objects.empty() || choice == 0) {
+      scene.objects.push_back(MakeObject(document.NewId(), "A", MakeBox({1, 1, 1})));
+    } else {
+      const auto index = static_cast<std::ptrdiff_t>(random() % scene.objects.size());
+      Object& object = scene.objects[static_cast<std::size_t>(index)];
+      if (choice == 1) {
+        scene.objects.erase(scene.objects.begin() + index);
+      } else if (choice == 2) {
+        object.instances.push_back(object.instances.front());
+      } else {
+        object.instances.front().transform = Matrix4::Translation({static_cast<double>(i), 0, 0});
+      }
+    }
+    document.Commit("Change", std::move(scene));
+    scenes.push_back(document.scene());
+  }
+  // Compares the contents, not only that it is the same object.
+  std::vector<Scene> copies;
+  copies.reserve(scenes.size());
+  for (const ScenePtr& scene : scenes) {
+    copies.push_back(*scene);
+  }
+  for (std::size_t i = scenes.size() - 1; i > 0; --i) {
+    ASSERT_TRUE(document.Undo());
+    ASSERT_EQ(*document.scene(), copies[i - 1]);
+  }
+  EXPECT_FALSE(document.Undo());
+  for (std::size_t i = 1; i < scenes.size(); ++i) {
+    ASSERT_TRUE(document.Redo());
+    ASSERT_EQ(*document.scene(), copies[i]);
+  }
+}
+
+TEST(DocumentTest, ForgetsTheOldestStepsWhenTheyNeedTooMuchMemory) {
+  Document document;
+  const MeshPtr large = MakeSphere(10, 200, 100);
+  // Each step replaces a mesh, so that only the history needs the old one.
+  const auto replace = [&document] {
+    Scene scene = *document.scene();
+    scene.objects = {MakeObject(document.NewId(), "Sphere", MakeSphere(10, 200, 100))};
+    document.Commit("Replace", std::move(scene));
+  };
+  const auto undo_all = [&document] {
+    int steps = 0;
+    while (document.Undo()) {
+      ++steps;
+    }
+    return steps;
+  };
+  document.SetUndoMemory(large->size_bytes() * 7 / 2);
+  for (int i = 0; i < 10; ++i) {
+    replace();
+  }
+  EXPECT_EQ(undo_all(), 3);
+
+  // One step can always be undone.
+  document.Reset({});
+  replace();
+  replace();
+  document.SetUndoMemory(1);
+  EXPECT_EQ(undo_all(), 1);
+
+  // Steps that share their meshes with the current scene need little.
+  document.Reset({});
+  document.SetUndoMemory(large->size_bytes());
+  replace();
+  for (int i = 0; i < 200; ++i) {
+    Scene scene = *document.scene();
+    scene.objects.front().name = std::to_string(i);
+    document.Commit("Rename", std::move(scene));
+  }
+  EXPECT_EQ(undo_all(), 201);
 }
 
 TEST(DocumentTest, CopiesOfASceneShareTheirMeshes) {

@@ -2,6 +2,7 @@
 <mulciberProfile version="1">
   <general appearance="dark" />
   <view showFaults="false" style="wireframe" projection="orthographic" />
+  <undo memoryMiB="256" />
   <controls>
     <orbit center="pointer" speed="1.25" reverseHorizontal="true" reverseVertical="true" />
     <pan speed="0.5" reverse="true" />

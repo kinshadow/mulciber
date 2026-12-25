@@ -82,6 +82,70 @@ TestCase {
         compare(model.fileName, "klein é.3mf");
     }
 
+    function test_a_file_from_the_file_manager_is_opened_after_asking() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        testFiles.openFromSystem(Qt.resolvedUrl("../data/crossing.3mf"));
+        tryVerify(() => model.fileName === "crossing.3mf");
+        verify(findChild(window, "statusText").text.includes("Plate: 256 × 256 mm"));
+        model.addBox();
+        testFiles.openFromSystem(Qt.resolvedUrl("../data/painted_and_open.3mf"));
+        const dialog = findChild(window, "changesDialog");
+        tryCompare(dialog, "opened", true);
+        dialog.discarded();
+        tryVerify(() => model.fileName === "painted_and_open.3mf");
+    }
+
+    function test_says_what_dropping_will_do() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const area = findChild(window, "dropArea");
+        const project = Qt.resolvedUrl("../data/crossing.3mf");
+        const notes = testFiles.url("notes.txt");
+        area.offer([notes]);
+        verify(area.description.includes("can't open"));
+        area.offer([notes, testFiles.url("klein é.stl")]);
+        compare(area.description, "Open “klein é.stl”");
+
+        verify(!area.finish([notes]));
+        const message = findChild(window, "messageDialog");
+        tryCompare(message, "opened", true);
+        message.close();
+        verify(area.finish([project]));
+        tryVerify(() => model.objectCount > 0);
+        area.offer([project, project]);
+        verify(area.description.includes("in place of"));
+        verify(area.description.includes("one file"));
+    }
+
+    function test_objects_can_be_selected_with_the_keyboard() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        model.addBox();
+        model.addBox();
+        model.clearSelection();
+        const list = findChild(window, "objectList");
+        // Rows exist only once they are drawn.
+        tryVerify(() => list.itemAtIndex(1) !== null);
+        window.requestActivate();
+        // An active window gets the keyboard a little later.
+        tryVerify(() => window.activeFocusItem !== null);
+        const hasMark = i => findChild(list.itemAtIndex(i), "keyboardMark").visible;
+        mouseClick(list.itemAtIndex(0));
+        compare(model.selectedCount, 1);
+        verify(hasMark(0));
+        keyClick(Qt.Key_Down);
+        verify(hasMark(1));
+        verify(!hasMark(0));
+        compare(list.currentIndex, 1);
+        verify(list.itemAtIndex(1).activeFocus);
+        keyClick(Qt.Key_Space, Qt.ControlModifier);
+        compare(model.selectedCount, 2);
+        keyClick(Qt.Key_Space);
+        compare(model.selectedCount, 1);
+        verify(list.itemAtIndex(1).selected);
+    }
+
     function test_the_toolbar_changes_the_view_style() {
         const window = createTemporaryObject(mainComponent, testCase);
         if (!window.viewportAvailable)

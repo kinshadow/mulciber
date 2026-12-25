@@ -29,12 +29,16 @@ struct ControlSettings {
 inline constexpr double kMinimumSpeed = 0.1;
 inline constexpr double kMaximumSpeed = 10;
 
+inline constexpr int kMinimumUndoMemory = 64;
+inline constexpr int kMaximumUndoMemory = 65536;
+
 // Everything that the user can configure. The defaults are those of a new user.
 struct Settings {
   Appearance appearance = Appearance::kSystem;
   bool show_faults = true;
   ViewStyle view_style = ViewStyle::kShaded;
   Projection projection = Projection::kPerspective;
+  int undo_memory_mib = 1024;  // From kMinimumUndoMemory to kMaximumUndoMemory.
   ControlSettings controls;
 
   friend bool operator==(const Settings&, const Settings&) = default;

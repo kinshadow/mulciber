@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -46,6 +47,7 @@ void ForEachSetting(const Visit& visit) {
   visit({"view"}, "showFaults", [](auto& s) -> auto& { return s.show_faults; });
   visit({"view"}, "style", [](auto& s) -> auto& { return s.view_style; });
   visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
+  visit({"undo"}, "memoryMiB", [](auto& s) -> auto& { return s.undo_memory_mib; });
   visit({"controls", "orbit"}, "center", [](auto& s) -> auto& { return s.controls.orbit_center; });
   visit({"controls", "orbit"}, "speed", [](auto& s) -> auto& { return s.controls.orbit_speed; });
   visit({"controls", "orbit"}, "reverseHorizontal",
@@ -68,7 +70,19 @@ bool Parse(std::string_view text, bool& value) {
   return true;
 }
 
-// All numbers so far are speeds.
+// The only whole number so far is the memory for undo.
+bool Parse(std::string_view text, int& value) {
+  int number = 0;
+  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+  if (error != std::errc() || end != text.data() + text.size() || number < kMinimumUndoMemory ||
+      number > kMaximumUndoMemory) {
+    return false;
+  }
+  value = number;
+  return true;
+}
+
+// All other numbers so far are speeds.
 bool Parse(std::string_view text, double& value) {
   double number = 0;
   const auto [end, error] = fast_float::from_chars(text.data(), text.data() + text.size(), number);
@@ -93,6 +107,8 @@ bool Parse(std::string_view text, Enum& value) {
 }
 
 std::string ToText(bool value) { return value ? "true" : "false"; }
+
+std::string ToText(int value) { return std::to_string(value); }
 
 std::string ToText(double value) {
   std::ostringstream out;

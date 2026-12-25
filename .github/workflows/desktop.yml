@@ -102,6 +102,7 @@ jobs:
               hdiutil detach "$RUNNER_TEMP/dmg"
               app="$RUNNER_TEMP/package/mulciber.app/Contents/MacOS/mulciber"
               lipo "$app" -verify_arch arm64 x86_64
+              plutil -lint "$RUNNER_TEMP/package/mulciber.app/Contents/Info.plist"
               lipo "$(dirname "$app")/mulciber_worker" -verify_arch arm64 x86_64
               "$app" --self-check tests/data/box.stl
               ;;

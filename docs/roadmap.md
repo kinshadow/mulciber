@@ -27,8 +27,14 @@ unknown.
   as exact copies of other files; asking before changes are lost; the user profile, with a settings
   window for appearance, orbiting, and the speed and direction of movement; shaded, edges, wireframe
   and X-ray views, in perspective or orthographic; the plugin worker, with STL and OBJ files, and a
-  question about the unit if the size is unlikely; the log.
-- **Next:** what is left of M1's requirements, and trying it with more real files.
+  question about the unit if the size is unlikely; the log; opening from the file manager on Linux
+  and macOS; a memory limit for undo; selecting in the object list with the keyboard.
+- **Left:** on Windows, "Open with" needs the installer (M2), so choose Mulciber by hand until then.
+  Nobody has tried opening from the Finder yet. PE1 to PE4 and PE9 have to be measured on real
+  computers, and the test set for BA1 to BA3 needs real projects.
+- **Known gap in PE6:** copying a model to the graphics card holds up input once: 0.1 s for 5 million
+  triangles, about 0.3 s with edges, and 0.4 s for 1.2 million painted ones. Prepare edges and
+  painting in the background if that is noticed. Debug builds log every wait over 100 ms.
 - **To confirm:** how painting divides a triangle was written from the notation alone, and has only
   been tried on files that we made. Compare a project painted in Bambu Studio.
 
@@ -58,6 +64,10 @@ painting and highlighted edges. To repeat it, run the release build with
 **S4: almost none.** On the build computer (Linux), reading 998,000 triangles through the worker took
 0.12 s from a binary STL file of 50 MB, and 0.44 s from an OBJ file of 39 MB. PE2 allows 2 s until it
 is shown. Not measured on Windows yet.
+
+**Opening, on the same computer,** which has no graphics card: 0.6 s until the STL file was visible,
+and 9.3 s for a 3MF file with 5 million triangles, of which reading took 4.0 s. PE3 allows 10 s. The
+log has these times for every file, as "shown … ms after it was chosen".
 
 **S2: yes.** `rewrite_project` (in `tools/`) moved one object in a sample project that comes with
 Bambu Studio, and copied every other part as it is. Bambu Studio opened the copy without a warning,

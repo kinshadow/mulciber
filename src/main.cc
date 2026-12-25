@@ -14,6 +14,8 @@
 #include "plugins/plugin_list.h"
 #include "ui/app_log.h"
 #include "ui/document_model.h"
+#include "ui/main_thread_watch.h"
+#include "ui/open_requests.h"
 #include "ui/user_settings.h"
 
 namespace {
@@ -76,6 +78,7 @@ int main(int argc, char** argv) {
   if (!parser.isSet(self_check)) {
     mulciber::AppLog::Instance().Start();
   }
+  mulciber::OpenRequests::Instance();
   mulciber::DocumentModel::UsePlugins(
       std::make_shared<const mulciber::PluginList>(mulciber::PluginPlaces::Standard()));
   mulciber::UserSettings::Instance().OpenAtStart(
@@ -107,6 +110,9 @@ int main(int argc, char** argv) {
   if (parser.isSet(self_check)) {
     QuitAfterFirstFrame(engine, graphics_api);
   }
+#ifndef NDEBUG
+  const mulciber::MainThreadWatch watch;
+#endif
   const int exit_code = QGuiApplication::exec();
   if (parser.isSet(self_check) && exit_code == 0) {
     std::cout << "started, " << graphics_api.toStdString() << '\n';

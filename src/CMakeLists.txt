@@ -95,10 +95,14 @@ set(UI_SOURCES
     ui/document_model.h
     ui/fault_list_model.cc
     ui/fault_list_model.h
+    ui/main_thread_watch.cc
+    ui/main_thread_watch.h
     ui/mesh_checker.cc
     ui/mesh_checker.h
     ui/object_list_model.cc
     ui/object_list_model.h
+    ui/open_requests.cc
+    ui/open_requests.h
     ui/user_settings.cc
     ui/user_settings.h
     ui/viewport.cc
@@ -136,6 +140,7 @@ set_target_properties(
   PROPERTIES OUTPUT_NAME mulciber
              WIN32_EXECUTABLE ON
              MACOSX_BUNDLE ON
+             MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/packaging/Info.plist.in
              MACOSX_BUNDLE_BUNDLE_NAME mulciber
              MACOSX_BUNDLE_GUI_IDENTIFIER io.github.kinshadow.mulciber
              MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}

@@ -76,6 +76,7 @@ Settings AllChanged() {
           .show_faults = false,
           .view_style = ViewStyle::kWireframe,
           .projection = Projection::kOrthographic,
+          .undo_memory_mib = 256,
           .controls = {.orbit_center = OrbitCenter::kPointer,
                        .orbit_speed = 1.25,
                        .pan_speed = 0.5,

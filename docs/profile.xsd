@@ -42,6 +42,19 @@
             </xs:attribute>
           </xs:complexType>
         </xs:element>
+        <xs:element name="undo" minOccurs="0">
+          <xs:complexType>
+            <!-- When undo steps need more than this, the oldest are forgotten. -->
+            <xs:attribute name="memoryMiB" default="1024">
+              <xs:simpleType>
+                <xs:restriction base="xs:integer">
+                  <xs:minInclusive value="64"/>
+                  <xs:maxInclusive value="65536"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
         <xs:element name="controls" type="Controls" minOccurs="0"/>
       </xs:all>
       <xs:attribute name="version" type="xs:positiveInteger" use="required"/>

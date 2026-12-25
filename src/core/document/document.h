@@ -113,6 +113,10 @@ class Document {
   // Box". Forgets the steps that could be redone.
   void Commit(std::string name, Scene scene);
 
+  // Forgets the oldest steps when they keep more than about this much alive that the current scene
+  // doesn't need. The latest step always stays.
+  void SetUndoMemory(std::size_t bytes);
+
   // Return false if there is nothing to undo or redo.
   bool Undo();
   bool Redo();
@@ -127,7 +131,10 @@ class Document {
     ScenePtr scene;  // What this step brings back.
   };
 
+  void ForgetOldSteps();
+
   ScenePtr scene_;
+  std::size_t undo_memory_ = std::size_t{1} << 30;
   std::vector<Step> undo_;
   std::vector<Step> redo_;
   std::uint64_t next_id_ = 1;
