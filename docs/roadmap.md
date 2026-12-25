@@ -55,5 +55,4 @@ Short experiments, before the code that depends on them:
 | Q4 | What exactly did 3D Builder do in the rows marked "Recalled"? | M4 | Look at an installed copy, if you still have one |
 | Q5 | Are the performance targets right? | M1 | Measure, then fix them |
 | Q6 | How will Windows releases be signed? It costs money or needs an application | M2 | Preview without, with a note; decide before M7 |
-| Q7 | How to keep the cost of builds down? The source is private, so GitHub minutes are paid for, and macOS costs the most | M0 | Run on pull requests only. Changing the trigger is fine; dropping a platform is not (P5) |
 | Q8 | Which other slicers matter: OrcaSlicer, PrusaSlicer? | M3 | After 1.0, except to open and not lose data |

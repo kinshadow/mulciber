@@ -31,6 +31,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D25 | The app updates itself from GitHub releases, if the user agrees. This replaces the rule of never using the network | Owner; asking first proposed | Users stay current without looking for new versions | Manual downloads only |
 | D26 | Updates have our own signature, made with a key kept off GitHub | Proposed | A stolen GitHub account can't push software to every user | Trusting HTTPS and GitHub alone |
 | D27 | Private source repository, with a separate public one for releases | Owner | The source stays private, and updates still work without a token | One public repository |
+| D28 | Automatic builds run for pull requests only, on all three platforms | Owner | Minutes are paid for in a private repository, and a merged change was already tested | Building every push to `main` as well |
 
 \* From memory; check before relying on it.
 
