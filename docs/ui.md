@@ -183,7 +183,7 @@ them.
 
 | State | Shown |
 |---|---|
-| Nothing open | Buttons to open a file, insert a primitive, and recent files |
+| Nothing open | "Drop a file here", with buttons to open a file, insert a primitive, and recent files |
 | Loading | Name, progress and Cancel. The window stays usable |
 | Failed | What happened, to which file, and what to do. For example: "bracket.stl ends too early; 4,211 of 9,800 triangles could be read." with **Open what was read** and **Cancel** |
 | No graphics | A message in place of the viewport. Open, export and save still work (G3) |
@@ -193,6 +193,30 @@ them.
 | Saving loses something | A list of what and why, then Save or Cancel (BA7). Not shown when nothing is lost |
 
 Notices that need no answer appear in a strip above the status bar, not in a dialog.
+
+## Dropping files
+
+Files can be dropped anywhere on the window. While they are over it, the viewport has a border and a
+line of text that says what will happen:
+
+| Dropped | On an empty window | On an open document |
+|---|---|---|
+| 3MF | Opens it | Asks: **Open as project**, **Add its objects**, or **Cancel** |
+| Another model format | Opens it as a new document | Adds it, on the plate under the pointer |
+| Several models | Adds all to a new document, side by side | Adds all, side by side, around the pointer |
+| Several files with a 3MF among them | Asks once, for all the 3MF files | Same |
+| A folder | As several files, for those directly inside | Same |
+| Plugin, or user profile | Starts the usual installation or import, with its warnings | Same |
+| Anything else | Not accepted, with the reason | Same |
+
+- **Open as project** asks about unsaved changes first (DO3).
+- A question about units (IO3) is asked once for all files that need it.
+- If the pointer isn't over a plate, files go to the current plate. If several don't fit, they are
+  placed beside it and marked as outside (VI5).
+- After adding, the new objects are selected.
+- Some systems don't say what is being dragged until it is dropped. Then the text says "Drop to
+  open", and a file that isn't supported gets a message afterwards.
+- **File → Open** and **File → Add Files…** do the same without dragging, and accept several files.
 
 ## Settings
 

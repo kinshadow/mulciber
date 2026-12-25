@@ -77,6 +77,14 @@ These come from the project template. Changes from it:
 | DO6 | Must notice when an open file was changed by another program, and offer to reload. This is common when Bambu Studio has it open too. | M2 | Test |
 | DO7 | Should open several documents, each in its own window. | M4 | UI test |
 | DO8 | Must open files given on the command line, dropped on the window, or opened from the file manager. | M1 | UI test; release checklist |
+| DO9 | Must accept dropped files of every type that the installed plugins can import, and 3MF. Everything that dropping does must also be possible from the menu (U6). | M1 | UI test |
+| DO10 | While files are dragged over the window, must highlight where they can be dropped and say what will happen, such as "Add to Plate 1". Must show that a type isn't supported before the drop where the system allows, and after it otherwise. | M1 | UI test; release checklist |
+| DO11 | When nothing is open, the window must invite the user to drop a file, beside the Open button. | M1 | UI test |
+| DO12 | A model other than 3MF that is dropped on an open document must be added to it as one undo step, on the plate under the pointer. | M2 | UI test |
+| DO13 | When a 3MF file is dropped on an open document, must ask whether to open it as a project or to add its objects to this one. | M2 | UI test |
+| DO14 | Must accept several files at once, arrange them without overlap, add them as one undo step, and list any that failed together at the end. One failure must not stop the others. | M2 | Tests |
+| DO15 | A dropped plugin or user profile must start the usual installation or import, with its warnings (PL7, CF13). It must never take effect from the drop alone. | M2; M3 for plugins | UI test |
+| DO16 | Should accept a dropped folder, and import the supported files directly inside it, asking first if there are more than 20. | M3 | Tests |
 
 ## Viewing
 
@@ -424,6 +432,7 @@ packaged app:
 - [ ] Orbit, pan and zoom with a mouse and with a trackpad (VI1)
 - [ ] Sleep and wake with a model open (G7)
 - [ ] Opens from the file manager by double-clicking a 3MF, STL and OBJ file (DO8)
+- [ ] Dropping one file and several from the file manager works, on Linux with X11 and Wayland (DO9, DO14)
 - [ ] The Bambu test set opens in the newest and oldest supported Bambu Studio after editing here
   (BA5)
 - [ ] "Open in Bambu Studio" works, with and without it installed (IO7)
