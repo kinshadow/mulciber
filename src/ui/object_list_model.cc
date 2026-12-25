@@ -34,12 +34,14 @@ struct Faults {
   std::size_t crowded_edges = 0;
   bool is_misfacing = false;
   bool has_duplicates = false;
+  bool has_crossings = false;
 
   void Add(const MeshReport& report) {
     holes += report.holes.size();
     crowded_edges += report.crowded_edges.size();
     is_misfacing = is_misfacing || report.misfacing_edges > 0 || report.is_inside_out;
     has_duplicates = has_duplicates || report.duplicate_faces > 0;
+    has_crossings = has_crossings || (report.crossings && !report.crossings->lines.empty());
   }
 
   QStringList Words() const {
@@ -57,6 +59,9 @@ struct Faults {
     }
     if (has_duplicates) {
       words.append(ObjectListModel::tr("Duplicate faces"));
+    }
+    if (has_crossings) {
+      words.append(ObjectListModel::tr("Surfaces that cross each other"));
     }
     return words;
   }

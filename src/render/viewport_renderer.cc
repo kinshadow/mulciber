@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/geometry/mesh_edges.h"
 #include "core/view/colored_surface.h"
 
 namespace mulciber {
@@ -28,7 +29,8 @@ struct Uniforms {
   std::array<float, 16> clip_from_model;
   std::array<float, 16> view_from_model;
   std::array<float, 4> color;
-  std::array<float, 4> view_size;  // Width and height in points. The rest isn't used.
+  // Width and height in points, 1 for an orthographic view, and nothing.
+  std::array<float, 4> view;
 };
 static_assert(sizeof(Uniforms) == 160);
 
@@ -51,6 +53,12 @@ struct GpuMesh {
   quint32 index_count = 0;
 };
 
+// Pairs of vertices of a GpuMesh.
+struct GpuEdges {
+  std::unique_ptr<QRhiBuffer> indices;
+  quint32 index_count = 0;
+};
+
 QShader LoadShader(const QString& name) {
   QFile file(QStringLiteral(":/shaders/") + name);
   return file.open(QIODevice::ReadOnly) ? QShader::fromSerialized(file.readAll()) : QShader();
@@ -68,15 +76,14 @@ QMatrix4x4 ToQt(const Matrix4& matrix) {
 }
 
 Uniforms MakeUniforms(const QMatrix4x4& clip_from_view, const Matrix4& view_from_model,
-                      const QColor& color, const QSizeF& view_size) {
+                      const QColor& color, const std::array<float, 4>& view_info) {
   Uniforms result{};
   const QMatrix4x4 view = ToQt(view_from_model);
   std::ranges::copy(std::span(view.constData(), 16), result.view_from_model.begin());
   const QMatrix4x4 clip = clip_from_view * view;
   std::ranges::copy(std::span(clip.constData(), 16), result.clip_from_model.begin());
   result.color = {color.redF(), color.greenF(), color.blueF(), color.alphaF()};
-  result.view_size = {static_cast<float>(view_size.width()), static_cast<float>(view_size.height()),
-                      0, 0};
+  result.view = view_info;
   return result;
 }
 
@@ -142,10 +149,9 @@ std::vector<OverlayVertex> HoleOverlay(const MeshReport& report) {
   return vertices;
 }
 
-std::vector<OverlayVertex> CrowdedEdgeOverlay(const MeshReport& report) {
+std::vector<OverlayVertex> LineOverlay(std::span<const std::array<Vec3f, 2>> lines) {
   std::vector<OverlayVertex> vertices;
-  for (const auto& [a, b] : std::span(report.crowded_edges)
-                                .first(std::min(report.crowded_edges.size(), kMaxOverlayLines))) {
+  for (const auto& [a, b] : lines.first(std::min(lines.size(), kMaxOverlayLines))) {
     AddLine(vertices, a, b);
   }
   return vertices;
@@ -204,14 +210,24 @@ struct ColoredKey {
 };
 
 struct Overlay {
-  std::shared_ptr<const MeshReport> report;
   GpuOverlay holes;
   GpuOverlay crowded_edges;
+  GpuOverlay crossings;
 };
 
 // One set of uniforms, and what to draw with it. A null pointer means to draw nothing.
 struct MeshItem {
   const GpuMesh* mesh = nullptr;
+  quint32 slot = 0;
+};
+struct SeeThroughItem {
+  MeshItem item;
+  bool is_colored = false;
+  double depth = 0;  // Of the middle, toward the camera.
+};
+struct EdgeItem {
+  const GpuMesh* mesh = nullptr;  // Has the vertices.
+  const GpuEdges* edges = nullptr;
   quint32 slot = 0;
 };
 struct OverlayItem {
@@ -231,6 +247,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     sample_count_ = renderTarget()->sampleCount();
     meshes_.clear();
     colored_.clear();
+    edges_.clear();
     overlays_.clear();
     grid_.reset();
     box_.reset();
@@ -238,6 +255,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     mesh_pipeline_.reset();
     colored_pipeline_.reset();
     see_through_pipeline_.reset();
+    colored_see_through_pipeline_.reset();
     overlay_pipeline_.reset();
     bindings_.reset();
     uniforms_.reset();
@@ -259,6 +277,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     colored_pipeline_ = CreatePipeline(QStringLiteral("colored"), colored, Depth::kTestAndWrite);
     // Doesn't hide what is behind it, not even in the depth buffer.
     see_through_pipeline_ = CreatePipeline(QStringLiteral("mesh"), plain, Depth::kTest);
+    colored_see_through_pipeline_ =
+        CreatePipeline(QStringLiteral("colored"), colored, Depth::kTest);
     // Seen through everything.
     overlay_pipeline_ = CreatePipeline(QStringLiteral("overlay"), overlay, Depth::kIgnore);
     line_pipeline_ = CreatePipeline(QStringLiteral("line"), plain, Depth::kTestAndWrite,
@@ -274,7 +294,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   void render(QRhiCommandBuffer* commands) override {
     QRhiResourceUpdateBatch* updates = rhi_->nextResourceUpdateBatch();
     const bool ready = frame_.scene != nullptr && mesh_pipeline_ && colored_pipeline_ &&
-                       see_through_pipeline_ && overlay_pipeline_ && line_pipeline_;
+                       see_through_pipeline_ && colored_see_through_pipeline_ &&
+                       overlay_pipeline_ && line_pipeline_;
     if (ready) {
       UpdateLines(*updates);
       UpdateMeshes(*updates);
@@ -290,8 +311,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       DrawLines(*commands, *grid_, grid_points_, grid_slots_);
       DrawMeshes(*commands, *mesh_pipeline_, plain_items_);
       DrawMeshes(*commands, *colored_pipeline_, colored_items_);
-      DrawMeshes(*commands, *see_through_pipeline_, see_through_items_);
+      DrawSeeThrough(*commands);
       UsePipeline(*commands, *line_pipeline_);
+      DrawEdges(*commands);
       DrawLines(*commands, *box_, kBoxPoints, box_slots_);
       UsePipeline(*commands, *overlay_pipeline_);
       for (const OverlayItem& item : overlay_items_) {
@@ -328,14 +350,44 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
                   const std::vector<MeshItem>& items) {
     UsePipeline(commands, pipeline);
     for (const MeshItem& item : items) {
-      if (item.mesh->index_count == 0) {
+      DrawMesh(commands, item);
+    }
+  }
+
+  void DrawSeeThrough(QRhiCommandBuffer& commands) {
+    const QRhiGraphicsPipeline* used = nullptr;
+    for (const SeeThroughItem& entry : see_through_items_) {
+      QRhiGraphicsPipeline& pipeline =
+          entry.is_colored ? *colored_see_through_pipeline_ : *see_through_pipeline_;
+      if (used != &pipeline) {
+        UsePipeline(commands, pipeline);
+        used = &pipeline;
+      }
+      DrawMesh(commands, entry.item);
+    }
+  }
+
+  void DrawMesh(QRhiCommandBuffer& commands, const MeshItem& item) {
+    if (item.mesh->index_count == 0) {
+      return;
+    }
+    BindUniforms(commands, item.slot);
+    const QRhiCommandBuffer::VertexInput vertices(item.mesh->vertices.get(), 0);
+    commands.setVertexInput(0, 1, &vertices, item.mesh->indices.get(), 0,
+                            QRhiCommandBuffer::IndexUInt32);
+    commands.drawIndexed(item.mesh->index_count);
+  }
+
+  void DrawEdges(QRhiCommandBuffer& commands) {
+    for (const EdgeItem& item : edge_items_) {
+      if (item.mesh->index_count == 0 || item.edges->index_count == 0) {
         continue;
       }
       BindUniforms(commands, item.slot);
       const QRhiCommandBuffer::VertexInput vertices(item.mesh->vertices.get(), 0);
-      commands.setVertexInput(0, 1, &vertices, item.mesh->indices.get(), 0,
+      commands.setVertexInput(0, 1, &vertices, item.edges->indices.get(), 0,
                               QRhiCommandBuffer::IndexUInt32);
-      commands.drawIndexed(item.mesh->index_count);
+      commands.drawIndexed(item.edges->index_count);
     }
   }
 
@@ -378,6 +430,11 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     pipeline->setTopology(topology);
     pipeline->setDepthTest(depth != Depth::kIgnore);
     pipeline->setDepthWrite(depth == Depth::kTestAndWrite);
+    if (topology == QRhiGraphicsPipeline::Triangles && depth == Depth::kTestAndWrite) {
+      // A little farther away than they are, so that the edges on them aren't hidden in places.
+      pipeline->setDepthBias(1);
+      pipeline->setSlopeScaledDepthBias(1);
+    }
     pipeline->setSampleCount(sample_count_);
     QRhiGraphicsPipeline::TargetBlend blend;  // For premultiplied alpha, which is the default.
     blend.enable = true;
@@ -420,6 +477,10 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     grid_depth_mm_ = depth;
   }
 
+  bool ShowsEdges() const {
+    return frame_.style == ViewStyle::kEdges || frame_.style == ViewStyle::kWireframe;
+  }
+
   // The key of the colors of a part, or nothing if it is drawn in one color.
   std::optional<ColoredKey> ColoredKeyOf(const Part& part) const {
     if (part.role != PartRole::kNormal || part.surface == nullptr) {
@@ -436,15 +497,22 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   void UpdateMeshes(QRhiResourceUpdateBatch& updates) {
     std::map<MeshPtr, GpuMesh> used;
     std::map<ColoredKey, GpuMesh> used_colored;
+    std::map<MeshPtr, GpuEdges> used_edges;
     if (colored_filaments_ != frame_.scene->filaments) {
       colored_.clear();
       colored_filaments_ = frame_.scene->filaments;
     }
     for (const Object& object : frame_.scene->objects) {
       for (const Part& part : object.parts) {
-        if (const auto key = ColoredKeyOf(part)) {
+        const auto key = ColoredKeyOf(part);
+        if (key && frame_.style != ViewStyle::kWireframe) {
           KeepOrMake(colored_, used_colored, *key, [&] { return UploadColored(updates, *key); });
-        } else {
+        }
+        if (ShowsEdges()) {
+          KeepOrMake(edges_, used_edges, part.mesh,
+                     [&] { return UploadEdges(updates, *part.mesh); });
+        }
+        if (!key || ShowsEdges()) {
           KeepOrMake(meshes_, used, part.mesh, [&] {
             return UploadMesh(updates, std::as_bytes(part.mesh->vertices()),
                               part.mesh->triangles());
@@ -455,6 +523,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     // What is left in the old maps is no longer shown.
     meshes_ = std::move(used);
     colored_ = std::move(used_colored);
+    edges_ = std::move(used_edges);
   }
 
   template <typename Key, typename Value, typename Make>
@@ -487,6 +556,14 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     return result;
   }
 
+  GpuEdges UploadEdges(QRhiResourceUpdateBatch& updates, const Mesh& mesh) {
+    const std::vector<std::array<std::uint32_t, 2>> edges = MeshEdges(mesh);
+    GpuEdges result;
+    result.indices = Upload(updates, QRhiBuffer::IndexBuffer, std::as_bytes(std::span(edges)));
+    result.index_count = result.indices ? static_cast<quint32>(edges.size() * 2) : 0;
+    return result;
+  }
+
   GpuOverlay UploadOverlay(QRhiResourceUpdateBatch& updates,
                            const std::vector<OverlayVertex>& vertices) {
     GpuOverlay result;
@@ -499,12 +576,18 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   }
 
   void UpdateOverlays(QRhiResourceUpdateBatch& updates) {
-    std::map<MeshPtr, Overlay> used;
+    std::map<std::shared_ptr<const MeshReport>, Overlay> used;
     if (frame_.reports) {
       for (const auto& [mesh, report] : *frame_.reports) {
-        KeepOrMake(overlays_, used, mesh, [&, &checked = report] {
-          return Overlay{checked, UploadOverlay(updates, HoleOverlay(*checked)),
-                         UploadOverlay(updates, CrowdedEdgeOverlay(*checked))};
+        KeepOrMake(overlays_, used, report, [&, &checked = report] {
+          Overlay overlay{
+              .holes = UploadOverlay(updates, HoleOverlay(*checked)),
+              .crowded_edges = UploadOverlay(updates, LineOverlay(checked->crowded_edges)),
+              .crossings = {}};
+          if (checked->crossings) {
+            overlay.crossings = UploadOverlay(updates, LineOverlay(checked->crossings->lines));
+          }
+          return overlay;
         });
       }
     }
@@ -514,18 +597,20 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   // Lists what to draw, and writes the uniforms for each.
   void UpdateItems(QRhiResourceUpdateBatch& updates) {
     constexpr float kSeeThroughAlpha = 0.35F;
+    constexpr float kXrayAlpha = 0.25F;
     const Scene& scene = *frame_.scene;
     grid_slots_.clear();
     box_slots_.clear();
     plain_items_.clear();
     colored_items_.clear();
     see_through_items_.clear();
+    edge_items_.clear();
     overlay_items_.clear();
 
     std::size_t slots_needed = scene.plates.size() + frame_.selection.size();
     for (const Object& object : scene.objects) {
-      // The part and its two kinds of faults.
-      slots_needed += object.instances.size() * object.parts.size() * 3;
+      // The part, its edges, and its three kinds of faults.
+      slots_needed += object.instances.size() * object.parts.size() * 5;
     }
     ReserveUniforms(static_cast<quint32>(slots_needed));
 
@@ -540,9 +625,12 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     const QMatrix4x4 projection =
         rhi_->clipSpaceCorrMatrix() * ToQt(frame_.camera.ProjectionMatrix(aspect, radius));
     const Matrix4 view = frame_.camera.ViewMatrix();
+    const std::array<float, 4> view_info = {
+        static_cast<float>(size.width()), static_cast<float>(size.height()),
+        frame_.camera.projection == Projection::kOrthographic ? 1.0F : 0.0F, 0};
     quint32 slot = 0;
     const auto write = [&](const Matrix4& world, const QColor& color) {
-      const Uniforms uniforms = MakeUniforms(projection, view * world, color, size);
+      const Uniforms uniforms = MakeUniforms(projection, view * world, color, view_info);
       updates.updateDynamicBuffer(uniforms_.get(), slot * uniform_stride_, sizeof(Uniforms),
                                   &uniforms);
       return slot++;
@@ -557,30 +645,53 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         for (const Part& part : object.parts) {
           const Matrix4 transform = world * part.transform;
           QColor color = ColorOf(part);
-          if (const auto key = ColoredKeyOf(part)) {
-            colored_items_.push_back({&colored_.at(*key), write(transform, color)});
-          } else if (part.role == PartRole::kNormal) {
-            plain_items_.push_back({&meshes_.at(part.mesh), write(transform, color)});
-          } else {
-            color.setAlphaF(kSeeThroughAlpha);
-            see_through_items_.push_back({&meshes_.at(part.mesh), write(transform, color)});
+          const bool is_solid = part.role == PartRole::kNormal && frame_.style != ViewStyle::kXray;
+          if (!is_solid) {
+            color.setAlphaF(frame_.style == ViewStyle::kXray ? kXrayAlpha : kSeeThroughAlpha);
           }
-          const auto overlay = overlays_.find(part.mesh);
-          if (overlay == overlays_.end()) {
-            continue;
+          if (frame_.style != ViewStyle::kWireframe) {
+            const auto key = ColoredKeyOf(part);
+            const MeshItem item{key ? &colored_.at(*key) : &meshes_.at(part.mesh),
+                                write(transform, color)};
+            if (is_solid) {
+              (key ? colored_items_ : plain_items_).push_back(item);
+            } else {
+              const Vec3d middle = part.mesh->bounds().center();
+              see_through_items_.push_back(
+                  {item, key.has_value(), (view * transform).TransformPoint(middle).z});
+            }
           }
-          if (overlay->second.holes.vertex_count > 0) {
-            overlay_items_.push_back({&overlay->second.holes, write(transform, frame_.hole_color)});
+          if (ShowsEdges()) {
+            edge_items_.push_back({&meshes_.at(part.mesh), &edges_.at(part.mesh),
+                                   write(transform, frame_.edge_color)});
           }
-          if (overlay->second.crowded_edges.vertex_count > 0) {
-            overlay_items_.push_back(
-                {&overlay->second.crowded_edges, write(transform, frame_.crowded_edge_color)});
-          }
+          AddOverlays(part.mesh, [&](const QColor& shown) { return write(transform, shown); });
         }
         if (frame_.selection.contains({object.id, i})) {
           box_slots_.push_back(write(BoxTransform(scene.WorldBounds(object, object.instances[i])),
                                      frame_.selection_color));
         }
+      }
+    }
+    std::ranges::stable_sort(see_through_items_, {}, &SeeThroughItem::depth);
+  }
+
+  // Lists the faults of a mesh. `write` takes a color, and returns the slot of its uniforms.
+  template <typename Write>
+  void AddOverlays(const MeshPtr& mesh, const Write& write) {
+    if (!frame_.reports) {
+      return;
+    }
+    const auto report = frame_.reports->find(mesh);
+    if (report == frame_.reports->end()) {
+      return;
+    }
+    const Overlay& overlay = overlays_.at(report->second);
+    for (const auto& [lines, color] : {std::pair(&overlay.crossings, frame_.crossing_color),
+                                       std::pair(&overlay.crowded_edges, frame_.crowded_edge_color),
+                                       std::pair(&overlay.holes, frame_.hole_color)}) {
+      if (lines->vertex_count > 0) {
+        overlay_items_.push_back({lines, write(color)});
       }
     }
   }
@@ -604,7 +715,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::map<MeshPtr, GpuMesh> meshes_;
   std::map<ColoredKey, GpuMesh> colored_;
   std::vector<Color> colored_filaments_;  // That colored_ was made with.
-  std::map<MeshPtr, Overlay> overlays_;
+  std::map<MeshPtr, GpuEdges> edges_;     // Only while they are shown.
+  std::map<std::shared_ptr<const MeshReport>, Overlay> overlays_;
   std::unique_ptr<QRhiBuffer> box_;
   std::unique_ptr<QRhiBuffer> grid_;
   quint32 grid_points_ = 0;
@@ -615,7 +727,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::vector<quint32> box_slots_;
   std::vector<MeshItem> plain_items_;
   std::vector<MeshItem> colored_items_;
-  std::vector<MeshItem> see_through_items_;
+  std::vector<SeeThroughItem> see_through_items_;  // From far to near.
+  std::vector<EdgeItem> edge_items_;
   std::vector<OverlayItem> overlay_items_;
 
   // Many sets of uniforms, whose numbers are called slots. Pipelines use the bindings, so they are
@@ -627,6 +740,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::unique_ptr<QRhiGraphicsPipeline> mesh_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> colored_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> see_through_pipeline_;
+  std::unique_ptr<QRhiGraphicsPipeline> colored_see_through_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> overlay_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> line_pipeline_;
 };

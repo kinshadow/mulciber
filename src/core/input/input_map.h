@@ -36,6 +36,12 @@ inline constexpr std::string_view kTop = "view.top";
 inline constexpr std::string_view kBottom = "view.bottom";
 inline constexpr std::string_view kIsometric = "view.isometric";
 
+inline constexpr std::string_view kSwitchProjection = "view.switch_projection";
+inline constexpr std::string_view kShaded = "view.shaded";
+inline constexpr std::string_view kEdges = "view.edges";
+inline constexpr std::string_view kWireframe = "view.wireframe";
+inline constexpr std::string_view kXray = "view.xray";
+
 inline constexpr std::string_view kSelect = "select.click";
 inline constexpr std::string_view kToggleSelected = "select.toggle";
 inline constexpr std::string_view kSelectBox = "select.box";

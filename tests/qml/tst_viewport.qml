@@ -213,6 +213,24 @@ TestCase {
         compare(faults.data(faults.index(0, 0)), "Hole 1: 28.3 mm across");
     }
 
+    // How many pixels have a color that `matches`.
+    function count(view, matches) {
+        const image = grabImage(view);
+        let found = 0;
+        for (let y = 0; y < 300; ++y) {
+            for (let x = 0; x < 400; ++x) {
+                if (matches(image.red(x, y), image.green(x, y), image.blue(x, y)))
+                    ++found;
+            }
+        }
+        return found;
+    }
+
+    function cleanup() {
+        UserSettings.viewStyle = 0;
+        UserSettings.orthographic = false;
+    }
+
     function test_draws_painting_and_shows_holes_through_the_model() {
         if (GraphicsInfo.api === GraphicsInfo.Software)
             skip("no graphics driver");
@@ -223,24 +241,13 @@ TestCase {
             holeColor: "#ff00ff",
             showFaults: false
         });
-        function count(matches) {
-            const image = grabImage(view);
-            let found = 0;
-            for (let y = 0; y < 300; ++y) {
-                for (let x = 0; x < 400; ++x) {
-                    if (matches(image.red(x, y), image.green(x, y), image.blue(x, y)))
-                        ++found;
-                }
-            }
-            return found;
-        }
         view.trigger("view.front");
         verify(waitForRendering(view));
         // The front of the left box: one triangle red, half of the other blue, and the rest the
         // color of the part, which is green.
-        const red = count((r, g, b) => r > 60 && g < 20 && b < 20);
-        const blue = count((r, g, b) => b > 60 && r < 20 && g < 20);
-        const green = count((r, g, b) => g > 60 && r < 20 && b < 20);
+        const red = count(view, (r, g, b) => r > 60 && g < 20 && b < 20);
+        const blue = count(view, (r, g, b) => b > 60 && r < 20 && g < 20);
+        const green = count(view, (r, g, b) => g > 60 && r < 20 && b < 20);
         verify(red > 1000, "red: " + red);
         fuzzyCompare(blue / red, 0.5, 0.05);
         // More than half, since the side is also seen a little.
@@ -250,9 +257,124 @@ TestCase {
         const isMagenta = (r, g, b) => r > 200 && g < 60 && b > 200;
         view.trigger("view.bottom");
         verify(waitForRendering(view));
-        compare(count(isMagenta), 0);
+        compare(count(view, isMagenta), 0);
         view.showFaults = true;
         verify(waitForRendering(view));
-        verify(count(isMagenta) > 300);
+        verify(count(view, isMagenta) > 300);
+    }
+
+    function test_view_styles_show_edges_and_what_is_inside() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const model = createTemporaryObject(modelComponent, testCase);
+        model.addBox();
+        model.clearSelection();
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model,
+            edgeColor: "#00ff00"
+        });
+        // From the front, the edges at the back are seen inside those at the front.
+        view.trigger("view.front");
+        const isEdge = (r, g, b) => g > r + 100 && g > b + 100;
+        const isSolid = (r, g, b) => r > 40 && g < 5 && b < 5;
+        const isPale = (r, g, b) => r > g + 30 && g > 60 && Math.abs(g - b) < 5;
+        const look = style => {
+            view.trigger("view." + style);
+            verify(waitForRendering(view));
+            return {
+                edge: count(view, isEdge),
+                solid: count(view, isSolid),
+                pale: count(view, isPale)
+            };
+        };
+        verify(waitForRendering(view));
+        const shaded = {
+            edge: count(view, isEdge),
+            solid: count(view, isSolid)
+        };
+        compare(shaded.edge, 0);
+        verify(shaded.solid > 10000);
+
+        const edges = look("edges");
+        verify(edges.edge > 300, JSON.stringify(edges));
+        verify(edges.solid > shaded.solid * 0.8, JSON.stringify(edges));
+        // The edges behind are seen as well.
+        const wireframe = look("wireframe");
+        compare(wireframe.solid, 0);
+        verify(wireframe.edge > edges.edge * 1.5, JSON.stringify([edges, wireframe]));
+        const xray = look("xray");
+        compare(xray.edge, 0);
+        compare(xray.solid, 0);
+        verify(xray.pale > shaded.solid * 0.9, JSON.stringify(xray));
+        compare(look("shaded").solid, shaded.solid);
+    }
+
+    function test_an_orthographic_view_does_not_make_far_things_smaller() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const model = createTemporaryObject(modelComponent, testCase);
+        model.addBox();
+        model.clearSelection();
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        // From the top, perspective also shows some of the sides of what isn't in the middle.
+        view.trigger("view.switch_projection");
+        verify(UserSettings.orthographic);
+        view.trigger("view.top");
+        verify(waitForRendering(view));
+        const image = grabImage(view);
+        const shades = new Set();
+        let pixels = 0;
+        for (let y = 0; y < 300; ++y) {
+            for (let x = 0; x < 400; ++x) {
+                if (image.green(x, y) < 5) {
+                    shades.add(image.red(x, y));
+                    ++pixels;
+                }
+            }
+        }
+        // Lit like any top. Only one side is seen, so there is one shade.
+        compare(shades.size, 1);
+        verify(Array.from(shades)[0] > 180, "shade: " + Array.from(shades));
+        verify(pixels > 10000);
+        // Clicking finds what is drawn.
+        mouseClick(view, 200, 150);
+        compare(model.selectedCount, 1);
+        mouseClick(view, 5, 5);
+        compare(model.selectedCount, 0);
+        mouseDrag(view, 5, 5, 390, 290, Qt.LeftButton, Qt.ShiftModifier);
+        compare(model.selectedCount, 1);
+    }
+
+    function test_marks_and_lists_where_surfaces_cross() {
+        const model = createTemporaryObject(modelComponent, testCase);
+        const faults = createTemporaryObject(faultsComponent, testCase, {
+            document: model
+        });
+        model.open(Qt.resolvedUrl("../data/crossing.3mf"));
+        tryCompare(model, "objectCount", 1);
+        model.selectAll();
+        // Found after the quick checks.
+        tryCompare(faults, "count", 1);
+        const text = faults.data(faults.index(0, 0));
+        verify(/^Pairs of faces that cross each other: \d+$/.test(text), text);
+
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model,
+            objectColor: "gray",
+            crossingColor: "#ff00ff"
+        });
+        // Half of the outline is on the back, and is seen through the model.
+        view.trigger("view.isometric");
+        view.zoomToFault(faults, 0);
+        verify(waitForRendering(view));
+        const isMagenta = (r, g, b) => r > 200 && g < 60 && b > 200;
+        verify(count(view, isMagenta) > 300);
+        view.showFaults = false;
+        verify(waitForRendering(view));
+        compare(count(view, isMagenta), 0);
     }
 }

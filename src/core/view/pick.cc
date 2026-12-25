@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <limits>
-#include <numbers>
 #include <span>
 #include <utility>
 
@@ -102,17 +101,11 @@ std::optional<PickHit> Pick(const Scene& scene, const Ray& ray) {
 Selection FindInside(const Scene& scene, const Camera& camera, double aspect_ratio,
                      const ViewBox& box) {
   const Matrix4 view = camera.ViewMatrix();
-  const double half_height = std::tan(camera.vertical_field_degrees / 2 * std::numbers::pi / 180);
-  const double half_width = half_height * aspect_ratio;
   const auto is_inside = [&](const Matrix4& view_from_part, const Mesh& mesh) {
     return std::ranges::all_of(mesh.vertices(), [&](const Vec3f& vertex) {
-      const Vec3d p = view_from_part.TransformPoint(ToDouble(vertex));
-      if (p.z >= 0) {
-        return false;  // Behind the camera.
-      }
-      const double x = (p.x / -p.z / half_width + 1) / 2;
-      const double y = (1 - p.y / -p.z / half_height) / 2;
-      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      const auto seen = camera.Seen(view_from_part.TransformPoint(ToDouble(vertex)), aspect_ratio);
+      return seen && seen->x >= box.left && seen->x <= box.right && seen->y >= box.top &&
+             seen->y <= box.bottom;
     });
   };
   Selection result;

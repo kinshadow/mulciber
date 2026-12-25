@@ -10,6 +10,16 @@ namespace {
 
 double Radians(double degrees) { return degrees * std::numbers::pi / 180; }
 
+// Half the height of what is seen at a distance of 1.
+double HalfHeight(const Camera& camera) {
+  return std::tan(Radians(camera.vertical_field_degrees) / 2);
+}
+
+// How far away a point counts as, for its size in the view.
+double DepthOf(const Camera& camera, const Vec3d& in_view) {
+  return camera.projection == Projection::kOrthographic ? camera.distance_mm : -in_view.z;
+}
+
 }  // namespace
 
 Vec3d Camera::Position() const {
@@ -42,9 +52,20 @@ Matrix4 Camera::ViewMatrix() const {
 
 Matrix4 Camera::ProjectionMatrix(double aspect_ratio, double radius_mm) const {
   const double far_plane = distance_mm + radius_mm;
+  if (projection == Projection::kOrthographic) {
+    // Nothing is cut off, however near it is.
+    const double front_plane = distance_mm - radius_mm;
+    const double half_height = distance_mm * HalfHeight(*this);
+    Matrix4 result;
+    result.at(0, 0) = 1 / (half_height * aspect_ratio);
+    result.at(1, 1) = 1 / half_height;
+    result.at(2, 2) = -2 / (far_plane - front_plane);
+    result.at(2, 3) = -(far_plane + front_plane) / (far_plane - front_plane);
+    return result;
+  }
   // Depth loses precision if the near plane is too close.
   const double near_plane = std::max(distance_mm - radius_mm, far_plane / 1000);
-  const double scale = 1 / std::tan(Radians(vertical_field_degrees) / 2);
+  const double scale = 1 / HalfHeight(*this);
 
   Matrix4 result;
   result.at(0, 0) = scale / aspect_ratio;
@@ -57,11 +78,34 @@ Matrix4 Camera::ProjectionMatrix(double aspect_ratio, double radius_mm) const {
 }
 
 Ray Camera::RayThrough(double x, double y, double aspect_ratio) const {
-  const double half_height = std::tan(Radians(vertical_field_degrees) / 2);
+  const double half_height = HalfHeight(*this);
   const Vec3d in_view{(2 * x - 1) * half_height * aspect_ratio, (1 - 2 * y) * half_height, -1};
   // The view matrix only turns and moves, so this can't fail.
   const Matrix4 world_from_view = ViewMatrix().Inverse().value_or(Matrix4());
+  if (projection == Projection::kOrthographic) {
+    // Farther than anything that is drawn, and near enough for exact results.
+    constexpr double kFarAwayMm = 1e6;
+    return {world_from_view.TransformPoint(
+                {in_view.x * distance_mm, in_view.y * distance_mm, kFarAwayMm}),
+            world_from_view.TransformVector({0, 0, -1})};
+  }
   return {Position(), Normalized(world_from_view.TransformVector(in_view))};
+}
+
+std::optional<ViewPoint> Camera::Seen(const Vec3d& in_view, double aspect_ratio) const {
+  const double depth = DepthOf(*this, in_view);
+  if (depth <= 0) {
+    return std::nullopt;
+  }
+  const double half_height = depth * HalfHeight(*this);
+  return ViewPoint{(in_view.x / (half_height * aspect_ratio) + 1) / 2,
+                   (1 - in_view.y / half_height) / 2};
+}
+
+Vec3d Camera::AtTargetDepth(const Ray& ray) const {
+  const Vec3d forward = Normalized(target - Position());
+  return ray.origin +
+         ray.direction * (Dot(target - ray.origin, forward) / Dot(ray.direction, forward));
 }
 
 void Camera::Orbit(double azimuth_change_degrees, double elevation_change_degrees,
@@ -74,8 +118,9 @@ void Camera::Orbit(double azimuth_change_degrees, double elevation_change_degree
 }
 
 void Camera::Pan(double x, double y, double aspect_ratio, const Vec3d& anchor) {
-  const double depth = std::max(-ViewMatrix().TransformPoint(anchor).z, distance_mm / 1000);
-  const double view_height = 2 * depth * std::tan(Radians(vertical_field_degrees) / 2);
+  const double depth =
+      std::max(DepthOf(*this, ViewMatrix().TransformPoint(anchor)), distance_mm / 1000);
+  const double view_height = 2 * depth * HalfHeight(*this);
   const Matrix4 world_from_view = ViewMatrix().Inverse().value_or(Matrix4());
   target = target -
            world_from_view.TransformVector({x * view_height * aspect_ratio, -y * view_height, 0});

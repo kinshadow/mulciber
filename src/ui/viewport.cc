@@ -11,6 +11,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "controls.h"
 #include "core/view/pick.h"
@@ -38,6 +39,12 @@ constexpr std::array kStandardViews = {
     StandardView{action::kTop, 0, 90},           StandardView{action::kBottom, 0, -90},
     StandardView{action::kIsometric, 45, 35.264}};
 
+constexpr std::array<std::pair<std::string_view, ViewStyle>, 4> kStyles = {
+    {{action::kShaded, ViewStyle::kShaded},
+     {action::kEdges, ViewStyle::kEdges},
+     {action::kWireframe, ViewStyle::kWireframe},
+     {action::kXray, ViewStyle::kXray}}};
+
 const ControlSettings& ControlOptions() { return UserSettings::Instance().settings().controls; }
 
 // Turns zooming in into zooming out, and back.
@@ -51,6 +58,14 @@ Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
   setAcceptedMouseButtons(Qt::AllButtons);
   connect(this, &Viewport::colorsChanged, this, &QQuickItem::update);
   connect(this, &Viewport::showFaultsChanged, this, &QQuickItem::update);
+  connect(&UserSettings::Instance(), &UserSettings::changed, this, &Viewport::SettingsChanged);
+  SettingsChanged();
+}
+
+void Viewport::SettingsChanged() {
+  camera_.projection = UserSettings::Instance().settings().projection;
+  anchor_position_.reset();
+  update();
 }
 
 void Viewport::setDocument(DocumentModel* document) {
@@ -130,6 +145,17 @@ void Viewport::trigger(const QString& action) {
       camera_.azimuth_degrees = view.azimuth;
       camera_.elevation_degrees = view.elevation;
       zoomToFit();
+      return;
+    }
+  }
+  UserSettings& settings = UserSettings::Instance();
+  if (id == action::kSwitchProjection) {
+    settings.setOrthographic(!settings.orthographic());
+    return;
+  }
+  for (const auto& [style_action, style] : kStyles) {
+    if (id == style_action) {
+      settings.setViewStyle(static_cast<int>(style));
       return;
     }
   }
@@ -283,8 +309,7 @@ Vec3d Viewport::PointAt(const QPointF& position) const {
       return hit->point;
     }
   }
-  const Vec3d forward = Normalized(camera_.target - ray.origin);
-  return ray.origin + ray.direction * (camera_.distance_mm / Dot(ray.direction, forward));
+  return camera_.AtTargetDepth(ray);
 }
 
 Vec3d Viewport::AnchorAt(const QPointF& position) {
@@ -362,8 +387,11 @@ ViewportFrame Viewport::frame() const {
   result.grid_color = grid_color_;
   result.object_color = object_color_;
   result.selection_color = selection_color_;
+  result.edge_color = edge_color_;
+  result.style = UserSettings::Instance().settings().view_style;
   result.hole_color = hole_color_;
   result.crowded_edge_color = crowded_edge_color_;
+  result.crossing_color = crossing_color_;
   if (document_) {
     result.selection = document_->selection();
     result.reports = show_faults_ ? document_->reports() : nullptr;

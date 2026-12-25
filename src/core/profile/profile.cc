@@ -30,6 +30,10 @@ constexpr std::uintmax_t kMaxFileBytes = 16 << 20;
 
 // The words for the values of an enumeration, in its order.
 constexpr std::array<const char*, 3> NamesOf(Appearance) { return {"system", "light", "dark"}; }
+constexpr std::array<const char*, 4> NamesOf(ViewStyle) {
+  return {"shaded", "edges", "wireframe", "xray"};
+}
+constexpr std::array<const char*, 2> NamesOf(Projection) { return {"perspective", "orthographic"}; }
 constexpr std::array<const char*, 3> NamesOf(OrbitCenter) {
   return {"selection-then-pointer", "pointer", "view"};
 }
@@ -40,6 +44,8 @@ template <typename Visit>
 void ForEachSetting(const Visit& visit) {
   visit({"general"}, "appearance", [](auto& s) -> auto& { return s.appearance; });
   visit({"view"}, "showFaults", [](auto& s) -> auto& { return s.show_faults; });
+  visit({"view"}, "style", [](auto& s) -> auto& { return s.view_style; });
+  visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
   visit({"controls", "orbit"}, "center", [](auto& s) -> auto& { return s.controls.orbit_center; });
   visit({"controls", "orbit"}, "speed", [](auto& s) -> auto& { return s.controls.orbit_speed; });
   visit({"controls", "orbit"}, "reverseHorizontal",

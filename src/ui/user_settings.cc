@@ -181,6 +181,16 @@ void UserSettings::setAppearance(int value) {
 
 void UserSettings::setShowFaults(bool value) { Set(settings_.show_faults, value); }
 
+void UserSettings::setViewStyle(int value) {
+  if (value >= 0 && value <= static_cast<int>(ViewStyle::kXray)) {
+    Set(settings_.view_style, static_cast<ViewStyle>(value));
+  }
+}
+
+void UserSettings::setOrthographic(bool value) {
+  Set(settings_.projection, value ? Projection::kOrthographic : Projection::kPerspective);
+}
+
 void UserSettings::setOrbitCenter(int value) {
   if (value >= 0 && value <= static_cast<int>(OrbitCenter::kView)) {
     Set(settings_.controls.orbit_center, static_cast<OrbitCenter>(value));

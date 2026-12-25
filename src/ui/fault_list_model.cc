@@ -2,6 +2,7 @@
 
 #include <QLocale>
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <span>
 
@@ -16,6 +17,14 @@ Bounds BoundsOf(std::span<const Vec3f> points, const Matrix4& world) {
   for (const Vec3f& point : points) {
     const Vec3d p = world.TransformPoint(ToDouble(point));
     result = result.MergedWith({p, p});
+  }
+  return result;
+}
+
+Bounds BoundsOf(std::span<const std::array<Vec3f, 2>> lines, const Matrix4& world) {
+  Bounds result = BoundsOf(lines.front(), world);
+  for (const std::array<Vec3f, 2>& line : lines) {
+    result = result.MergedWith(BoundsOf(line, world));
   }
   return result;
 }
@@ -106,12 +115,15 @@ void FaultListModel::AddPart(const Part& part, const Matrix4& world, const MeshR
     add(tr("%L1 smaller holes").arg(report.holes.size() - kMaxHoles));
   }
   if (!report.crowded_edges.empty()) {
-    std::vector<Vec3f> points;
-    for (const auto& edge : report.crowded_edges) {
-      points.insert(points.end(), edge.begin(), edge.end());
-    }
     add(tr("Edges with more than two faces: %L1").arg(report.crowded_edges.size()),
-        BoundsOf(points, world));
+        BoundsOf(report.crowded_edges, world));
+  }
+  if (report.crossings && !report.crossings->lines.empty()) {
+    const std::vector<std::array<Vec3f, 2>>& lines = report.crossings->lines;
+    add((report.crossings->has_more ? tr("Pairs of faces that cross each other: more than %L1")
+                                    : tr("Pairs of faces that cross each other: %L1"))
+            .arg(lines.size()),
+        BoundsOf(lines, world));
   }
   const Bounds whole = part.mesh->bounds().Transformed(world);
   if (report.misfacing_edges > 0) {

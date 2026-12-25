@@ -8,7 +8,7 @@ layout(std140, binding = 0) uniform Block {
     mat4 clipFromModel;
     mat4 viewFromModel;
     vec4 color;
-    vec4 viewSize;
+    vec4 view;
 };
 
 void main() {
@@ -17,11 +17,11 @@ void main() {
     // The direction on the screen. Nothing sensible can be said if an end is behind the camera.
     vec2 along = vec2(1.0, 0.0);
     if (start.w > 0.0 && end.w > 0.0) {
-        vec2 difference = (end.xy / end.w - start.xy / start.w) * viewSize.xy;
+        vec2 difference = (end.xy / end.w - start.xy / start.w) * view.xy;
         if (length(difference) > 0.001)
             along = normalize(difference);
     }
     vec2 moved = along * offset.x + vec2(-along.y, along.x) * offset.y;
     // Clip space is 2 wide and 2 high.
-    gl_Position = start + vec4(moved * 2.0 / viewSize.xy * start.w, 0.0, 0.0);
+    gl_Position = start + vec4(moved * 2.0 / view.xy * start.w, 0.0, 0.0);
 }

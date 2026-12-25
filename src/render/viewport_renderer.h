@@ -11,6 +11,7 @@
 #include "core/document/document.h"
 #include "core/geometry/mesh_check.h"
 #include "core/view/camera.h"
+#include "core/view/view_style.h"
 
 namespace mulciber {
 
@@ -25,8 +26,11 @@ struct ViewportFrame {
   QColor grid_color;
   QColor object_color;  // For parts without a color of their own.
   QColor selection_color;
+  QColor edge_color;  // Of the triangles, if `style` shows them.
   QColor hole_color;
   QColor crowded_edge_color;
+  QColor crossing_color;
+  ViewStyle style = ViewStyle::kShaded;
   Selection selection;
   std::shared_ptr<const MeshReports> reports;  // Null if faults aren't to be shown.
   float pixels_per_point = 1;                  // On screens with more pixels, lines need more.

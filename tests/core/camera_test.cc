@@ -111,6 +111,79 @@ TEST(CameraTest, OrbitStopsAtTheTop) {
   EXPECT_EQ(camera.elevation_degrees, 90);
 }
 
+Camera Orthographic() {
+  Camera camera = Tilted();
+  camera.projection = Projection::kOrthographic;
+  return camera;
+}
+
+// Where a point lands in an orthographic view, from the matrix and from Seen(), which must agree.
+ViewPoint SeenOrthographic(const Camera& camera, const Vec3d& point) {
+  const Vec3d in_view = camera.ViewMatrix().TransformPoint(point);
+  const Vec3d clip = camera.ProjectionMatrix(1.5, 300).TransformPoint(in_view);
+  EXPECT_LE(std::abs(clip.z), 1);
+  const ViewPoint seen = camera.Seen(in_view, 1.5).value_or(ViewPoint{-1, -1});
+  EXPECT_NEAR(seen.x, (clip.x + 1) / 2, 1e-9);
+  EXPECT_NEAR(seen.y, (1 - clip.y) / 2, 1e-9);
+  return seen;
+}
+
+TEST(CameraTest, OrthographicShowsTheTargetPlaneAsLargeAsPerspective) {
+  const Camera camera = Orthographic();
+  const Camera perspective = Tilted();
+  // To the right, in the plane of the target.
+  const Matrix4 world = camera.ViewMatrix().Inverse().value_or(Matrix4());
+  const Vec3d beside = camera.target + world.TransformVector({30, 0, 0});
+  const ViewPoint seen = SeenOrthographic(camera, beside);
+  EXPECT_NEAR(2 * seen.x - 1, Project(perspective, 1.5, 100, beside).x, 1e-9);
+  // Farther away, but not smaller.
+  const ViewPoint far = SeenOrthographic(camera, beside + world.TransformVector({0, 0, -90}));
+  EXPECT_NEAR(far.x, seen.x, 1e-9);
+  // Nearer than where the camera would be, and still seen.
+  const ViewPoint near = SeenOrthographic(camera, beside + world.TransformVector({0, 0, 250}));
+  EXPECT_NEAR(near.x, seen.x, 1e-9);
+}
+
+TEST(CameraTest, OrthographicMovementsKeepTheAnchorUnderThePointer) {
+  Camera camera = Orthographic();
+  const ViewPoint before = SeenOrthographic(camera, kAnchor);
+  const Ray ray = camera.RayThrough(before.x, before.y, 1.5);
+  EXPECT_NEAR(Length(Cross(kAnchor - ray.origin, ray.direction)), 0, 1e-6);
+  EXPECT_GT(Dot(kAnchor - ray.origin, ray.direction), 0);
+
+  camera.Orbit(25, -10, kAnchor);
+  camera.Zoom(1.7, kAnchor);
+  ViewPoint after = SeenOrthographic(camera, kAnchor);
+  EXPECT_NEAR(after.x, before.x, 1e-9);
+  EXPECT_NEAR(after.y, before.y, 1e-9);
+  camera.Pan(0.25, 0.1, 1.5, kAnchor);
+  after = SeenOrthographic(camera, kAnchor);
+  EXPECT_NEAR(after.x, before.x + 0.25, 1e-9);
+  EXPECT_NEAR(after.y, before.y + 0.1, 1e-9);
+}
+
+TEST(CameraTest, OrthographicFitShowsTheWholeBox) {
+  const Bounds bounds{{10, 20, 0}, {110, 60, 30}};
+  Camera camera = Orthographic();
+  camera.FitTo(bounds, 1.5);
+  for (const Vec3d& corner :
+       {bounds.minimum, bounds.maximum, Vec3d{10, 60, 30}, Vec3d{110, 20, 0}}) {
+    const ViewPoint seen = SeenOrthographic(camera, corner);
+    EXPECT_TRUE(seen.x >= 0 && seen.x <= 1 && seen.y >= 0 && seen.y <= 1);
+  }
+}
+
+TEST(CameraTest, FindsThePointAtTheDepthOfTheTarget) {
+  for (const Camera& camera : {Tilted(), Orthographic()}) {
+    const Vec3d point = camera.AtTargetDepth(camera.RayThrough(0.8, 0.3, 1.5));
+    const Vec3d in_view = camera.ViewMatrix().TransformPoint(point);
+    EXPECT_NEAR(in_view.z, -camera.distance_mm, 1e-6);
+    const ViewPoint seen = camera.Seen(in_view, 1.5).value_or(ViewPoint{});
+    EXPECT_NEAR(seen.x, 0.8, 1e-9);
+    EXPECT_NEAR(seen.y, 0.3, 1e-9);
+  }
+}
+
 TEST(PickTest, FindsTheNearestSurfaceOfMovedAndScaledParts) {
   Scene scene;
   Part part;

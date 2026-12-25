@@ -19,7 +19,9 @@ add_executable(
   core/document_test.cc
   core/input_map_test.cc
   core/libraries_test.cc
+  core/crossings_test.cc
   core/mesh_check_test.cc
+  core/mesh_edges_test.cc
   core/mesh_test.cc
   core/package_test.cc
   core/profile_test.cc

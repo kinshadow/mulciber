@@ -3,6 +3,8 @@
 
 #include <QObject>
 #include <QTimer>
+#include <atomic>
+#include <map>
 #include <memory>
 #include <set>
 
@@ -17,11 +19,13 @@ class MeshChecker : public QObject {
 
  public:
   explicit MeshChecker(QObject* parent = nullptr);
+  ~MeshChecker() override;
 
   // Starts checking what is new in `scene`, and forgets what is no longer in it.
   void Update(const Scene& scene);
 
-  // Never null, and never changes. A mesh that isn't in it wasn't checked yet.
+  // Never null, and never changes. A mesh that isn't in it wasn't checked yet. One whose report has
+  // no crossings is still being searched for them.
   const std::shared_ptr<const MeshReports>& reports() const { return reports_; }
 
  signals:
@@ -29,12 +33,17 @@ class MeshChecker : public QObject {
   void checked();
 
  private:
+  using Report = std::shared_ptr<const MeshReport>;
+  using StopFlag = std::shared_ptr<std::atomic_bool>;
+
+  void Start(const MeshPtr& mesh);
+  void Receive(const MeshPtr& mesh, const Report& report);
   void Publish();
 
   std::shared_ptr<const MeshReports> reports_ = std::make_shared<const MeshReports>();
-  MeshReports results_;       // Also has what wasn't published yet.
-  std::set<MeshPtr> wanted_;  // All meshes of the scene.
-  std::set<MeshPtr> running_;
+  MeshReports results_;                  // Also has what wasn't published yet.
+  std::set<MeshPtr> wanted_;             // All meshes of the scene.
+  std::map<MeshPtr, StopFlag> running_;  // Setting its flag ends a check.
   QTimer publish_timer_;  // So that a file with many small meshes doesn't cause as many updates.
 };
 

@@ -46,7 +46,17 @@ constexpr std::array kDefaults = {
     DefaultInput{action::kTop, "3"},
     DefaultInput{action::kBottom, "Shift+3"},
     DefaultInput{action::kIsometric, "4"},
+    DefaultInput{action::kSwitchProjection, "5"},
 };
+
+// Only in menus, until the user gives them inputs.
+constexpr std::array kWithoutDefaults = {action::kShaded, action::kEdges, action::kWireframe,
+                                         action::kXray};
+
+bool IsAction(std::string_view action) {
+  return std::ranges::find(kDefaults, action, &DefaultInput::action) != kDefaults.end() ||
+         std::ranges::find(kWithoutDefaults, action) != kWithoutDefaults.end();
+}
 
 constexpr std::array<std::string_view, 3> kHeldKeys = {"Ctrl", "Shift", "Alt"};
 constexpr std::array<std::string_view, 5> kButtons = {"Left", "Right", "Middle", "Back", "Forward"};
@@ -94,7 +104,7 @@ std::vector<std::string_view> SplitWords(std::string_view text) {
 InputMap::InputMap(const CustomInputs& custom) {
   // emplace() keeps what is there, so what is added first wins.
   for (const auto& [action, inputs] : custom) {
-    if (std::ranges::find(kDefaults, action, &DefaultInput::action) != kDefaults.end()) {
+    if (IsAction(action)) {
       for (const std::string& input : inputs) {
         actions_by_input_.emplace(input, action);
       }

@@ -9,6 +9,7 @@
 #include <variant>
 
 #include "core/document/document.h"
+#include "core/geometry/crossings.h"
 #include "core/geometry/mesh_check.h"
 #include "core/io/project_reader.h"
 #include "core/view/camera.h"
@@ -75,7 +76,15 @@ void Describe(const mulciber::LoadedProject& project) {
                 << " crowded and " << report.misfacing_edges << " misfacing edge(s), "
                 << report.duplicate_faces << " duplicate and " << report.flat_faces
                 << " flat face(s)" << (report.is_inside_out ? ", inside out" : "")
-                << "; checked in " << MillisecondsSince(start) << " ms\n";
+                << "; checked in " << MillisecondsSince(start) << " ms";
+      const Clock::time_point search_start = Clock::now();
+      mulciber::CrossingOptions options;
+      options.is_inside_out = report.is_inside_out;
+      if (const auto crossings = mulciber::FindCrossings(*part.mesh, options)) {
+        std::cout << "; " << (crossings->has_more ? "more than " : "") << crossings->lines.size()
+                  << " crossing(s), found in " << MillisecondsSince(search_start) << " ms";
+      }
+      std::cout << '\n';
     }
     for (const mulciber::Instance& instance : object.instances) {
       std::cout << "    on plate " << instance.plate + 1 << ": "

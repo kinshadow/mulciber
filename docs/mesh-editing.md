@@ -113,6 +113,7 @@ many**. That is a different fault with a different repair (RE8).
 | Inside of the hole | The back of the surface seen through it is striped, so an open model never looks solid |
 | Tiny or distant hole | A round marker with a number, always the same size on screen. Close ones join into one marker with a count |
 | Edge shared by too many | A solid thick line with a different marker |
+| Crossing surfaces | A thick line where they cross, in its own color. Surfaces that only touch aren't marked |
 | The part | A mark in the object list, and "Not closed: 3 holes" when selected, with **Show** and **Repair** |
 
 Shape and pattern carry the meaning as well as color (U8). With over 1,000 holes, only the largest

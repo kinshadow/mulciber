@@ -23,7 +23,9 @@ TEST(InputMapTest, CustomInputsReplaceTheDefaults) {
   const InputMap map({{"camera.pan", {"Right+Drag", "Alt+Left+Drag"}},
                       {"view.front", {}},
                       {"view.back", {"Alt+Left+Drag"}},
+                      {"view.xray", {"X"}},
                       {"from.a.newer.version", {"Z"}}});
+  EXPECT_EQ(map.ActionFor("X"), action::kXray);
   EXPECT_EQ(map.InputsFor(action::kPan), (std::vector<std::string>{"Alt+Left+Drag", "Right+Drag"}));
   EXPECT_FALSE(map.ActionFor("Middle+Drag").has_value());
   // Taken from orbiting, which keeps its others.

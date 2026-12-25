@@ -6,8 +6,9 @@ function(add_core_library name)
   set_project_warnings(${name})
 endfunction()
 
-add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/mesh.cc
-                 core/geometry/mesh_check.cc
+add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/crossings.cc
+                 core/geometry/joined_vertices.cc core/geometry/mesh.cc
+                 core/geometry/mesh_check.cc core/geometry/mesh_edges.cc
                  core/geometry/primitives.cc core/geometry/vector.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold)
 
@@ -29,7 +30,7 @@ target_link_libraries(
 add_core_library(mulciber_profile core/profile/profile.cc)
 target_link_libraries(
   mulciber_profile
-  PUBLIC mulciber_input
+  PUBLIC mulciber_input mulciber_view
   PRIVATE fast_float mulciber_io pugixml)
 
 # render/: the only place that uses QRhi.

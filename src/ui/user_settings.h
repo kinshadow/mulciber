@@ -25,6 +25,9 @@ class UserSettings : public QObject {
   // A number from mulciber::Appearance.
   Q_PROPERTY(int appearance READ appearance WRITE setAppearance NOTIFY changed)
   Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
+  // A number from mulciber::ViewStyle.
+  Q_PROPERTY(int viewStyle READ viewStyle WRITE setViewStyle NOTIFY changed)
+  Q_PROPERTY(bool orthographic READ orthographic WRITE setOrthographic NOTIFY changed)
   // A number from mulciber::OrbitCenter.
   Q_PROPERTY(int orbitCenter READ orbitCenter WRITE setOrbitCenter NOTIFY changed)
   Q_PROPERTY(double orbitSpeed READ orbitSpeed WRITE setOrbitSpeed NOTIFY changed)
@@ -73,6 +76,10 @@ class UserSettings : public QObject {
   bool usesOwnPalette() const { return uses_own_palette_; }
   bool showFaults() const { return settings_.show_faults; }
   void setShowFaults(bool value);
+  int viewStyle() const { return static_cast<int>(settings_.view_style); }
+  void setViewStyle(int value);
+  bool orthographic() const { return settings_.projection == Projection::kOrthographic; }
+  void setOrthographic(bool value);
   int orbitCenter() const { return static_cast<int>(settings_.controls.orbit_center); }
   void setOrbitCenter(int value);
   double orbitSpeed() const { return settings_.controls.orbit_speed; }

@@ -34,8 +34,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(QColor gridColor MEMBER grid_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor objectColor MEMBER object_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor selectionColor MEMBER selection_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor edgeColor MEMBER edge_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor holeColor MEMBER hole_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor crowdedEdgeColor MEMBER crowded_edge_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor crossingColor MEMBER crossing_color_ NOTIFY colorsChanged)
   Q_PROPERTY(bool showFaults MEMBER show_faults_ NOTIFY showFaultsChanged)
   // The box that is being dragged to select what is in it. Empty if there is none.
   Q_PROPERTY(QRectF selectionBox READ selectionBox NOTIFY selectionBoxChanged)
@@ -109,6 +111,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Zooms by `factor`, faster or slower if the user chose that.
   void Zoom(double factor, const Vec3d& anchor);
   void CameraChanged();
+  void SettingsChanged();
 
   QPointer<DocumentModel> document_;
   Camera camera_;
@@ -120,8 +123,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QColor grid_color_ = Qt::gray;
   QColor object_color_ = Qt::lightGray;
   QColor selection_color_ = Qt::blue;
+  QColor edge_color_ = Qt::black;
   QColor hole_color_ = Qt::red;
   QColor crowded_edge_color_ = Qt::magenta;
+  QColor crossing_color_ = Qt::cyan;
   bool show_faults_ = true;
 };
 

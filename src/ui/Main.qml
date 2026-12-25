@@ -312,6 +312,65 @@ ApplicationWindow {
         onTriggered: viewport.zoomToFit()
     }
 
+    ActionGroup {
+        id: styleGroup
+    }
+
+    // The numbers are those of ViewStyle in core/view/view_style.h.
+    Action {
+        id: shadedAction
+
+        text: qsTr("S&haded")
+        checkable: true
+        checked: UserSettings.viewStyle === 0
+        enabled: window.viewportAvailable
+        ActionGroup.group: styleGroup
+        onTriggered: viewport.trigger("view.shaded")
+    }
+
+    Action {
+        id: edgesAction
+
+        text: qsTr("Shaded with &Edges")
+        checkable: true
+        checked: UserSettings.viewStyle === 1
+        enabled: window.viewportAvailable
+        ActionGroup.group: styleGroup
+        onTriggered: viewport.trigger("view.edges")
+    }
+
+    Action {
+        id: wireframeAction
+
+        text: qsTr("&Wireframe")
+        checkable: true
+        checked: UserSettings.viewStyle === 2
+        enabled: window.viewportAvailable
+        ActionGroup.group: styleGroup
+        onTriggered: viewport.trigger("view.wireframe")
+    }
+
+    Action {
+        id: xrayAction
+
+        text: qsTr("&X-Ray")
+        checkable: true
+        checked: UserSettings.viewStyle === 3
+        enabled: window.viewportAvailable
+        ActionGroup.group: styleGroup
+        onTriggered: viewport.trigger("view.xray")
+    }
+
+    Action {
+        id: orthographicAction
+
+        text: qsTr("Orthogra&phic")
+        checkable: true
+        checked: UserSettings.orthographic
+        enabled: window.viewportAvailable
+        onTriggered: UserSettings.orthographic = checked
+    }
+
     Action {
         id: showFaultsAction
 
@@ -407,6 +466,23 @@ ApplicationWindow {
             }
             MenuItem {
                 action: showFaultsAction
+            }
+            MenuSeparator {}
+            MenuItem {
+                action: shadedAction
+            }
+            MenuItem {
+                action: edgesAction
+            }
+            MenuItem {
+                action: wireframeAction
+            }
+            MenuItem {
+                action: xrayAction
+            }
+            MenuSeparator {}
+            MenuItem {
+                action: orthographicAction
             }
             MenuSeparator {}
             ViewItem {
@@ -544,8 +620,10 @@ ApplicationWindow {
         document: documentModel
         showFaults: UserSettings.showFaults
         selectionColor: systemPalette.highlight
+        edgeColor: Qt.alpha(systemPalette.windowText, 0.6)
         holeColor: "#e00000"
         crowdedEdgeColor: "#c000c0"
+        crossingColor: "#00a8a8"
         backgroundColor: systemPalette.window
         gridColor: Qt.alpha(systemPalette.windowText, 0.35)
         objectColor: "#e08a3c"

@@ -2,6 +2,7 @@
 #define MULCIBER_CORE_PROFILE_SETTINGS_H_
 
 #include "core/input/input_map.h"
+#include "core/view/view_style.h"
 
 namespace mulciber {
 
@@ -32,6 +33,8 @@ inline constexpr double kMaximumSpeed = 10;
 struct Settings {
   Appearance appearance = Appearance::kSystem;
   bool show_faults = true;
+  ViewStyle view_style = ViewStyle::kShaded;
+  Projection projection = Projection::kPerspective;
   ControlSettings controls;
 
   friend bool operator==(const Settings&, const Settings&) = default;

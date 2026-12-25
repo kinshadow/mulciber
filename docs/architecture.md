@@ -99,7 +99,7 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 
 | Task | Approach |
 |---|---|
-| Checks (RE1) | Own; edge table, 0.1 s for 1.25 million triangles. Self-intersection with a bounding volume tree |
+| Checks (RE1) | Own; edge table, 0.1 s for 1.25 million triangles. Self-intersection with a bounding volume tree, 1 s, shown when it is ready |
 | Repair (RE3, AR) | Own modules, run as a script. If still not solid, offer to wrap: rebuild from a distance field, which loses detail and says so |
 | Simplify (ME1, AE8) | meshoptimizer, then check that it is still a solid |
 | Smooth (ME2, AE9) | Own; Taubin smoothing, which doesn't shrink the model |

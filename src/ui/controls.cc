@@ -53,13 +53,19 @@ Controls::Controls(QObject* parent) : QObject(parent) {
 
 QStringList Controls::viewActions() {
   QStringList result;
-  for (const std::string_view id :
-       {action::kOrbitLeft, action::kOrbitRight,     action::kOrbitUp,   action::kOrbitDown,
-        action::kPanLeft,   action::kPanRight,       action::kPanUp,     action::kPanDown,
-        action::kZoomIn,    action::kZoomOut,        action::kZoomToFit, action::kZoomToSelection,
-        action::kSelectAll, action::kClearSelection, action::kFront,     action::kBack,
-        action::kRight,     action::kLeft,           action::kTop,       action::kBottom,
-        action::kIsometric}) {
+  for (const std::string_view id : {action::kOrbitLeft, action::kOrbitRight,
+                                    action::kOrbitUp,   action::kOrbitDown,
+                                    action::kPanLeft,   action::kPanRight,
+                                    action::kPanUp,     action::kPanDown,
+                                    action::kZoomIn,    action::kZoomOut,
+                                    action::kZoomToFit, action::kZoomToSelection,
+                                    action::kSelectAll, action::kClearSelection,
+                                    action::kFront,     action::kBack,
+                                    action::kRight,     action::kLeft,
+                                    action::kTop,       action::kBottom,
+                                    action::kIsometric, action::kSwitchProjection,
+                                    action::kShaded,    action::kEdges,
+                                    action::kWireframe, action::kXray}) {
     result.append(QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size())));
   }
   return result;

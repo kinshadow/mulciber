@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="dark" />
-  <view showFaults="false" />
+  <view showFaults="false" style="wireframe" projection="orthographic" />
   <controls>
     <orbit center="pointer" speed="1.25" reverseHorizontal="true" reverseVertical="true" />
     <pan speed="0.5" reverse="true" />

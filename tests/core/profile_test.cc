@@ -74,6 +74,8 @@ class ProfileTest : public testing::Test {
 Settings AllChanged() {
   return {.appearance = Appearance::kDark,
           .show_faults = false,
+          .view_style = ViewStyle::kWireframe,
+          .projection = Projection::kOrthographic,
           .controls = {.orbit_center = OrbitCenter::kPointer,
                        .orbit_speed = 1.25,
                        .pan_speed = 0.5,
