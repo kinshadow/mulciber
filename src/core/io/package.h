@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -35,6 +36,9 @@ class Package {
     std::uint64_t unpacked_bytes = std::uint64_t{16} << 30;
   };
 
+  // Names and contents, in the order of the file.
+  using NewParts = std::vector<std::pair<std::string, std::string>>;
+
   // New contents for parts, by name. Nothing removes the part.
   using Changes = std::map<std::string, std::optional<std::string>, std::less<>>;
 
@@ -44,6 +48,10 @@ class Package {
   [[nodiscard]] static std::variant<Package, PackageError> Open(const std::filesystem::path& path) {
     return Open(path, Limits{});
   }
+
+  // Writes a new package, in the same careful way as WriteCopy().
+  [[nodiscard]] static std::optional<PackageError> Create(const std::filesystem::path& destination,
+                                                          const NewParts& parts);
 
   Package(Package&& other) noexcept;
   Package& operator=(Package&& other) noexcept;

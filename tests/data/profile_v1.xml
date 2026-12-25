@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mulciberProfile version="1">
+  <general appearance="dark" />
+  <view showFaults="false" />
+  <controls>
+    <orbit center="pointer" speed="1.25" reverseHorizontal="true" reverseVertical="true" />
+    <pan speed="0.5" reverse="true" />
+    <zoom speed="2" reverse="true" />
+    <action id="camera.pan">
+      <input>Alt+Left+Drag</input>
+      <input>Middle+Drag</input>
+    </action>
+    <action id="view.isometric" />
+  </controls>
+</mulciberProfile>

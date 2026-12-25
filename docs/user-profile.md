@@ -39,39 +39,56 @@ chose it, with buttons to show the file and to copy its path.
 The right column belongs to one computer, or changes without the user deciding it. It is kept in the
 app's local data folder, and losing it does no harm.
 
+These work now, and are defined in [`profile.xsd`](profile.xsd):
+
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
-  <general units="mm" appearance="system" language="system"/>
-  <snapping distance="1" angle="15"/>
-  <controls preset="mulciber">
-    <orbit center="selection-then-pointer" speed="1.2" reverseVertical="false"/>
+  <general appearance="system" />
+  <view showFaults="true" />
+  <controls>
+    <orbit center="selection-then-pointer" speed="1.2" reverseVertical="false" />
+    <pan speed="1" reverse="false" />
+    <zoom speed="1" reverse="false" />
     <action id="camera.pan">
       <input>Middle+Drag</input>
-      <input>Space+Left+Drag</input>
+      <input>Alt+Left+Drag</input>
     </action>
-    <action id="view.isolate"/>  <!-- No input -->
+    <action id="view.isometric" /> <!-- No input -->
   </controls>
+</mulciberProfile>
+```
+
+These come with the features that need them:
+
+```xml
+  <general units="mm" language="system" />
+  <snapping distance="1" angle="15" />
+  <controls preset="mulciber" />
   <repair memoryLimitMiB="4096" showProgress="true">
     <script name="My scans">
-      <step operation="stitch" version="1" distance="0.05"/>
-      <step operation="fill_holes" version="1" method="curved"/>
+      <step operation="stitch" version="1" distance="0.05" />
+      <step operation="fill_holes" version="1" method="curved" />
     </script>
   </repair>
   <slicer>
     <path os="windows">C:\Program Files\Bambu Studio\bambu-studio.exe</path>
   </slicer>
   <plugins>
-    <plugin id="io.github.example.foo" enabled="true"/>
+    <plugin id="io.github.example.foo" enabled="true" />
   </plugins>
-  <updates check="true" channel="stable"/>
-</mulciberProfile>
+  <updates check="true" channel="stable" />
 ```
 
+- Until the Controls page can change inputs (M2), they can be changed in the file, while Mulciber is
+  closed. The IDs of actions are in `src/core/input/input_map.h`.
+- If an input is given to an action, it is taken from the action that has it by default. If two
+  actions in the file have the same one, the first by ID gets it.
+- Only what was changed is written, so a new profile is nearly empty.
 - UTF-8, with a decimal point whatever the system's language, and lengths in millimeters (F3).
 - `Ctrl` in an input means Command on macOS, so that one file fits all systems.
-- `version` rises when the layout changes. The layout is defined in `docs/profile.xsd`, written with
-  the code in M1.
+- `version` rises when the layout changes. `tests/data/profile_v1.xml` has every
+  setting of version 1, and later versions must still read it.
 
 ## Reading
 
@@ -79,19 +96,20 @@ app's local data folder, and losing it does no harm.
 - **Unknown elements** are kept and written back. A profile shared with a newer version of Mulciber
   then loses nothing.
 - **An older version** is updated when next saved, and a copy of the old file is kept.
-- **A damaged file** is never overwritten. It is renamed, the last good copy is used, and the user
-  is told.
+- **A damaged file** is never overwritten. It is renamed to `profile.xml.damaged`, the earlier copy
+  is used, and the user is told.
 - **What doesn't fit this computer** stays in the file and isn't used: a missing plugin, a slicer
   that isn't there, or a memory limit larger than the memory.
 - DTDs and external entities are refused (SC3).
 
 ## Writing
 
-- The whole file is written beside the old one, then replaces it. One earlier copy is kept.
+- The whole file is written beside the old one, then replaces it. One earlier copy is kept,
+  as `profile.xml.bak`. Deleting `profile.xml` gives the defaults again; the copy isn't used then.
 - If the file changed on disk since it was read, by another window or a sync service, only the
   settings changed here are applied to the new version. If both changed the same one, the latest
   wins.
-- Changes made to the file by others are noticed and used without a restart.
+- From M2, changes made to the file by others are noticed and used without a restart.
 - A read-only file works. The settings window says that changes last until the app closes.
 
 ## Sharing

@@ -10,6 +10,8 @@
 #include <system_error>
 #include <utility>
 
+#include "core/io/replacement_file.h"
+
 namespace mulciber {
 namespace {
 
@@ -62,6 +64,37 @@ class ZipWriter {
   mz_zip_archive zip_{};
   bool valid_ = false;
 };
+
+// Writes a package beside `destination`, reads it back, and then puts it in place. `add_parts` gets
+// a ZipWriter and returns false if it fails.
+template <typename AddParts>
+std::optional<PackageError> WriteChecked(const std::filesystem::path& destination,
+                                         const AddParts& add_parts) {
+  ReplacementFile replacement(destination);
+  {
+    std::ofstream file(replacement.path(), std::ios::binary | std::ios::trunc);
+    if (!file) {
+      return PackageError::kCannotWrite;
+    }
+    ZipWriter writer(file);
+    if (!writer.valid() || !add_parts(writer) || !writer.Finish() || !file.flush()) {
+      return PackageError::kCannotWrite;
+    }
+  }
+  {
+    std::variant<Package, PackageError> written = Package::Open(replacement.path());
+    if (!std::holds_alternative<Package>(written)) {
+      return PackageError::kCannotWrite;
+    }
+    auto& package = std::get<Package>(written);
+    if (!std::ranges::all_of(package.part_names(), [&package](const std::string& name) {
+          return package.Read(name).has_value();
+        })) {
+      return PackageError::kDamaged;
+    }
+  }
+  return replacement.Commit() ? std::nullopt : std::optional(PackageError::kCannotWrite);
+}
 
 }  // namespace
 
@@ -209,37 +242,24 @@ std::uint64_t Package::UnpackedSize(std::string_view name) {
              : 0;
 }
 
+std::optional<PackageError> Package::Create(const std::filesystem::path& destination,
+                                            const NewParts& parts) {
+  if (!std::ranges::all_of(parts, [](const auto& part) { return IsSafePartName(part.first); })) {
+    return PackageError::kUnsafeName;
+  }
+  return WriteChecked(destination, [&parts](ZipWriter& writer) {
+    return std::ranges::all_of(
+        parts, [&writer](const auto& part) { return writer.Add(part.first, part.second); });
+  });
+}
+
 std::optional<PackageError> Package::WriteCopy(const std::filesystem::path& destination,
                                                const Changes& changes) {
-  for (const auto& [name, contents] : changes) {
-    if (!IsSafePartName(name)) {
-      return PackageError::kUnsafeName;
-    }
+  if (!std::ranges::all_of(changes,
+                           [](const auto& change) { return IsSafePartName(change.first); })) {
+    return PackageError::kUnsafeName;
   }
-  std::filesystem::path temporary = destination;
-  temporary += ".tmp";
-  // Declared before the file, so that the file is closed when it is removed.
-  struct RemoveOnFailure {
-    const std::filesystem::path& path;
-    bool keep = false;
-    ~RemoveOnFailure() {
-      if (!keep) {
-        std::error_code ignored;
-        std::filesystem::remove(path, ignored);
-      }
-    }
-  } cleanup{temporary};
-
-  {
-    std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-    if (!file) {
-      cleanup.keep = true;  // Not ours to remove.
-      return PackageError::kCannotWrite;
-    }
-    ZipWriter writer(file);
-    if (!writer.valid()) {
-      return PackageError::kCannotWrite;
-    }
+  return WriteChecked(destination, [&](ZipWriter& writer) {
     // Changed parts keep their place, since some readers want certain parts first.
     for (const std::string& name : impl_->names) {
       const auto change = changes.find(name);
@@ -247,38 +267,14 @@ std::optional<PackageError> Package::WriteCopy(const std::filesystem::path& dest
                                ? writer.Copy(impl_->zip, impl_->indices.find(name)->second)
                                : !change->second || writer.Add(name, *change->second);
       if (!written) {
-        return PackageError::kCannotWrite;
+        return false;
       }
     }
-    for (const auto& [name, contents] : changes) {
-      if (contents && !impl_->indices.contains(name) && !writer.Add(name, *contents)) {
-        return PackageError::kCannotWrite;
-      }
-    }
-    if (!writer.Finish() || !file.flush()) {
-      return PackageError::kCannotWrite;
-    }
-  }
-
-  {
-    std::variant<Package, PackageError> written = Open(temporary);
-    if (!std::holds_alternative<Package>(written)) {
-      return PackageError::kCannotWrite;
-    }
-    auto& package = std::get<Package>(written);
-    if (!std::ranges::all_of(package.part_names(), [&package](const std::string& name) {
-          return package.Read(name).has_value();
-        })) {
-      return PackageError::kDamaged;
-    }
-  }
-  std::error_code error;
-  std::filesystem::rename(temporary, destination, error);
-  if (error) {
-    return PackageError::kCannotWrite;
-  }
-  cleanup.keep = true;
-  return std::nullopt;
+    return std::ranges::all_of(changes, [&](const auto& change) {
+      return !change.second || impl_->indices.contains(change.first) ||
+             writer.Add(change.first, *change.second);
+    });
+  });
 }
 
 }  // namespace mulciber

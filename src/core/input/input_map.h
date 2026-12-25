@@ -1,6 +1,7 @@
 #ifndef MULCIBER_CORE_INPUT_INPUT_MAP_H_
 #define MULCIBER_CORE_INPUT_INPUT_MAP_H_
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -43,12 +44,21 @@ inline constexpr std::string_view kClearSelection = "select.clear";
 
 }  // namespace action
 
+// The inputs that the user chose, by action. An action with an empty list has no input.
+using CustomInputs = std::map<std::string, std::vector<std::string>, std::less<>>;
+
+// Puts an input that a person wrote, such as "shift + ctrl+left+drag", in the form that InputMap
+// uses. Nothing if it can't be an input. Names of keys aren't checked.
+[[nodiscard]] std::optional<std::string> NormalizeInput(std::string_view text);
+
 // Which input starts which action. An input is text such as "Ctrl+Left", "Shift+Right+Drag",
 // "Left+Click", "Wheel", "Pinch" or "TwoFingers", with held keys in the order Ctrl, Shift, Alt.
 class InputMap {
  public:
-  // The defaults in docs/ui.md.
-  InputMap();
+  // The defaults in docs/ui.md, except for the actions in `custom`, which have only the inputs
+  // given there. If those are the default of another action, they are taken from it. If two actions
+  // in `custom` have the same input, the first by ID gets it. Unknown actions are ignored.
+  explicit InputMap(const CustomInputs& custom = {});
 
   // The action for an input, or nothing.
   std::optional<std::string_view> ActionFor(std::string_view input) const;

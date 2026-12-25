@@ -405,6 +405,9 @@ LoadedProject Loader::Load() {
 
   LoadedProject result;
   const auto application = root.metadata.find("Application");
+  if (application != root.metadata.end()) {
+    result.is_own_project = IsOwnProject(application->second, package_.part_names());
+  }
   if (application != root.metadata.end() && application->second.starts_with(kBambuApplication)) {
     result.is_bambu_project = true;
     // Such as "02.07.01.02".
@@ -487,11 +490,15 @@ Kind KindFor(PackageError error) {
 std::variant<LoadedProject, LoadError> LoadProject(const std::filesystem::path& path,
                                                    LoadProgress& progress) {
   try {
+    // From before reading, so that a change while reading is noticed when saving.
+    const std::optional<FileStamp> stamp = FileStamp::Of(path);
     std::variant<Package, PackageError> package = Package::Open(path);
     if (!std::holds_alternative<Package>(package)) {
       return LoadError{KindFor(std::get<PackageError>(package)), {}};
     }
-    return Loader(std::get<Package>(package), progress).Load();
+    LoadedProject project = Loader(std::get<Package>(package), progress).Load();
+    project.stamp = stamp.value_or(FileStamp{});
+    return project;
   } catch (const LoadFailure& failure) {
     return failure.error();
   } catch (const std::bad_alloc&) {

@@ -1,0 +1,2 @@
+# Compared byte for byte in tests.
+tests/data/*.xml text eol=lf

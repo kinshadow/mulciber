@@ -25,7 +25,52 @@ ApplicationWindow {
     minimumWidth: 960
     minimumHeight: 600
     visible: true
-    title: documentModel.fileName === "" ? Application.displayName : qsTr("%1 – %2").arg(documentModel.fileName).arg(Application.displayName)
+    // Without this, controls would keep the colors of the system.
+    palette.window: UserSettings.usesOwnPalette ? systemPalette.window : undefined
+    palette.active.windowText: UserSettings.usesOwnPalette ? systemPalette.windowText : undefined
+    palette.inactive.windowText: UserSettings.usesOwnPalette ? systemPalette.windowText : undefined
+    palette.base: UserSettings.usesOwnPalette ? systemPalette.base : undefined
+    palette.active.text: UserSettings.usesOwnPalette ? systemPalette.text : undefined
+    palette.inactive.text: UserSettings.usesOwnPalette ? systemPalette.text : undefined
+    palette.button: UserSettings.usesOwnPalette ? systemPalette.button : undefined
+    palette.active.buttonText: UserSettings.usesOwnPalette ? systemPalette.buttonText : undefined
+    palette.inactive.buttonText: UserSettings.usesOwnPalette ? systemPalette.buttonText : undefined
+    palette.highlight: UserSettings.usesOwnPalette ? systemPalette.highlight : undefined
+    palette.highlightedText: UserSettings.usesOwnPalette ? systemPalette.highlightedText : undefined
+    palette.placeholderText: UserSettings.usesOwnPalette ? systemPalette.placeholderText : undefined
+    palette.light: UserSettings.usesOwnPalette ? systemPalette.light : undefined
+    palette.midlight: UserSettings.usesOwnPalette ? systemPalette.midlight : undefined
+    palette.mid: UserSettings.usesOwnPalette ? systemPalette.mid : undefined
+    palette.dark: UserSettings.usesOwnPalette ? systemPalette.dark : undefined
+    palette.shadow: UserSettings.usesOwnPalette ? systemPalette.shadow : undefined
+    palette.disabled.windowText: UserSettings.usesOwnPalette ? systemPalette.placeholderText : undefined
+    palette.disabled.text: UserSettings.usesOwnPalette ? systemPalette.placeholderText : undefined
+    palette.disabled.buttonText: UserSettings.usesOwnPalette ? systemPalette.placeholderText : undefined
+
+    title: {
+        if (documentModel.fileName === "" && !documentModel.hasChanges)
+            return Application.displayName;
+        const name = documentModel.fileName === "" ? qsTr("Untitled") : documentModel.fileName;
+        return qsTr("%1 – %2").arg(documentModel.hasChanges ? name + "*" : name).arg(Application.displayName);
+    }
+    onClosing: close => {
+        if (benchmarkTriangles === 0 && !mayClose && (documentModel.hasChanges || isSaving)) {
+            close.accepted = false;
+            window.askThen(() => {
+                mayClose = true;
+                window.close();
+            });
+        }
+    }
+
+    // True once the user has answered the question about unsaved changes.
+    property bool mayClose: false
+
+    // What to do after saving, or null.
+    property var afterSaving: null
+
+    readonly property bool isSaving: documentModel.savingName !== ""
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -37,22 +82,56 @@ ApplicationWindow {
             documentModel.open(initialFile);
     }
 
-    function openAfterAsking(file: url) {
-        if (documentModel.hasChanges) {
-            discardDialog.file = file;
-            discardDialog.open();
+    // Calls `next`, which removes what is open. If that would lose changes, asks first.
+    function askThen(next: var) {
+        if (isSaving) {
+            // Asks later if something was changed meanwhile.
+            afterSaving = next;
+        } else if (documentModel.hasChanges) {
+            changesDialog.next = next;
+            changesDialog.open();
         } else {
-            documentModel.open(file);
+            next();
         }
+    }
+
+    function openAfterAsking(file: url) {
+        askThen(() => documentModel.open(file));
+    }
+
+    function save() {
+        if (documentModel.fileName === "")
+            saveAs();
+        else
+            documentModel.save();
+    }
+
+    function saveAs() {
+        if (documentModel.fileName !== "")
+            saveDialog.selectedFile = documentModel.fileUrl;
+        saveDialog.open();
+    }
+
+    function showMessage(title: string, message: string) {
+        messageDialog.title = title;
+        messageDialog.message = message;
+        messageDialog.open();
     }
 
     DocumentModel {
         id: documentModel
 
         onOpened: notice => noticeBar.text = notice
-        onOpenFailed: message => {
-            errorDialog.message = message;
-            errorDialog.open();
+        onOpenFailed: message => window.showMessage(qsTr("The file wasn't opened"), message)
+        onSaved: {
+            const next = window.afterSaving;
+            window.afterSaving = null;
+            if (next)
+                window.askThen(next);
+        }
+        onSaveFailed: message => {
+            window.afterSaving = null;
+            window.showMessage(qsTr("The file wasn't saved"), message);
         }
     }
 
@@ -63,8 +142,8 @@ ApplicationWindow {
         Shortcut {
             required property string modelData
 
-            sequences: Controls.shortcuts(modelData)
-            enabled: window.viewportAvailable && !errorDialog.visible && !discardDialog.visible && (modelData !== "select.clear" || documentModel.selectedCount > 0)
+            sequences: Controls.shortcuts[modelData]
+            enabled: window.viewportAvailable && !window.hasOpenDialog && (modelData !== "select.clear" || documentModel.selectedCount > 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -76,45 +155,73 @@ ApplicationWindow {
         onAccepted: window.openAfterAsking(selectedFile)
     }
 
+    FileDialog {
+        id: saveDialog
+
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "3mf"
+        nameFilters: [qsTr("3MF files (*.3mf)")]
+        onAccepted: documentModel.saveAs(selectedFile)
+        onRejected: window.afterSaving = null
+    }
+
     Dialog {
-        id: discardDialog
+        id: changesDialog
 
-        property url file
+        property var next: null
 
+        objectName: "changesDialog"
         anchors.centerIn: Overlay.overlay
-        width: 400
+        width: 460
         modal: true
-        title: qsTr("Discard your changes?")
-        standardButtons: Dialog.Discard | Dialog.Cancel
+        title: documentModel.canSave ? qsTr("Save your changes?") : qsTr("Discard your changes?")
+        standardButtons: documentModel.canSave ? Dialog.Save | Dialog.Discard | Dialog.Cancel : Dialog.Discard | Dialog.Cancel
+        onAccepted: {
+            window.afterSaving = next;
+            window.save();
+        }
         onDiscarded: {
+            const action = next;
             close();
-            documentModel.open(file);
+            action();
         }
 
         Label {
             width: parent.width
             wrapMode: Text.Wrap
-            text: qsTr("Opening another file removes what you have added. It can't be saved yet.")
+            text: documentModel.canSave ? qsTr("Otherwise they are lost.") : documentModel.objectCount === 0 ? qsTr("They are lost if you go on.") : qsTr("They are lost if you go on. Mulciber can't save changes to files from other programs yet.")
         }
     }
 
     Dialog {
-        id: errorDialog
+        id: messageDialog
 
         property string message
 
-        objectName: "errorDialog"
+        objectName: "messageDialog"
         anchors.centerIn: Overlay.overlay
         width: 460
         modal: true
-        title: qsTr("The file wasn't opened")
         standardButtons: Dialog.Ok
 
         Label {
             width: parent.width
             wrapMode: Text.Wrap
-            text: errorDialog.message
+            text: messageDialog.message
         }
+    }
+
+    SettingsDialog {
+        id: settingsDialog
+
+        objectName: "settingsDialog"
+    }
+
+    ProfileProblemDialog {
+        id: profileProblemDialog
+
+        objectName: "profileProblemDialog"
+        visible: UserSettings.problem !== ""
     }
 
     ViewportBenchmark {
@@ -126,11 +233,40 @@ ApplicationWindow {
     }
 
     Action {
+        id: newAction
+
+        text: qsTr("&New")
+        shortcut: StandardKey.New
+        enabled: !window.hasOpenDialog && !window.isSaving
+        onTriggered: window.askThen(() => documentModel.clear())
+    }
+
+    Action {
         id: openAction
 
         text: qsTr("&Open…")
         shortcut: StandardKey.Open
+        enabled: !window.hasOpenDialog && !window.isSaving
         onTriggered: openDialog.open()
+    }
+
+    Action {
+        id: saveAction
+
+        text: qsTr("&Save")
+        shortcut: StandardKey.Save
+        enabled: !window.hasOpenDialog && !window.isSaving && documentModel.objectCount > 0
+        onTriggered: window.save()
+    }
+
+    Action {
+        id: saveAsAction
+
+        text: qsTr("Save &As…")
+        // StandardKey.SaveAs has no key on Windows.
+        shortcut: "Ctrl+Shift+S"
+        enabled: saveAction.enabled
+        onTriggered: window.saveAs()
     }
 
     Action {
@@ -159,6 +295,16 @@ ApplicationWindow {
     }
 
     Action {
+        id: settingsAction
+
+        text: qsTr("&Settings…")
+        // StandardKey.Preferences has no key on Windows.
+        shortcut: "Ctrl+,"
+        enabled: !window.hasOpenDialog
+        onTriggered: settingsDialog.open()
+    }
+
+    Action {
         id: zoomToFitAction
 
         text: qsTr("&Zoom to Fit")
@@ -171,7 +317,8 @@ ApplicationWindow {
 
         text: qsTr("Show F&aults")
         checkable: true
-        checked: true
+        checked: UserSettings.showFaults
+        onTriggered: UserSettings.showFaults = checked
     }
 
     Action {
@@ -179,7 +326,7 @@ ApplicationWindow {
 
         text: qsTr("&Quit")
         shortcut: StandardKey.Quit
-        onTriggered: Qt.quit()
+        onTriggered: window.close()
     }
 
     component ViewItem: MenuItem {
@@ -195,7 +342,17 @@ ApplicationWindow {
             title: qsTr("&File")
 
             MenuItem {
+                action: newAction
+            }
+            MenuItem {
                 action: openAction
+            }
+            MenuSeparator {}
+            MenuItem {
+                action: saveAction
+            }
+            MenuItem {
+                action: saveAsAction
             }
             MenuSeparator {}
             MenuItem {
@@ -222,6 +379,10 @@ ApplicationWindow {
                 text: qsTr("&Clear Selection")
                 actionId: "select.clear"
                 view: viewport
+            }
+            MenuSeparator {}
+            MenuItem {
+                action: settingsAction
             }
         }
 
@@ -295,6 +456,10 @@ ApplicationWindow {
                 text: qsTr("Open")
             }
             ToolButton {
+                objectName: "saveButton"
+                action: saveAction
+            }
+            ToolButton {
                 objectName: "addBoxButton"
                 action: addBoxAction
             }
@@ -331,6 +496,8 @@ ApplicationWindow {
                         return benchmark.report;
                     if (window.benchmarkTriangles > 0)
                         return qsTr("Measuring…");
+                    if (window.isSaving)
+                        return qsTr("Saving %1…").arg(documentModel.savingName);
                     return qsTr("Objects: %1 · Triangles: %2").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0));
                 }
             }
@@ -375,7 +542,7 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         visible: window.viewportAvailable
         document: documentModel
-        showFaults: showFaultsAction.checked
+        showFaults: UserSettings.showFaults
         selectionColor: systemPalette.highlight
         holeColor: "#e00000"
         crowdedEdgeColor: "#c000c0"
@@ -455,11 +622,21 @@ ApplicationWindow {
         id: noticeBar
 
         property string text
+        property string settingsText: UserSettings.notice
 
+        objectName: "noticeBar"
         anchors.left: viewport.left
         anchors.right: viewport.right
         anchors.top: parent.top
-        visible: text !== ""
+        visible: text !== "" || settingsText !== ""
+
+        Connections {
+            target: UserSettings
+
+            function onStateChanged() {
+                noticeBar.settingsText = UserSettings.notice;
+            }
+        }
 
         RowLayout {
             anchors.fill: parent
@@ -467,11 +644,14 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: noticeBar.text
+                text: [noticeBar.text, noticeBar.settingsText].filter(text => text !== "").join("\n")
             }
             Button {
                 text: qsTr("Close")
-                onClicked: noticeBar.text = ""
+                onClicked: {
+                    noticeBar.text = "";
+                    noticeBar.settingsText = "";
+                }
             }
         }
     }

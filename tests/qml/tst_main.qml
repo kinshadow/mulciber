@@ -31,7 +31,7 @@ TestCase {
         const model = (findChild(window, "viewport") as Viewport).document;
         model.addBox();
         model.open(Qt.resolvedUrl("tst_main.qml"));
-        const dialog = findChild(window, "errorDialog");
+        const dialog = findChild(window, "messageDialog");
         tryCompare(dialog, "opened", true);
         verify(dialog.message.includes("tst_main.qml"));
         // What was open is still there.
@@ -56,5 +56,133 @@ TestCase {
         mouseClick(list.itemAtIndex(0), 20, 10, Qt.LeftButton, Qt.ControlModifier);
         compare(model.selectedCount, 2);
         compare(faults.count, 1);
+    }
+
+    SignalSpy {
+        id: savedSpy
+
+        signalName: "saved"
+    }
+
+    SignalSpy {
+        id: saveFailedSpy
+
+        signalName: "saveFailed"
+    }
+
+    function watch(model) {
+        for (const spy of [savedSpy, saveFailedSpy]) {
+            spy.target = model;
+            spy.clear();
+        }
+    }
+
+    function test_a_new_document_can_be_saved_changed_and_opened_again() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const file = testFiles.url("模型 é #1.3mf");
+        watch(model);
+        model.addBox();
+        verify(window.title.includes("*"));
+        model.saveAs(file);
+        tryCompare(savedSpy, "count", 1);
+        compare(model.fileName, "模型 é #1.3mf");
+        compare(model.fileUrl, file);
+        verify(!model.hasChanges);
+        verify(!window.title.includes("*"));
+
+        model.addBox();
+        verify(model.hasChanges);
+        model.undo();
+        verify(!model.hasChanges);
+        model.redo();
+        model.save();
+        tryCompare(savedSpy, "count", 2);
+
+        model.clear();
+        compare(model.objectCount, 0);
+        compare(model.fileName, "");
+        model.open(file);
+        tryCompare(model, "objectCount", 2);
+        model.addBox();
+        verify(model.canSave);
+    }
+
+    function test_another_programs_file_is_saved_as_an_exact_copy_or_not_at_all() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const original = Qt.resolvedUrl("../data/painted_and_open.3mf");
+        const copy = testFiles.url("copy.3mf");
+        watch(model);
+        model.open(original);
+        tryCompare(model, "objectCount", 2);
+        model.saveAs(copy);
+        tryCompare(savedSpy, "count", 1);
+        verify(testFiles.read(original).byteLength > 0);
+        verify(Qt.btoa(testFiles.read(copy)) === Qt.btoa(testFiles.read(original)));
+
+        model.addBox();
+        verify(!model.canSave);
+        model.save();
+        compare(saveFailedSpy.count, 1);
+        tryCompare(findChild(window, "messageDialog"), "opened", true);
+        verify(Qt.btoa(testFiles.read(copy)) === Qt.btoa(testFiles.read(original)));
+    }
+
+    function test_does_not_replace_a_file_that_another_program_changed() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const file = testFiles.url("changed.3mf");
+        watch(model);
+        model.addBox();
+        model.saveAs(file);
+        tryCompare(savedSpy, "count", 1);
+        testFiles.write(file, "from another program");
+        model.addBox();
+        model.save();
+        compare(saveFailedSpy.count, 1);
+        compare(String(testFiles.read(file)), "from another program");
+        verify(model.hasChanges);
+    }
+
+    function test_asks_before_changes_are_lost() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const dialog = findChild(window, "changesDialog");
+        const file = testFiles.url("asked.3mf");
+        watch(model);
+        model.addBox();
+        model.saveAs(file);
+        tryCompare(savedSpy, "count", 1);
+        model.addBox();
+
+        window.close();
+        tryCompare(dialog, "opened", true);
+        verify(window.visible);
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        verify(window.visible);
+        verify(model.hasChanges);
+
+        // Saves first, and then closes.
+        window.close();
+        tryCompare(dialog, "opened", true);
+        dialog.accept();
+        tryCompare(window, "visible", false);
+        compare(savedSpy.count, 2);
+        verify(!model.hasChanges);
+    }
+
+    function test_changes_can_be_discarded() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const dialog = findChild(window, "changesDialog");
+        model.addBox();
+        window.openAfterAsking(Qt.resolvedUrl("../data/painted_and_open.3mf"));
+        tryCompare(dialog, "opened", true);
+        compare(model.objectCount, 1);
+        dialog.discarded();
+        tryCompare(model, "objectCount", 2);
+        verify(!model.hasChanges);
     }
 }

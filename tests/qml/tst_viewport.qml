@@ -137,7 +137,7 @@ TestCase {
         view.trigger("camera.orbit_left");
         compare(view.azimuth, 105);
         verify(Controls.viewActions.includes("view.right"));
-        compare(Controls.shortcuts("view.right"), ["2"]);
+        compare(Controls.shortcuts["view.right"], ["2"]);
     }
 
     Component {

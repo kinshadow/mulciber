@@ -8,6 +8,9 @@
 #include <QUrl>
 #include <chrono>
 #include <iostream>
+#include <optional>
+
+#include "ui/user_settings.h"
 
 namespace {
 
@@ -54,8 +57,14 @@ int main(int argc, char** argv) {
   const QCommandLineOption benchmark(
       "benchmark", "Measure how fast a sphere with this many triangles is drawn.", "triangles");
   parser.addOption(benchmark);
+  const QCommandLineOption profile("profile", "Use this file, or folder, for the user's settings.",
+                                   "path");
+  parser.addOption(profile);
   parser.addPositionalArgument("file", "3MF file to open.", "[file]");
   parser.process(app);
+
+  mulciber::UserSettings::Instance().OpenAtStart(
+      parser.isSet(profile) ? std::optional(parser.value(profile)) : std::nullopt);
 
   QQmlApplicationEngine engine;
   if (parser.isSet(benchmark)) {

@@ -19,11 +19,18 @@ add_core_library(mulciber_input core/input/input_map.cc)
 add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc core/view/pick.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 
-add_core_library(mulciber_io core/io/model_parser.cc core/io/package.cc core/io/project_reader.cc)
+add_core_library(mulciber_io core/io/model_parser.cc core/io/package.cc core/io/project_reader.cc
+                 core/io/project_writer.cc core/io/replacement_file.cc)
 target_link_libraries(
   mulciber_io
   PUBLIC mulciber_document
   PRIVATE expat fast_float miniz nlohmann_json::nlohmann_json pugixml)
+
+add_core_library(mulciber_profile core/profile/profile.cc)
+target_link_libraries(
+  mulciber_profile
+  PUBLIC mulciber_input
+  PRIVATE fast_float mulciber_io pugixml)
 
 # render/: the only place that uses QRhi.
 qt_add_library(mulciber_render STATIC render/viewport_renderer.cc render/viewport_renderer.h)
@@ -57,7 +64,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml)
+set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/SettingsDialog.qml)
 set(UI_SOURCES
     ui/controls.cc
     ui/controls.h
@@ -69,6 +76,8 @@ set(UI_SOURCES
     ui/mesh_checker.h
     ui/object_list_model.cc
     ui/object_list_model.h
+    ui/user_settings.cc
+    ui/user_settings.h
     ui/viewport.cc
     ui/viewport.h
     ui/viewport_benchmark.cc
@@ -80,7 +89,7 @@ qt_add_qml_module(
   OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/App
   QML_FILES ${UI_QML_FILES}
   SOURCES ${UI_SOURCES})
-target_link_libraries(mulciber_ui PUBLIC mulciber_document mulciber_input mulciber_io mulciber_render
+target_link_libraries(mulciber_ui PUBLIC mulciber_document mulciber_input mulciber_io mulciber_profile mulciber_render
                                          Qt6::Quick)
 target_include_directories(mulciber_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 

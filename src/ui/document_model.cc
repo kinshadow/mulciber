@@ -1,5 +1,6 @@
 #include "document_model.h"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QFuture>
 #include <QPromise>
@@ -65,6 +66,31 @@ QString Describe(const LoadError& error, const QString& name) {
                    .arg(name, detail);
 }
 
+QString ToQString(const std::filesystem::path& path) {
+  return QString::fromStdU16String(path.generic_u16string());
+}
+
+QString Describe(SaveError error, const QString& name) {
+  switch (error) {
+    case SaveError::kOriginalChanged:
+      return DocumentModel::tr(
+                 "Another program changed or removed “%1” after it was opened here. Open it again, "
+                 "or save under another name.")
+          .arg(name);
+    case SaveError::kOutOfMemory:
+      return DocumentModel::tr(
+                 "There isn't enough memory to save “%1”. Close other programs and try again.")
+          .arg(name);
+    case SaveError::kCannotWrite:
+      break;
+  }
+  return DocumentModel::tr(
+             "“%1” can't be written. Check that the disk has space, that you may change files in "
+             "this folder, and that no other program has the file open. An older file with this "
+             "name is unchanged.")
+      .arg(name);
+}
+
 QString NoticeFor(const LoadedProject& project) {
   return project.is_from_newer_version
              ? DocumentModel::tr(
@@ -75,7 +101,7 @@ QString NoticeFor(const LoadedProject& project) {
 
 }  // namespace
 
-DocumentModel::DocumentModel(QObject* parent) : QObject(parent) {
+DocumentModel::DocumentModel(QObject* parent) : QObject(parent), saved_scene_(scene()) {
   constexpr int kProgressIntervalMs = 100;
   progress_timer_.setInterval(kProgressIntervalMs);
   connect(&progress_timer_, &QTimer::timeout, this, &DocumentModel::loadingProgressChanged);
@@ -94,6 +120,9 @@ double DocumentModel::loadingProgress() const { return progress_ ? progress_->fr
 void DocumentModel::open(const QUrl& file) {
   using Result = std::variant<LoadedProject, LoadError>;
 
+  if (!saving_name_.isEmpty()) {
+    return;
+  }
   cancelOpening();
   const QFileInfo info(file.toLocalFile());
   if (!file.isLocalFile()) {
@@ -105,20 +134,19 @@ void DocumentModel::open(const QUrl& file) {
   progress_timer_.start();
   emit loadingNameChanged();
 
+  const std::filesystem::path path = info.filesystemAbsoluteFilePath();
   auto promise = std::make_shared<QPromise<Result>>();
-  promise->future().then(
-      this, [this, progress = progress_, name = loading_name_](QFuture<Result> future) {
-        // Another file may have been chosen since.
-        if (progress == progress_) {
-          FinishOpening(name, future.takeResult());
-        }
-      });
+  promise->future().then(this, [this, progress = progress_, path](QFuture<Result> future) {
+    // Another file may have been chosen since.
+    if (progress == progress_) {
+      FinishOpening(path, future.takeResult());
+    }
+  });
   promise->start();
-  QThreadPool::globalInstance()->start(
-      [promise, progress = progress_, path = info.filesystemAbsoluteFilePath()] {
-        promise->addResult(LoadProject(path, *progress));
-        promise->finish();
-      });
+  QThreadPool::globalInstance()->start([promise, progress = progress_, path] {
+    promise->addResult(LoadProject(path, *progress));
+    promise->finish();
+  });
 }
 
 void DocumentModel::cancelOpening() {
@@ -132,22 +160,121 @@ void DocumentModel::cancelOpening() {
   emit loadingNameChanged();
 }
 
-void DocumentModel::FinishOpening(const QString& name,
+void DocumentModel::FinishOpening(const std::filesystem::path& path,
                                   std::variant<LoadedProject, LoadError> result) {
   progress_.reset();
   progress_timer_.stop();
   loading_name_.clear();
   emit loadingNameChanged();
   if (const auto* error = std::get_if<LoadError>(&result)) {
-    emit openFailed(Describe(*error, name));
+    emit openFailed(Describe(*error, ToQString(path.filename())));
     return;
   }
   auto& project = std::get<LoadedProject>(result);
   const QString notice = NoticeFor(project);
   document_.Reset(std::move(project.scene));
-  file_name_ = name;
+  path_ = path;
+  stamp_ = project.stamp;
+  saved_scene_ = scene();
+  can_rewrite_ = project.is_own_project;
   SceneChanged();
   emit opened(notice);
+}
+
+QString DocumentModel::fileName() const { return ToQString(path_.filename()); }
+
+QUrl DocumentModel::fileUrl() const {
+  return path_.empty() ? QUrl() : QUrl::fromLocalFile(ToQString(path_));
+}
+
+void DocumentModel::clear() {
+  if (!saving_name_.isEmpty()) {
+    return;
+  }
+  cancelOpening();
+  document_.Reset({});
+  path_.clear();
+  stamp_.reset();
+  saved_scene_ = scene();
+  can_rewrite_ = true;
+  SceneChanged();
+}
+
+void DocumentModel::save() {
+  if (path_.empty() || !saving_name_.isEmpty()) {
+    return;
+  }
+  if (FileStamp::Of(path_) != stamp_) {
+    emit saveFailed(Describe(SaveError::kOriginalChanged, fileName()));
+  } else if (hasChanges()) {
+    StartSaving(path_);
+  } else {
+    emit saved();
+  }
+}
+
+void DocumentModel::saveAs(const QUrl& file) {
+  if (!saving_name_.isEmpty()) {
+    return;
+  }
+  if (!file.isLocalFile()) {
+    emit saveFailed(tr("Files can only be saved on this computer."));
+    return;
+  }
+  const std::filesystem::path path = QFileInfo(file.toLocalFile()).filesystemAbsoluteFilePath();
+  if (path == path_) {
+    save();
+  } else {
+    StartSaving(path);
+  }
+}
+
+void DocumentModel::StartSaving(const std::filesystem::path& path) {
+  if (scene()->objects.empty()) {
+    emit saveFailed(tr("There are no objects to save."));
+    return;
+  }
+  if (!canSave()) {
+    emit saveFailed(
+        tr("“%1” was made by another program and has changes. Mulciber can only save exact copies "
+           "of such files so far. Undo the changes to save it.")
+            .arg(fileName()));
+    return;
+  }
+  saving_name_ = ToQString(path.filename());
+  emit savingNameChanged();
+
+  auto promise = std::make_shared<QPromise<SaveResult>>();
+  promise->future().then(this, [this, path, scene = scene()](const SaveResult& result) {
+    FinishSaving(path, scene, result);
+  });
+  promise->start();
+  QThreadPool::globalInstance()->start(
+      [promise, path, scene = scene(), rewrite = can_rewrite_, original = path_,
+       stamp = stamp_.value_or(FileStamp{}),
+       version = QCoreApplication::applicationVersion().toStdString()] {
+        const auto error =
+            rewrite ? WriteProject(*scene, path, version) : CopyProject(original, stamp, path);
+        promise->addResult(SaveResult{error, FileStamp::Of(path)});
+        promise->finish();
+      });
+}
+
+void DocumentModel::FinishSaving(const std::filesystem::path& path, const ScenePtr& scene,
+                                 const SaveResult& result) {
+  const QString name = std::exchange(saving_name_, {});
+  emit savingNameChanged();
+  if (result.error) {
+    // What can't be written is the new file, but what may have changed is the original.
+    emit saveFailed(
+        Describe(*result.error, *result.error == SaveError::kOriginalChanged ? fileName() : name));
+    return;
+  }
+  path_ = path;
+  stamp_ = result.stamp;
+  saved_scene_ = scene;
+  emit changed();
+  emit saved();
 }
 
 int DocumentModel::objectCount() const {

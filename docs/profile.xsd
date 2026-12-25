@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The user profile, version 1. See user-profile.md. Every element and attribute except the version
+     may be left out. Mulciber also accepts and keeps what isn't listed here, which may come from a
+     newer version. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+  <xs:element name="mulciberProfile">
+    <xs:complexType>
+      <xs:all>
+        <xs:element name="general" minOccurs="0">
+          <xs:complexType>
+            <xs:attribute name="appearance" default="system">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="system"/>
+                  <xs:enumeration value="light"/>
+                  <xs:enumeration value="dark"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="view" minOccurs="0">
+          <xs:complexType>
+            <xs:attribute name="showFaults" type="YesOrNo" default="true"/>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="controls" type="Controls" minOccurs="0"/>
+      </xs:all>
+      <xs:attribute name="version" type="xs:positiveInteger" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:complexType name="Controls">
+    <xs:sequence>
+      <xs:element name="orbit" minOccurs="0">
+        <xs:complexType>
+          <!-- What the camera turns around. -->
+          <xs:attribute name="center" default="selection-then-pointer">
+            <xs:simpleType>
+              <xs:restriction base="xs:string">
+                <xs:enumeration value="selection-then-pointer"/>
+                <xs:enumeration value="pointer"/>
+                <xs:enumeration value="view"/>
+              </xs:restriction>
+            </xs:simpleType>
+          </xs:attribute>
+          <xs:attribute name="speed" type="Speed" default="1"/>
+          <xs:attribute name="reverseHorizontal" type="YesOrNo" default="false"/>
+          <xs:attribute name="reverseVertical" type="YesOrNo" default="false"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="pan" type="Movement" minOccurs="0"/>
+      <xs:element name="zoom" type="Movement" minOccurs="0"/>
+      <!-- The inputs of an action, in place of its defaults. Without any, it has none. -->
+      <xs:element name="action" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:sequence>
+            <!-- Any of Ctrl, Shift and Alt, then a key, Wheel, TwoFingers, Pinch, or a button (Left,
+                 Right, Middle, Back, Forward) with Click or Drag. Such as "Ctrl+Shift+Left+Drag".
+                 Ctrl is Command on macOS. -->
+            <xs:element name="input" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+          </xs:sequence>
+          <xs:attribute name="id" type="xs:string" use="required"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Movement">
+    <xs:attribute name="speed" type="Speed" default="1"/>
+    <xs:attribute name="reverse" type="YesOrNo" default="false"/>
+  </xs:complexType>
+
+  <xs:simpleType name="Speed">
+    <xs:restriction base="xs:double">
+      <xs:minInclusive value="0.1"/>
+      <xs:maxInclusive value="10"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="YesOrNo">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="true"/>
+      <xs:enumeration value="false"/>
+    </xs:restriction>
+  </xs:simpleType>
+</xs:schema>

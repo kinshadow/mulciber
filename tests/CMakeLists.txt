@@ -22,18 +22,31 @@ add_executable(
   core/mesh_check_test.cc
   core/mesh_test.cc
   core/package_test.cc
-  core/project_reader_test.cc)
+  core/profile_test.cc
+  core/project_reader_test.cc
+  core/project_writer_test.cc)
 target_link_libraries(
   mulciber_core_tests
   PRIVATE mulciber_document
           mulciber_input
           mulciber_io
+          mulciber_profile
           mulciber_view
           meshoptimizer
           miniz
           GTest::gtest_main)
+target_compile_definitions(mulciber_core_tests
+                           PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_project_warnings(mulciber_core_tests)
 gtest_discover_tests(mulciber_core_tests)
+
+# ProfileTest compares what is written with this file, so what is written fits the schema too.
+find_program(XMLLINT xmllint)
+if(XMLLINT)
+  add_test(NAME profile_schema
+           COMMAND ${XMLLINT} --noout --nonet --schema ${PROJECT_SOURCE_DIR}/docs/profile.xsd
+                   ${CMAKE_CURRENT_SOURCE_DIR}/data/profile_v1.xml)
+endif()
 
 # Runs every tests/qml/tst_*.qml in a real window.
 qt_add_executable(mulciber_ui_tests ui_test_main.cc)
@@ -47,3 +60,6 @@ add_test(NAME self_check COMMAND mulciber_desktop --self-check)
 set_tests_properties(
   self_check PROPERTIES PASS_REGULAR_EXPRESSION "started, (Software|OpenGL|Direct3D|Vulkan|Metal)")
 set_tests_properties(ui self_check PROPERTIES TIMEOUT 60)
+# Not the developer's own profile.
+set_tests_properties(self_check PROPERTIES ENVIRONMENT
+                                           "MULCIBER_PROFILE=${CMAKE_CURRENT_BINARY_DIR}")

@@ -1,0 +1,240 @@
+#include "core/io/project_writer.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <numbers>
+#include <optional>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "core/geometry/primitives.h"
+#include "core/io/project_reader.h"
+#include "core/io/replacement_file.h"
+
+#ifdef __linux__
+#include <sys/resource.h>
+
+#include <csignal>
+#endif
+
+namespace mulciber {
+namespace {
+
+namespace fs = std::filesystem;
+
+class ProjectWriterTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    folder_ =
+        fs::path(testing::TempDir()) /
+        ("writer_" + std::string(testing::UnitTest::GetInstance()->current_test_info()->name()));
+    fs::remove_all(folder_);
+    fs::create_directories(folder_);
+  }
+  void TearDown() override { fs::remove_all(folder_); }
+
+  fs::path WriteFile(const std::string& name, const std::string& contents) const {
+    fs::path path = folder_ / name;
+    std::ofstream(path, std::ios::binary) << contents;
+    return path;
+  }
+
+  static std::string ReadFile(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), {}};
+  }
+
+  std::size_t FileCount() const {
+    return static_cast<std::size_t>(
+        std::distance(fs::directory_iterator(folder_), fs::directory_iterator()));
+  }
+
+  const fs::path& folder() const { return folder_; }
+
+ private:
+  fs::path folder_;
+};
+
+Part MakePart(const std::string& name, MeshPtr mesh) {
+  Part part;
+  part.name = name;
+  part.mesh = std::move(mesh);
+  return part;
+}
+
+FileStamp MustStamp(const fs::path& path) {
+  const auto stamp = FileStamp::Of(path);
+  EXPECT_TRUE(stamp.has_value());
+  return stamp.value_or(FileStamp{});
+}
+
+Scene BoxScene() {
+  Scene scene;
+  scene.objects.push_back({ObjectId{1}, "Box", {MakePart("Box", MakeBox({20, 20, 20}))}, {{}}});
+  return scene;
+}
+
+LoadedProject MustLoad(const fs::path& path) {
+  LoadProgress progress;
+  auto result = LoadProject(path, progress);
+  if (const auto* error = std::get_if<LoadError>(&result)) {
+    ADD_FAILURE() << "error " << static_cast<int>(error->kind) << " " << error->detail;
+    return {};
+  }
+  return std::get<LoadedProject>(std::move(result));
+}
+
+TEST_F(ProjectWriterTest, ReadingGivesBackExactlyWhatWasWritten) {
+  Scene scene = BoxScene();
+  // Numbers that need every digit, and a name that needs escaping.
+  Matrix4 turned = Matrix4::Translation({1.0 / 3, -std::numbers::pi, 1e-9});
+  turned.at(0, 0) = 0.1;
+  turned.at(0, 1) = -1.0 / 7;
+  Part tilted = MakePart("a \"<b>\" & 'c' 模型", MakeSphere(7.3F, 12, 7));
+  tilted.transform = turned;
+  scene.objects.push_back({ObjectId{2},
+                           "Two parts",
+                           {tilted, MakePart("Plain", MakeBox({1, 2, 3}))},
+                           {{0, turned}, {0, Matrix4::Translation({50, 0, 0})}}});
+  // One part that is named differently from its object.
+  scene.objects.push_back({ObjectId{3}, "Outer", {MakePart("Inner", MakeBox({1, 1, 1}))}, {{}}});
+
+  const fs::path path = folder() / fs::path(u8"é 模型.3mf");
+  ASSERT_FALSE(WriteProject(scene, path, "1.2.3"));
+
+  const LoadedProject loaded = MustLoad(path);
+  EXPECT_TRUE(loaded.is_own_project);
+  EXPECT_FALSE(loaded.is_bambu_project);
+  EXPECT_EQ(loaded.stamp, FileStamp::Of(path));
+  ASSERT_EQ(loaded.scene.objects.size(), scene.objects.size());
+  for (std::size_t i = 0; i < scene.objects.size(); ++i) {
+    const Object& expected = scene.objects[i];
+    const Object& actual = loaded.scene.objects[i];
+    EXPECT_EQ(actual.name, expected.name);
+    EXPECT_EQ(actual.instances, expected.instances);
+    ASSERT_EQ(actual.parts.size(), expected.parts.size());
+    for (std::size_t j = 0; j < expected.parts.size(); ++j) {
+      EXPECT_EQ(actual.parts[j].name, expected.parts[j].name);
+      EXPECT_EQ(actual.parts[j].transform, expected.parts[j].transform);
+      const Mesh& mesh = *expected.parts[j].mesh;
+      const Mesh& read = *actual.parts[j].mesh;
+      EXPECT_TRUE(std::ranges::equal(read.vertices(), mesh.vertices()));
+      EXPECT_TRUE(std::ranges::equal(read.triangles(), mesh.triangles()));
+    }
+  }
+}
+
+TEST_F(ProjectWriterTest, OnlyItsOwnFilesCanBeWrittenAgain) {
+  const std::vector<std::string> parts = {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"};
+  EXPECT_TRUE(IsOwnProject("Mulciber-0.1.0", parts));
+  EXPECT_FALSE(IsOwnProject("BambuStudio-02.07.00.00", parts));
+  EXPECT_FALSE(IsOwnProject("", parts));
+  std::vector<std::string> more = parts;
+  more.emplace_back("Metadata/thumbnail.png");
+  EXPECT_FALSE(IsOwnProject("Mulciber-0.1.0", more));
+}
+
+TEST_F(ProjectWriterTest, ACopyIsTheSameByteForByte) {
+  const std::string contents("any\0bytes\r\n", 11);
+  const fs::path original = WriteFile("a.3mf", contents);
+  fs::permissions(original, fs::perms::owner_read);
+  const fs::path copy = folder() / "b.3mf";
+  ASSERT_FALSE(CopyProject(original, MustStamp(original), copy));
+  EXPECT_EQ(ReadFile(copy), contents);
+  EXPECT_NE(fs::status(copy).permissions() & fs::perms::owner_write, fs::perms::none);
+  EXPECT_EQ(FileCount(), 2U);
+  // Windows can't remove it otherwise.
+  fs::permissions(original, fs::perms::owner_all);
+}
+
+TEST_F(ProjectWriterTest, DoesNotCopyAFileThatWasChangedSinceItWasRead) {
+  const fs::path original = WriteFile("a.3mf", "old");
+  const FileStamp stamp = MustStamp(original);
+  const fs::path copy = WriteFile("b.3mf", "precious");
+  WriteFile("a.3mf", "newer");
+  EXPECT_EQ(CopyProject(original, stamp, copy), SaveError::kOriginalChanged);
+  fs::remove(original);
+  EXPECT_EQ(CopyProject(original, stamp, copy), SaveError::kOriginalChanged);
+  EXPECT_EQ(ReadFile(copy), "precious");
+  EXPECT_EQ(FileCount(), 1U);
+}
+
+TEST_F(ProjectWriterTest, AFailureLeavesTheOldFileAndNothingElse) {
+  // A folder can't be replaced with a file, and there is no folder for the other one.
+  fs::create_directory(folder() / "folder.3mf");
+  WriteFile("folder.3mf/inside", "precious");
+  EXPECT_EQ(WriteProject(BoxScene(), folder() / "folder.3mf", "1"), SaveError::kCannotWrite);
+  EXPECT_EQ(WriteProject(BoxScene(), folder() / "missing" / "a.3mf", "1"), SaveError::kCannotWrite);
+  EXPECT_EQ(ReadFile(folder() / "folder.3mf" / "inside"), "precious");
+  EXPECT_EQ(FileCount(), 1U);
+}
+
+#ifdef _WIN32
+TEST_F(ProjectWriterTest, AFileThatAnotherProgramHasOpenStaysAsItIs) {
+  const fs::path path = WriteFile("a.3mf", "precious");
+  {
+    const std::ifstream other_program(path);
+    EXPECT_EQ(WriteProject(BoxScene(), path, "1"), SaveError::kCannotWrite);
+  }
+  EXPECT_EQ(ReadFile(path), "precious");
+  EXPECT_EQ(FileCount(), 1U);
+}
+#endif
+
+#ifdef __linux__
+TEST_F(ProjectWriterTest, AFullDiskLeavesTheOldFileAsItIs) {
+  const fs::path path = WriteFile("a.3mf", "precious");
+  const fs::path original = WriteFile("b.3mf", std::string(100'000, 'x'));
+  Scene scene = BoxScene();
+  scene.objects[0].parts[0].mesh = MakeSphere(10, 100, 50);
+
+  // A limit on the size of files fails in the same place as a full disk.
+  rlimit old_limit{};
+  ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &old_limit), 0);
+  const auto old_handler = std::signal(SIGXFSZ, SIG_IGN);
+  const rlimit limit{4096, old_limit.rlim_max};
+  ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &limit), 0);
+  const auto written = WriteProject(scene, path, "1");
+  const auto copied = CopyProject(original, MustStamp(original), path);
+  setrlimit(RLIMIT_FSIZE, &old_limit);
+  std::signal(SIGXFSZ, old_handler);
+
+  EXPECT_EQ(written, SaveError::kCannotWrite);
+  EXPECT_EQ(copied, SaveError::kCannotWrite);
+  EXPECT_EQ(ReadFile(path), "precious");
+  EXPECT_EQ(FileCount(), 2U);
+}
+#endif
+
+TEST_F(ProjectWriterTest, ReplacingKeepsPermissionsLinksAndUnrelatedFiles) {
+  const fs::path path = WriteFile("a.3mf", "old");
+  WriteFile("a.3mf.tmp", "someone else's");
+  const fs::perms permissions = fs::perms::owner_read | fs::perms::owner_write;
+  fs::permissions(path, permissions);
+  const fs::perms before = fs::status(path).permissions();
+  fs::path link = folder() / "link.3mf";
+  std::error_code no_links;  // Windows needs a special right to make one.
+  fs::create_symlink(path, link, no_links);
+  if (no_links) {
+    link = path;
+  }
+
+  ReplacementFile file(link);
+  std::ofstream(file.path()) << "new";
+  ASSERT_TRUE(file.Commit());
+  EXPECT_EQ(ReadFile(path), "new");
+  EXPECT_EQ(fs::status(path).permissions(), before);
+  EXPECT_EQ(fs::is_symlink(link), !no_links);
+  EXPECT_EQ(ReadFile(folder() / "a.3mf.tmp"), "someone else's");
+}
+
+}  // namespace
+}  // namespace mulciber

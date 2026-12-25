@@ -1,0 +1,136 @@
+#ifndef MULCIBER_UI_USER_SETTINGS_H_
+#define MULCIBER_UI_USER_SETTINGS_H_
+
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+#include <QtQmlIntegration>
+#include <optional>
+
+#include "core/input/input_map.h"
+#include "core/profile/profile.h"
+
+class QJSEngine;
+class QQmlEngine;
+
+namespace mulciber {
+
+// The user's settings, for QML and for the rest of ui/. Until Open() is called, they are the
+// defaults and aren't saved. Changes are saved after a short pause, and when the app quits.
+class UserSettings : public QObject {
+  Q_OBJECT
+  QML_ELEMENT
+  QML_SINGLETON
+  // A number from mulciber::Appearance.
+  Q_PROPERTY(int appearance READ appearance WRITE setAppearance NOTIFY changed)
+  Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
+  // A number from mulciber::OrbitCenter.
+  Q_PROPERTY(int orbitCenter READ orbitCenter WRITE setOrbitCenter NOTIFY changed)
+  Q_PROPERTY(double orbitSpeed READ orbitSpeed WRITE setOrbitSpeed NOTIFY changed)
+  Q_PROPERTY(double panSpeed READ panSpeed WRITE setPanSpeed NOTIFY changed)
+  Q_PROPERTY(double zoomSpeed READ zoomSpeed WRITE setZoomSpeed NOTIFY changed)
+  Q_PROPERTY(bool reverseOrbitHorizontal READ reverseOrbitHorizontal WRITE setReverseOrbitHorizontal
+                 NOTIFY changed)
+  Q_PROPERTY(bool reverseOrbitVertical READ reverseOrbitVertical WRITE setReverseOrbitVertical
+                 NOTIFY changed)
+  Q_PROPERTY(bool reversePan READ reversePan WRITE setReversePan NOTIFY changed)
+  Q_PROPERTY(bool reverseZoom READ reverseZoom WRITE setReverseZoom NOTIFY changed)
+  // True if the application's palette was chosen here, because the system can't change its own.
+  // Controls don't follow that palette by themselves.
+  Q_PROPERTY(bool usesOwnPalette READ usesOwnPalette NOTIFY changed)
+
+  // The file in use, with the separators of the system. Empty if there is none.
+  Q_PROPERTY(QString path READ path NOTIFY stateChanged)
+  // Why it is this file.
+  Q_PROPERTY(QString pathReason READ pathReason NOTIFY stateChanged)
+  // Whether changes are saved, in words.
+  Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+  // Entries of the file that aren't understood.
+  Q_PROPERTY(QStringList notes READ notes NOTIFY stateChanged)
+  // Why the file can't be used, or empty. The user has to choose retry() or useDefaults().
+  Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)
+  // Something to tell the user once, or empty.
+  Q_PROPERTY(QString notice READ notice NOTIFY stateChanged)
+
+ public:
+  // Needs an application, which owns it.
+  static UserSettings& Instance();
+  // For the QML engine.
+  static UserSettings* create(QQmlEngine* engine, QJSEngine* script_engine);
+
+  // `command_line` is the path given there, if any. The other places are the usual ones.
+  void OpenAtStart(const std::optional<QString>& command_line);
+  void Open(ProfilePlaces places);
+  // Saves now what isn't saved yet.
+  void Flush();
+
+  const Settings& settings() const { return settings_; }
+  const InputMap& input_map() const { return input_map_; }
+
+  int appearance() const { return static_cast<int>(settings_.appearance); }
+  void setAppearance(int value);
+  bool usesOwnPalette() const { return uses_own_palette_; }
+  bool showFaults() const { return settings_.show_faults; }
+  void setShowFaults(bool value);
+  int orbitCenter() const { return static_cast<int>(settings_.controls.orbit_center); }
+  void setOrbitCenter(int value);
+  double orbitSpeed() const { return settings_.controls.orbit_speed; }
+  void setOrbitSpeed(double value);
+  double panSpeed() const { return settings_.controls.pan_speed; }
+  void setPanSpeed(double value);
+  double zoomSpeed() const { return settings_.controls.zoom_speed; }
+  void setZoomSpeed(double value);
+  bool reverseOrbitHorizontal() const { return settings_.controls.reverse_orbit_horizontal; }
+  void setReverseOrbitHorizontal(bool value);
+  bool reverseOrbitVertical() const { return settings_.controls.reverse_orbit_vertical; }
+  void setReverseOrbitVertical(bool value);
+  bool reversePan() const { return settings_.controls.reverse_pan; }
+  void setReversePan(bool value);
+  bool reverseZoom() const { return settings_.controls.reverse_zoom; }
+  void setReverseZoom(bool value);
+
+  QString path() const;
+  QString pathReason() const;
+  QString state() const;
+  QStringList notes() const;
+  QString problem() const;
+  QString notice() const { return notice_; }
+
+  // Looks for the file again, such as after a drive was plugged in.
+  Q_INVOKABLE void retry();
+  // Goes on with the defaults and saves nothing.
+  Q_INVOKABLE void useDefaults();
+  Q_INVOKABLE void showFile() const;
+  Q_INVOKABLE void copyPath() const;
+
+ signals:
+  void changed();
+  void inputsChanged();
+  void stateChanged();
+
+ private:
+  explicit UserSettings(QObject* parent);
+
+  // Changes a setting if `value` is different.
+  template <typename Value>
+  void Set(Value& setting, const Value& value);
+  // Uses what was read from the file.
+  void Use(const Profile& profile);
+  void ShowAppearance();
+
+  Settings settings_;
+  Settings saved_;  // What the file has, as far as this knows.
+  InputMap input_map_;
+  ProfilePlaces places_;
+  std::optional<ProfileLocation> location_;  // Nothing before Open().
+  bool saves_ = false;
+  bool uses_own_palette_ = false;
+  std::vector<ProfileNote> notes_;
+  QString notice_;
+  QTimer save_timer_;
+};
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_UI_USER_SETTINGS_H_

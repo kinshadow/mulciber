@@ -1,0 +1,42 @@
+#ifndef MULCIBER_CORE_PROFILE_SETTINGS_H_
+#define MULCIBER_CORE_PROFILE_SETTINGS_H_
+
+#include "core/input/input_map.h"
+
+namespace mulciber {
+
+enum class Appearance { kSystem, kLight, kDark };
+
+// What the camera turns around (VI10).
+enum class OrbitCenter { kSelectionThenPointer, kPointer, kView };
+
+struct ControlSettings {
+  OrbitCenter orbit_center = OrbitCenter::kSelectionThenPointer;
+  // From kMinimumSpeed to kMaximumSpeed. 1 is the usual one.
+  double orbit_speed = 1;
+  double pan_speed = 1;
+  double zoom_speed = 1;
+  bool reverse_orbit_horizontal = false;
+  bool reverse_orbit_vertical = false;
+  bool reverse_pan = false;
+  bool reverse_zoom = false;
+  CustomInputs inputs;
+
+  friend bool operator==(const ControlSettings&, const ControlSettings&) = default;
+};
+
+inline constexpr double kMinimumSpeed = 0.1;
+inline constexpr double kMaximumSpeed = 10;
+
+// Everything that the user can configure. The defaults are those of a new user.
+struct Settings {
+  Appearance appearance = Appearance::kSystem;
+  bool show_faults = true;
+  ControlSettings controls;
+
+  friend bool operator==(const Settings&, const Settings&) = default;
+};
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_CORE_PROFILE_SETTINGS_H_

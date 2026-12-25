@@ -4,12 +4,10 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
-#include <QVariantList>
+#include <QVariantMap>
 #include <QtQmlIntegration>
 #include <optional>
 #include <string_view>
-
-#include "core/input/input_map.h"
 
 class QWheelEvent;
 
@@ -23,14 +21,15 @@ class Controls : public QObject {
   QML_SINGLETON
   // All actions that happen once, rather than for as long as a button is held.
   Q_PROPERTY(QStringList viewActions READ viewActions CONSTANT)
+  // The list of shortcuts for each of them.
+  Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)
 
  public:
-  using QObject::QObject;
+  explicit Controls(QObject* parent = nullptr);
 
   static QStringList viewActions();
 
-  // The shortcuts of an action, for a Shortcut.
-  Q_INVOKABLE static QVariantList shortcuts(const QString& action);
+  static QVariantMap shortcuts();
 
   // The action for a click with the main button and the keys that are held now, or empty.
   Q_INVOKABLE static QString clickAction();
@@ -45,8 +44,8 @@ class Controls : public QObject {
   // True if the event comes from fingers on a trackpad, as far as the system tells.
   static bool IsTrackpad(const QWheelEvent& event);
 
- private:
-  static const InputMap& Map();
+ signals:
+  void shortcutsChanged();
 };
 
 }  // namespace mulciber

@@ -6,11 +6,14 @@
 #include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration>
+#include <filesystem>
 #include <memory>
+#include <optional>
 #include <variant>
 
 #include "core/document/document.h"
 #include "core/io/project_reader.h"
+#include "core/io/project_writer.h"
 #include "mesh_checker.h"
 
 namespace mulciber {
@@ -25,9 +28,16 @@ class DocumentModel : public QObject {
   Q_PROPERTY(QString undoName READ undoName NOTIFY changed)
   Q_PROPERTY(QString redoName READ redoName NOTIFY changed)
   // The name of the open file without its folder, or empty.
-  Q_PROPERTY(QString fileName READ fileName NOTIFY opened)
-  // True if opening another file would lose something.
+  Q_PROPERTY(QString fileName READ fileName NOTIFY changed)
+  // Empty if there is no file yet.
+  Q_PROPERTY(QUrl fileUrl READ fileUrl NOTIFY changed)
+  // True if closing the document would lose something.
   Q_PROPERTY(bool hasChanges READ hasChanges NOTIFY changed)
+  // False if there is nothing to save, or if saving would lose something. That is so after a change
+  // to another program's file, since only exact copies of those can be saved so far.
+  Q_PROPERTY(bool canSave READ canSave NOTIFY changed)
+  // The name of the file that is being saved, or empty.
+  Q_PROPERTY(QString savingName READ savingName NOTIFY savingNameChanged)
   // The name of the file that is being opened, or empty.
   Q_PROPERTY(QString loadingName READ loadingName NOTIFY loadingNameChanged)
   Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
@@ -55,15 +65,30 @@ class DocumentModel : public QObject {
   QString undoName() const;
   QString redoName() const;
 
-  QString fileName() const { return file_name_; }
-  bool hasChanges() const { return document_.undo_name().has_value(); }
+  QString fileName() const;
+  QUrl fileUrl() const;
+  // Undoing back to what was saved counts as no change.
+  bool hasChanges() const { return scene() != saved_scene_; }
+  bool canSave() const { return !scene()->objects.empty() && (can_rewrite_ || !hasChanges()); }
+  QString savingName() const { return saving_name_; }
   QString loadingName() const { return loading_name_; }
   double loadingProgress() const;
 
   // Opens a 3MF file in the background, in place of everything. Emits opened() or openFailed().
-  // If a file is already being opened, that is canceled.
+  // If a file is already being opened, that is canceled. Does nothing while something is being
+  // saved.
   Q_INVOKABLE void open(const QUrl& file);
   Q_INVOKABLE void cancelOpening();
+
+  // Starts again with nothing. Doesn't ask. Does nothing while something is being saved.
+  Q_INVOKABLE void clear();
+
+  // Save in the background, and emit saved() or saveFailed(). What is changed meanwhile isn't
+  // saved, and still counts as a change. Do nothing while something is being saved.
+  // save() needs a file. If another program changed the file, it fails instead of replacing it.
+  Q_INVOKABLE void save();
+  // Replaces the file if it exists.
+  Q_INVOKABLE void saveAs(const QUrl& file);
 
   // Adds a 20 mm cube to the right of what is there.
   Q_INVOKABLE void addBox();
@@ -81,17 +106,36 @@ class DocumentModel : public QObject {
   void opened(const QString& notice);
   void openFailed(const QString& message);
   void loadingNameChanged();
+  void savingNameChanged();
+  void saved();
+  void saveFailed(const QString& message);
   void loadingProgressChanged();
 
  private:
   void SceneChanged();
   void Add(const QString& name, MeshPtr mesh);
-  void FinishOpening(const QString& name, std::variant<LoadedProject, LoadError> result);
+  void FinishOpening(const std::filesystem::path& path,
+                     std::variant<LoadedProject, LoadError> result);
+  void StartSaving(const std::filesystem::path& path);
+
+  // What the thread that saves gives back.
+  struct SaveResult {
+    std::optional<SaveError> error;
+    std::optional<FileStamp> stamp;  // Of the new file.
+  };
+  void FinishSaving(const std::filesystem::path& path, const ScenePtr& scene,
+                    const SaveResult& result);
 
   Document document_;
   Selection selection_;
   MeshChecker checker_;
-  QString file_name_;
+  std::filesystem::path path_;      // Empty if there is no file yet.
+  std::optional<FileStamp> stamp_;  // Of the file at path_, when it was read or written.
+  // The scene that the file at path_ has. At first, the empty one.
+  ScenePtr saved_scene_;
+  // True if WriteProject() can write everything that the document has.
+  bool can_rewrite_ = true;
+  QString saving_name_;
   QString loading_name_;
   std::shared_ptr<LoadProgress> progress_;  // Null unless a file is being opened.
   QTimer progress_timer_;

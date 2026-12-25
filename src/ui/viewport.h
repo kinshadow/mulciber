@@ -95,7 +95,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Vec3d PointAt(const QPointF& position) const;
   // PointAt(), remembered while the pointer stays there, since looking for it takes time.
   Vec3d AnchorAt(const QPointF& position);
-  // What an action turns around or moves with. The middle of the selection for orbiting (VI10).
+  // What an action turns around or moves with. For orbiting, the user chooses (VI10).
   Vec3d AnchorFor(std::string_view action, const QPointF& position);
   void Click(const Press& press);
   void SetSelectionBox(const QRectF& box);
@@ -103,7 +103,11 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Ray RayAt(const QPointF& position) const;
   // What the camera turns around when no pointer is used.
   Vec3d MiddleOfView() const;
-  void Move(std::string_view action, const QPointF& change, const Vec3d& anchor);
+  // Movement of a pointer or a wheel, which the user may have reversed.
+  void MoveByPointer(std::string_view action, const QPointF& change, const Vec3d& anchor);
+  void Move(std::string_view action, const QPointF& distance, const Vec3d& anchor);
+  // Zooms by `factor`, faster or slower if the user chose that.
+  void Zoom(double factor, const Vec3d& anchor);
   void CameraChanged();
 
   QPointer<DocumentModel> document_;

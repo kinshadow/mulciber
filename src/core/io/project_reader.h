@@ -7,6 +7,7 @@
 
 #include "core/document/document.h"
 #include "core/io/load_error.h"
+#include "core/io/project_writer.h"
 
 namespace mulciber {
 
@@ -19,7 +20,10 @@ struct LoadProgress {
 struct LoadedProject {
   Scene scene;  // The objects have no IDs yet. Has at least one object.
   bool is_bambu_project = false;
+  // Written by Mulciber itself, and holds nothing that WriteProject() would lose.
+  bool is_own_project = false;
   bool is_from_newer_version = false;  // Of Bambu Studio than Mulciber was tested with.
+  FileStamp stamp;
 };
 
 // Reads a 3MF file, with the names, roles, filaments and plates of a Bambu Studio project if it is

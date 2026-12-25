@@ -5,6 +5,9 @@
 #include <QWheelEvent>
 #include <string>
 
+#include "core/input/input_map.h"
+#include "user_settings.h"
+
 namespace mulciber {
 namespace {
 
@@ -39,11 +42,13 @@ std::string ButtonName(Qt::MouseButton button) {
   }
 }
 
+const InputMap& Map() { return UserSettings::Instance().input_map(); }
+
 }  // namespace
 
-const InputMap& Controls::Map() {
-  static const InputMap map;
-  return map;
+Controls::Controls(QObject* parent) : QObject(parent) {
+  connect(&UserSettings::Instance(), &UserSettings::inputsChanged, this,
+          &Controls::shortcutsChanged);
 }
 
 QStringList Controls::viewActions() {
@@ -60,10 +65,14 @@ QStringList Controls::viewActions() {
   return result;
 }
 
-QVariantList Controls::shortcuts(const QString& action) {
-  QVariantList result;
-  for (const std::string& input : Map().InputsFor(action.toStdString())) {
-    result.append(QString::fromStdString(input));
+QVariantMap Controls::shortcuts() {
+  QVariantMap result;
+  for (const QString& action : viewActions()) {
+    QVariantList inputs;
+    for (const std::string& input : Map().InputsFor(action.toStdString())) {
+      inputs.append(QString::fromStdString(input));
+    }
+    result.insert(action, inputs);
   }
   return result;
 }

@@ -35,6 +35,13 @@ The document holds on to the original package. On saving:
 3. An unknown package part is copied, with its relationships and content type.
 4. A package part that the edit made wrong is removed, by the rules below.
 
+**Until M2**, only the first and simplest case works: a file that wasn't changed is copied as a
+whole. Changes to a file from another program can't be saved, and the app says so. A file that
+Mulciber wrote itself, with nothing added by another program, is always written again.
+
+The original isn't kept open, since that would stop other programs from replacing it on Windows. Its
+size and time are compared when saving. If they differ, nothing is written (see DO6).
+
 ### Data that Mulciber adds
 
 Primitive sizes and text settings (PR3, ME7) go in `Metadata/mulciber.json`, linked by a

@@ -1,0 +1,248 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Changes take effect at once.
+Dialog {
+    id: dialog
+
+    anchors.centerIn: Overlay.overlay
+    width: 580
+    height: 440
+    modal: true
+    title: qsTr("Settings")
+    standardButtons: Dialog.Close
+
+    component SpeedRow: RowLayout {
+        id: speedRow
+
+        required property string name
+        required property double speed
+
+        signal chosen(double speed)
+
+        spacing: 12
+
+        Label {
+            Layout.preferredWidth: 60
+            text: speedRow.name
+        }
+        Slider {
+            Layout.fillWidth: true
+            // In steps of a quarter of a doubling, so that 1 is in the middle.
+            from: -2
+            to: 2
+            stepSize: 0.25
+            snapMode: Slider.SnapAlways
+            value: Math.log2(speedRow.speed)
+            onMoved: speedRow.chosen(Math.round(Math.pow(2, value) * 100) / 100)
+            Accessible.name: speedRow.name
+        }
+        Label {
+            Layout.preferredWidth: 50
+            horizontalAlignment: Text.AlignRight
+            text: qsTr("%1×").arg(speedRow.speed.toLocaleString(Qt.locale(), "f", 2))
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 12
+
+        TabBar {
+            id: tabs
+
+            objectName: "settingsTabs"
+            Layout.fillWidth: true
+
+            TabButton {
+                text: qsTr("Appearance")
+            }
+            TabButton {
+                text: qsTr("Controls")
+            }
+            TabButton {
+                text: qsTr("Profile")
+            }
+        }
+
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: tabs.currentIndex
+
+            ColumnLayout {
+                spacing: 12
+
+                RowLayout {
+                    spacing: 12
+
+                    Label {
+                        text: qsTr("Colors")
+                    }
+                    ComboBox {
+                        objectName: "appearanceBox"
+                        Layout.preferredWidth: 200
+                        // In the order of Appearance in core/profile/settings.h.
+                        model: [qsTr("Same as the system"), qsTr("Light"), qsTr("Dark")]
+                        currentIndex: UserSettings.appearance
+                        onActivated: index => UserSettings.appearance = index
+                        Accessible.name: qsTr("Colors")
+                    }
+                }
+                CheckBox {
+                    text: qsTr("Show faults on the model")
+                    checked: UserSettings.showFaults
+                    onToggled: UserSettings.showFaults = checked
+                }
+                Item {
+                    Layout.fillHeight: true
+                }
+            }
+
+            ColumnLayout {
+                spacing: 8
+
+                RowLayout {
+                    spacing: 12
+
+                    Label {
+                        text: qsTr("Orbit around")
+                    }
+                    ComboBox {
+                        objectName: "orbitCenterBox"
+                        Layout.preferredWidth: 300
+                        // In the order of OrbitCenter in core/profile/settings.h.
+                        model: [qsTr("The selection, or else the pointer"), qsTr("The point under the pointer"), qsTr("The middle of the view")]
+                        currentIndex: UserSettings.orbitCenter
+                        onActivated: index => UserSettings.orbitCenter = index
+                        Accessible.name: qsTr("Orbit around")
+                    }
+                }
+                Label {
+                    Layout.topMargin: 8
+                    font.bold: true
+                    text: qsTr("Speed")
+                }
+                SpeedRow {
+                    Layout.fillWidth: true
+                    name: qsTr("Orbit")
+                    speed: UserSettings.orbitSpeed
+                    onChosen: speed => UserSettings.orbitSpeed = speed
+                }
+                SpeedRow {
+                    Layout.fillWidth: true
+                    name: qsTr("Pan")
+                    speed: UserSettings.panSpeed
+                    onChosen: speed => UserSettings.panSpeed = speed
+                }
+                SpeedRow {
+                    Layout.fillWidth: true
+                    name: qsTr("Zoom")
+                    speed: UserSettings.zoomSpeed
+                    onChosen: speed => UserSettings.zoomSpeed = speed
+                }
+                Label {
+                    Layout.topMargin: 8
+                    font.bold: true
+                    text: qsTr("Reverse the mouse and trackpad")
+                }
+                GridLayout {
+                    columns: 2
+                    columnSpacing: 24
+
+                    CheckBox {
+                        text: qsTr("Orbit left and right")
+                        checked: UserSettings.reverseOrbitHorizontal
+                        onToggled: UserSettings.reverseOrbitHorizontal = checked
+                    }
+                    CheckBox {
+                        text: qsTr("Orbit up and down")
+                        checked: UserSettings.reverseOrbitVertical
+                        onToggled: UserSettings.reverseOrbitVertical = checked
+                    }
+                    CheckBox {
+                        text: qsTr("Pan")
+                        checked: UserSettings.reversePan
+                        onToggled: UserSettings.reversePan = checked
+                    }
+                    CheckBox {
+                        objectName: "reverseZoomBox"
+                        text: qsTr("Zoom")
+                        checked: UserSettings.reverseZoom
+                        onToggled: UserSettings.reverseZoom = checked
+                    }
+                }
+                Item {
+                    Layout.fillHeight: true
+                }
+            }
+
+            ColumnLayout {
+                spacing: 12
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("All your settings are in one file. Copy it to have the same settings on another computer.")
+                }
+                TextField {
+                    objectName: "profilePath"
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    readOnly: true
+                    selectByMouse: true
+                    text: UserSettings.path
+                    Accessible.name: qsTr("Settings file")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    wrapMode: Text.Wrap
+                    text: UserSettings.pathReason
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: UserSettings.state
+                }
+                RowLayout {
+                    visible: UserSettings.path !== ""
+
+                    Button {
+                        text: qsTr("Open Folder")
+                        onClicked: UserSettings.showFile()
+                    }
+                    Button {
+                        text: qsTr("Copy Path")
+                        onClicked: UserSettings.copyPath()
+                    }
+                }
+                Label {
+                    visible: noteList.count > 0
+                    font.bold: true
+                    text: qsTr("Not understood, so the default is used")
+                }
+                ListView {
+                    id: noteList
+
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    model: UserSettings.notes
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: Label {
+                        required property string modelData
+
+                        width: ListView.view.width
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: modelData
+                    }
+                }
+            }
+        }
+    }
+}

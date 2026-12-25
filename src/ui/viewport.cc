@@ -14,6 +14,7 @@
 
 #include "controls.h"
 #include "core/view/pick.h"
+#include "user_settings.h"
 
 namespace mulciber {
 namespace {
@@ -36,6 +37,11 @@ constexpr std::array kStandardViews = {
     StandardView{action::kRight, 90, 0},         StandardView{action::kLeft, -90, 0},
     StandardView{action::kTop, 0, 90},           StandardView{action::kBottom, 0, -90},
     StandardView{action::kIsometric, 45, 35.264}};
+
+const ControlSettings& ControlOptions() { return UserSettings::Instance().settings().controls; }
+
+// Turns zooming in into zooming out, and back.
+double Reversed(bool reversed, double factor) { return reversed ? 1 / factor : factor; }
 
 }  // namespace
 
@@ -132,8 +138,7 @@ void Viewport::trigger(const QString& action) {
   const double step = height() * kPanStep;
   const double turn = height() * kOrbitStep / kDegreesPerHeight;
   if (id == action::kZoomIn || id == action::kZoomOut) {
-    camera_.Zoom(id == action::kZoomIn ? kZoomStep : 1 / kZoomStep, anchor);
-    CameraChanged();
+    Zoom(id == action::kZoomIn ? kZoomStep : 1 / kZoomStep, anchor);
   } else if (id == action::kOrbitLeft) {
     Move(action::kOrbit, {-turn, 0}, orbit_anchor);
   } else if (id == action::kOrbitRight) {
@@ -158,8 +163,8 @@ bool Viewport::event(QEvent* event) {
     const auto& gesture = static_cast<const QNativeGestureEvent&>(*event);
     if (gesture.gestureType() == Qt::ZoomNativeGesture &&
         Controls::ActionForPinch(gesture.modifiers()) == action::kZoom) {
-      camera_.Zoom(std::clamp(1 + gesture.value(), 0.5, 2.0), AnchorAt(gesture.position()));
-      CameraChanged();
+      const double factor = std::clamp(1 + gesture.value(), 0.5, 2.0);
+      Zoom(Reversed(ControlOptions().reverse_zoom, factor), AnchorAt(gesture.position()));
       return true;
     }
   }
@@ -194,7 +199,7 @@ void Viewport::mouseMoveEvent(QMouseEvent* event) {
   if (press_->drag_action == action::kSelectBox) {
     SetSelectionBox(QRectF(press_->start, event->position()).normalized());
   } else {
-    Move(press_->drag_action, event->position() - press_->position, anchor_);
+    MoveByPointer(press_->drag_action, event->position() - press_->position, anchor_);
   }
   press_->position = event->position();
 }
@@ -255,12 +260,12 @@ void Viewport::wheelEvent(QWheelEvent* event) {
   // One notch of a usual wheel is 120.
   const double notches = event->angleDelta().y() / 120.0;
   if (*action == action::kZoom) {
-    camera_.Zoom(std::pow(kZoomStep, std::clamp(notches, -10.0, 10.0)),
-                 AnchorAt(event->position()));
-    CameraChanged();
+    const double factor = std::pow(kZoomStep, std::clamp(notches, -10.0, 10.0));
+    Zoom(Reversed(ControlOptions().reverse_zoom, factor), AnchorAt(event->position()));
   } else {
-    Move(*action, Controls::IsTrackpad(*event) ? event->pixelDelta() : event->angleDelta() / 8,
-         AnchorFor(*action, event->position()));
+    MoveByPointer(*action,
+                  Controls::IsTrackpad(*event) ? event->pixelDelta() : event->angleDelta() / 8,
+                  AnchorFor(*action, event->position()));
   }
 }
 
@@ -291,7 +296,11 @@ Vec3d Viewport::AnchorAt(const QPointF& position) {
 }
 
 Vec3d Viewport::AnchorFor(std::string_view action, const QPointF& position) {
-  if (document_ && action == action::kOrbit) {
+  if (action == action::kOrbit && ControlOptions().orbit_center == OrbitCenter::kView) {
+    return MiddleOfView();
+  }
+  if (document_ && action == action::kOrbit &&
+      ControlOptions().orbit_center == OrbitCenter::kSelectionThenPointer) {
     if (const auto selected = document_->scene()->WorldBounds(document_->selection())) {
       return selected->center();
     }
@@ -301,8 +310,32 @@ Vec3d Viewport::AnchorFor(std::string_view action, const QPointF& position) {
 
 Vec3d Viewport::MiddleOfView() const { return PointAt({width() / 2, height() / 2}); }
 
-void Viewport::Move(std::string_view action, const QPointF& change, const Vec3d& anchor) {
+void Viewport::MoveByPointer(std::string_view action, const QPointF& change, const Vec3d& anchor) {
+  const ControlSettings& controls = ControlOptions();
+  QPointF directed = change;
+  if (action == action::kOrbit) {
+    directed.rx() *= controls.reverse_orbit_horizontal ? -1 : 1;
+    directed.ry() *= controls.reverse_orbit_vertical ? -1 : 1;
+  } else if (action == action::kPan ? controls.reverse_pan : controls.reverse_zoom) {
+    directed = -directed;
+  }
+  Move(action, directed, anchor);
+}
+
+void Viewport::Zoom(double factor, const Vec3d& anchor) {
+  camera_.Zoom(std::pow(factor, ControlOptions().zoom_speed), anchor);
+  CameraChanged();
+}
+
+void Viewport::Move(std::string_view action, const QPointF& distance, const Vec3d& anchor) {
   const double view_height = std::max(height(), 1.0);
+  if (action == action::kZoom) {
+    Zoom(std::pow(2.0, -distance.y() / view_height * 4), anchor);
+    return;
+  }
+  const ControlSettings& controls = ControlOptions();
+  const QPointF change =
+      distance * (action == action::kOrbit ? controls.orbit_speed : controls.pan_speed);
   if (action == action::kOrbit) {
     // The model follows the pointer.
     camera_.Orbit(-change.x() / view_height * kDegreesPerHeight,
@@ -312,8 +345,6 @@ void Viewport::Move(std::string_view action, const QPointF& change, const Vec3d&
                 anchor);
     // The anchor moved, so it is no longer under a pointer that stayed.
     anchor_position_.reset();
-  } else if (action == action::kZoom) {
-    camera_.Zoom(std::pow(2.0, -change.y() / view_height * 4), anchor);
   }
   CameraChanged();
 }
