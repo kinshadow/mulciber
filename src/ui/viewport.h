@@ -8,8 +8,10 @@
 #include <QtQmlIntegration>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include "core/view/camera.h"
+#include "core/view/handles.h"
 #include "document_model.h"
 #include "fault_list_model.h"
 #include "render/viewport_renderer.h"
@@ -38,6 +40,18 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(QColor holeColor MEMBER hole_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor crowdedEdgeColor MEMBER crowded_edge_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor crossingColor MEMBER crossing_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor xAxisColor MEMBER x_axis_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor yAxisColor MEMBER y_axis_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor zAxisColor MEMBER z_axis_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor activeHandleColor MEMBER active_handle_color_ NOTIFY colorsChanged)
+  // Which handles the selection has. A number from mulciber::ArrangeTool.
+  Q_PROPERTY(int arrangeTool READ arrangeTool WRITE setArrangeTool NOTIFY arrangeToolChanged)
+  // Whether dragging a handle for scaling scales all axes.
+  Q_PROPERTY(bool proportional MEMBER proportional_ NOTIFY proportionalChanged)
+  // What the next click is for, other than selecting. A number from Picking. Escape ends it.
+  Q_PROPERTY(int picking READ picking NOTIFY pickingChanged)
+  // How far a handle was dragged, such as "12.0 mm". Empty if none is.
+  Q_PROPERTY(QString dragText READ dragText NOTIFY dragTextChanged)
   Q_PROPERTY(bool showFaults MEMBER show_faults_ NOTIFY showFaultsChanged)
   // The box that is being dragged to select what is in it. Empty if there is none.
   Q_PROPERTY(QRectF selectionBox READ selectionBox NOTIFY selectionBoxChanged)
@@ -58,6 +72,15 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Moves the camera to a row of `faults`, if it is in one place.
   Q_INVOKABLE void zoomToFault(const mulciber::FaultListModel* faults, int row);
 
+  int arrangeTool() const { return static_cast<int>(tool_); }
+  void setArrangeTool(int tool);
+  int picking() const { return static_cast<int>(picking_); }
+  QString dragText() const { return drag_text_; }
+
+  // Where the middle of a handle is in this item, for tests. `handle` is a number from
+  // mulciber::Handle. Empty if it isn't shown.
+  Q_INVOKABLE QPointF handlePosition(int handle) const;
+
   QRectF selectionBox() const { return selection_box_; }
 
   // Does an action from Controls::viewActions.
@@ -71,6 +94,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void colorsChanged();
   void showFaultsChanged();
   void selectionBoxChanged();
+  void arrangeToolChanged();
+  void proportionalChanged();
+  void dragTextChanged();
+  void pickingChanged();
 
  protected:
   QQuickRhiItemRenderer* createRenderer() override;
@@ -80,6 +107,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void mouseReleaseEvent(QMouseEvent* event) override;
   void mouseUngrabEvent() override;
   void wheelEvent(QWheelEvent* event) override;
+  void hoverMoveEvent(QHoverEvent* event) override;
+  void hoverLeaveEvent(QHoverEvent* event) override;
 
  private:
   // A button that is down. It is a click until the pointer has moved far enough.
@@ -89,8 +118,34 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
     QPointF start;
     QPointF position;
     std::string_view drag_action;  // Empty if there is none.
+    std::optional<Handle> handle;  // That was pressed.
     bool is_drag = false;
   };
+
+  // The numbers are used in QML.
+  enum class Picking { kNone, kFace, kPivot };
+  void SetPicking(Picking picking);
+  // Uses a click for what picking_ says. Nothing happens if there is nothing at that place.
+  void PickAt(const QPointF& position);
+
+  ViewSize Size() const;
+  // What the tool changes each selected object in. There must be a document.
+  Frames ToolFrames() const;
+  // Of the selection. Empty if nothing is selected.
+  std::vector<HandleLine> Handles() const;
+  std::optional<Handle> HandleUnder(const QPointF& position) const;
+  void SetHovered(std::optional<Handle> handle);
+  void StartHandleDrag(Handle handle, const QPointF& position);
+  void MoveHandle(const QPointF& position, Qt::KeyboardModifiers held);
+  void UpdateHandleFrame();
+  // Applies what was dragged, as one undo step.
+  void FinishHandleDrag();
+  // Goes back to how it was. The rest of the drag does nothing.
+  void CancelHandleDrag();
+  void SetDragText(const QString& text);
+  // Does an action that changes the selected objects. False if `action` is another one.
+  bool Arrange(std::string_view action);
+  void Nudge(double right, double back, double up, bool is_small);
 
   double AspectRatio() const;
   // The point of the model at this place in the item, or the one at the depth of the target.
@@ -130,7 +185,20 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QColor hole_color_ = Qt::red;
   QColor crowded_edge_color_ = Qt::magenta;
   QColor crossing_color_ = Qt::cyan;
+  QColor x_axis_color_ = Qt::red;
+  QColor y_axis_color_ = Qt::green;
+  QColor z_axis_color_ = Qt::blue;
+  QColor active_handle_color_ = Qt::black;
   bool show_faults_ = true;
+  ArrangeTool tool_ = ArrangeTool::kMove;
+  bool proportional_ = true;
+  std::optional<Handle> hovered_;
+  Picking picking_ = Picking::kNone;
+  std::optional<Matrix4> handle_frame_;  // Where the handles are. Nothing if there are none.
+  std::optional<HandleDrag> handle_drag_;
+  Frames drag_frames_;  // Of what is being dragged.
+  ScenePtr preview_;    // Shown in place of the document while a handle is dragged. May be null.
+  QString drag_text_;
 };
 
 }  // namespace mulciber

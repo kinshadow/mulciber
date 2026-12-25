@@ -36,6 +36,8 @@ class Controls : public QObject {
 
   static std::optional<std::string_view> ActionForClick(Qt::MouseButton button,
                                                         Qt::KeyboardModifiers held);
+  // True while a key for turning snapping off is held.
+  static bool IsSnappingOff(Qt::KeyboardModifiers held);
   static std::optional<std::string_view> ActionForDrag(Qt::MouseButton button,
                                                        Qt::KeyboardModifiers held);
   static std::optional<std::string_view> ActionForWheel(const QWheelEvent& event);

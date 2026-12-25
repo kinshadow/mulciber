@@ -159,7 +159,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && (modelData !== "select.clear" || documentModel.selectedCount > 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -205,7 +205,7 @@ ApplicationWindow {
         Label {
             width: parent.width
             wrapMode: Text.Wrap
-            text: documentModel.canSave ? qsTr("Otherwise they are lost.") : documentModel.objectCount === 0 ? qsTr("They are lost if you go on.") : qsTr("They are lost if you go on. Mulciber can't save changes to files from other programs yet.")
+            text: documentModel.canSave ? qsTr("Otherwise they are lost.") : documentModel.objectCount === 0 ? qsTr("They are lost if you go on.") : qsTr("They are lost if you go on. Mulciber can't save changes to things from other programs yet.")
         }
     }
 
@@ -336,6 +336,44 @@ ApplicationWindow {
     }
 
     ActionGroup {
+        id: toolGroup
+    }
+
+    // The numbers are those of ArrangeTool in core/view/handles.h.
+    Action {
+        id: moveAction
+
+        text: qsTr("&Move")
+        checkable: true
+        checked: viewport.arrangeTool === 0
+        enabled: window.viewportAvailable
+        ActionGroup.group: toolGroup
+        onTriggered: viewport.trigger("arrange.move")
+    }
+
+    Action {
+        id: rotateAction
+
+        text: qsTr("&Rotate")
+        checkable: true
+        checked: viewport.arrangeTool === 1
+        enabled: window.viewportAvailable
+        ActionGroup.group: toolGroup
+        onTriggered: viewport.trigger("arrange.rotate")
+    }
+
+    Action {
+        id: scaleAction
+
+        text: qsTr("S&cale")
+        checkable: true
+        checked: viewport.arrangeTool === 2
+        enabled: window.viewportAvailable
+        ActionGroup.group: toolGroup
+        onTriggered: viewport.trigger("arrange.scale")
+    }
+
+    ActionGroup {
         id: styleGroup
     }
 
@@ -422,8 +460,9 @@ ApplicationWindow {
     component ViewItem: MenuItem {
         required property string actionId
         required property Viewport view
+        property bool needsSelection: false
 
-        enabled: view.visible
+        enabled: view.visible && (!needsSelection || view.document.selectedCount > 0)
         onTriggered: view.trigger(actionId)
     }
 
@@ -461,12 +500,43 @@ ApplicationWindow {
             }
             MenuSeparator {}
             ViewItem {
+                text: qsTr("Cu&t")
+                actionId: "edit.cut"
+                view: viewport
+                needsSelection: true
+            }
+            ViewItem {
+                text: qsTr("&Copy")
+                actionId: "edit.copy"
+                view: viewport
+                needsSelection: true
+            }
+            ViewItem {
+                text: qsTr("&Paste")
+                actionId: "edit.paste"
+                view: viewport
+                enabled: view.visible && documentModel.canPaste
+            }
+            ViewItem {
+                text: qsTr("&Duplicate")
+                actionId: "edit.duplicate"
+                view: viewport
+                needsSelection: true
+            }
+            ViewItem {
+                text: qsTr("D&elete")
+                actionId: "edit.delete"
+                view: viewport
+                needsSelection: true
+            }
+            MenuSeparator {}
+            ViewItem {
                 text: qsTr("Select &All")
                 actionId: "select.all"
                 view: viewport
             }
             ViewItem {
-                text: qsTr("&Clear Selection")
+                text: qsTr("Clear Selectio&n")
                 actionId: "select.clear"
                 view: viewport
             }
@@ -481,6 +551,59 @@ ApplicationWindow {
 
             MenuItem {
                 action: addBoxAction
+            }
+        }
+
+        Menu {
+            title: qsTr("&Object")
+
+            MenuItem {
+                action: moveAction
+            }
+            MenuItem {
+                action: rotateAction
+            }
+            MenuItem {
+                action: scaleAction
+            }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("&Settle on the Plate")
+                actionId: "arrange.settle"
+                view: viewport
+                needsSelection: true
+            }
+            ViewItem {
+                text: qsTr("&Lay Face on the Plate")
+                actionId: "arrange.lay_face"
+                view: viewport
+                enabled: view.visible && documentModel.objectCount > 0
+            }
+            MenuItem {
+                objectName: "objectAxesItem"
+                text: qsTr("Use the Object's &Axes")
+                checkable: true
+                checked: documentModel.usesObjectAxes
+                onTriggered: documentModel.usesObjectAxes = checked
+            }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("Mirror Left to Right (&X)")
+                actionId: "arrange.mirror_x"
+                view: viewport
+                needsSelection: true
+            }
+            ViewItem {
+                text: qsTr("Mirror Front to Back (&Y)")
+                actionId: "arrange.mirror_y"
+                view: viewport
+                needsSelection: true
+            }
+            ViewItem {
+                text: qsTr("Mirror Top to Bottom (&Z)")
+                actionId: "arrange.mirror_z"
+                view: viewport
+                needsSelection: true
             }
         }
 
@@ -578,6 +701,20 @@ ApplicationWindow {
                 objectName: "addBoxButton"
                 action: addBoxAction
             }
+            ToolSeparator {}
+            ToolButton {
+                objectName: "moveButton"
+                action: moveAction
+            }
+            ToolButton {
+                objectName: "rotateButton"
+                action: rotateAction
+            }
+            ToolButton {
+                objectName: "scaleButton"
+                action: scaleAction
+            }
+            ToolSeparator {}
             ToolButton {
                 action: zoomToFitAction
             }
@@ -644,8 +781,8 @@ ApplicationWindow {
                         return qsTr("Measuring…");
                     if (window.isSaving)
                         return qsTr("Saving %1…").arg(documentModel.savingName);
-                    const plate = [documentModel.plateSize.width, documentModel.plateSize.height].map(size => size.toLocaleString(Qt.locale(), "g", 6));
-                    return qsTr("Objects: %1 · Triangles: %2 · Plate: %3 × %4 mm").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0)).arg(plate[0]).arg(plate[1]);
+                    const plate = [documentModel.plateSize.width, documentModel.plateSize.height].map(size => (size / UserSettings.unitMillimeters).toLocaleString(Qt.locale(), "g", 6));
+                    return qsTr("Objects: %1 · Triangles: %2 · Plate: %3 × %4 %5").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0)).arg(plate[0]).arg(plate[1]).arg(UserSettings.unitName);
                 }
             }
 
@@ -698,6 +835,10 @@ ApplicationWindow {
         backgroundColor: systemPalette.window
         gridColor: Qt.alpha(systemPalette.windowText, 0.35)
         objectColor: "#e08a3c"
+        xAxisColor: "#d32f2f"
+        yAxisColor: "#2e8b30"
+        zAxisColor: "#2f6fd8"
+        activeHandleColor: systemPalette.windowText
 
         Accessible.role: Accessible.Graphic
         Accessible.name: qsTr("3D view")
@@ -710,6 +851,32 @@ ApplicationWindow {
             visible: width > 0 || height > 0
             color: Qt.alpha(systemPalette.highlight, 0.2)
             border.color: systemPalette.highlight
+        }
+    }
+
+    TransformBar {
+        id: transformBar
+
+        objectName: "transformBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && documentModel.selectedCount > 0
+        view: viewport
+    }
+
+    Pane {
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: transformBar.visible ? transformBar.top : viewport.bottom
+        anchors.bottomMargin: 8
+        visible: dragLabel.text !== ""
+
+        Label {
+            id: dragLabel
+
+            objectName: "dragLabel"
+            font.pixelSize: 20
+            text: viewport.picking === 1 ? qsTr("Click the face to lay on the plate") : viewport.picking === 2 ? qsTr("Click the point to turn and scale around") : viewport.dragText
         }
     }
 

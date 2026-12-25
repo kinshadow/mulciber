@@ -31,6 +31,7 @@ constexpr std::uintmax_t kMaxFileBytes = 16 << 20;
 
 // The words for the values of an enumeration, in its order.
 constexpr std::array<const char*, 3> NamesOf(Appearance) { return {"system", "light", "dark"}; }
+constexpr std::array<const char*, 2> NamesOf(LengthUnit) { return {"mm", "in"}; }
 constexpr std::array<const char*, 4> NamesOf(ViewStyle) {
   return {"shaded", "edges", "wireframe", "xray"};
 }
@@ -44,10 +45,13 @@ constexpr std::array<const char*, 3> NamesOf(OrbitCenter) {
 template <typename Visit>
 void ForEachSetting(const Visit& visit) {
   visit({"general"}, "appearance", [](auto& s) -> auto& { return s.appearance; });
+  visit({"general"}, "units", [](auto& s) -> auto& { return s.units; });
   visit({"view"}, "showFaults", [](auto& s) -> auto& { return s.show_faults; });
   visit({"view"}, "style", [](auto& s) -> auto& { return s.view_style; });
   visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
   visit({"undo"}, "memoryMiB", [](auto& s) -> auto& { return s.undo_memory_mib; });
+  visit({"snapping"}, "distance", [](auto& s) -> auto& { return s.snap_distance_mm; });
+  visit({"snapping"}, "angle", [](auto& s) -> auto& { return s.snap_angle_degrees; });
   visit({"controls", "orbit"}, "center", [](auto& s) -> auto& { return s.controls.orbit_center; });
   visit({"controls", "orbit"}, "speed", [](auto& s) -> auto& { return s.controls.orbit_speed; });
   visit({"controls", "orbit"}, "reverseHorizontal",
@@ -82,16 +86,24 @@ bool Parse(std::string_view text, int& value) {
   return true;
 }
 
-// All other numbers so far are speeds.
-bool Parse(std::string_view text, double& value) {
+bool ParseNumber(std::string_view text, double minimum, double maximum, double& value) {
   double number = 0;
   const auto [end, error] = fast_float::from_chars(text.data(), text.data() + text.size(), number);
-  if (error != std::errc() || end != text.data() + text.size() || !(number >= kMinimumSpeed) ||
-      number > kMaximumSpeed) {
+  if (error != std::errc() || end != text.data() + text.size() || !(number >= minimum) ||
+      number > maximum) {
     return false;
   }
   value = number;
   return true;
+}
+
+// All plain numbers so far are speeds.
+bool Parse(std::string_view text, double& value) {
+  return ParseNumber(text, kMinimumSpeed, kMaximumSpeed, value);
+}
+
+bool Parse(std::string_view text, SnapStep& step) {
+  return ParseNumber(text, 0, kMaximumSnapStep, step.value);
 }
 
 template <typename Enum>
@@ -118,6 +130,8 @@ std::string ToText(double value) {
   out << value;
   return out.str();
 }
+
+std::string ToText(const SnapStep& step) { return ToText(step.value); }
 
 template <typename Enum>
 std::string ToText(Enum value) {

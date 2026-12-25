@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
-  <general appearance="dark" />
+  <general appearance="dark" units="in" />
   <view showFaults="false" style="wireframe" projection="orthographic" />
   <undo memoryMiB="256" />
+  <snapping distance="0.5" angle="0" />
   <controls>
     <orbit center="pointer" speed="1.25" reverseHorizontal="true" reverseVertical="true" />
     <pan speed="0.5" reverse="true" />

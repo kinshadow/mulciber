@@ -125,6 +125,7 @@ void UserSettings::useDefaults() {
 void UserSettings::Use(const Profile& profile) {
   const bool inputs_differ = profile.settings.controls.inputs != settings_.controls.inputs;
   const bool undo_differs = profile.settings.undo_memory_mib != settings_.undo_memory_mib;
+  const bool units_differ = profile.settings.units != settings_.units;
   settings_ = profile.settings;
   saved_ = settings_;
   notes_ = profile.notes;
@@ -142,6 +143,9 @@ void UserSettings::Use(const Profile& profile) {
   }
   if (undo_differs) {
     emit undoMemoryChanged();
+  }
+  if (units_differ) {
+    emit unitsChanged();
   }
   ShowAppearance();
   emit changed();
@@ -180,6 +184,26 @@ void UserSettings::setUndoMemoryMib(int value) {
     Set(settings_.undo_memory_mib, value);
     emit undoMemoryChanged();
   }
+}
+
+void UserSettings::setUnits(int value) {
+  const auto units = static_cast<LengthUnit>(std::clamp(value, 0, 1));
+  if (units != settings_.units) {
+    Set(settings_.units, units);
+    emit unitsChanged();
+  }
+}
+
+QString UserSettings::unitName() const {
+  return settings_.units == LengthUnit::kInches ? tr("in") : tr("mm");
+}
+
+void UserSettings::setSnapDistance(double value) {
+  Set(settings_.snap_distance_mm, SnapStep{std::clamp(value, 0.0, kMaximumSnapStep)});
+}
+
+void UserSettings::setSnapAngle(double value) {
+  Set(settings_.snap_angle_degrees, SnapStep{std::clamp(value, 0.0, kMaximumSnapStep)});
 }
 
 void UserSettings::setAppearance(int value) {

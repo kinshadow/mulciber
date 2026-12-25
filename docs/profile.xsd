@@ -17,6 +17,15 @@
                 </xs:restriction>
               </xs:simpleType>
             </xs:attribute>
+            <!-- How lengths are shown. The profile itself always has millimeters. -->
+            <xs:attribute name="units" default="mm">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="mm"/>
+                  <xs:enumeration value="in"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
           </xs:complexType>
         </xs:element>
         <xs:element name="view" minOccurs="0">
@@ -55,6 +64,13 @@
             </xs:attribute>
           </xs:complexType>
         </xs:element>
+        <xs:element name="snapping" minOccurs="0">
+          <xs:complexType>
+            <!-- In millimeters and degrees. 0 turns it off. -->
+            <xs:attribute name="distance" type="SnapStep" default="1"/>
+            <xs:attribute name="angle" type="SnapStep" default="15"/>
+          </xs:complexType>
+        </xs:element>
         <xs:element name="controls" type="Controls" minOccurs="0"/>
       </xs:all>
       <xs:attribute name="version" type="xs:positiveInteger" use="required"/>
@@ -88,7 +104,7 @@
           <xs:sequence>
             <!-- Any of Ctrl, Shift and Alt, then a key, Wheel, TwoFingers, Pinch, or a button (Left,
                  Right, Middle, Back, Forward) with Click or Drag. Such as "Ctrl+Shift+Left+Drag".
-                 Ctrl is Command on macOS. -->
+                 Ctrl is Command on macOS. For "arrange.without_snapping", only Ctrl, Shift or Alt. -->
             <xs:element name="input" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
           </xs:sequence>
           <xs:attribute name="id" type="xs:string" use="required"/>
@@ -106,6 +122,13 @@
     <xs:restriction base="xs:double">
       <xs:minInclusive value="0.1"/>
       <xs:maxInclusive value="10"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="SnapStep">
+    <xs:restriction base="xs:double">
+      <xs:minInclusive value="0"/>
+      <xs:maxInclusive value="90"/>
     </xs:restriction>
   </xs:simpleType>
 

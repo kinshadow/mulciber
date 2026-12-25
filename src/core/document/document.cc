@@ -75,10 +75,15 @@ bool Scene::IsOutsidePlate(const Object& object, const Instance& instance) const
     if (part.role != PartRole::kNormal) {
       return false;
     }
-    const Bounds bounds = part.mesh->bounds().Transformed(instance.transform * part.transform);
-    return bounds.minimum.x < -kToleranceMm || bounds.minimum.y < -kToleranceMm ||
-           bounds.maximum.x > plate_width_mm + kToleranceMm ||
-           bounds.maximum.y > plate_depth_mm + kToleranceMm;
+    const Matrix4 on_plate = instance.transform * part.transform;
+    const auto sticks_out = [this](const Bounds& bounds) {
+      return bounds.minimum.x < -kToleranceMm || bounds.minimum.y < -kToleranceMm ||
+             bounds.maximum.x > plate_width_mm + kToleranceMm ||
+             bounds.maximum.y > plate_depth_mm + kToleranceMm;
+    };
+    // The box is quick, but larger than a part that was turned.
+    return sticks_out(part.mesh->bounds().Transformed(on_plate)) &&
+           sticks_out(part.mesh->BoundsAfter(on_plate));
   });
 }
 

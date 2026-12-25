@@ -26,7 +26,7 @@ class FaultListModel : public QAbstractListModel {
     kHasPlace,  // True if the view can be moved to it.
   };
 
-  using QAbstractListModel::QAbstractListModel;
+  explicit FaultListModel(QObject* parent = nullptr);
 
   DocumentModel* document() const { return document_; }
   void setDocument(DocumentModel* document);

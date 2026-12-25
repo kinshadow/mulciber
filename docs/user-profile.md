@@ -44,9 +44,10 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
-  <general appearance="system" />
+  <general appearance="system" units="mm" />
   <view showFaults="true" style="shaded" projection="perspective" />
   <undo memoryMiB="1024" />
+  <snapping distance="1" angle="15" />
   <controls>
     <orbit center="selection-then-pointer" speed="1.2" reverseVertical="false" />
     <pan speed="1" reverse="false" />

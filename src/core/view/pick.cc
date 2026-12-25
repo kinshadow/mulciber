@@ -36,8 +36,14 @@ bool Meets(const Ray& ray, const Bounds& bounds, double nearest) {
   return enter <= leave;
 }
 
-// The distance to the nearest triangle, or `nearest` if none is nearer.
-double NearestTriangle(const Ray& ray, const Mesh& mesh, double nearest) {
+struct TriangleHit {
+  double distance = 0;
+  Triangle triangle{};
+};
+
+// The nearest triangle that is nearer than `nearest`, if there is one.
+std::optional<TriangleHit> NearestTriangle(const Ray& ray, const Mesh& mesh, double nearest) {
+  std::optional<TriangleHit> result;
   const std::span<const Vec3f> vertices = mesh.vertices();
   for (const Triangle& triangle : mesh.triangles()) {
     const Vec3d a = ToDouble(vertices[triangle[0]]);
@@ -62,9 +68,10 @@ double NearestTriangle(const Ray& ray, const Mesh& mesh, double nearest) {
     const double t = Dot(ac, q) / determinant;
     if (t > 0 && t < nearest) {
       nearest = t;
+      result = {t, triangle};
     }
   }
-  return nearest;
+  return result;
 }
 
 }  // namespace
@@ -72,6 +79,7 @@ double NearestTriangle(const Ray& ray, const Mesh& mesh, double nearest) {
 std::optional<PickHit> Pick(const Scene& scene, const Ray& ray) {
   double nearest = std::numeric_limits<double>::infinity();
   InstanceId hit;
+  Vec3d normal;
   for (const Object& object : scene.objects) {
     for (std::size_t i = 0; i < object.instances.size(); ++i) {
       const Matrix4 world = scene.WorldTransform(object.instances[i]);
@@ -83,10 +91,14 @@ std::optional<PickHit> Pick(const Scene& scene, const Ray& ray) {
         const Ray local{part_from_world->TransformPoint(ray.origin),
                         part_from_world->TransformVector(ray.direction)};
         if (Meets(local, part.mesh->bounds(), nearest)) {
-          const double distance = NearestTriangle(local, *part.mesh, nearest);
-          if (distance < nearest) {
-            nearest = distance;
+          if (const auto found = NearestTriangle(local, *part.mesh, nearest)) {
+            nearest = found->distance;
             hit = {object.id, i};
+            const auto corner = [&](std::size_t index) {
+              return (world * part.transform)
+                  .TransformPoint(ToDouble(part.mesh->vertices()[found->triangle.at(index)]));
+            };
+            normal = Cross(corner(1) - corner(0), corner(2) - corner(0));
           }
         }
       }
@@ -95,7 +107,9 @@ std::optional<PickHit> Pick(const Scene& scene, const Ray& ray) {
   if (!std::isfinite(nearest)) {
     return std::nullopt;
   }
-  return PickHit{ray.origin + ray.direction * nearest, hit};
+  // Mirrored objects and faulty meshes have triangles that face the other way.
+  normal = Normalized(normal) * (Dot(normal, ray.direction) > 0 ? -1 : 1);
+  return PickHit{ray.origin + ray.direction * nearest, hit, normal};
 }
 
 Selection FindInside(const Scene& scene, const Camera& camera, double aspect_ratio,

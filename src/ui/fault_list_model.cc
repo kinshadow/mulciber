@@ -7,6 +7,7 @@
 #include <span>
 
 #include "core/geometry/mesh_check.h"
+#include "user_settings.h"
 
 namespace mulciber {
 namespace {
@@ -30,6 +31,10 @@ Bounds BoundsOf(std::span<const std::array<Vec3f, 2>> lines, const Matrix4& worl
 }
 
 }  // namespace
+
+FaultListModel::FaultListModel(QObject* parent) : QAbstractListModel(parent) {
+  connect(&UserSettings::Instance(), &UserSettings::unitsChanged, this, &FaultListModel::Rebuild);
+}
 
 void FaultListModel::setDocument(DocumentModel* document) {
   if (document == document_) {
@@ -108,7 +113,11 @@ void FaultListModel::AddPart(const Part& part, const Matrix4& world, const MeshR
   };
   for (std::size_t i = 0; i < std::min(report.holes.size(), kMaxHoles); ++i) {
     const Bounds bounds = BoundsOf(report.holes[i].outline, world);
-    add(tr("Hole %L1: %2 mm across").arg(i + 1).arg(locale.toString(Length(bounds.size()), 'g', 3)),
+    const UserSettings& user = UserSettings::Instance();
+    add(tr("Hole %L1: %2 %3 across")
+            .arg(i + 1)
+            .arg(locale.toString(Length(bounds.size()) / user.unitMillimeters(), 'g', 3),
+                 user.unitName()),
         bounds);
   }
   if (report.holes.size() > kMaxHoles) {

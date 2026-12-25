@@ -13,10 +13,12 @@ include(GoogleTest)
 
 add_executable(
   mulciber_core_tests
+  core/arrange_test.cc
   core/boolean_test.cc
   core/camera_test.cc
   core/colored_surface_test.cc
   core/document_test.cc
+  core/handles_test.cc
   core/input_map_test.cc
   core/libraries_test.cc
   core/crossings_test.cc

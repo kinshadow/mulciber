@@ -73,10 +73,13 @@ class ProfileTest : public testing::Test {
 // Nothing has its default.
 Settings AllChanged() {
   return {.appearance = Appearance::kDark,
+          .units = LengthUnit::kInches,
           .show_faults = false,
           .view_style = ViewStyle::kWireframe,
           .projection = Projection::kOrthographic,
           .undo_memory_mib = 256,
+          .snap_distance_mm = {0.5},
+          .snap_angle_degrees = {0},
           .controls = {.orbit_center = OrbitCenter::kPointer,
                        .orbit_speed = 1.25,
                        .pan_speed = 0.5,

@@ -15,6 +15,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/document/arrange.h"
 #include "core/geometry/primitives.h"
 #include "core/io/project_reader.h"
 #include "core/io/replacement_file.h"
@@ -130,6 +131,38 @@ TEST_F(ProjectWriterTest, ReadingGivesBackExactlyWhatWasWritten) {
       EXPECT_TRUE(std::ranges::equal(read.triangles(), mesh.triangles()));
     }
   }
+}
+
+// The mesh stays as it is, and the mirroring is in the transform (TR5).
+TEST_F(ProjectWriterTest, KeepsMirroredAndTurnedObjects) {
+  Scene scene = BoxScene();
+  const Selection all = {{ObjectId{1}, 0}};
+  scene = Transformed(scene, all, ScalingAround({-1, 1, 1}, {30, 0, 0})).value_or(Scene{});
+  scene = Transformed(scene, all, RotationAround(Axis::kZ, 33, {5, 6, 0})).value_or(Scene{});
+  ASSERT_EQ(scene.objects.size(), 1U);
+  const fs::path path = folder() / "mirrored.3mf";
+  ASSERT_FALSE(WriteProject(scene, path, "1.0").has_value());
+  const LoadedProject loaded = MustLoad(path);
+  ASSERT_EQ(loaded.scene.objects.size(), 1U);
+  EXPECT_EQ(loaded.scene.objects.at(0).instances, scene.objects.at(0).instances);
+}
+
+TEST_F(ProjectWriterTest, TellsWhatItCannotWrite) {
+  EXPECT_TRUE(CanWriteEverything(BoxScene()));
+  Scene plates = BoxScene();
+  plates.plates = {{}, {}};
+  EXPECT_FALSE(CanWriteEverything(plates));
+  Scene role = BoxScene();
+  role.objects.at(0).parts.at(0).role = PartRole::kNegative;
+  EXPECT_FALSE(CanWriteEverything(role));
+  Scene filament = BoxScene();
+  filament.objects.at(0).parts.at(0).filament = 0;
+  EXPECT_FALSE(CanWriteEverything(filament));
+  Scene painted = BoxScene();
+  auto surface = std::make_shared<SurfaceColors>();
+  surface->painted = {{}};
+  painted.objects.at(0).parts.at(0).surface = std::move(surface);
+  EXPECT_FALSE(CanWriteEverything(painted));
 }
 
 TEST_F(ProjectWriterTest, KeepsColors) {

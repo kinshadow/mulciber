@@ -39,6 +39,9 @@ enum class SaveError {
                                                     const std::filesystem::path& destination,
                                                     std::string_view version);
 
+// True if WriteProject() can write everything that `scene` has.
+[[nodiscard]] bool CanWriteEverything(const Scene& scene);
+
 // Copies a file that was read when it had `stamp`, byte for byte.
 [[nodiscard]] std::optional<SaveError> CopyProject(const std::filesystem::path& original,
                                                    const FileStamp& stamp,

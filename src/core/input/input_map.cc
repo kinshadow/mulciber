@@ -47,11 +47,37 @@ constexpr std::array kDefaults = {
     DefaultInput{action::kBottom, "Shift+3"},
     DefaultInput{action::kIsometric, "4"},
     DefaultInput{action::kSwitchProjection, "5"},
+    DefaultInput{action::kMoveTool, "W"},
+    DefaultInput{action::kRotateTool, "E"},
+    DefaultInput{action::kScaleTool, "R"},
+    DefaultInput{action::kSettle, "S"},
+    DefaultInput{action::kLayFace, "F"},
+    DefaultInput{action::kSwitchAxes, "X"},
+    DefaultInput{action::kNudgeLeft, "Left"},
+    DefaultInput{action::kNudgeRight, "Right"},
+    DefaultInput{action::kNudgeBack, "Up"},
+    DefaultInput{action::kNudgeFront, "Down"},
+    DefaultInput{action::kNudgeUp, "PgUp"},
+    DefaultInput{action::kNudgeDown, "PgDown"},
+    DefaultInput{action::kNudgeLeftSmall, "Shift+Left"},
+    DefaultInput{action::kNudgeRightSmall, "Shift+Right"},
+    DefaultInput{action::kNudgeBackSmall, "Shift+Up"},
+    DefaultInput{action::kNudgeFrontSmall, "Shift+Down"},
+    DefaultInput{action::kNudgeUpSmall, "Shift+PgUp"},
+    DefaultInput{action::kNudgeDownSmall, "Shift+PgDown"},
+    DefaultInput{action::kWithoutSnapping, "Alt"},
+    DefaultInput{action::kCut, "Ctrl+X"},
+    DefaultInput{action::kCopy, "Ctrl+C"},
+    DefaultInput{action::kPaste, "Ctrl+V"},
+    DefaultInput{action::kDuplicate, "Ctrl+D"},
+    DefaultInput{action::kDelete, "Delete"},
+    DefaultInput{action::kDelete, "Backspace"},  // The key with this name on a Mac.
 };
 
 // Only in menus, until the user gives them inputs.
-constexpr std::array kWithoutDefaults = {action::kShaded, action::kEdges, action::kWireframe,
-                                         action::kXray};
+constexpr std::array kWithoutDefaults = {action::kShaded,  action::kEdges,     action::kWireframe,
+                                         action::kXray,    action::kMirrorX,   action::kMirrorY,
+                                         action::kMirrorZ, action::kPlacePivot};
 
 bool IsAction(std::string_view action) {
   return std::ranges::find(kDefaults, action, &DefaultInput::action) != kDefaults.end() ||
@@ -119,6 +145,11 @@ InputMap::InputMap(const CustomInputs& custom) {
 
 std::optional<std::string> NormalizeInput(std::string_view text) {
   std::vector<std::string_view> words = SplitWords(text);
+  if (words.size() == 1) {
+    if (const std::string_view key = Find(kHeldKeys, words.front()); !key.empty()) {
+      return std::string(key);
+    }
+  }
   std::array<bool, kHeldKeys.size()> held{};
   std::string rest;
   const std::string_view last = words.back();

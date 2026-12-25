@@ -2,6 +2,7 @@
 #define MULCIBER_UI_DOCUMENT_MODEL_H_
 
 #include <QElapsedTimer>
+#include <QList>
 #include <QObject>
 #include <QSizeF>
 #include <QString>
@@ -14,6 +15,7 @@
 #include <optional>
 #include <variant>
 
+#include "core/document/arrange.h"
 #include "core/document/document.h"
 #include "core/io/project_reader.h"
 #include "core/io/project_writer.h"
@@ -57,6 +59,18 @@ class DocumentModel : public QObject {
   // The name of the file that is being opened, or empty.
   Q_PROPERTY(QString loadingName READ loadingName NOTIFY loadingNameChanged)
   Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
+  // Of the selection, along x, y and z in millimeters: the middle, except that the height is that
+  // of the lowest point. Measured from the corner of its plate. Empty if nothing is selected.
+  Q_PROPERTY(QList<double> selectionPosition READ selectionPosition NOTIFY selectionBoundsChanged)
+  // Along the axes that are used.
+  Q_PROPERTY(QList<double> selectionSize READ selectionSize NOTIFY selectionBoundsChanged)
+  // What turning and scaling goes around. A number from mulciber::Pivot.
+  Q_PROPERTY(int pivot READ pivot WRITE setPivot NOTIFY arrangeOptionsChanged)
+  // Whether objects are changed along their own axes, rather than those of the plate.
+  Q_PROPERTY(
+      bool usesObjectAxes READ usesObjectAxes WRITE setUsesObjectAxes NOTIFY arrangeOptionsChanged)
+  // True if something was copied or cut.
+  Q_PROPERTY(bool canPaste READ canPaste NOTIFY canPasteChanged)
   Q_PROPERTY(double loadingProgress READ loadingProgress NOTIFY loadingProgressChanged)
 
  public:
@@ -79,6 +93,44 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void selectAll();
   Q_INVOKABLE void clearSelection();
 
+  // The exact bounds of the selection in the world.
+  const std::optional<Bounds>& selection_bounds() const { return selection_bounds_; }
+  QList<double> selectionPosition() const;
+  QList<double> selectionSize() const;
+
+  // Each of these is one undo step. They do nothing if nothing is selected, or if the result would
+  // be the same or of no use. `axis` is 0 for x, 1 for y and 2 for z.
+  // `change` is in the world, and `name` is for the undo menu.
+  void TransformSelection(const Matrix4& change, const QString& name);
+  // Changes the objects in `frames`, each in its own one.
+  void TransformInFrames(const Frames& frames, const Matrix4& change, const QString& name);
+  // Moves the selection so that selectionPosition has this value.
+  Q_INVOKABLE void moveSelectionTo(int axis, double millimeters);
+  Q_INVOKABLE void rotateSelection(int axis, double degrees);
+  // With `proportional`, all axes are scaled alike.
+  Q_INVOKABLE void scaleSelection(int axis, double factor, bool proportional);
+  Q_INVOKABLE void mirrorSelection(int axis);
+  Q_INVOKABLE void settleSelection();
+  // Turns an object so that a face lies on the plate, and selects it. See LaidOnFace().
+  void LayOnFace(const InstanceId& instance, const Vec3d& normal);
+  // Copies are kept until something else is copied, also when another file is opened.
+  Q_INVOKABLE void copySelection();
+  Q_INVOKABLE void cutSelection();
+  Q_INVOKABLE void paste();
+  Q_INVOKABLE void duplicateSelection();
+  Q_INVOKABLE void deleteSelection();
+
+  const ArrangeOptions& arrange_options() const { return options_; }
+  int pivot() const { return static_cast<int>(options_.pivot); }
+  void setPivot(int pivot);
+  // Turns and scales around this point from now on.
+  void UsePivotPoint(const Vec3d& point);
+  bool usesObjectAxes() const { return options_.uses_object_axes; }
+  void setUsesObjectAxes(bool value);
+  // As the options say.
+  Frames SelectionFrames() const { return MakeFrames(*scene(), selection_, options_); }
+  bool canPaste() const { return !copied_.empty(); }
+
   // What is wrong with each mesh, as far as it was checked. Never null.
   const std::shared_ptr<const MeshReports>& reports() const { return checker_.reports(); }
 
@@ -93,7 +145,10 @@ class DocumentModel : public QObject {
   double unitlessSize() const { return imported_ ? imported_->LargestSide() : 0; }
   // Undoing back to what was saved counts as no change.
   bool hasChanges() const { return scene() != saved_scene_; }
-  bool canSave() const { return !scene()->objects.empty() && (can_rewrite_ || !hasChanges()); }
+  bool canSave() const {
+    return !scene()->objects.empty() &&
+           (!hasChanges() || (can_rewrite_ && CanWriteEverything(*scene())));
+  }
   QString savingName() const { return saving_name_; }
   QString loadingName() const { return loading_name_; }
   double loadingProgress() const;
@@ -132,6 +187,9 @@ class DocumentModel : public QObject {
  signals:
   void changed();
   void selectionChanged();
+  void selectionBoundsChanged();
+  void arrangeOptionsChanged();
+  void canPasteChanged();
   // reports() has more in it. Some time after changed(), since checking is done in the background.
   void meshesChecked();
   // `notice` says what the user should know about the file. Often empty.
@@ -149,6 +207,10 @@ class DocumentModel : public QObject {
   using OpenResult = std::variant<LoadedProject, ImportedFile, LoadError>;
 
   void SceneChanged();
+  void UpdateSelectionBounds();
+  void AddCopies(const Scene& source, const Selection& selection, const QString& name);
+  // One undo step, unless nothing changed.
+  void CommitChange(const QString& name, Scene scene);
   void Add(const QString& name, MeshPtr mesh);
   void FinishOpening(const std::filesystem::path& path, OpenResult result);
   void FinishImporting(double millimeters_per_unit);
@@ -166,6 +228,11 @@ class DocumentModel : public QObject {
 
   Document document_;
   Selection selection_;
+  std::optional<Bounds> selection_bounds_;
+  QList<double> selection_size_;
+  ArrangeOptions options_;
+  ScenePtr copied_scene_;  // What copied_ is about. Null until something is copied.
+  Selection copied_;
   MeshChecker checker_;
   PluginListPtr plugins_;  // Never null.
   // The file whose unit is asked for, and where it is.

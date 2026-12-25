@@ -11,6 +11,7 @@ namespace mulciber {
 struct PickHit {
   Vec3d point;
   InstanceId instance;
+  Vec3d normal;  // Of the triangle, with length 1, on the side that the ray comes from.
 };
 
 // The nearest point of any object that the ray meets, from either side of a surface. Looks at every

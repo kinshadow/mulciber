@@ -266,6 +266,16 @@ std::optional<FileStamp> FileStamp::Of(const std::filesystem::path& path) {
   return size_error || time_error ? std::nullopt : std::optional(stamp);
 }
 
+bool CanWriteEverything(const Scene& scene) {
+  return scene.plates.size() == 1 && scene.plates.front().name.empty() &&
+         std::ranges::all_of(scene.objects, [](const Object& object) {
+           return std::ranges::all_of(object.parts, [](const Part& part) {
+             return part.role == PartRole::kNormal && !part.filament &&
+                    (!part.surface || part.surface->painted.empty());
+           });
+         });
+}
+
 std::optional<SaveError> WriteProject(const Scene& scene, const std::filesystem::path& destination,
                                       std::string_view version) {
   return WithoutThrowing([&]() -> std::optional<SaveError> {

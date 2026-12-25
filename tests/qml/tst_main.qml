@@ -304,4 +304,134 @@ TestCase {
         tryCompare(model, "objectCount", 2);
         verify(!model.hasChanges);
     }
+
+    function test_numbers_move_turn_and_scale_the_selection() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "transformBar");
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const model = view.document;
+        verify(!bar.visible);
+        model.addBox();
+        verify(bar.visible);
+        window.requestActivate();
+        tryVerify(() => window.active);
+
+        const type = (axis, text) => {
+            const field = findChild(bar, "number" + axis);
+            field.forceActiveFocus();
+            verify(bar.hasKeyboard);
+            field.selectAll();
+            for (const key of text)
+                keyClick(key);
+            keyClick(Qt.Key_Return);
+            return field;
+        };
+        const field = type("X", "50");
+        compare(field.text, "50.00");
+        fuzzyCompare(model.selectionPosition[0], 50, 1e-9);
+        compare(model.undoName, "Move");
+        // While typing, keys belong to the number.
+        keyClick(Qt.Key_Up);
+        keyClick(Qt.Key_Backspace);
+        compare(model.objectCount, 1);
+        fuzzyCompare(model.selectionPosition[1], 128, 1e-9);
+        keyClick(Qt.Key_Escape);
+        compare(field.text, "50.00");
+        verify(!bar.hasKeyboard);
+        compare(model.selectedCount, 1);
+        // And now to the object.
+        keyClick(Qt.Key_Right);
+        fuzzyCompare(model.selectionPosition[0], 51, 1e-9);
+
+        keyClick("e");
+        compare(view.arrangeTool, 1);
+        compare(type("Z", "45").text, "0.0");
+        fuzzyCompare(model.selectionSize[0], 20 * Math.SQRT2, 1e-3);
+        model.undo();
+
+        mouseClick(findChild(window, "scaleButton"));
+        compare(view.arrangeTool, 2);
+        type("Z", "10");
+        fuzzyCompare(model.selectionSize[0], 10, 1e-9);
+        mouseClick(findChild(bar, "proportionalBox"));
+        type("Z", "30");
+        fuzzyCompare(model.selectionSize[2], 30, 1e-9);
+        fuzzyCompare(model.selectionSize[0], 10, 1e-9);
+        findChild(bar, "scaleUnitBox").currentIndex = 1;
+        type("X", "50");
+        fuzzyCompare(model.selectionSize[0], 5, 1e-9);
+        // Of no use, so the old number comes back.
+        const steps = model.undoName;
+        compare(type("X", "0").text, "100.0");
+        compare(type("X", "-").text, "100.0");
+        fuzzyCompare(model.selectionSize[0], 5, 1e-9);
+        compare(model.undoName, steps);
+    }
+
+    function test_arrows_in_the_object_list_do_not_move_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        model.addBox();
+        model.addBox();
+        const list = findChild(window, "objectList");
+        window.requestActivate();
+        tryVerify(() => window.active);
+        list.forceActiveFocus();
+        const before = Array.from(model.selectionPosition);
+        const row = list.currentIndex;
+        keyClick(Qt.Key_Down);
+        verify(list.currentIndex !== row);
+        compare(model.undoName, "Add Box");
+        compare(Array.from(model.selectionPosition), before);
+    }
+
+    function test_shows_and_takes_inches() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const bar = findChild(window, "transformBar");
+        view.document.addBox();
+        UserSettings.units = 1;
+        const field = findChild(bar, "numberX");
+        compare(field.text, "5.039");
+        verify(findChild(window, "statusText").text.includes("10.0787 × 10.0787 in"));
+        window.requestActivate();
+        tryVerify(() => window.active);
+        field.forceActiveFocus();
+        field.selectAll();
+        keyClick("2");
+        keyClick(Qt.Key_Return);
+        fuzzyCompare(view.document.selectionPosition[0], 50.8, 1e-9);
+        UserSettings.units = 0;
+        compare(field.text, "50.80");
+    }
+
+    function test_the_bar_chooses_pivot_and_axes() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const bar = findChild(window, "transformBar");
+        const model = view.document;
+        model.addBox();
+        const pivotBox = findChild(bar, "pivotBox");
+        verify(!pivotBox.visible);
+        view.trigger("arrange.scale");
+        verify(pivotBox.visible);
+        // It must fit into the smallest window.
+        window.width = window.minimumWidth;
+        tryVerify(() => bar.x >= 0 && bar.x + bar.width <= view.width);
+        pivotBox.activated(2);
+        compare(view.picking, 2);
+        compare(pivotBox.currentIndex, 0);
+        verify(findChild(window, "dragLabel").text.includes("point"));
+        pivotBox.activated(1);
+        compare(model.pivot, 1);
+        compare(view.picking, 0);
+        findChild(bar, "axesBox").activated(1);
+        verify(model.usesObjectAxes);
+    }
 }

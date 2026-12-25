@@ -55,6 +55,8 @@ TestCase {
         compare(countObjectPixels(view), 0);
 
         model.addBox();
+        // The handles would be in front of it.
+        model.clearSelection();
         view.zoomToFit();
         verify(waitForRendering(view));
         const image = grabImage(view);
@@ -211,6 +213,8 @@ TestCase {
         model.selectAll();
         compare(faults.count, 1);
         compare(faults.data(faults.index(0, 0)), "Hole 1: 28.3 mm across");
+        UserSettings.units = 1;
+        compare(faults.data(faults.index(0, 0)), "Hole 1: 1.11 in across");
     }
 
     // For each named function in `kinds`, how many pixels have a color for which it is true. Reading
@@ -244,6 +248,7 @@ TestCase {
     function cleanup() {
         UserSettings.viewStyle = 0;
         UserSettings.orthographic = false;
+        UserSettings.units = 0;
     }
 
     function test_draws_painting_and_shows_holes_through_the_model() {
@@ -386,11 +391,292 @@ TestCase {
         // Half of the outline is on the back, and is seen through the model.
         view.trigger("view.isometric");
         view.zoomToFault(faults, 0);
+        // The handles would be in front of it.
+        model.clearSelection();
         verify(waitForRendering(view));
         const isMagenta = (r, g, b) => r > 200 && g < 60 && b > 200;
         verify(count(view, isMagenta) > 300);
         view.showFaults = false;
         verify(waitForRendering(view));
         compare(count(view, isMagenta), 0);
+    }
+
+    function near(actual, expected, tolerance) {
+        verify(Math.abs(actual - expected) <= (tolerance ?? 1e-6), actual + " is not " + expected);
+    }
+
+    // Drags a handle by this much, with these keys held.
+    function dragHandle(view, handle, dx, dy, held) {
+        const start = view.handlePosition(handle);
+        verify(start.x > 0, "the handle isn't shown");
+        const keys = held ?? Qt.NoModifier;
+        mousePress(view, start.x, start.y, Qt.LeftButton, keys);
+        for (let i = 1; i <= 4; ++i)
+            mouseMove(view, start.x + dx * i / 4, start.y + dy * i / 4, -1, Qt.LeftButton, keys);
+    }
+
+    function release(view) {
+        mouseRelease(view, 5, 5);
+    }
+
+    function boxAndView() {
+        const model = createTemporaryObject(modelComponent, testCase);
+        model.addBox();
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        view.trigger("view.front");
+        // Small enough that the ends of the handles are beside it.
+        for (let i = 0; i < 6; ++i)
+            view.trigger("camera.zoom_out");
+        return [model, view];
+    }
+
+    function test_dragging_a_handle_moves_in_steps_and_is_one_undo_step() {
+        const [model, view] = boxAndView();
+        const before = Array.from(model.selectionPosition);
+        const azimuth = view.azimuth;
+        dragHandle(view, 0, 50, 3);
+        verify(/ mm$/.test(view.dragText), view.dragText);
+        // Only a preview so far.
+        compare(model.undoName, "Add Box");
+        release(view);
+        compare(view.dragText, "");
+        compare(view.azimuth, azimuth);
+        compare(model.undoName, "Move");
+        const moved = model.selectionPosition[0] - before[0];
+        verify(moved > 5, "moved " + moved);
+        near(moved, Math.round(moved));
+        near(model.selectionPosition[1], before[1]);
+        near(model.selectionPosition[2], before[2]);
+        model.undo();
+        compare(Array.from(model.selectionPosition), before);
+        compare(model.undoName, "Add Box");
+    }
+
+    function test_a_held_key_turns_snapping_off() {
+        const [model, view] = boxAndView();
+        const before = Array.from(model.selectionPosition);
+        dragHandle(view, 0, 47, 0, Qt.AltModifier);
+        release(view);
+        const free = model.selectionPosition[0] - before[0];
+        verify(free > 5, "moved " + free);
+        verify(Math.abs(free - Math.round(free)) > 1e-3, "moved " + free);
+    }
+
+    function test_escape_goes_back_and_a_click_on_a_handle_moves_nothing() {
+        const [model, view] = boxAndView();
+        dragHandle(view, 2, 0, -40);
+        verify(view.dragText !== "");
+        view.trigger("select.clear");
+        compare(view.dragText, "");
+        mouseMove(view, 100, 100, -1, Qt.LeftButton);
+        release(view);
+        compare(model.undoName, "Add Box");
+        compare(model.selectedCount, 1);
+
+        const handle = view.handlePosition(0);
+        mouseClick(view, handle.x, handle.y);
+        compare(model.undoName, "Add Box");
+    }
+
+    function test_handles_turn_and_scale() {
+        const [model, view] = boxAndView();
+        view.trigger("view.top");
+        for (let i = 0; i < 6; ++i)
+            view.trigger("camera.zoom_out");
+        view.trigger("arrange.rotate");
+        compare(view.arrangeTool, 1);
+        // The ring around z begins at the right. Up is counterclockwise.
+        dragHandle(view, 2, 0, -80);
+        compare(view.dragText, "45.0°");
+        release(view);
+        compare(model.undoName, "Rotate");
+        near(model.selectionSize[0], 20 * Math.SQRT2, 1e-3);
+        model.undo();
+
+        view.trigger("arrange.scale");
+        dragHandle(view, 0, 42, 0);
+        release(view);
+        compare(model.undoName, "Scale");
+        const size = Array.from(model.selectionSize);
+        verify(size[0] > 22, "size " + size);
+        near(size[1], size[0]);
+        model.undo();
+        view.proportional = false;
+        dragHandle(view, 0, 42, 0);
+        release(view);
+        near(model.selectionSize[0], size[0]);
+        near(model.selectionSize[1], 20);
+    }
+
+    function test_handles_are_drawn_only_for_a_selection() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const [model, view] = boxAndView();
+        view.zAxisColor = "#ff00ff";
+        verify(waitForRendering(view));
+        const isMagenta = (r, g, b) => r > 200 && g < 60 && b > 200;
+        verify(count(view, isMagenta) > 60);
+        model.clearSelection();
+        verify(waitForRendering(view));
+        compare(count(view, isMagenta), 0);
+        compare(view.handlePosition(0), Qt.point(0, 0));
+    }
+
+    function test_nudging_follows_the_view() {
+        const [model, view] = boxAndView();
+        const before = Array.from(model.selectionPosition);
+        view.trigger("arrange.nudge_right");
+        near(model.selectionPosition[0], before[0] + 1);
+        view.trigger("arrange.nudge_right_small");
+        near(model.selectionPosition[0], before[0] + 1.1);
+        view.trigger("arrange.nudge_up");
+        near(model.selectionPosition[2], 1);
+        // From the right side, right is toward the back.
+        view.trigger("view.right");
+        view.trigger("arrange.nudge_right");
+        near(model.selectionPosition[0], before[0] + 1.1);
+        near(model.selectionPosition[1], before[1] + 1);
+    }
+
+    function test_settles_mirrors_duplicates_and_deletes() {
+        const [model, view] = boxAndView();
+        model.moveSelectionTo(2, 30);
+        near(model.selectionPosition[2], 30);
+        view.trigger("arrange.settle");
+        near(model.selectionPosition[2], 0);
+        compare(model.undoName, "Settle");
+        // Already on the plate, so there is nothing to undo.
+        view.trigger("arrange.settle");
+        model.undo();
+        near(model.selectionPosition[2], 30);
+        view.trigger("arrange.mirror_x");
+        compare(model.undoName, "Mirror");
+        near(model.selectionSize[0], 20);
+
+        view.trigger("edit.duplicate");
+        compare(model.objectCount, 2);
+        compare(model.selectedCount, 1);
+        view.trigger("edit.delete");
+        compare(model.objectCount, 1);
+        compare(model.selectedCount, 0);
+        view.trigger("edit.delete");
+        compare(model.undoName, "Delete");
+    }
+
+    function test_a_clicked_face_is_laid_on_the_plate() {
+        const [model, view] = boxAndView();
+        model.scaleSelection(2, 2, false);
+        near(model.selectionSize[2], 40);
+        const steps = model.undoName;
+        view.trigger("arrange.lay_face");
+        compare(view.picking, 1);
+        // Its handles would be in the way.
+        compare(view.handlePosition(0), Qt.point(0, 0));
+        // Nothing is there, so it goes on waiting.
+        mouseClick(view, 3, 3);
+        compare(view.picking, 1);
+        view.trigger("select.clear");
+        compare(view.picking, 0);
+        compare(model.selectedCount, 1);
+        compare(model.undoName, steps);
+
+        view.trigger("arrange.lay_face");
+        mouseClick(view, 200, 150);
+        compare(view.picking, 0);
+        compare(model.undoName, "Lay Face Down");
+        near(model.selectionSize[2], 20);
+        near(model.selectionSize[1], 40);
+        near(model.selectionPosition[2], 0);
+    }
+
+    function test_turns_around_a_clicked_point_or_each_object() {
+        const [model, view] = boxAndView();
+        view.trigger("arrange.rotate");
+        view.trigger("view.top");
+        const before = Array.from(model.selectionPosition);
+        view.trigger("arrange.place_pivot");
+        compare(view.picking, 2);
+        compare(model.pivot, 0);
+        // On the plate, to the right of the box.
+        mouseClick(view, 380, 150);
+        compare(view.picking, 0);
+        compare(model.pivot, 2);
+        model.rotateSelection(2, 180);
+        verify(model.selectionPosition[0] > before[0] + 20, "at " + Array.from(model.selectionPosition));
+        near(model.selectionPosition[1], before[1], 1);
+        model.undo();
+
+        view.trigger("edit.duplicate");
+        view.trigger("select.all");
+        model.pivot = 1;
+        const size = Array.from(model.selectionSize);
+        model.rotateSelection(2, 90);
+        // Each turned in its place.
+        near(model.selectionSize[0], size[0]);
+        near(model.selectionSize[1], size[1]);
+        model.pivot = 0;
+        model.rotateSelection(2, 90);
+        near(model.selectionSize[0], size[1]);
+    }
+
+    function test_works_along_the_axes_of_a_turned_object() {
+        const [model, view] = boxAndView();
+        model.rotateSelection(2, 45);
+        near(model.selectionSize[0], 20 * Math.SQRT2);
+        view.trigger("arrange.switch_axes");
+        verify(model.usesObjectAxes);
+        near(model.selectionSize[0], 20);
+        model.scaleSelection(0, 1.5, false);
+        near(model.selectionSize[0], 30);
+        near(model.selectionSize[1], 20);
+        const before = Array.from(model.selectionPosition);
+        dragHandle(view, 0, 50, 0);
+        release(view);
+        const right = model.selectionPosition[0] - before[0];
+        verify(right > 3, "moved " + right);
+        near(model.selectionPosition[1] - before[1], right);
+        view.trigger("arrange.switch_axes");
+        verify(!model.usesObjectAxes);
+    }
+
+    function test_cuts_copies_and_pastes() {
+        const [model, view] = boxAndView();
+        const place = Array.from(model.selectionPosition);
+        verify(!model.canPaste);
+        view.trigger("edit.paste");
+        compare(model.objectCount, 1);
+        view.trigger("edit.cut");
+        compare(model.objectCount, 0);
+        compare(model.undoName, "Cut");
+        verify(model.canPaste);
+        view.trigger("edit.paste");
+        compare(model.undoName, "Paste");
+        compare(model.selectedCount, 1);
+        compare(Array.from(model.selectionPosition), place);
+        view.trigger("edit.copy");
+        view.trigger("edit.paste");
+        compare(model.objectCount, 2);
+        near(model.selectionPosition[0], place[0] + 25);
+        // Also into a new document, which can then be saved.
+        model.clear();
+        view.trigger("edit.paste");
+        compare(model.objectCount, 1);
+        verify(model.canSave);
+    }
+
+    // Saving would lose the painting.
+    function test_painted_objects_can_be_pasted_but_not_saved_yet() {
+        const model = openFaulty();
+        model.selectAll();
+        model.copySelection();
+        model.clear();
+        model.paste();
+        compare(model.objectCount, 2);
+        verify(!model.canSave);
+        model.undo();
+        model.addBox();
+        verify(model.canSave);
     }
 }

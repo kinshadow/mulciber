@@ -8,8 +8,20 @@ namespace mulciber {
 
 enum class Appearance { kSystem, kLight, kDark };
 
+// How lengths are shown and typed. Everything else is in millimeters.
+enum class LengthUnit { kMillimeters, kInches };
+
 // What the camera turns around (VI10).
 enum class OrbitCenter { kSelectionThenPointer, kPointer, kView };
+
+// Movements go in steps of this many millimeters or degrees, up to kMaximumSnapStep. 0 means that
+// any amount is possible.
+struct SnapStep {
+  double value = 0;
+
+  friend bool operator==(const SnapStep&, const SnapStep&) = default;
+};
+inline constexpr double kMaximumSnapStep = 90;
 
 struct ControlSettings {
   OrbitCenter orbit_center = OrbitCenter::kSelectionThenPointer;
@@ -35,10 +47,13 @@ inline constexpr int kMaximumUndoMemory = 65536;
 // Everything that the user can configure. The defaults are those of a new user.
 struct Settings {
   Appearance appearance = Appearance::kSystem;
+  LengthUnit units = LengthUnit::kMillimeters;
   bool show_faults = true;
   ViewStyle view_style = ViewStyle::kShaded;
   Projection projection = Projection::kPerspective;
   int undo_memory_mib = 1024;  // From kMinimumUndoMemory to kMaximumUndoMemory.
+  SnapStep snap_distance_mm{1};
+  SnapStep snap_angle_degrees{15};
   ControlSettings controls;
 
   friend bool operator==(const Settings&, const Settings&) = default;

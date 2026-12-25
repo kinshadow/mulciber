@@ -1,6 +1,8 @@
 #include "viewport.h"
 
 #include <QGuiApplication>
+#include <QHoverEvent>
+#include <QLocale>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QQuickWindow>
@@ -9,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -45,6 +48,26 @@ constexpr std::array<std::pair<std::string_view, ViewStyle>, 4> kStyles = {
      {action::kWireframe, ViewStyle::kWireframe},
      {action::kXray, ViewStyle::kXray}}};
 
+constexpr std::array<std::pair<std::string_view, ArrangeTool>, 3> kTools = {
+    {{action::kMoveTool, ArrangeTool::kMove},
+     {action::kRotateTool, ArrangeTool::kRotate},
+     {action::kScaleTool, ArrangeTool::kScale}}};
+
+struct NudgeAction {
+  std::string_view action;
+  std::string_view small_action;
+  double right;
+  double back;
+  double up;
+};
+constexpr std::array kNudges = {
+    NudgeAction{action::kNudgeLeft, action::kNudgeLeftSmall, -1, 0, 0},
+    NudgeAction{action::kNudgeRight, action::kNudgeRightSmall, 1, 0, 0},
+    NudgeAction{action::kNudgeBack, action::kNudgeBackSmall, 0, 1, 0},
+    NudgeAction{action::kNudgeFront, action::kNudgeFrontSmall, 0, -1, 0},
+    NudgeAction{action::kNudgeUp, action::kNudgeUpSmall, 0, 0, 1},
+    NudgeAction{action::kNudgeDown, action::kNudgeDownSmall, 0, 0, -1}};
+
 const ControlSettings& ControlOptions() { return UserSettings::Instance().settings().controls; }
 
 // Turns zooming in into zooming out, and back.
@@ -56,8 +79,10 @@ Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
   camera_.FitTo(Scene().PlateBounds(), 1.5);
   setSampleCount(4);
   setAcceptedMouseButtons(Qt::AllButtons);
+  setAcceptHoverEvents(true);
   connect(this, &Viewport::colorsChanged, this, &QQuickItem::update);
   connect(this, &Viewport::showFaultsChanged, this, &QQuickItem::update);
+  connect(this, &Viewport::arrangeToolChanged, this, &QQuickItem::update);
   connect(&UserSettings::Instance(), &UserSettings::changed, this, &Viewport::SettingsChanged);
   SettingsChanged();
 }
@@ -79,16 +104,30 @@ void Viewport::setDocument(DocumentModel* document) {
   if (document_) {
     connect(document_, &DocumentModel::changed, this, [this] {
       anchor_position_.reset();
+      CancelHandleDrag();
       update();
     });
-    connect(document_, &DocumentModel::selectionChanged, this, &QQuickItem::update);
+    connect(document_, &DocumentModel::selectionChanged, this, [this] {
+      CancelHandleDrag();
+      update();
+    });
+    connect(document_, &DocumentModel::selectionBoundsChanged, this, &Viewport::UpdateHandleFrame);
+    connect(document_, &DocumentModel::arrangeOptionsChanged, this, [this] {
+      if (picking_ == Picking::kPivot) {
+        SetPicking(Picking::kNone);
+      }
+      CancelHandleDrag();
+      UpdateHandleFrame();
+    });
     connect(document_, &DocumentModel::meshesChecked, this, &QQuickItem::update);
     connect(document_, &DocumentModel::opened, this, [this] {
+      SetPicking(Picking::kNone);
       zoomToFit();
       LogWhenShown();
     });
   }
   update();
+  UpdateHandleFrame();
   emit documentChanged();
 }
 
@@ -162,7 +201,22 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   if (document_ && id == action::kClearSelection) {
-    document_->clearSelection();
+    if (picking_ != Picking::kNone) {
+      SetPicking(Picking::kNone);
+    } else if (handle_drag_) {
+      CancelHandleDrag();
+    } else {
+      document_->clearSelection();
+    }
+    return;
+  }
+  for (const auto& [tool_action, tool] : kTools) {
+    if (id == tool_action) {
+      setArrangeTool(static_cast<int>(tool));
+      return;
+    }
+  }
+  if (Arrange(id)) {
     return;
   }
   for (const StandardView& view : kStandardViews) {
@@ -227,24 +281,41 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
   if (press_) {
     return;
   }
+  // A number that was being typed is finished first.
+  forceActiveFocus(Qt::MouseFocusReason);
   press_ = {
       .button = event->button(),
       .held_keys = event->modifiers(),
       .start = event->position(),
       .position = event->position(),
-      .drag_action = Controls::ActionForDrag(event->button(), event->modifiers()).value_or("")};
+      .drag_action = Controls::ActionForDrag(event->button(), event->modifiers()).value_or(""),
+      .handle = std::nullopt};
+  // Handles are dragged with the button that selects, whatever keys are held.
+  if (Controls::ActionForClick(event->button(), Qt::NoModifier) == action::kSelect) {
+    press_->handle = HandleUnder(event->position());
+  }
 }
 
 void Viewport::mouseMoveEvent(QMouseEvent* event) {
-  if (!press_ || press_->drag_action.empty()) {
+  if (!press_ || (press_->drag_action.empty() && !press_->handle)) {
     return;
   }
+  const bool is_same_drag = press_->is_drag;
   if (!press_->is_drag) {
     const QPointF moved = event->position() - press_->start;
     if (moved.manhattanLength() < QGuiApplication::styleHints()->startDragDistance()) {
       return;
     }
     press_->is_drag = true;
+    if (press_->handle) {
+      StartHandleDrag(*press_->handle, press_->start);
+    }
+  }
+  if (press_->handle) {
+    MoveHandle(event->position(), event->modifiers());
+    return;
+  }
+  if (!is_same_drag) {
     anchor_ = AnchorFor(press_->drag_action, press_->start);
   }
   if (press_->drag_action == action::kSelectBox) {
@@ -263,6 +334,9 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   press_.reset();
   if (!press.is_drag) {
     Click(press);
+  } else if (press.handle) {
+    FinishHandleDrag();
+    SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
@@ -278,13 +352,275 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
 
 void Viewport::mouseUngrabEvent() {
   press_.reset();
+  CancelHandleDrag();
   SetSelectionBox({});
   anchor_position_.reset();
+}
+
+void Viewport::hoverMoveEvent(QHoverEvent* event) {
+  if (!press_) {
+    SetHovered(HandleUnder(event->position()));
+  }
+  // The item behind this one may need it too.
+  QQuickRhiItem::hoverMoveEvent(event);
+}
+
+void Viewport::hoverLeaveEvent(QHoverEvent* event) {
+  if (!press_) {
+    SetHovered(std::nullopt);
+  }
+  QQuickRhiItem::hoverLeaveEvent(event);
+}
+
+ViewSize Viewport::Size() const { return {std::max(width(), 1.0), std::max(height(), 1.0)}; }
+
+Frames Viewport::ToolFrames() const {
+  ArrangeOptions options = document_->arrange_options();
+  if (tool_ == ArrangeTool::kMove) {
+    options.pivot = Pivot::kSelection;  // Moving has no pivot.
+  }
+  return MakeFrames(*document_->scene(), document_->selection(), options);
+}
+
+void Viewport::UpdateHandleFrame() {
+  handle_frame_.reset();
+  if (document_) {
+    if (const Frames frames = ToolFrames(); !frames.empty()) {
+      handle_frame_ = frames.begin()->second;
+    }
+  }
+  update();
+}
+
+std::vector<HandleLine> Viewport::Handles() const {
+  if (!handle_frame_ || picking_ != Picking::kNone) {
+    return {};
+  }
+  Matrix4 frame = *handle_frame_;
+  if (handle_drag_) {
+    frame = frame * Matrix4::Translation(handle_drag_->movement());
+  }
+  const double length = HandleLength(camera_, frame.TransformPoint({}), Size());
+  std::vector<HandleLine> lines = MakeHandles(tool_, camera_, frame, length);
+  if (handle_drag_) {
+    // Only the one that is used.
+    std::erase_if(lines,
+                  [this](const HandleLine& line) { return line.handle != handle_drag_->handle(); });
+  }
+  return lines;
+}
+
+std::optional<Handle> Viewport::HandleUnder(const QPointF& position) const {
+  return HandleAt(Handles(), camera_, Size(), position.x(), position.y());
+}
+
+QPointF Viewport::handlePosition(int handle) const {
+  for (const HandleLine& line : Handles()) {
+    if (static_cast<int>(line.handle) == handle) {
+      const Vec3d middle = line.from + (line.to - line.from) * 0.6;
+      if (const auto place =
+              camera_.Seen(camera_.ViewMatrix().TransformPoint(middle), AspectRatio())) {
+        return {place->x * width(), place->y * height()};
+      }
+    }
+  }
+  return {};
+}
+
+void Viewport::SetHovered(std::optional<Handle> handle) {
+  if (handle != hovered_) {
+    hovered_ = handle;
+    update();
+  }
+}
+
+void Viewport::setArrangeTool(int tool) {
+  const auto chosen = static_cast<ArrangeTool>(std::clamp(tool, 0, 2));
+  if (chosen != tool_) {
+    CancelHandleDrag();
+    tool_ = chosen;
+    hovered_.reset();
+    UpdateHandleFrame();
+    emit arrangeToolChanged();
+  }
+}
+
+void Viewport::StartHandleDrag(Handle handle, const QPointF& position) {
+  if (document_ && handle_frame_) {
+    const Matrix4 frame = *handle_frame_;
+    drag_frames_ = ToolFrames();
+    handle_drag_.emplace(tool_, handle, frame,
+                         HandleLength(camera_, frame.TransformPoint({}), Size()), RayAt(position));
+    hovered_ = handle;
+  }
+}
+
+void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
+  if (!handle_drag_ || !document_) {
+    return;
+  }
+  const Settings& settings = UserSettings::Instance().settings();
+  Snapping snapping;
+  if (!Controls::IsSnappingOff(held)) {
+    snapping = {.distance_mm = settings.snap_distance_mm.value,
+                .angle_degrees = settings.snap_angle_degrees.value,
+                .scale = 0.01};
+  }
+  HandleDrag moved = *handle_drag_;
+  moved.MoveTo(RayAt(position), snapping);
+  std::optional<Scene> scene =
+      TransformedIn(*document_->scene(), drag_frames_, moved.Change(proportional_));
+  if (!scene) {
+    return;
+  }
+  handle_drag_ = moved;
+  preview_ = std::make_shared<const Scene>(*std::move(scene));
+  const QLocale locale;
+  const auto number = [&locale](double value, int decimals) {
+    // Without "-0.00".
+    const double scale = std::pow(10, decimals);
+    return locale.toString(std::round(value * scale) / scale + 0.0, 'f', decimals);
+  };
+  const auto length = [&number](double millimeters) {
+    const UserSettings& user = UserSettings::Instance();
+    return number(millimeters / user.unitMillimeters(), user.unitDecimals());
+  };
+  const Vec3d& movement = moved.movement();
+  switch (tool_) {
+    case ArrangeTool::kMove:
+      SetDragText((moved.handle() == Handle::kPlate
+                       ? tr("%1, %2 %3").arg(length(movement.x), length(movement.y))
+                       : tr("%1 %2").arg(length(movement.x + movement.y + movement.z)))
+                      .arg(UserSettings::Instance().unitName()));
+      break;
+    case ArrangeTool::kRotate:
+      SetDragText(tr("%1°").arg(number(moved.angle(), 1)));
+      break;
+    case ArrangeTool::kScale:
+      SetDragText(tr("%1%").arg(number(moved.factor() * 100, 1)));
+      break;
+  }
+  update();
+}
+
+void Viewport::FinishHandleDrag() {
+  if (!handle_drag_) {
+    return;
+  }
+  const Matrix4 change = handle_drag_->Change(proportional_);
+  const Frames frames = std::move(drag_frames_);
+  CancelHandleDrag();
+  if (document_) {
+    const std::array names = {tr("Move"), tr("Rotate"), tr("Scale")};
+    document_->TransformInFrames(frames, change, names.at(static_cast<std::size_t>(tool_)));
+  }
+}
+
+void Viewport::CancelHandleDrag() {
+  if (handle_drag_) {
+    handle_drag_.reset();
+    preview_.reset();
+    SetDragText({});
+    update();
+  }
+}
+
+void Viewport::SetDragText(const QString& text) {
+  if (text != drag_text_) {
+    drag_text_ = text;
+    emit dragTextChanged();
+  }
+}
+
+bool Viewport::Arrange(std::string_view action) {
+  const auto nudge = std::ranges::find_if(kNudges, [action](const NudgeAction& entry) {
+    return entry.action == action || entry.small_action == action;
+  });
+  const bool is_nudge = nudge != kNudges.end();
+  const std::array<std::pair<std::string_view, std::function<void()>>, 9> simple = {
+      {{action::kSettle, [this] { document_->settleSelection(); }},
+       {action::kDuplicate, [this] { document_->duplicateSelection(); }},
+       {action::kDelete, [this] { document_->deleteSelection(); }},
+       {action::kCut, [this] { document_->cutSelection(); }},
+       {action::kCopy, [this] { document_->copySelection(); }},
+       {action::kPaste, [this] { document_->paste(); }},
+       {action::kSwitchAxes,
+        [this] { document_->setUsesObjectAxes(!document_->usesObjectAxes()); }},
+       {action::kLayFace,
+        [this] {
+          SetPicking(picking_ == Picking::kFace || document_->objectCount() == 0 ? Picking::kNone
+                                                                                 : Picking::kFace);
+        }},
+       {action::kPlacePivot, [this] { SetPicking(Picking::kPivot); }}}};
+  const auto found =
+      std::ranges::find(simple, action, &std::pair<std::string_view, std::function<void()>>::first);
+  constexpr std::array kMirrors = {action::kMirrorX, action::kMirrorY, action::kMirrorZ};
+  const auto mirror = std::ranges::find(kMirrors, action);
+  if (!is_nudge && mirror == kMirrors.end() && found == simple.end()) {
+    return false;
+  }
+  if (!document_) {
+    return true;
+  }
+  if (is_nudge) {
+    Nudge(nudge->right, nudge->back, nudge->up, action == nudge->small_action);
+  } else if (mirror != kMirrors.end()) {
+    document_->mirrorSelection(static_cast<int>(mirror - kMirrors.begin()));
+  } else {
+    found->second();
+  }
+  return true;
+}
+
+void Viewport::Nudge(double right, double back, double up, bool is_small) {
+  const double snap = UserSettings::Instance().snapDistance();
+  const double step = (snap > 0 ? snap : 1) * (is_small ? 0.1 : 1);
+  // Along the axis of the plate that is nearest to that side of the view.
+  const Matrix4 turn =
+      RotationAround(Axis::kZ, std::round(camera_.azimuth_degrees / 90) * 90, Vec3d{});
+  document_->TransformSelection(
+      Matrix4::Translation(turn.TransformVector({right * step, back * step, up * step})),
+      tr("Move"));
+}
+
+void Viewport::SetPicking(Picking picking) {
+  if (picking != picking_) {
+    CancelHandleDrag();
+    picking_ = picking;
+    hovered_.reset();
+    if (picking == Picking::kNone) {
+      unsetCursor();
+    } else {
+      setCursor(Qt::CrossCursor);
+    }
+    update();
+    emit pickingChanged();
+  }
+}
+
+void Viewport::PickAt(const QPointF& position) {
+  const Ray ray = RayAt(position);
+  const std::optional<PickHit> hit = Pick(*document_->scene(), ray);
+  if (picking_ == Picking::kFace && hit) {
+    SetPicking(Picking::kNone);
+    document_->LayOnFace(hit->instance, hit->normal);
+  } else if (picking_ == Picking::kPivot) {
+    // Beside the objects, a point of the plate.
+    const double distance = ray.direction.z != 0 ? -ray.origin.z / ray.direction.z : 0;
+    if (hit || distance > 0) {
+      SetPicking(Picking::kNone);
+      document_->UsePivotPoint(hit ? hit->point : ray.origin + ray.direction * distance);
+    }
+  }
 }
 
 void Viewport::Click(const Press& press) {
   const auto action = Controls::ActionForClick(press.button, press.held_keys);
   if (!document_ || !action) {
+    return;
+  }
+  if (picking_ != Picking::kNone && *action == action::kSelect) {
+    PickAt(press.start);
     return;
   }
   const std::optional<PickHit> hit = Pick(*document_->scene(), RayAt(press.start));
@@ -407,6 +743,15 @@ void Viewport::CameraChanged() {
 ViewportFrame Viewport::frame() const {
   ViewportFrame result;
   result.scene = document_ ? document_->scene() : std::make_shared<const Scene>();
+  if (preview_) {
+    result.scene = preview_;
+  }
+  result.handles = Handles();
+  result.active_handle = hovered_;
+  result.x_axis_color = x_axis_color_;
+  result.y_axis_color = y_axis_color_;
+  result.z_axis_color = z_axis_color_;
+  result.active_handle_color = active_handle_color_;
   result.camera = camera_;
   result.background_color = background_color_;
   result.grid_color = grid_color_;

@@ -303,6 +303,9 @@ void DocumentModel::FinishImporting(double millimeters_per_unit) {
 
 void DocumentModel::Show(Scene scene, const std::filesystem::path& path) {
   document_.Reset(std::move(scene));
+  if (options_.pivot == Pivot::kPoint) {
+    setPivot(static_cast<int>(Pivot::kSelection));  // The point was about the old objects.
+  }
   path_ = path;
   saved_scene_ = document_.scene();
   SceneChanged();
@@ -401,9 +404,8 @@ void DocumentModel::StartSaving(const std::filesystem::path& path) {
   }
   if (!canSave()) {
     emit saveFailed(
-        tr("“%1” was made by another program and has changes. Mulciber can only save exact copies "
-           "of such files so far. Undo the changes to save it.")
-            .arg(fileName()));
+        tr("This has things from another program that Mulciber can't save yet, such as painting. "
+           "It can only save exact copies of such files so far. Undo the changes to save it."));
     return;
   }
   saving_name_ = ToQString(path.filename());
@@ -482,8 +484,173 @@ void DocumentModel::SetSelection(Selection selection) {
   });
   if (selection != selection_) {
     selection_ = std::move(selection);
+    UpdateSelectionBounds();
     emit selectionChanged();
   }
+}
+
+void DocumentModel::UpdateSelectionBounds() {
+  const std::optional<Bounds> bounds = ExactBounds(*scene(), selection_);
+  std::optional<Vec3d> size;
+  if (bounds && options_.uses_object_axes) {
+    // The point doesn't matter for the size, and is quicker than looking for the middle.
+    const Frames frames =
+        MakeFrames(*scene(), selection_, {.pivot = Pivot::kPoint, .uses_object_axes = true});
+    size = SizeIn(*scene(), selection_, frames.begin()->second);
+  } else if (bounds) {
+    size = bounds->size();
+  }
+  const QList<double> sizes = size ? QList<double>{size->x, size->y, size->z} : QList<double>();
+  if (bounds != selection_bounds_ || sizes != selection_size_) {
+    selection_bounds_ = bounds;
+    selection_size_ = sizes;
+    emit selectionBoundsChanged();
+  }
+}
+
+QList<double> DocumentModel::selectionPosition() const {
+  if (!selection_bounds_ || selection_.empty()) {
+    return {};
+  }
+  const InstanceId& first = *selection_.begin();
+  const auto object = std::ranges::find(scene()->objects, first.object, &Object::id);
+  if (object == scene()->objects.end() || first.index >= object->instances.size()) {
+    return {};
+  }
+  const Vec3d position =
+      selection_bounds_->center() - scene()->PlateOrigin(object->instances.at(first.index).plate);
+  return {position.x, position.y, selection_bounds_->minimum.z};
+}
+
+QList<double> DocumentModel::selectionSize() const { return selection_size_; }
+
+void DocumentModel::setPivot(int pivot) {
+  const auto chosen = static_cast<Pivot>(std::clamp(pivot, 0, 2));
+  if (chosen != options_.pivot) {
+    options_.pivot = chosen;
+    emit arrangeOptionsChanged();
+  }
+}
+
+void DocumentModel::UsePivotPoint(const Vec3d& point) {
+  options_.pivot = Pivot::kPoint;
+  options_.point = point;
+  emit arrangeOptionsChanged();
+}
+
+void DocumentModel::setUsesObjectAxes(bool value) {
+  if (value != options_.uses_object_axes) {
+    options_.uses_object_axes = value;
+    emit arrangeOptionsChanged();
+    UpdateSelectionBounds();
+  }
+}
+
+void DocumentModel::CommitChange(const QString& name, Scene scene) {
+  if (selection_.empty() || scene == *document_.scene()) {
+    return;
+  }
+  document_.Commit(name.toStdString(), std::move(scene));
+  SceneChanged();
+}
+
+void DocumentModel::TransformSelection(const Matrix4& change, const QString& name) {
+  if (auto scene = Transformed(*document_.scene(), selection_, change)) {
+    CommitChange(name, *std::move(scene));
+  }
+}
+
+void DocumentModel::TransformInFrames(const Frames& frames, const Matrix4& change,
+                                      const QString& name) {
+  if (change == Matrix4()) {
+    return;  // Going into the frames and back would still change the last digits.
+  }
+  if (auto scene = TransformedIn(*document_.scene(), frames, change)) {
+    CommitChange(name, *std::move(scene));
+  }
+}
+
+void DocumentModel::moveSelectionTo(int axis, double millimeters) {
+  const QList<double> position = selectionPosition();
+  if (axis >= 0 && axis < position.size()) {
+    TransformSelection(
+        Matrix4::Translation(Direction(static_cast<Axis>(axis)) * (millimeters - position[axis])),
+        tr("Move"));
+  }
+}
+
+void DocumentModel::rotateSelection(int axis, double degrees) {
+  if (axis >= 0 && axis < 3) {
+    TransformInFrames(SelectionFrames(), RotationAround(static_cast<Axis>(axis), degrees, {}),
+                      tr("Rotate"));
+  }
+}
+
+void DocumentModel::scaleSelection(int axis, double factor, bool proportional) {
+  // Negative factors would mirror.
+  if (axis >= 0 && axis < 3 && factor > 0) {
+    const Vec3d one{1, 1, 1};
+    const Vec3d factors =
+        proportional ? one * factor : one + Direction(static_cast<Axis>(axis)) * (factor - 1);
+    TransformInFrames(SelectionFrames(), ScalingAround(factors, {}), tr("Scale"));
+  }
+}
+
+void DocumentModel::mirrorSelection(int axis) {
+  if (axis >= 0 && axis < 3) {
+    const Vec3d factors = Vec3d{1, 1, 1} - Direction(static_cast<Axis>(axis)) * 2;
+    TransformInFrames(SelectionFrames(), ScalingAround(factors, {}), tr("Mirror"));
+  }
+}
+
+void DocumentModel::settleSelection() {
+  CommitChange(tr("Settle"), PlacedOnPlate(*document_.scene(), selection_));
+}
+
+void DocumentModel::LayOnFace(const InstanceId& instance, const Vec3d& normal) {
+  if (auto scene = LaidOnFace(*document_.scene(), instance, normal)) {
+    SetSelection({instance});
+    CommitChange(tr("Lay Face Down"), *std::move(scene));
+  }
+}
+
+void DocumentModel::copySelection() {
+  if (selection_.empty()) {
+    return;
+  }
+  copied_scene_ = scene();
+  copied_ = selection_;
+  emit canPasteChanged();
+}
+
+void DocumentModel::cutSelection() {
+  copySelection();
+  CommitChange(tr("Cut"), Without(*document_.scene(), selection_));
+}
+
+void DocumentModel::paste() {
+  if (copied_scene_) {
+    AddCopies(*copied_scene_, copied_, tr("Paste"));
+  }
+}
+
+void DocumentModel::AddCopies(const Scene& source, const Selection& selection,
+                              const QString& name) {
+  Added result =
+      WithCopies(*document_.scene(), source, selection, [this] { return document_.NewId(); });
+  if (!result.added.empty()) {
+    document_.Commit(name.toStdString(), std::move(result.scene));
+    SceneChanged();
+    SetSelection(std::move(result.added));
+  }
+}
+
+void DocumentModel::duplicateSelection() {
+  AddCopies(*document_.scene(), selection_, tr("Duplicate"));
+}
+
+void DocumentModel::deleteSelection() {
+  CommitChange(tr("Delete"), Without(*document_.scene(), selection_));
 }
 
 void DocumentModel::ToggleSelected(const InstanceId& instance) {
@@ -511,6 +678,7 @@ void DocumentModel::SceneChanged() {
   emit changed();
   // Takes out what no longer exists.
   SetSelection(selection_);
+  UpdateSelectionBounds();
 }
 
 void DocumentModel::undo() {

@@ -54,6 +54,8 @@ Pane {
             boundsBehavior: Flickable.StopAtBounds
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Objects")
+            // Otherwise the arrows would move the selected objects.
+            Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
             ScrollBar.vertical: ScrollBar {}
 
             model: ObjectListModel {
@@ -145,6 +147,7 @@ Pane {
             boundsBehavior: Flickable.StopAtBounds
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Faults of the selection")
+            Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
             ScrollBar.vertical: ScrollBar {}
 
             model: FaultListModel {

@@ -92,6 +92,22 @@ Dialog {
                         Accessible.name: qsTr("Colors")
                     }
                 }
+                RowLayout {
+                    spacing: 12
+
+                    Label {
+                        text: qsTr("Show lengths in")
+                    }
+                    ComboBox {
+                        objectName: "unitsBox"
+                        Layout.preferredWidth: 200
+                        // In the order of LengthUnit in core/profile/settings.h.
+                        model: [qsTr("Millimeters"), qsTr("Inches")]
+                        currentIndex: UserSettings.units
+                        onActivated: index => UserSettings.units = index
+                        Accessible.name: qsTr("Show lengths in")
+                    }
+                }
                 CheckBox {
                     text: qsTr("Show faults on the model")
                     checked: UserSettings.showFaults
@@ -118,6 +134,40 @@ Dialog {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     text: qsTr("If undo needs more, the oldest steps can no longer be undone.")
+                }
+                RowLayout {
+                    spacing: 12
+
+                    Label {
+                        text: qsTr("Move in steps of")
+                    }
+                    NumberField {
+                        objectName: "snapDistanceField"
+                        name: qsTr("Move in steps of")
+                        value: UserSettings.snapDistance / UserSettings.unitMillimeters
+                        decimals: UserSettings.unitDecimals
+                        onEntered: number => UserSettings.snapDistance = number * UserSettings.unitMillimeters
+                        onEscaped: dialog.close()
+                    }
+                    Label {
+                        text: qsTr("%1, and turn in steps of").arg(UserSettings.unitName)
+                    }
+                    NumberField {
+                        objectName: "snapAngleField"
+                        name: qsTr("Turn in steps of")
+                        value: UserSettings.snapAngle
+                        decimals: 1
+                        onEntered: number => UserSettings.snapAngle = number
+                        onEscaped: dialog.close()
+                    }
+                    Label {
+                        text: "°"
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("For dragging. 0 allows any amount.")
                 }
                 Item {
                     Layout.fillHeight: true

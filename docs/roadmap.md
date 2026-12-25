@@ -17,26 +17,26 @@ much time goes into it.
 M1 and M2 come first because keeping Bambu projects whole is the main promise and the largest
 unknown.
 
-### M1 so far
+### M1: done
 
-- **Done:** opening 3MF files and Bambu projects from the menu, by dropping them, or from the command
-  line, in the background; parts, roles, copies, plates and filament colors; painting, and colors of
-  single triangles; orbit, pan and zoom with mouse, trackpad and keys, through the table of actions;
-  standard views; the object list, and selecting in it, by clicking and with a box; the check for
-  faults, with holes and crossing surfaces outlined and listed; new, save and save as, for what was made in Mulciber, and
-  as exact copies of other files; asking before changes are lost; the user profile, with a settings
-  window for appearance, orbiting, and the speed and direction of movement; shaded, edges, wireframe
-  and X-ray views, in perspective or orthographic; the plugin worker, with STL and OBJ files, and a
-  question about the unit if the size is unlikely; the log; opening from the file manager on Linux
-  and macOS; a memory limit for undo; selecting in the object list with the keyboard.
-- **Left:** on Windows, "Open with" needs the installer (M2), so choose Mulciber by hand until then.
-  Nobody has tried opening from the Finder yet. PE1 to PE4 and PE9 have to be measured on real
-  computers, and the test set for BA1 to BA3 needs real projects.
+- Opens 3MF files, Bambu projects, STL and OBJ, and shows plates, copies, colors and painting. Bambu
+  projects, painted ones included, looked right to the user who compared them.
+- **On Windows,** "Open with" needs the installer (M2), so choose Mulciber by hand until then.
+- **Nobody has tried** opening from the Finder. The test set for BA1 to BA3 needs more real projects.
 - **Known gap in PE6:** copying a model to the graphics card holds up input once: 0.1 s for 5 million
   triangles, about 0.3 s with edges, and 0.4 s for 1.2 million painted ones. Prepare edges and
   painting in the background if that is noticed. Debug builds log every wait over 100 ms.
-- **To confirm:** how painting divides a triangle was written from the notation alone, and has only
-  been tried on files that we made. Compare a project painted in Bambu Studio.
+
+### M2 so far
+
+- **Done:** moving, turning and scaling with handles, with exact numbers and with keys; steps for
+  distance and angle, and a held key that turns them off; proportions locked or not; mirroring,
+  settling on the plate, laying a face on it; cut, copy, paste, duplicate and delete; millimeters or
+  inches; a choice of pivot and of axes. That is all of TR1 to TR10 that M2 needs.
+- **Next:** primitives, booleans, and saving changed Bambu projects.
+- **To confirm:** mirroring is saved as a mirrored transform, and the mesh stays as it is. Check that
+  Bambu Studio shows and slices such an object correctly (TR5).
+- **Until BA4 is done,** a project from another program can be changed but not saved.
 
 ## Try these first
 
@@ -68,6 +68,20 @@ is shown. Not measured on Windows yet.
 **Opening, on the same computer,** which has no graphics card: 0.6 s until the STL file was visible,
 and 9.3 s for a 3MF file with 5 million triangles, of which reading took 4.0 s. PE3 allows 10 s. The
 log has these times for every file, as "shown … ms after it was chosen".
+
+**Opening, on the Windows computer from S1:**
+
+| File | Triangles | Until visible |
+|---|---|---|
+| 3MF, 92 MB | 5,263,298 | 5.63 s (PE3 allows 10 s) |
+| 3MF, 12 MB | 706,988 | 0.84 s |
+| STL, 12.6 MB | 252,210 | 0.13 s, then 0.06 s |
+| OBJ, 4.9 MB | | 0.15 s to read, then 0.07 s |
+
+The first STL and OBJ files ever opened took 3.1 s and 4.4 s. Perhaps Windows was checking the new,
+unsigned programs, which signing may help with (Q6). This was not proven. The large model turned
+smoothly, also with edges and in X-ray.
+
 
 **S2: yes.** `rewrite_project` (in `tools/`) moved one object in a sample project that comes with
 Bambu Studio, and copied every other part as it is. Bambu Studio opened the copy without a warning,

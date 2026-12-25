@@ -3,6 +3,7 @@
 #include <QGuiApplication>
 #include <QInputDevice>
 #include <QWheelEvent>
+#include <algorithm>
 #include <string>
 
 #include "core/input/input_map.h"
@@ -53,19 +54,59 @@ Controls::Controls(QObject* parent) : QObject(parent) {
 
 QStringList Controls::viewActions() {
   QStringList result;
-  for (const std::string_view id : {action::kOrbitLeft, action::kOrbitRight,
-                                    action::kOrbitUp,   action::kOrbitDown,
-                                    action::kPanLeft,   action::kPanRight,
-                                    action::kPanUp,     action::kPanDown,
-                                    action::kZoomIn,    action::kZoomOut,
-                                    action::kZoomToFit, action::kZoomToSelection,
-                                    action::kSelectAll, action::kClearSelection,
-                                    action::kFront,     action::kBack,
-                                    action::kRight,     action::kLeft,
-                                    action::kTop,       action::kBottom,
-                                    action::kIsometric, action::kSwitchProjection,
-                                    action::kShaded,    action::kEdges,
-                                    action::kWireframe, action::kXray}) {
+  for (const std::string_view id : {action::kOrbitLeft,
+                                    action::kOrbitRight,
+                                    action::kOrbitUp,
+                                    action::kOrbitDown,
+                                    action::kPanLeft,
+                                    action::kPanRight,
+                                    action::kPanUp,
+                                    action::kPanDown,
+                                    action::kZoomIn,
+                                    action::kZoomOut,
+                                    action::kZoomToFit,
+                                    action::kZoomToSelection,
+                                    action::kSelectAll,
+                                    action::kClearSelection,
+                                    action::kFront,
+                                    action::kBack,
+                                    action::kRight,
+                                    action::kLeft,
+                                    action::kTop,
+                                    action::kBottom,
+                                    action::kIsometric,
+                                    action::kSwitchProjection,
+                                    action::kShaded,
+                                    action::kEdges,
+                                    action::kWireframe,
+                                    action::kXray,
+                                    action::kMoveTool,
+                                    action::kRotateTool,
+                                    action::kScaleTool,
+                                    action::kSettle,
+                                    action::kMirrorX,
+                                    action::kMirrorY,
+                                    action::kMirrorZ,
+                                    action::kNudgeLeft,
+                                    action::kNudgeRight,
+                                    action::kNudgeBack,
+                                    action::kNudgeFront,
+                                    action::kNudgeUp,
+                                    action::kNudgeDown,
+                                    action::kNudgeLeftSmall,
+                                    action::kNudgeRightSmall,
+                                    action::kNudgeBackSmall,
+                                    action::kNudgeFrontSmall,
+                                    action::kNudgeUpSmall,
+                                    action::kNudgeDownSmall,
+                                    action::kDuplicate,
+                                    action::kDelete,
+                                    action::kLayFace,
+                                    action::kSwitchAxes,
+                                    action::kPlacePivot,
+                                    action::kCut,
+                                    action::kCopy,
+                                    action::kPaste}) {
     result.append(QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size())));
   }
   return result;
@@ -92,6 +133,15 @@ QString Controls::clickAction() {
 std::optional<std::string_view> Controls::ActionForClick(Qt::MouseButton button,
                                                          Qt::KeyboardModifiers held) {
   return Map().ActionFor(WithHeldKeys(held, ButtonName(button) + "+Click"));
+}
+
+bool Controls::IsSnappingOff(Qt::KeyboardModifiers held) {
+  const std::vector<std::string> keys = Map().InputsFor(action::kWithoutSnapping);
+  return std::ranges::any_of(keys, [held](const std::string& key) {
+    return (key == "Ctrl" && held.testFlag(Qt::ControlModifier)) ||
+           (key == "Shift" && held.testFlag(Qt::ShiftModifier)) ||
+           (key == "Alt" && held.testFlag(Qt::AltModifier));
+  });
 }
 
 std::optional<std::string_view> Controls::ActionForDrag(Qt::MouseButton button,

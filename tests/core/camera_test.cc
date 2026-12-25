@@ -198,6 +198,20 @@ TEST(PickTest, FindsTheNearestSurfaceOfMovedAndScaledParts) {
   EXPECT_FALSE(Pick(scene, {{50.5, 50.5, 100}, {0, 0, 1}}).has_value());
 }
 
+TEST(PickTest, NormalPointsAtTheViewerAlsoOnMirroredObjects) {
+  for (const double side : {1.0, -1.0}) {
+    Scene scene;
+    Part part;
+    part.mesh = MakeBox({2, 2, 2});
+    part.transform.at(0, 0) = side;
+    scene.objects.push_back({ObjectId{1}, "A", {part}, {{}}});
+    const auto from_above = Pick(scene, {{0.5, 0.2, 100}, {0, 0, -1}});
+    ExpectNear(from_above.value_or(PickHit{}).normal, {0, 0, 1});
+    const auto from_right = Pick(scene, {{100, 0.2, 1.1}, {-1, 0, 0}});
+    ExpectNear(from_right.value_or(PickHit{}).normal, {1, 0, 0});
+  }
+}
+
 TEST(PickTest, TellsWhichCopyWasHit) {
   Scene scene;
   Part part;

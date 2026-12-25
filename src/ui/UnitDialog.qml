@@ -77,7 +77,7 @@ Dialog {
             wrapMode: Text.Wrap
             text: {
                 const millimeters = dialog.size * (dialog.units[unitBox.currentIndex]?.millimeters ?? 1);
-                return qsTr("The largest side is then %1 mm.").arg(Number(millimeters.toPrecision(4)).toLocaleString(Qt.locale(), "g", 6));
+                return qsTr("The largest side is then %1 %2.").arg(Number((millimeters / UserSettings.unitMillimeters).toPrecision(4)).toLocaleString(Qt.locale(), "g", 6)).arg(UserSettings.unitName);
             }
         }
     }

@@ -12,12 +12,13 @@ add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/crossi
                  core/geometry/primitives.cc core/geometry/vector.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold)
 
-add_core_library(mulciber_document core/document/document.cc)
+add_core_library(mulciber_document core/document/arrange.cc core/document/document.cc)
 target_link_libraries(mulciber_document PUBLIC mulciber_geometry)
 
 add_core_library(mulciber_input core/input/input_map.cc)
 
-add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc core/view/pick.cc)
+add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc
+                 core/view/handles.cc core/view/pick.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 
 add_core_library(mulciber_io core/io/model_parser.cc core/io/package.cc core/io/project_reader.cc
@@ -85,7 +86,7 @@ qt_add_shaders(
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
 set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/SettingsDialog.qml
-    ui/UnitDialog.qml)
+    ui/NumberField.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/app_log.cc
     ui/app_log.h

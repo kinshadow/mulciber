@@ -1,0 +1,81 @@
+#ifndef MULCIBER_CORE_DOCUMENT_ARRANGE_H_
+#define MULCIBER_CORE_DOCUMENT_ARRANGE_H_
+
+#include <functional>
+#include <map>
+#include <optional>
+
+#include "core/document/document.h"
+
+namespace mulciber {
+
+// Changes of place, angle and size. All of them take a scene and give a new one, for one undo step.
+
+enum class Axis { kX, kY, kZ };
+
+[[nodiscard]] Vec3d Direction(Axis axis);
+
+// Counterclockwise when `axis` points at the viewer. Exact for quarter turns.
+[[nodiscard]] Matrix4 RotationAround(Axis axis, double degrees, const Vec3d& pivot);
+
+// `factors` are for the three axes of the world. `pivot` stays where it is.
+[[nodiscard]] Matrix4 ScalingAround(const Vec3d& factors, const Vec3d& pivot);
+
+// What turning and scaling goes around (TR9). The numbers are used in the user interface.
+enum class Pivot { kSelection, kEachObject, kPoint };
+
+struct ArrangeOptions {
+  Pivot pivot = Pivot::kSelection;
+  Vec3d point = {};               // In the world, for Pivot::kPoint.
+  bool uses_object_axes = false;  // Or else those of the plate (TR10).
+};
+
+// For each selected copy, what it is changed around and along: the axes and the origin of the
+// frame, in the world. Looks at every vertex if it has to.
+using Frames = std::map<InstanceId, Matrix4>;
+[[nodiscard]] Frames MakeFrames(const Scene& scene, const Selection& selection,
+                                const ArrangeOptions& options);
+
+// The size along the axes of a frame.
+[[nodiscard]] std::optional<Vec3d> SizeIn(const Scene& scene, const Selection& selection,
+                                          const Matrix4& frame);
+
+// Applies `change` to each copy in `frames`, inside its own frame. Nothing if the result is of no
+// use, as in Transformed().
+[[nodiscard]] std::optional<Scene> TransformedIn(const Scene& scene, const Frames& frames,
+                                                 const Matrix4& change);
+
+// The bounds of what will be printed of the selected copies, in the world. If that is nothing, such
+// as for a lone modifier, of everything. Looks at every vertex if it has to, so don't call it for
+// each picture. Nothing if no copy is selected.
+[[nodiscard]] std::optional<Bounds> ExactBounds(const Scene& scene, const Selection& selection);
+
+// Applies `change`, which is in the world, to the selected copies. Nothing if that would flatten
+// them, or put them farther than a kilometer away.
+[[nodiscard]] std::optional<Scene> Transformed(const Scene& scene, const Selection& selection,
+                                               const Matrix4& change);
+
+// Moves each selected copy up or down until it stands on the plate.
+[[nodiscard]] Scene PlacedOnPlate(const Scene& scene, const Selection& selection);
+
+// Turns one copy so that a face of it lies on the plate. `normal` points out of the face, in the
+// world. Nothing if there is no such copy.
+[[nodiscard]] std::optional<Scene> LaidOnFace(const Scene& scene, const InstanceId& instance,
+                                              const Vec3d& normal);
+
+// Without the selected copies. An object goes when its last copy does.
+[[nodiscard]] Scene Without(const Scene& scene, const Selection& selection);
+
+struct Added {
+  Scene scene;
+  Selection added;
+};
+// Adds independent objects with the shapes of the selected copies in `source`, which may be another
+// scene or `target` itself. They are at the same place, or to the right of it if something is
+// there. Filaments go by their number, and `target` gets those that it doesn't have.
+[[nodiscard]] Added WithCopies(const Scene& target, const Scene& source, const Selection& selection,
+                               const std::function<ObjectId()>& new_id);
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_CORE_DOCUMENT_ARRANGE_H_

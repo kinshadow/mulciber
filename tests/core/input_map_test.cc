@@ -52,9 +52,11 @@ TEST(InputMapTest, UnderstandsInputsThatPeopleWrite) {
   EXPECT_EQ(NormalizeInput("+"), "+");
   EXPECT_EQ(NormalizeInput("alt+twofingers"), "Alt+TwoFingers");
   EXPECT_EQ(NormalizeInput("a"), "A");
+  EXPECT_EQ(NormalizeInput("alt"), "Alt");
   EXPECT_EQ(NormalizeInput("Ctrl+Left"), "Ctrl+Left");
-  for (const std::string_view wrong : {"", "  ", "Drag", "Ctrl+", "Ctrl", "Space+Left+Drag", "A+B",
-                                       "++", "+A", "Ctrl+Drag", "Left+Right+Click", "two words"}) {
+  for (const std::string_view wrong :
+       {"", "  ", "Drag", "Ctrl+", "Ctrl+Alt", "Space+Left+Drag", "A+B", "++", "+A", "Ctrl+Drag",
+        "Left+Right+Click", "two words"}) {
     EXPECT_FALSE(NormalizeInput(wrong).has_value()) << wrong;
   }
 }

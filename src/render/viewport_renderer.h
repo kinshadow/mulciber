@@ -7,10 +7,13 @@
 #include <QString>
 #include <map>
 #include <memory>
+#include <optional>
+#include <vector>
 
 #include "core/document/document.h"
 #include "core/geometry/mesh_check.h"
 #include "core/view/camera.h"
+#include "core/view/handles.h"
 #include "core/view/view_style.h"
 
 namespace mulciber {
@@ -33,7 +36,13 @@ struct ViewportFrame {
   ViewStyle style = ViewStyle::kShaded;
   Selection selection;
   std::shared_ptr<const MeshReports> reports;  // Null if faults aren't to be shown.
-  float pixels_per_point = 1;                  // On screens with more pixels, lines need more.
+  std::vector<HandleLine> handles;
+  QColor x_axis_color;
+  QColor y_axis_color;
+  QColor z_axis_color;
+  QColor active_handle_color;
+  std::optional<Handle> active_handle;  // Under the pointer, or being dragged.
+  float pixels_per_point = 1;           // On screens with more pixels, lines need more.
 };
 
 // Implemented by the item that shows the viewport. Called while the main thread is stopped.

@@ -48,6 +48,37 @@ inline constexpr std::string_view kSelectBox = "select.box";
 inline constexpr std::string_view kSelectAll = "select.all";
 inline constexpr std::string_view kClearSelection = "select.clear";
 
+inline constexpr std::string_view kMoveTool = "arrange.move";
+inline constexpr std::string_view kRotateTool = "arrange.rotate";
+inline constexpr std::string_view kScaleTool = "arrange.scale";
+inline constexpr std::string_view kSettle = "arrange.settle";
+inline constexpr std::string_view kMirrorX = "arrange.mirror_x";
+inline constexpr std::string_view kMirrorY = "arrange.mirror_y";
+inline constexpr std::string_view kMirrorZ = "arrange.mirror_z";
+inline constexpr std::string_view kNudgeLeft = "arrange.nudge_left";
+inline constexpr std::string_view kNudgeRight = "arrange.nudge_right";
+inline constexpr std::string_view kNudgeBack = "arrange.nudge_back";
+inline constexpr std::string_view kNudgeFront = "arrange.nudge_front";
+inline constexpr std::string_view kNudgeUp = "arrange.nudge_up";
+inline constexpr std::string_view kNudgeDown = "arrange.nudge_down";
+inline constexpr std::string_view kNudgeLeftSmall = "arrange.nudge_left_small";
+inline constexpr std::string_view kNudgeRightSmall = "arrange.nudge_right_small";
+inline constexpr std::string_view kNudgeBackSmall = "arrange.nudge_back_small";
+inline constexpr std::string_view kNudgeFrontSmall = "arrange.nudge_front_small";
+inline constexpr std::string_view kNudgeUpSmall = "arrange.nudge_up_small";
+inline constexpr std::string_view kNudgeDownSmall = "arrange.nudge_down_small";
+inline constexpr std::string_view kLayFace = "arrange.lay_face";
+inline constexpr std::string_view kSwitchAxes = "arrange.switch_axes";
+inline constexpr std::string_view kPlacePivot = "arrange.place_pivot";
+// For as long as its keys are held.
+inline constexpr std::string_view kWithoutSnapping = "arrange.without_snapping";
+
+inline constexpr std::string_view kCut = "edit.cut";
+inline constexpr std::string_view kCopy = "edit.copy";
+inline constexpr std::string_view kPaste = "edit.paste";
+inline constexpr std::string_view kDuplicate = "edit.duplicate";
+inline constexpr std::string_view kDelete = "edit.delete";
+
 }  // namespace action
 
 // The inputs that the user chose, by action. An action with an empty list has no input.
@@ -58,7 +89,8 @@ using CustomInputs = std::map<std::string, std::vector<std::string>, std::less<>
 [[nodiscard]] std::optional<std::string> NormalizeInput(std::string_view text);
 
 // Which input starts which action. An input is text such as "Ctrl+Left", "Shift+Right+Drag",
-// "Left+Click", "Wheel", "Pinch" or "TwoFingers", with held keys in the order Ctrl, Shift, Alt.
+// "Left+Click", "Wheel", "Pinch" or "TwoFingers", with held keys in the order Ctrl, Shift, Alt. For
+// an action that lasts while a key is held, it is only that key, such as "Alt".
 class InputMap {
  public:
   // The defaults in docs/ui.md, except for the actions in `custom`, which have only the inputs

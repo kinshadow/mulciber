@@ -24,6 +24,12 @@ class UserSettings : public QObject {
   QML_SINGLETON
   // A number from mulciber::Appearance.
   Q_PROPERTY(int appearance READ appearance WRITE setAppearance NOTIFY changed)
+  // A number from mulciber::LengthUnit, its short name, and how many millimeters it has.
+  Q_PROPERTY(int units READ units WRITE setUnits NOTIFY unitsChanged)
+  Q_PROPERTY(QString unitName READ unitName NOTIFY unitsChanged)
+  Q_PROPERTY(double unitMillimeters READ unitMillimeters NOTIFY unitsChanged)
+  // Enough decimals of that unit for a hundredth of a millimeter or so.
+  Q_PROPERTY(int unitDecimals READ unitDecimals NOTIFY unitsChanged)
   Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
   // A number from mulciber::ViewStyle.
   Q_PROPERTY(int viewStyle READ viewStyle WRITE setViewStyle NOTIFY changed)
@@ -32,6 +38,9 @@ class UserSettings : public QObject {
   Q_PROPERTY(int undoMemoryMib READ undoMemoryMib WRITE setUndoMemoryMib NOTIFY undoMemoryChanged)
   Q_PROPERTY(int minimumUndoMemoryMib READ minimumUndoMemoryMib CONSTANT)
   Q_PROPERTY(int maximumUndoMemoryMib READ maximumUndoMemoryMib CONSTANT)
+  // The steps for moving, in millimeters, and turning, in degrees. 0 turns snapping off.
+  Q_PROPERTY(double snapDistance READ snapDistance WRITE setSnapDistance NOTIFY changed)
+  Q_PROPERTY(double snapAngle READ snapAngle WRITE setSnapAngle NOTIFY changed)
   // A number from mulciber::OrbitCenter.
   Q_PROPERTY(int orbitCenter READ orbitCenter WRITE setOrbitCenter NOTIFY changed)
   Q_PROPERTY(double orbitSpeed READ orbitSpeed WRITE setOrbitSpeed NOTIFY changed)
@@ -78,6 +87,11 @@ class UserSettings : public QObject {
   int appearance() const { return static_cast<int>(settings_.appearance); }
   void setAppearance(int value);
   bool usesOwnPalette() const { return uses_own_palette_; }
+  int units() const { return static_cast<int>(settings_.units); }
+  void setUnits(int value);
+  QString unitName() const;
+  double unitMillimeters() const { return settings_.units == LengthUnit::kInches ? 25.4 : 1; }
+  int unitDecimals() const { return settings_.units == LengthUnit::kInches ? 3 : 2; }
   bool showFaults() const { return settings_.show_faults; }
   void setShowFaults(bool value);
   int viewStyle() const { return static_cast<int>(settings_.view_style); }
@@ -88,6 +102,10 @@ class UserSettings : public QObject {
   void setUndoMemoryMib(int value);
   static int minimumUndoMemoryMib() { return kMinimumUndoMemory; }
   static int maximumUndoMemoryMib() { return kMaximumUndoMemory; }
+  double snapDistance() const { return settings_.snap_distance_mm.value; }
+  void setSnapDistance(double value);
+  double snapAngle() const { return settings_.snap_angle_degrees.value; }
+  void setSnapAngle(double value);
   int orbitCenter() const { return static_cast<int>(settings_.controls.orbit_center); }
   void setOrbitCenter(int value);
   double orbitSpeed() const { return settings_.controls.orbit_speed; }
@@ -122,6 +140,7 @@ class UserSettings : public QObject {
  signals:
   void changed();
   void inputsChanged();
+  void unitsChanged();
   void undoMemoryChanged();
   void stateChanged();
 

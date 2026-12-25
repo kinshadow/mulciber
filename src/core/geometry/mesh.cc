@@ -67,6 +67,27 @@ Mesh::Mesh(std::vector<Vec3f> vertices, std::vector<Triangle> triangles)
   }
 }
 
+Bounds Mesh::BoundsAfter(const Matrix4& matrix) const {
+  bool keeps_boxes = true;
+  for (std::size_t row = 0; row < 3; ++row) {
+    int used = 0;
+    for (std::size_t column = 0; column < 3; ++column) {
+      used += matrix.at(row, column) != 0 ? 1 : 0;
+    }
+    keeps_boxes = keeps_boxes && used <= 1;
+  }
+  if (keeps_boxes) {
+    return bounds_.Transformed(matrix);
+  }
+  const Vec3d first = matrix.TransformPoint(ToDouble(vertices_.front()));
+  Bounds result{first, first};
+  for (const Vec3f& vertex : vertices_) {
+    const Vec3d point = matrix.TransformPoint(ToDouble(vertex));
+    result = {Minimum(result.minimum, point), Maximum(result.maximum, point)};
+  }
+  return result;
+}
+
 std::size_t Mesh::size_bytes() const {
   return vertices_.size() * sizeof(Vec3f) + triangles_.size() * sizeof(Triangle);
 }

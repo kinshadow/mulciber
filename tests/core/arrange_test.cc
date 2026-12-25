@@ -1,0 +1,264 @@
+#include "core/document/arrange.h"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include "core/geometry/primitives.h"
+
+namespace mulciber {
+namespace {
+
+constexpr ObjectId kFirst{1};
+constexpr ObjectId kSecond{2};
+
+void ExpectNear(const Vec3d& actual, const Vec3d& expected, double tolerance = 1e-9) {
+  EXPECT_NEAR(actual.x, expected.x, tolerance);
+  EXPECT_NEAR(actual.y, expected.y, tolerance);
+  EXPECT_NEAR(actual.z, expected.z, tolerance);
+}
+
+Object MakeObject(ObjectId id, MeshPtr mesh, const Vec3d& position, std::size_t plate = 0) {
+  Part part;
+  part.mesh = std::move(mesh);
+  return {id, "Object", {std::move(part)}, {{plate, Matrix4::Translation(position)}}};
+}
+
+// A box of 10 x 20 x 30 mm at (100, 50), and a cube of 2 mm.
+Scene MakeScene() {
+  Scene scene;
+  scene.objects = {MakeObject(kFirst, MakeBox({10, 20, 30}), {100, 50, 0}),
+                   MakeObject(kSecond, MakeBox({2, 2, 2}), {10, 10, 0})};
+  return scene;
+}
+
+Bounds MustBound(const Scene& scene, const Selection& selection) {
+  const auto bounds = ExactBounds(scene, selection);
+  EXPECT_TRUE(bounds.has_value());
+  return bounds.value_or(Bounds{});
+}
+
+Scene MustTransform(const Scene& scene, const Selection& selection, const Matrix4& change) {
+  auto result = Transformed(scene, selection, change);
+  EXPECT_TRUE(result.has_value());
+  return std::move(result).value_or(Scene{});
+}
+
+TEST(ArrangeTest, ChangesOnlyWhatIsSelected) {
+  const Scene scene = MakeScene();
+  const Scene moved = MustTransform(scene, {{kFirst, 0}}, Matrix4::Translation({1, 2, 3}));
+  ExpectNear(MustBound(moved, {{kFirst, 0}}).minimum, {96, 42, 3});
+  EXPECT_EQ(moved.objects.at(1), scene.objects.at(1));
+  // Nothing is copied that didn't change.
+  EXPECT_EQ(moved.objects.at(0).parts.at(0).mesh, scene.objects.at(0).parts.at(0).mesh);
+}
+
+TEST(ArrangeTest, TurnsCounterclockwiseAroundThePivot) {
+  const Vec3d pivot{5, 6, 7};
+  ExpectNear(RotationAround(Axis::kZ, 90, pivot).TransformPoint({6, 6, 7}), {5, 7, 7}, 0);
+  ExpectNear(RotationAround(Axis::kX, 90, pivot).TransformPoint({5, 7, 7}), {5, 6, 8}, 0);
+  ExpectNear(RotationAround(Axis::kY, 90, pivot).TransformPoint({5, 6, 8}), {6, 6, 7}, 0);
+  ExpectNear(RotationAround(Axis::kZ, 30, pivot).TransformPoint(pivot), pivot);
+  ExpectNear(RotationAround(Axis::kZ, 30, {}).TransformPoint({1, 0, 0}),
+             {std::sqrt(3) / 2, 0.5, 0});
+}
+
+TEST(ArrangeTest, FourQuarterTurnsGiveBackExactlyTheSame) {
+  const Scene scene = MakeScene();
+  Scene turned = scene;
+  for (int i = 0; i < 4; ++i) {
+    turned = MustTransform(turned, {{kFirst, 0}}, RotationAround(Axis::kX, 90, {100, 50, 15}));
+  }
+  EXPECT_EQ(turned, scene);
+}
+
+TEST(ArrangeTest, ScalesAroundThePivot) {
+  const Scene scaled =
+      MustTransform(MakeScene(), {{kFirst, 0}}, ScalingAround({2, 1, 0.5}, {100, 50, 0}));
+  const Bounds bounds = MustBound(scaled, {{kFirst, 0}});
+  ExpectNear(bounds.minimum, {90, 40, 0});
+  ExpectNear(bounds.maximum, {110, 60, 15});
+}
+
+TEST(ArrangeTest, RefusesWhatCannotBeUndoneOrIsTooFarAway) {
+  const Scene scene = MakeScene();
+  EXPECT_FALSE(Transformed(scene, {{kFirst, 0}}, ScalingAround({1, 1, 0}, {})).has_value());
+  EXPECT_FALSE(Transformed(scene, {{kFirst, 0}}, Matrix4::Translation({1e7, 0, 0})).has_value());
+  EXPECT_FALSE(
+      Transformed(scene, {{kFirst, 0}}, Matrix4::Translation({std::nan(""), 0, 0})).has_value());
+}
+
+TEST(ArrangeTest, WorksOnEveryPlate) {
+  Scene scene = MakeScene();
+  scene.plates = {{}, {}};
+  scene.objects = {MakeObject(kFirst, MakeBox({2, 2, 2}), {50, 50, 0}, 1)};
+  const Selection all = {{kFirst, 0}};
+  const Vec3d middle = MustBound(scene, all).center();
+  ExpectNear(middle, scene.PlateOrigin(1) + Vec3d{50, 50, 1});
+  const Scene turned = MustTransform(scene, all, RotationAround(Axis::kZ, 45, middle));
+  ExpectNear(MustBound(turned, all).center(), middle);
+}
+
+TEST(ArrangeTest, BoundsOfATurnedSphereStayAsLargeAsTheSphere) {
+  Scene scene;
+  scene.objects = {MakeObject(kFirst, MakeSphere(10, 64, 32), {128, 128, 0})};
+  const Selection all = {{kFirst, 0}};
+  const Scene turned = MustTransform(scene, all, RotationAround(Axis::kX, 45, {128, 128, 10}));
+  ExpectNear(MustBound(turned, all).size(), {20, 20, 20}, 0.1);
+  // The box around it would be 28 mm wide.
+  EXPECT_GT(turned.WorldBounds().value_or(Bounds{}).size().y, 28);
+}
+
+TEST(ArrangeTest, ATurnedPartIsOutsideThePlateOnlyIfItReallyIs) {
+  Scene scene;
+  scene.objects = {MakeObject(kFirst, MakeSphere(10, 64, 32), {10.5, 128, 0})};
+  const Scene turned =
+      MustTransform(scene, {{kFirst, 0}}, RotationAround(Axis::kZ, 45, {10.5, 128, 0}));
+  const Object& object = turned.objects.at(0);
+  EXPECT_FALSE(turned.IsOutsidePlate(object, object.instances.at(0)));
+}
+
+TEST(ArrangeTest, PlacesEachObjectOnThePlate) {
+  Scene scene = MakeScene();
+  const Selection all = {{kFirst, 0}, {kSecond, 0}};
+  scene = MustTransform(scene, {{kFirst, 0}}, RotationAround(Axis::kY, 30, {100, 50, 0}));
+  scene = MustTransform(scene, {{kSecond, 0}}, Matrix4::Translation({0, 0, 40}));
+  const Scene placed = PlacedOnPlate(scene, all);
+  EXPECT_NEAR(MustBound(placed, {{kFirst, 0}}).minimum.z, 0, 1e-9);
+  EXPECT_NEAR(MustBound(placed, {{kSecond, 0}}).minimum.z, 0, 1e-9);
+}
+
+TEST(ArrangeTest, PlacesByWhatIsPrintedAndNotByModifiers) {
+  Scene scene = MakeScene();
+  Part modifier;
+  modifier.role = PartRole::kModifier;
+  modifier.mesh = MakeBox({50, 50, 50});
+  modifier.transform = Matrix4::Translation({0, 0, -20});
+  scene.objects.at(0).parts.push_back(std::move(modifier));
+  EXPECT_EQ(PlacedOnPlate(scene, {{kFirst, 0}}), scene);
+  ExpectNear(MustBound(scene, {{kFirst, 0}}).size(), {10, 20, 30});
+}
+
+TEST(ArrangeTest, RemovesCopiesAndThenTheObject) {
+  Scene scene = MakeScene();
+  Object& object = scene.objects.at(0);
+  object.instances.push_back({0, Matrix4::Translation({200, 200, 0})});
+  const Scene fewer = Without(scene, {{kFirst, 0}});
+  ASSERT_EQ(fewer.objects.size(), 2U);
+  EXPECT_EQ(fewer.objects.at(0).instances, (std::vector{object.instances.at(1)}));
+  EXPECT_EQ(Without(scene, {{kFirst, 0}, {kFirst, 1}}).objects.size(), 1U);
+}
+
+TEST(ArrangeTest, DuplicatesStandBesideTheOriginals) {
+  const Scene scene = MakeScene();
+  std::uint64_t next = 10;
+  const Added result =
+      WithCopies(scene, scene, {{kFirst, 0}}, [&next] { return ObjectId{next++}; });
+  ASSERT_EQ(result.scene.objects.size(), 3U);
+  EXPECT_EQ(result.added, (Selection{{ObjectId{10}, 0}}));
+  const Bounds before = MustBound(scene, {{kFirst, 0}});
+  const Bounds added = MustBound(result.scene, result.added);
+  ExpectNear(added.size(), before.size());
+  EXPECT_GT(added.minimum.x, before.maximum.x);
+  EXPECT_EQ(result.scene.objects.at(2).parts, scene.objects.at(0).parts);
+}
+
+TEST(ArrangeTest, CopiesGoToTheSamePlaceIfItIsFree) {
+  const Scene scene = MakeScene();
+  std::uint64_t next = 10;
+  const auto new_id = [&next] { return ObjectId{next++}; };
+  const Scene without = Without(scene, {{kFirst, 0}});
+  const Added pasted = WithCopies(without, scene, {{kFirst, 0}}, new_id);
+  EXPECT_EQ(MustBound(pasted.scene, pasted.added), MustBound(scene, {{kFirst, 0}}));
+  // The next one is beside it, and the one after that is beside both.
+  const Added second = WithCopies(pasted.scene, scene, {{kFirst, 0}}, new_id);
+  const Added third = WithCopies(second.scene, scene, {{kFirst, 0}}, new_id);
+  EXPECT_NEAR(MustBound(second.scene, second.added).minimum.x, 110, 1e-9);
+  EXPECT_NEAR(MustBound(third.scene, third.added).minimum.x, 125, 1e-9);
+}
+
+TEST(ArrangeTest, CopiesFromAnotherDocumentBringTheirFilaments) {
+  Scene source = MakeScene();
+  source.plates = {{}, {}};
+  source.filaments = {{1, 1, 1, 255}, {2, 2, 2, 255}};
+  source.objects.at(0).parts.at(0).filament = 1;
+  source.objects.at(0).instances.at(0).plate = 1;
+  Scene target;
+  target.filaments = {{9, 9, 9, 255}};
+  const auto new_id = [] { return ObjectId{5}; };
+  const Added result = WithCopies(target, source, {{kFirst, 0}}, new_id);
+  EXPECT_EQ(result.scene.filaments, (std::vector<Color>{{9, 9, 9, 255}, {2, 2, 2, 255}}));
+  // There is only one plate.
+  EXPECT_EQ(result.scene.objects.at(0).instances.at(0).plate, 0U);
+  EXPECT_EQ(WithCopies(target, source, {{kSecond, 0}}, new_id).scene.filaments, target.filaments);
+}
+
+TEST(ArrangeTest, TurnsAroundTheChosenPivot) {
+  const Scene scene = MakeScene();
+  const Selection all = {{kFirst, 0}, {kSecond, 0}};
+  const Matrix4 half_turn = RotationAround(Axis::kZ, 180, {});
+  const auto centers = [&](const ArrangeOptions& options) {
+    const Scene turned =
+        TransformedIn(scene, MakeFrames(scene, all, options), half_turn).value_or(Scene{});
+    return std::pair(MustBound(turned, {{kFirst, 0}}).center(),
+                     MustBound(turned, {{kSecond, 0}}).center());
+  };
+  // The selection goes from (9, 9) to (105, 60).
+  const auto [first, second] = centers({});
+  ExpectNear(first, {14, 19, 15});
+  ExpectNear(second, {104, 59, 1});
+  const auto [own_first, own_second] = centers({.pivot = Pivot::kEachObject});
+  ExpectNear(own_first, {100, 50, 15});
+  ExpectNear(own_second, {10, 10, 1});
+  const auto [around_first, around_second] =
+      centers({.pivot = Pivot::kPoint, .point = {10, 10, 0}});
+  ExpectNear(around_first, {-80, -30, 15});
+  ExpectNear(around_second, {10, 10, 1});
+}
+
+TEST(ArrangeTest, ScalesAlongTheAxesOfATurnedObject) {
+  const Selection first = {{kFirst, 0}};
+  const Scene scene = MustTransform(MakeScene(), first, RotationAround(Axis::kZ, 30, {100, 50, 0}));
+  const Frames frames = MakeFrames(scene, first, {.uses_object_axes = true});
+  const Matrix4& frame = frames.at({kFirst, 0});
+  ExpectNear(SizeIn(scene, first, frame).value_or(Vec3d{}), {10, 20, 30});
+  const Scene scaled = TransformedIn(scene, frames, ScalingAround({3, 1, 1}, {})).value_or(Scene{});
+  ExpectNear(SizeIn(scaled, first, frame).value_or(Vec3d{}), {30, 20, 30});
+  ExpectNear(MustBound(scaled, first).center(), MustBound(scene, first).center());
+}
+
+TEST(ArrangeTest, LaysAnyFaceOnThePlate) {
+  const Selection first = {{kFirst, 0}};
+  const Scene scene = MustTransform(
+      MakeScene(), first,
+      RotationAround(Axis::kX, 20, {100, 50, 0}) * RotationAround(Axis::kY, 50, {100, 50, 0}));
+  const Matrix4 world = scene.WorldTransform(scene.objects.at(0).instances.at(0));
+  for (const auto& [face, height] :
+       {std::pair(Vec3d{1, 0, 0}, 10.0), std::pair(Vec3d{-1, 0, 0}, 10.0),
+        std::pair(Vec3d{0, 1, 0}, 20.0), std::pair(Vec3d{0, -1, 0}, 20.0),
+        std::pair(Vec3d{0, 0, 1}, 30.0), std::pair(Vec3d{0, 0, -1}, 30.0)}) {
+    const Scene laid =
+        LaidOnFace(scene, {kFirst, 0}, world.TransformVector(face)).value_or(Scene{});
+    const Bounds bounds = MustBound(laid, first);
+    EXPECT_NEAR(bounds.minimum.z, 0, 1e-9);
+    EXPECT_NEAR(bounds.size().z, height, 1e-6);
+    const Vec3d down =
+        laid.WorldTransform(laid.objects.at(0).instances.at(0)).TransformVector(face);
+    ExpectNear(down, {0, 0, -1});
+  }
+  EXPECT_FALSE(LaidOnFace(scene, {kFirst, 3}, {0, 0, 1}).has_value());
+}
+
+TEST(ArrangeTest, TurningOverAnUprightObjectIsExact) {
+  const Scene scene = MakeScene();
+  // Already on this face.
+  EXPECT_EQ(LaidOnFace(scene, {kFirst, 0}, {0, 0, -1}), scene);
+  const Scene over = LaidOnFace(scene, {kFirst, 0}, {0, 0, 1}).value_or(Scene{});
+  EXPECT_EQ(MustBound(over, {{kFirst, 0}}), MustBound(scene, {{kFirst, 0}}));
+}
+
+}  // namespace
+}  // namespace mulciber

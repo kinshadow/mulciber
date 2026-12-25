@@ -50,6 +50,9 @@ class Mesh {
   std::span<const Triangle> triangles() const { return triangles_; }
   // Never empty, since a mesh has at least one triangle.
   const Bounds& bounds() const { return bounds_; }
+  // The exact bounds of this mesh after `matrix`. Looks at every vertex, unless the matrix keeps
+  // boxes upright.
+  Bounds BoundsAfter(const Matrix4& matrix) const;
   std::size_t size_bytes() const;
 
  private:

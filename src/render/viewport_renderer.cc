@@ -230,6 +230,10 @@ struct EdgeItem {
   const GpuEdges* edges = nullptr;
   quint32 slot = 0;
 };
+struct HandleOverlay {
+  Handle handle = Handle::kX;
+  GpuOverlay lines;
+};
 struct OverlayItem {
   const GpuOverlay* overlay = nullptr;
   quint32 slot = 0;
@@ -249,6 +253,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     colored_.clear();
     edges_.clear();
     overlays_.clear();
+    handle_overlays_.clear();
     grid_.reset();
     box_.reset();
     line_pipeline_.reset();
@@ -300,6 +305,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       UpdateLines(*updates);
       UpdateMeshes(*updates);
       UpdateOverlays(*updates);
+      UpdateHandles(*updates);
       UpdateItems(*updates);
     }
 
@@ -607,7 +613,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     edge_items_.clear();
     overlay_items_.clear();
 
-    std::size_t slots_needed = scene.plates.size() + frame_.selection.size();
+    std::size_t slots_needed =
+        scene.plates.size() + frame_.selection.size() + handle_overlays_.size();
     for (const Object& object : scene.objects) {
       // The part, its edges, and its three kinds of faults.
       slots_needed += object.instances.size() * object.parts.size() * 5;
@@ -674,6 +681,43 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       }
     }
     std::ranges::stable_sort(see_through_items_, {}, &SeeThroughItem::depth);
+    // Last, so that they are on top.
+    for (const HandleOverlay& entry : handle_overlays_) {
+      if (entry.lines.vertex_count > 0) {
+        overlay_items_.push_back({&entry.lines, write(Matrix4(), HandleColor(entry.handle))});
+      }
+    }
+  }
+
+  QColor HandleColor(Handle handle) const {
+    if (frame_.active_handle == handle) {
+      return frame_.active_handle_color;
+    }
+    switch (handle) {
+      case Handle::kX:
+        return frame_.x_axis_color;
+      case Handle::kY:
+        return frame_.y_axis_color;
+      case Handle::kZ:
+        return frame_.z_axis_color;
+      case Handle::kPlate:
+        break;
+    }
+    return frame_.edge_color;
+  }
+
+  // They are few, and change with the camera.
+  void UpdateHandles(QRhiResourceUpdateBatch& updates) {
+    handle_overlays_.clear();
+    for (const Handle handle : {Handle::kPlate, Handle::kX, Handle::kY, Handle::kZ}) {
+      std::vector<OverlayVertex> vertices;
+      for (const HandleLine& line : frame_.handles) {
+        if (line.handle == handle) {
+          AddLine(vertices, ToFloat(line.from), ToFloat(line.to));
+        }
+      }
+      handle_overlays_.push_back({handle, UploadOverlay(updates, vertices)});
+    }
   }
 
   // Lists the faults of a mesh. `write` takes a color, and returns the slot of its uniforms.
@@ -717,6 +761,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::vector<Color> colored_filaments_;  // That colored_ was made with.
   std::map<MeshPtr, GpuEdges> edges_;     // Only while they are shown.
   std::map<std::shared_ptr<const MeshReport>, Overlay> overlays_;
+  std::vector<HandleOverlay> handle_overlays_;
   std::unique_ptr<QRhiBuffer> box_;
   std::unique_ptr<QRhiBuffer> grid_;
   quint32 grid_points_ = 0;

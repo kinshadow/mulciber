@@ -52,6 +52,29 @@ All tools work alike:
 If a preview takes over 200 ms, the old one stays, with a progress mark. If the tool can't work, the
 bar says why, and Apply is dimmed.
 
+**Move, rotate, scale** have no Apply. While something is selected, it has handles, and the bar at the
+bottom has numbers. Every drag and every number is one undo step, and Escape cancels a drag.
+
+- Handles have the letters X, Y and Z as well as colors. They are drawn over the model, and always
+  have the same size on the screen. The square moves along the plate.
+- **Position** is the middle of the selection, except that the height is that of its lowest point. It
+  is measured from the front left corner of the plate.
+- **Turn by** goes back to 0 after each turn, since turns add up in a way that no three numbers show.
+- **Size** is in millimeters or percent, with a box for keeping the proportions.
+- Turning and scaling go **around** the middle of the selection, the middle of each object, or a point
+  that is clicked on an object or the plate. Moving has no pivot.
+- **Along** says which axes are used: the plate's, or the object's own. With the object's, each
+  selected object uses its own axes, and the size is measured along those of the first. Position and
+  nudging always use the plate's.
+- **Lay Face** waits for a click on a face, and turns that object so that the face lies on the plate.
+  Escape ends the wait.
+- Lengths are shown and typed in millimeters or inches, as chosen in the settings.
+- A number is used after Enter, or when the keyboard goes elsewhere. Escape brings the old one back.
+
+**Paste** puts objects where they were, or to the right of that if something is there. What was copied
+stays available after another file is opened, but not in other programs. Filaments go by number, as
+in Bambu Studio, so a pasted object can get another color.
+
 **Booleans:** the first object selected is the one that is kept and cut. The others are the cutters,
 outlined differently and listed by name in the bar, with a Swap button (BO3). A choice of "keep the
 cutters" leaves them in place. In a Bambu project, "keep as negative part" does the subtraction in
@@ -108,7 +131,7 @@ macOS. Standard ones come from `StandardKey`.
 | Perspective or orthographic | 5 |
 | Isolate the selection, or show everything again | I |
 | Switch between the plate's axes and the object's | X |
-| Nudge by the snap step; by a tenth | Arrows, Page Up and Down; with Shift |
+| Nudge by the snap step, or 1 mm without one; by a tenth | Arrows, Page Up and Down; with Shift |
 | Turn snapping off while dragging | Hold Alt |
 
 Alt with a drag moves the window on some Linux desktops. Those users can choose another key.
