@@ -132,6 +132,49 @@ TEST_F(ProjectWriterTest, ReadingGivesBackExactlyWhatWasWritten) {
   }
 }
 
+TEST_F(ProjectWriterTest, KeepsColors) {
+  const Color red{255, 0, 0, 255};
+  const Color half_blue{0, 1, 0xAB, 128};
+  auto surface = std::make_shared<SurfaceColors>();
+  surface->corners = {{1, {red, half_blue, red}}, {11, {half_blue, half_blue, half_blue}}};
+  Scene scene;
+  Object object;
+  object.name = "Colored";
+  object.instances = {{}};
+  for (int i = 0; i < 4; ++i) {
+    Part part;
+    part.name = "Part " + std::to_string(i);
+    part.mesh = MakeBox({1, 2, 3});
+    if (i % 2 == 1) {
+      part.color = half_blue;
+    }
+    if (i >= 2) {
+      part.surface = surface;
+    }
+    object.parts.push_back(part);
+  }
+  scene.objects = {object};
+  const fs::path path = folder() / "colors.3mf";
+  ASSERT_FALSE(WriteProject(scene, path, "1.0"));
+
+  const LoadedProject project = MustLoad(path);
+  EXPECT_TRUE(project.is_own_project);
+  ASSERT_EQ(project.scene.objects.size(), 1U);
+  const std::vector<Part>& parts = project.scene.objects[0].parts;
+  ASSERT_EQ(parts.size(), object.parts.size());
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    EXPECT_EQ(parts[i].color, object.parts[i].color);
+    ASSERT_EQ(parts[i].surface != nullptr, i >= 2);
+    if (parts[i].surface) {
+      ASSERT_EQ(parts[i].surface->corners.size(), 2U);
+      for (std::size_t j = 0; j < 2; ++j) {
+        EXPECT_EQ(parts[i].surface->corners[j].triangle, surface->corners[j].triangle);
+        EXPECT_EQ(parts[i].surface->corners[j].colors, surface->corners[j].colors);
+      }
+    }
+  }
+}
+
 TEST_F(ProjectWriterTest, OnlyItsOwnFilesCanBeWrittenAgain) {
   const std::vector<std::string> parts = {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"};
   EXPECT_TRUE(IsOwnProject("Mulciber-0.1.0", parts));

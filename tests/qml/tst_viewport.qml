@@ -213,17 +213,32 @@ TestCase {
         compare(faults.data(faults.index(0, 0)), "Hole 1: 28.3 mm across");
     }
 
-    // How many pixels have a color that `matches`.
-    function count(view, matches) {
+    // For each named function in `kinds`, how many pixels have a color for which it is true. Reading
+    // pixels is slow, so ask for all kinds at once.
+    function countAll(view, kinds) {
         const image = grabImage(view);
-        let found = 0;
+        const names = Object.keys(kinds);
+        const found = {};
+        for (const name of names)
+            found[name] = 0;
         for (let y = 0; y < 300; ++y) {
             for (let x = 0; x < 400; ++x) {
-                if (matches(image.red(x, y), image.green(x, y), image.blue(x, y)))
-                    ++found;
+                const red = image.red(x, y);
+                const green = image.green(x, y);
+                const blue = image.blue(x, y);
+                for (const name of names) {
+                    if (kinds[name](red, green, blue))
+                        ++found[name];
+                }
             }
         }
         return found;
+    }
+
+    function count(view, matches) {
+        return countAll(view, {
+            all: matches
+        }).all;
     }
 
     function cleanup() {
@@ -245,9 +260,15 @@ TestCase {
         verify(waitForRendering(view));
         // The front of the left box: one triangle red, half of the other blue, and the rest the
         // color of the part, which is green.
-        const red = count(view, (r, g, b) => r > 60 && g < 20 && b < 20);
-        const blue = count(view, (r, g, b) => b > 60 && r < 20 && g < 20);
-        const green = count(view, (r, g, b) => g > 60 && r < 20 && b < 20);
+        const {
+            red,
+            green,
+            blue
+        } = countAll(view, {
+            red: (r, g, b) => r > 60 && g < 20 && b < 20,
+            green: (r, g, b) => g > 60 && r < 20 && b < 20,
+            blue: (r, g, b) => b > 60 && r < 20 && g < 20
+        });
         verify(red > 1000, "red: " + red);
         fuzzyCompare(blue / red, 0.5, 0.05);
         // More than half, since the side is also seen a little.
@@ -275,23 +296,18 @@ TestCase {
         });
         // From the front, the edges at the back are seen inside those at the front.
         view.trigger("view.front");
-        const isEdge = (r, g, b) => g > r + 100 && g > b + 100;
-        const isSolid = (r, g, b) => r > 40 && g < 5 && b < 5;
-        const isPale = (r, g, b) => r > g + 30 && g > 60 && Math.abs(g - b) < 5;
+        const kinds = {
+            edge: (r, g, b) => g > r + 100 && g > b + 100,
+            solid: (r, g, b) => r > 40 && g < 5 && b < 5,
+            pale: (r, g, b) => r > g + 30 && g > 60 && Math.abs(g - b) < 5
+        };
         const look = style => {
             view.trigger("view." + style);
             verify(waitForRendering(view));
-            return {
-                edge: count(view, isEdge),
-                solid: count(view, isSolid),
-                pale: count(view, isPale)
-            };
+            return countAll(view, kinds);
         };
         verify(waitForRendering(view));
-        const shaded = {
-            edge: count(view, isEdge),
-            solid: count(view, isSolid)
-        };
+        const shaded = countAll(view, kinds);
         compare(shaded.edge, 0);
         verify(shaded.solid > 10000);
 

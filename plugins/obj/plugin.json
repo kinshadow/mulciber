@@ -1,0 +1,12 @@
+{
+  "id": "io.github.kinshadow.obj",
+  "name": "OBJ",
+  "version": "0.1.0",
+  "author": "Mulciber",
+  "license": "Apache-2.0",
+  "interface": "0.1",
+  "kind": "native",
+  "provides": ["importer"],
+  "entry": "obj",
+  "formats": [{ "name": "OBJ", "extensions": ["obj"] }]
+}

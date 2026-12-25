@@ -5,8 +5,10 @@
 #include <exception>
 #include <locale>
 #include <new>
+#include <span>
 #include <sstream>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 
 #include "core/io/package.h"
@@ -58,6 +60,58 @@ std::string Escaped(std::string_view text) {
   return result;
 }
 
+bool HasColors(const Scene& scene) {
+  return std::ranges::any_of(scene.objects, [](const Object& object) {
+    return std::ranges::any_of(object.parts, [](const Part& part) {
+      return part.color || (part.surface && !part.surface->corners.empty());
+    });
+  });
+}
+
+// Such as "#FF8000FF".
+std::string ToText(const Color& color) {
+  constexpr std::string_view kDigits = "0123456789ABCDEF";
+  std::string result = "#";
+  for (const unsigned value : {color.red, color.green, color.blue, color.alpha}) {
+    result += kDigits[value / 16];
+    result += kDigits[value % 16];
+  }
+  return result;
+}
+
+// The colors of a part, each once, as a group in the 3MF Materials extension.
+class ColorGroup {
+ public:
+  explicit ColorGroup(const Part& part) {
+    if (part.color) {
+      Add(*part.color);  // The first, since the part refers to it.
+    }
+    if (part.surface) {
+      for (const SurfaceColors::Corners& corners : part.surface->corners) {
+        std::ranges::for_each(corners.colors, [this](const Color& color) { Add(color); });
+      }
+    }
+  }
+
+  const std::vector<Color>& colors() const { return colors_; }
+  std::size_t IndexOf(const Color& color) const { return numbers_.at(KeyOf(color)); }
+
+ private:
+  static std::uint32_t KeyOf(const Color& color) {
+    return std::uint32_t{color.red} << 24U | std::uint32_t{color.green} << 16U |
+           std::uint32_t{color.blue} << 8U | color.alpha;
+  }
+
+  void Add(const Color& color) {
+    if (numbers_.try_emplace(KeyOf(color), colors_.size()).second) {
+      colors_.push_back(color);
+    }
+  }
+
+  std::vector<Color> colors_;
+  std::unordered_map<std::uint32_t, std::size_t> numbers_;
+};
+
 // Writes the 3D model part. Object numbers count from 1, in the order of writing.
 class ModelWriter {
  public:
@@ -69,9 +123,12 @@ class ModelWriter {
 
   std::string Write(const Scene& scene, std::string_view version) {
     out_ << R"(<?xml version="1.0" encoding="UTF-8"?>
-<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
- <metadata name="Application">)"
-         << kApplication << version << "</metadata>\n <resources>\n";
+<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02")"
+         << (HasColors(scene)
+                 ? R"( xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02")"
+                 : "")
+         << ">\n <metadata name=\"Application\">" << kApplication << version
+         << "</metadata>\n <resources>\n";
     std::vector<int> numbers;
     numbers.reserve(scene.objects.size());
     for (const Object& object : scene.objects) {
@@ -94,12 +151,12 @@ class ModelWriter {
   int WriteObject(const Object& object) {
     const Part& first = object.parts.front();
     if (object.parts.size() == 1 && first.name == object.name && first.transform == Matrix4()) {
-      return WriteMesh(object.name, *first.mesh);
+      return WriteMesh(object.name, first);
     }
     std::vector<int> numbers;
     numbers.reserve(object.parts.size());
     for (const Part& part : object.parts) {
-      numbers.push_back(WriteMesh(part.name, *part.mesh));
+      numbers.push_back(WriteMesh(part.name, part));
     }
     const int number = StartObject(object.name);
     out_ << "   <components>\n";
@@ -112,14 +169,34 @@ class ModelWriter {
     return number;
   }
 
-  int StartObject(const std::string& name) {
-    out_ << "  <object id=\"" << next_number_ << R"(" type="model" name=")" << Escaped(name)
-         << "\">\n";
+  // `color_group` is its number, or 0 if the object has no color of its own.
+  int StartObject(const std::string& name, int color_group = 0) {
+    out_ << "  <object id=\"" << next_number_ << R"(" type="model" name=")" << Escaped(name) << '"';
+    if (color_group > 0) {
+      out_ << " pid=\"" << color_group << R"(" pindex="0")";
+    }
+    out_ << ">\n";
     return next_number_++;
   }
 
-  int WriteMesh(const std::string& name, const Mesh& mesh) {
-    const int number = StartObject(name);
+  // Returns its number, or 0 if there are no colors.
+  int WriteColors(const ColorGroup& group) {
+    if (group.colors().empty()) {
+      return 0;
+    }
+    out_ << "  <m:colorgroup id=\"" << next_number_ << "\">\n";
+    for (const Color& color : group.colors()) {
+      out_ << "   <m:color color=\"" << ToText(color) << "\"/>\n";
+    }
+    out_ << "  </m:colorgroup>\n";
+    return next_number_++;
+  }
+
+  int WriteMesh(const std::string& name, const Part& part) {
+    const Mesh& mesh = *part.mesh;
+    const ColorGroup colors(part);
+    const int color_group = WriteColors(colors);
+    const int number = StartObject(name, part.color ? color_group : 0);
     out_ << "   <mesh>\n    <vertices>\n";
     const std::streamsize precision = out_.precision(9);
     for (const Vec3f& vertex : mesh.vertices()) {
@@ -128,9 +205,21 @@ class ModelWriter {
     }
     out_.precision(precision);
     out_ << "    </vertices>\n    <triangles>\n";
-    for (const Triangle& triangle : mesh.triangles()) {
+    std::span<const SurfaceColors::Corners> colored;
+    if (part.surface) {
+      colored = part.surface->corners;
+    }
+    for (std::size_t i = 0; i < mesh.triangles().size(); ++i) {
+      const Triangle& triangle = mesh.triangles()[i];
       out_ << "     <triangle v1=\"" << triangle[0] << "\" v2=\"" << triangle[1] << "\" v3=\""
-           << triangle[2] << "\"/>\n";
+           << triangle[2] << '"';
+      if (!colored.empty() && colored.front().triangle == i) {
+        const auto& [first, second, third] = colored.front().colors;
+        out_ << " pid=\"" << color_group << "\" p1=\"" << colors.IndexOf(first) << "\" p2=\""
+             << colors.IndexOf(second) << "\" p3=\"" << colors.IndexOf(third) << '"';
+        colored = colored.subspan(1);
+      }
+      out_ << "/>\n";
     }
     out_ << "    </triangles>\n   </mesh>\n  </object>\n";
     return number;

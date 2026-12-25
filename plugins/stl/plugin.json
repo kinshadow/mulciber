@@ -1,0 +1,12 @@
+{
+  "id": "io.github.kinshadow.stl",
+  "name": "STL",
+  "version": "0.1.0",
+  "author": "Mulciber",
+  "license": "Apache-2.0",
+  "interface": "0.1",
+  "kind": "native",
+  "provides": ["importer"],
+  "entry": "stl",
+  "formats": [{ "name": "STL", "extensions": ["stl"] }]
+}

@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration>
@@ -15,6 +16,8 @@
 #include "core/io/project_reader.h"
 #include "core/io/project_writer.h"
 #include "mesh_checker.h"
+#include "plugins/import_file.h"
+#include "plugins/plugin_list.h"
 
 namespace mulciber {
 
@@ -31,6 +34,15 @@ class DocumentModel : public QObject {
   Q_PROPERTY(QString fileName READ fileName NOTIFY changed)
   // Empty if there is no file yet.
   Q_PROPERTY(QUrl fileUrl READ fileUrl NOTIFY changed)
+  // For the title. The name of the open file, or of the one that the objects were imported from.
+  // May be empty.
+  Q_PROPERTY(QString displayName READ displayName NOTIFY changed)
+  // Where to save at first. Empty if nothing fits.
+  Q_PROPERTY(QUrl suggestedUrl READ suggestedUrl NOTIFY changed)
+  // For choosing a file to open.
+  Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
+  // The largest side of the file that unitNeeded() was about, in its own units.
+  Q_PROPERTY(double unitlessSize READ unitlessSize NOTIFY unitNeeded)
   // True if closing the document would lose something.
   Q_PROPERTY(bool hasChanges READ hasChanges NOTIFY changed)
   // False if there is nothing to save, or if saving would lose something. That is so after a change
@@ -46,6 +58,9 @@ class DocumentModel : public QObject {
  public:
   explicit DocumentModel(QObject* parent = nullptr);
   ~DocumentModel() override;
+
+  // For all models that are created afterwards.
+  static void UsePlugins(PluginListPtr plugins);
 
   const ScenePtr& scene() const { return document_.scene(); }
   int objectCount() const;
@@ -67,6 +82,10 @@ class DocumentModel : public QObject {
 
   QString fileName() const;
   QUrl fileUrl() const;
+  QString displayName() const;
+  QUrl suggestedUrl() const;
+  QStringList nameFilters() const;
+  double unitlessSize() const { return imported_ ? imported_->LargestSide() : 0; }
   // Undoing back to what was saved counts as no change.
   bool hasChanges() const { return scene() != saved_scene_; }
   bool canSave() const { return !scene()->objects.empty() && (can_rewrite_ || !hasChanges()); }
@@ -74,11 +93,16 @@ class DocumentModel : public QObject {
   QString loadingName() const { return loading_name_; }
   double loadingProgress() const;
 
-  // Opens a 3MF file in the background, in place of everything. Emits opened() or openFailed().
+  // Goes by the extension.
+  Q_INVOKABLE bool canOpen(const QUrl& file) const;
+  // Opens a file in the background, in place of everything. Emits opened() or openFailed(), or
+  // before that, unitNeeded(). Files other than 3MF are imported, so they aren't saved to.
   // If a file is already being opened, that is canceled. Does nothing while something is being
   // saved.
   Q_INVOKABLE void open(const QUrl& file);
   Q_INVOKABLE void cancelOpening();
+  // Answers unitNeeded(). With 0, the file isn't opened.
+  Q_INVOKABLE void chooseUnit(double millimeters);
 
   // Starts again with nothing. Doesn't ask. Does nothing while something is being saved.
   Q_INVOKABLE void clear();
@@ -105,6 +129,8 @@ class DocumentModel : public QObject {
   // `notice` says what the user should know about the file. Often empty.
   void opened(const QString& notice);
   void openFailed(const QString& message);
+  // The file doesn't say what its unit is, and millimeters are unlikely. Waits for chooseUnit().
+  void unitNeeded(const QString& name);
   void loadingNameChanged();
   void savingNameChanged();
   void saved();
@@ -112,10 +138,14 @@ class DocumentModel : public QObject {
   void loadingProgressChanged();
 
  private:
+  using OpenResult = std::variant<LoadedProject, ImportedFile, LoadError>;
+
   void SceneChanged();
   void Add(const QString& name, MeshPtr mesh);
-  void FinishOpening(const std::filesystem::path& path,
-                     std::variant<LoadedProject, LoadError> result);
+  void FinishOpening(const std::filesystem::path& path, OpenResult result);
+  void FinishImporting(double millimeters_per_unit);
+  // `path` is empty for objects that have no 3MF file yet.
+  void Show(Scene scene, const std::filesystem::path& path);
   void StartSaving(const std::filesystem::path& path);
 
   // What the thread that saves gives back.
@@ -129,8 +159,13 @@ class DocumentModel : public QObject {
   Document document_;
   Selection selection_;
   MeshChecker checker_;
-  std::filesystem::path path_;      // Empty if there is no file yet.
-  std::optional<FileStamp> stamp_;  // Of the file at path_, when it was read or written.
+  PluginListPtr plugins_;  // Never null.
+  // The file whose unit is asked for, and where it is.
+  std::optional<ImportedFile> imported_;
+  std::filesystem::path imported_path_;
+  std::filesystem::path source_path_;  // What the objects were imported from. May be empty.
+  std::filesystem::path path_;         // Empty if there is no file yet.
+  std::optional<FileStamp> stamp_;     // Of the file at path_, when it was read or written.
   // The scene that the file at path_ has. At first, the empty one.
   ScenePtr saved_scene_;
   // True if WriteProject() can write everything that the document has.

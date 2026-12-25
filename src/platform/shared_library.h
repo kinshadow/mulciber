@@ -1,0 +1,19 @@
+#ifndef MULCIBER_PLATFORM_SHARED_LIBRARY_H_
+#define MULCIBER_PLATFORM_SHARED_LIBRARY_H_
+
+#include <filesystem>
+#include <string>
+#include <string_view>
+
+namespace mulciber {
+
+// The file name of a shared library on this system, such as "foo.dll" for "foo".
+std::string SharedLibraryName(std::string_view name);
+
+// Loads a library, and leaves it loaded until the program ends. Returns the address of a function
+// in it, or null if either wasn't found. `path` must be absolute.
+void* LoadFunction(const std::filesystem::path& path, const char* function);
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_PLATFORM_SHARED_LIBRARY_H_

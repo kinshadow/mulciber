@@ -33,6 +33,25 @@ target_link_libraries(
   PUBLIC mulciber_input mulciber_view
   PRIVATE fast_float mulciber_io pugixml)
 
+# platform/: the only place for code that differs between operating systems. No Qt.
+add_core_library(mulciber_platform platform/process.cc platform/shared_library.cc)
+target_link_libraries(mulciber_platform PRIVATE ${CMAKE_DL_LIBS})
+
+# plugins/: finds plugins, and runs them in mulciber_worker.
+add_core_library(mulciber_plugins plugins/import_file.cc plugins/plugin_list.cc)
+target_link_libraries(
+  mulciber_plugins
+  PUBLIC mulciber_document mulciber_io Qt6::Core
+  PRIVATE mulciber_platform mulciber_sdk)
+
+# worker/: the program that a plugin runs in. No Qt, so that it starts fast.
+find_package(Threads REQUIRED)
+add_executable(mulciber_worker worker/main.cc)
+target_include_directories(mulciber_worker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+set_target_properties(mulciber_worker PROPERTIES AUTOMOC OFF)
+target_link_libraries(mulciber_worker PRIVATE mulciber_platform mulciber_sdk Threads::Threads)
+set_project_warnings(mulciber_worker)
+
 # render/: the only place that uses QRhi.
 qt_add_library(mulciber_render STATIC render/viewport_renderer.cc render/viewport_renderer.h)
 target_include_directories(mulciber_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -65,8 +84,11 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/SettingsDialog.qml)
+set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/SettingsDialog.qml
+    ui/UnitDialog.qml)
 set(UI_SOURCES
+    ui/app_log.cc
+    ui/app_log.h
     ui/controls.cc
     ui/controls.h
     ui/document_model.cc
@@ -90,8 +112,9 @@ qt_add_qml_module(
   OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/App
   QML_FILES ${UI_QML_FILES}
   SOURCES ${UI_SOURCES})
-target_link_libraries(mulciber_ui PUBLIC mulciber_document mulciber_input mulciber_io mulciber_profile mulciber_render
-                                         Qt6::Quick)
+target_link_libraries(
+  mulciber_ui PUBLIC mulciber_document mulciber_input mulciber_io mulciber_plugins mulciber_profile
+                     mulciber_render Qt6::Quick)
 target_include_directories(mulciber_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 
 # Our own files get our warnings. The code that Qt generates for this target does not.
@@ -104,6 +127,10 @@ target_link_libraries(mulciber_desktop PRIVATE mulciber_ui mulciber_uiplugin Qt6
 target_compile_definitions(mulciber_desktop PRIVATE APP_VERSION="${PROJECT_VERSION}")
 set_source_files_properties(
   main.cc PROPERTIES COMPILE_OPTIONS "$<TARGET_PROPERTY:mulciber_geometry,COMPILE_OPTIONS>")
+# Beside the app, where it looks for it.
+set_target_properties(mulciber_worker PROPERTIES RUNTIME_OUTPUT_DIRECTORY
+                                                 "$<TARGET_FILE_DIR:mulciber_desktop>")
+add_dependencies(mulciber_desktop mulciber_worker)
 set_target_properties(
   mulciber_desktop
   PROPERTIES OUTPUT_NAME mulciber

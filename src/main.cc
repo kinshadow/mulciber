@@ -8,14 +8,19 @@
 #include <QUrl>
 #include <chrono>
 #include <iostream>
+#include <memory>
 #include <optional>
 
+#include "plugins/plugin_list.h"
+#include "ui/app_log.h"
+#include "ui/document_model.h"
 #include "ui/user_settings.h"
 
 namespace {
 
-// Quits with success once a frame has been drawn, or with failure if that takes too long. Used to
-// check that an installed package starts on each platform. Stores the graphics API that drew it.
+// Quits with success once a frame has been drawn with the file that was given, if any, or with
+// failure if that takes too long. Used to check that an installed package starts on each platform.
+// Stores the graphics API that drew it.
 void QuitAfterFirstFrame(const QQmlApplicationEngine& engine, QString& graphics_api) {
   constexpr std::chrono::seconds kTimeout{20};
 
@@ -27,6 +32,9 @@ void QuitAfterFirstFrame(const QQmlApplicationEngine& engine, QString& graphics_
   QObject::connect(
       window, &QQuickWindow::frameSwapped, window,
       [window, &graphics_api] {
+        if (!window->property("isReady").toBool()) {
+          return;
+        }
         graphics_api = window->property("graphicsApi").toString();
         QCoreApplication::exit(0);
       },
@@ -52,7 +60,8 @@ int main(int argc, char** argv) {
   QCommandLineParser parser;
   parser.addHelpOption();
   parser.addVersionOption();
-  const QCommandLineOption self_check("self-check", "Start, draw one frame and exit.");
+  const QCommandLineOption self_check("self-check",
+                                      "Start, open the file, draw one frame and exit.");
   parser.addOption(self_check);
   const QCommandLineOption benchmark(
       "benchmark", "Measure how fast a sphere with this many triangles is drawn.", "triangles");
@@ -60,9 +69,15 @@ int main(int argc, char** argv) {
   const QCommandLineOption profile("profile", "Use this file, or folder, for the user's settings.",
                                    "path");
   parser.addOption(profile);
-  parser.addPositionalArgument("file", "3MF file to open.", "[file]");
+  parser.addPositionalArgument("file", "3D model to open.", "[file]");
   parser.process(app);
 
+  // The self-check leaves no traces on the computer.
+  if (!parser.isSet(self_check)) {
+    mulciber::AppLog::Instance().Start();
+  }
+  mulciber::DocumentModel::UsePlugins(
+      std::make_shared<const mulciber::PluginList>(mulciber::PluginPlaces::Standard()));
   mulciber::UserSettings::Instance().OpenAtStart(
       parser.isSet(profile) ? std::optional(parser.value(profile)) : std::nullopt);
 

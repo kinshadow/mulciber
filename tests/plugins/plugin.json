@@ -1,0 +1,12 @@
+{
+  "id": "io.github.kinshadow.bad",
+  "name": "Bad",
+  "version": "0.1.0",
+  "author": "Mulciber",
+  "license": "Apache-2.0",
+  "interface": "0.1",
+  "kind": "native",
+  "provides": ["importer"],
+  "entry": "bad",
+  "formats": [{ "name": "Bad", "extensions": ["bad"] }]
+}

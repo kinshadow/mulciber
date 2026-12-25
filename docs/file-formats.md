@@ -195,7 +195,7 @@ tested only on the developer's computer.
 | Format | Extensions | Import | Export | Library | Notes |
 |---|---|---|---|---|---|
 | STL | `.stl` | 1.0, M1 | 1.0, M2 | Own | Binary and text. No unit or color; joins identical corners |
-| Wavefront OBJ | `.obj`, `.mtl` | 1.0, M1 | 1.0, M2 | tinyobjloader | Polygons, material and vertex colors. No unit |
+| Wavefront OBJ | `.obj`, `.mtl` | 1.0, M1 | 1.0, M2 | tinyobjloader | Polygons, material and vertex colors. No unit. `o` lines give objects; groups that touch are one part |
 | COLLADA | `.dae` | 1.0, M3 | No | Assimp | Reads the unit and which way is up |
 | PLY | `.ply` | 1.0, M3 | 1.0, M3 | Assimp | Common for scans; vertex colors |
 | glTF 2.0 | `.gltf`, `.glb` | 1.0, M3 | 1.0, M3 | Assimp | Meters, Y-up |

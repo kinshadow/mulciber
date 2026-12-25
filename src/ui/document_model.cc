@@ -3,11 +3,15 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QFuture>
+#include <QLoggingCategory>
 #include <QPromise>
 #include <QThreadPool>
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,6 +21,14 @@
 
 namespace mulciber {
 namespace {
+
+// What it writes is for a report of a problem, so it names no files.
+Q_LOGGING_CATEGORY(lcDocument, "mulciber.document")
+
+PluginListPtr& SharedPlugins() {
+  static PluginListPtr plugins = std::make_shared<const PluginList>();
+  return plugins;
+}
 
 QString ToQString(const std::optional<std::string_view>& text) {
   return text ? QString::fromUtf8(text->data(), static_cast<qsizetype>(text->size())) : QString();
@@ -34,8 +46,7 @@ QString Describe(const LoadError& error, const QString& name) {
           .arg(name);
     case Kind::kNotAPackage:
       return DocumentModel::tr(
-                 "“%1” is not a 3MF file, or is damaged. Other formats can't be "
-                 "opened yet.")
+                 "“%1” is not a 3MF file, or is damaged. Try to get or save it again.")
           .arg(name);
     case Kind::kNoModel:
       return DocumentModel::tr("“%1” holds no 3D model.").arg(name);
@@ -56,6 +67,22 @@ QString Describe(const LoadError& error, const QString& name) {
                  "There isn't enough memory to open “%1”. Close other programs and "
                  "try again.")
           .arg(name);
+    case Kind::kUnknownFormat:
+      return DocumentModel::tr("Mulciber doesn't know the format of “%1”.").arg(name);
+    case Kind::kImportFailed:
+      return DocumentModel::tr("“%1” can't be read. %2").arg(name, detail).trimmed();
+    case Kind::kPluginCrashed:
+      return DocumentModel::
+          tr("The plugin “%2” stopped while reading “%1”. The file may be damaged. Nothing that "
+             "is open here was harmed.")
+              .arg(name, detail);
+    case Kind::kBadPlugin:
+      return DocumentModel::tr("The plugin “%2”, which reads “%1”, can't be started.")
+          .arg(name, detail);
+    case Kind::kNoWorker:
+      return DocumentModel::
+          tr("“%1” can't be read, because a part of Mulciber is missing. Install Mulciber again.")
+              .arg(name);
     case Kind::kDamaged:
     case Kind::kCanceled:
       break;
@@ -99,9 +126,44 @@ QString NoticeFor(const LoadedProject& project) {
              : QString();
 }
 
+// By its contents first, since 3MF files are zip files.
+bool Is3mf(const std::filesystem::path& path) {
+  std::array<char, 4> start{};
+  std::ifstream(path, std::ios::binary).read(start.data(), start.size());
+  return std::string_view(start.data(), start.size()) == "PK\x03\x04" ||
+         QFileInfo(path).suffix().toLower() == "3mf";
+}
+
+// Runs on another thread.
+std::variant<LoadedProject, ImportedFile, LoadError> Read(const std::filesystem::path& path,
+                                                          const PluginList& plugins,
+                                                          LoadProgress& progress) {
+  const auto start = std::chrono::steady_clock::now();
+  const auto widen = [](auto result) {
+    return std::visit(
+        [](auto& value) {
+          return std::variant<LoadedProject, ImportedFile, LoadError>(std::move(value));
+        },
+        result);
+  };
+  auto result =
+      Is3mf(path) ? widen(LoadProject(path, progress)) : widen(ImportFile(plugins, path, progress));
+  const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - start);
+  const auto* error = std::get_if<LoadError>(&result);
+  qCInfo(lcDocument).nospace() << "read a ." << QFileInfo(path).suffix() << " file of "
+                               << QFileInfo(path).size() << " bytes in " << duration.count()
+                               << " ms, error "
+                               << (error != nullptr ? static_cast<int>(error->kind) : -1);
+  return result;
+}
+
 }  // namespace
 
-DocumentModel::DocumentModel(QObject* parent) : QObject(parent), saved_scene_(scene()) {
+void DocumentModel::UsePlugins(PluginListPtr plugins) { SharedPlugins() = std::move(plugins); }
+
+DocumentModel::DocumentModel(QObject* parent)
+    : QObject(parent), plugins_(SharedPlugins()), saved_scene_(scene()) {
   constexpr int kProgressIntervalMs = 100;
   progress_timer_.setInterval(kProgressIntervalMs);
   connect(&progress_timer_, &QTimer::timeout, this, &DocumentModel::loadingProgressChanged);
@@ -118,12 +180,11 @@ DocumentModel::~DocumentModel() {
 double DocumentModel::loadingProgress() const { return progress_ ? progress_->fraction.load() : 0; }
 
 void DocumentModel::open(const QUrl& file) {
-  using Result = std::variant<LoadedProject, LoadError>;
-
   if (!saving_name_.isEmpty()) {
     return;
   }
   cancelOpening();
+  imported_.reset();
   const QFileInfo info(file.toLocalFile());
   if (!file.isLocalFile()) {
     emit openFailed(tr("Only files on this computer can be opened."));
@@ -135,16 +196,16 @@ void DocumentModel::open(const QUrl& file) {
   emit loadingNameChanged();
 
   const std::filesystem::path path = info.filesystemAbsoluteFilePath();
-  auto promise = std::make_shared<QPromise<Result>>();
-  promise->future().then(this, [this, progress = progress_, path](QFuture<Result> future) {
+  auto promise = std::make_shared<QPromise<OpenResult>>();
+  promise->future().then(this, [this, progress = progress_, path](QFuture<OpenResult> future) {
     // Another file may have been chosen since.
     if (progress == progress_) {
       FinishOpening(path, future.takeResult());
     }
   });
   promise->start();
-  QThreadPool::globalInstance()->start([promise, progress = progress_, path] {
-    promise->addResult(LoadProject(path, *progress));
+  QThreadPool::globalInstance()->start([promise, progress = progress_, path, plugins = plugins_] {
+    promise->addResult(Read(path, *plugins, *progress));
     promise->finish();
   });
 }
@@ -160,8 +221,7 @@ void DocumentModel::cancelOpening() {
   emit loadingNameChanged();
 }
 
-void DocumentModel::FinishOpening(const std::filesystem::path& path,
-                                  std::variant<LoadedProject, LoadError> result) {
+void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult result) {
   progress_.reset();
   progress_timer_.stop();
   loading_name_.clear();
@@ -170,15 +230,96 @@ void DocumentModel::FinishOpening(const std::filesystem::path& path,
     emit openFailed(Describe(*error, ToQString(path.filename())));
     return;
   }
+  if (auto* imported = std::get_if<ImportedFile>(&result)) {
+    imported_ = std::move(*imported);
+    imported_path_ = path;
+    if (imported_->NeedsUnit()) {
+      emit unitNeeded(ToQString(path.filename()));
+    } else {
+      FinishImporting(imported_->millimeters_per_unit.value_or(1));
+    }
+    return;
+  }
   auto& project = std::get<LoadedProject>(result);
   const QString notice = NoticeFor(project);
-  document_.Reset(std::move(project.scene));
-  path_ = path;
+  source_path_.clear();
   stamp_ = project.stamp;
-  saved_scene_ = scene();
   can_rewrite_ = project.is_own_project;
-  SceneChanged();
+  Show(std::move(project.scene), path);
   emit opened(notice);
+}
+
+void DocumentModel::chooseUnit(double millimeters) {
+  if (imported_ && saving_name_.isEmpty()) {
+    if (millimeters > 0) {
+      FinishImporting(millimeters);
+    } else {
+      imported_.reset();
+    }
+  }
+}
+
+void DocumentModel::FinishImporting(double millimeters_per_unit) {
+  if (!imported_) {
+    return;
+  }
+  const ImportedFile file = *std::move(imported_);
+  imported_.reset();
+  QStringList notices;
+  for (const std::string& warning : file.warnings) {
+    notices.append(QString::fromStdString(warning));
+  }
+  source_path_ = imported_path_;
+  stamp_.reset();
+  can_rewrite_ = true;
+  Show(PlaceImported(file, millimeters_per_unit), {});
+  emit opened(notices.join('\n'));
+}
+
+void DocumentModel::Show(Scene scene, const std::filesystem::path& path) {
+  document_.Reset(std::move(scene));
+  path_ = path;
+  saved_scene_ = document_.scene();
+  SceneChanged();
+}
+
+bool DocumentModel::canOpen(const QUrl& file) const {
+  const QString extension = QFileInfo(file.toLocalFile()).suffix().toLower();
+  return extension == "3mf" ||
+         std::ranges::any_of(plugins_->plugins(), [&extension](const PluginInfo& plugin) {
+           return plugin.Reads(extension.toStdString());
+         });
+}
+
+QStringList DocumentModel::nameFilters() const {
+  QStringList all = {"*.3mf"};
+  QStringList filters = {tr("3MF files (%1)").arg("*.3mf")};
+  for (const PluginInfo& plugin : plugins_->plugins()) {
+    for (const PluginInfo::Format& format : plugin.formats) {
+      QStringList patterns;
+      for (const std::string& extension : format.extensions) {
+        patterns.append("*." + QString::fromStdString(extension));
+      }
+      all.append(patterns);
+      filters.append(
+          tr("%1 files (%2)").arg(QString::fromStdString(format.name), patterns.join(' ')));
+    }
+  }
+  filters.prepend(tr("3D models (%1)").arg(all.join(' ')));
+  filters.append(tr("All files (*)"));
+  return filters;
+}
+
+QString DocumentModel::displayName() const {
+  return path_.empty() ? ToQString(source_path_.filename()) : fileName();
+}
+
+QUrl DocumentModel::suggestedUrl() const {
+  if (path_.empty() && !source_path_.empty()) {
+    std::filesystem::path path = source_path_;
+    return QUrl::fromLocalFile(ToQString(path.replace_extension(".3mf")));
+  }
+  return fileUrl();
 }
 
 QString DocumentModel::fileName() const { return ToQString(path_.filename()); }
@@ -192,12 +333,11 @@ void DocumentModel::clear() {
     return;
   }
   cancelOpening();
-  document_.Reset({});
-  path_.clear();
+  imported_.reset();
+  source_path_.clear();
   stamp_.reset();
-  saved_scene_ = scene();
   can_rewrite_ = true;
-  SceneChanged();
+  Show({}, {});
 }
 
 void DocumentModel::save() {
@@ -264,6 +404,7 @@ void DocumentModel::FinishSaving(const std::filesystem::path& path, const SceneP
                                  const SaveResult& result) {
   const QString name = std::exchange(saving_name_, {});
   emit savingNameChanged();
+  qCInfo(lcDocument) << "saved, error" << (result.error ? static_cast<int>(*result.error) : -1);
   if (result.error) {
     // What can't be written is the new file, but what may have changed is the original.
     emit saveFailed(

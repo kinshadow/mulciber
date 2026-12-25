@@ -17,6 +17,12 @@ struct LoadError {
     kTooLarge,
     kOutOfMemory,
     kCanceled,
+    // Only from ImportFile():
+    kUnknownFormat,
+    kImportFailed,   // `detail` is the reason, in English, or empty.
+    kPluginCrashed,  // `detail` is the plugin, here and below.
+    kBadPlugin,      // It can't be loaded.
+    kNoWorker,       // The program that runs plugins can't be started.
   };
 
   Kind kind = Kind::kDamaged;

@@ -26,13 +26,16 @@ read files from strangers, and are the part most likely to crash. Here a crash, 
 leak ends the worker, and the app shows a message with the document untouched (PL4).
 
 ```
-mulciber (app)  ── request, settings, progress, cancel ──▶  mulciber_worker
-                ◀── meshes, through shared memory ────────  └─ one plugin
+mulciber (app)  ── request, cancel ───────────────────▶  mulciber_worker
+                ◀── progress, warnings, meshes, by pipe ──  └─ one plugin
 ```
 
-- A worker loads one plugin and handles one request at a time. It is kept for a short while and used
-  again, because starting Python takes time.
-- Cancel asks first, and ends the worker after 2 seconds.
+- A worker loads one native plugin, handles one request, and ends. Starting it takes a few
+  milliseconds. Python takes longer to start, so those workers may be kept for a short while (M6).
+- Results come through a pipe, not shared memory. They are copied and checked anyway, and nothing is
+  left behind after a crash. A file with a million triangles takes 0.1 s (STL) or 0.4 s (OBJ) in all.
+- Cancel asks first, and ends the worker after 2 seconds. The worker also ends if the app does.
+- A worker may use half of the computer's memory. It checks this itself, 50 times a second.
 - The app checks everything that comes back as if it were a file from a stranger.
 - Our own importers work the same way. There is no faster private route.
 - On macOS, only the worker needs permission to load libraries signed by others, so the app itself
@@ -55,39 +58,22 @@ A plugin exports one function:
 const MulciberPlugin* mulciber_plugin_init(const MulciberHost* host);
 ```
 
-A sketch of the importer. Names may change until 1.0:
+[`sdk/mulciber_plugin.h`](../sdk/mulciber_plugin.h) is the reference. An importer has two functions:
+`probe`, which looks at the first bytes and says from 0 to 100 how sure it is, and `import_file`,
+which reads the file and builds the result. The host provides:
 
-```c
-typedef struct MulciberImporter {
-  uint32_t struct_size;           // Lets fields be added at the end later.
-  MulciberString id;              // "io.github.kinshadow.stl"
-  const MulciberFormat* formats;  // Name, extensions.
-  uint32_t format_count;
-  const MulciberSetting* settings;
-  uint32_t setting_count;
-
-  // Looks at the first bytes. Returns 0 (no) to 100 (certain).
-  int32_t (*probe)(MulciberBytes head, MulciberString extension);
-
-  // Reads through `input`, and builds the result by calling `scene`.
-  MulciberStatus (*import_file)(MulciberInput* input, const MulciberValues* settings,
-                                MulciberSceneBuilder* scene, MulciberJob* job);
-} MulciberImporter;
-```
-
-The host provides:
-
-| Group | Functions |
-|---|---|
-| Input | Read, seek, size; open a neighboring file such as `.mtl`, by relative name only |
-| Scene builder | Set unit and up direction; add a mesh, part, object, copy; name them; set colors |
-| Job | Report progress, check for cancel, add a warning |
-| Log | Write a message |
+| Group | Functions | Due |
+|---|---|---|
+| Input | Read at any position; size; read a neighboring file such as `.mtl`, by relative name only | M1 |
+| Scene | Set the unit; add an object or a part; name them; set colors for parts and corners | M1 |
+| Job | Report progress, which also says if it was canceled; add a warning; set the error message | M1 |
+| Scene | Set which way is up; copies of an object | M3 |
+| Settings | List them, and get their values | M3 |
 
 ### Rules
 
-- **Memory** is freed by the side that allocated it. Large arrays are requested from the host, so
-  that they are in shared memory from the start.
+- **Memory** is freed by the side that allocated it. The host copies what a plugin gives it before
+  the call returns.
 - **Versions:** the interface has a major and a minor number. Minor versions only add. A new major
   version may break plugins, and the app then supports the previous one for at least a year (PL8).
 - **Before 1.0** the major number is 0, and anything may change.
@@ -152,17 +138,22 @@ python/foo/__init__.py       # or Python
   "interface": "1.0",
   "kind": "native",
   "provides": ["importer"],
-  "entry": "foo"
+  "entry": "foo",
+  "formats": [{ "name": "Foo", "extensions": ["foo"] }]
 }
 ```
+
+`entry` is the name of the library without its extension. `formats` fills the list in the Open
+window, and decides which files can be dropped.
 
 - Installed for one user, in the folder that `StandardPaths` gives for app data. Included plugins
   are beside the app and can be disabled but not removed.
 - The manifest is read without starting the plugin.
 - Installing shows the name, author, license and warning. Mulciber never looks for plugins in the
   folder of a model (SC4).
-- If two plugins read the same format, the highest `probe` answer wins, then the user's choice.
-  "Open with" lists all of them.
+- The plugins that name a file's extension are asked first, then all others, until one is at least 50
+  sure. So a file with the wrong extension still opens. If two plugins read the same format, the user
+  can choose between them (M3).
 - A plugin that crashes three times in a row is disabled, with a message.
 
 ## Included plugins
@@ -180,5 +171,5 @@ document.
 ## Testing
 
 `tests/plugins/` has plugins that behave badly on purpose: one crashes, one never returns, one uses
-all the memory, one returns wrong indices, one asks for a file outside the folder. An example in
-plain C proves that the header is really C.
+all the memory, one returns wrong indices, one asks for a file outside the folder. They are one
+library, in plain C, which proves that the header is really C.

@@ -17,9 +17,13 @@ which platforms it has not been tried on; the workflow in `.github/` covers all 
 - `src/core/`: plain C++ with no Qt; most logic and most tests belong here. One library for each folder
 - `src/render/`: the viewport's drawing code and shaders; the only place that uses `QRhi`
 - `src/ui/`: QML screens, and the thin C++ types that connect them to `core/` and `render/`
-- `src/platform/`: the only place for operating-system code; create it when first needed
+- `src/platform/`: the only place for operating-system code; no Qt
+- `src/plugins/`: finds plugins, runs them in the worker, and checks what comes back
+- `src/worker/`: the `mulciber_worker` program, which runs one plugin; no Qt
+- `sdk/`: the public interface for plugins, in C, with an optional C++ layer
+- `plugins/`: the plugins that come with the app; they use only `sdk/`
 - `src/main.cc`: startup only
-- `tests/`: `core/*_test.cc` for C++, `qml/tst_*.qml` for the UI
+- `tests/`: `core/*_test.cc` for C++, `qml/tst_*.qml` for the UI, `plugins/` for the worker and importers
 - `tools/`: small programs for experiments, not in the package
 - `cmake/Dependencies.cmake`: third-party libraries, each fixed to a release
 - `packaging/`: installer settings
@@ -39,6 +43,7 @@ which platforms it has not been tried on; the workflow in `.github/` covers all 
   leave a part broken between steps.
 - Everything the user can configure goes in the XML profile (CF1), never in `QSettings`. Only
   `src/update/` may use the network (SC1).
+- Never log the names or contents of the user's files (RO4), and never trust what a plugin returns.
 - No fixed keys or buttons in views or tools: all input goes through the table of actions (CT13).
 - A mesh operation in `src/core/mesh_ops/` never depends on another one; see `docs/mesh-editing.md`.
 - Ask before adding a Qt module: some are GPL-only, which would affect the app's license.

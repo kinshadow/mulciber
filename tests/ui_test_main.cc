@@ -7,8 +7,11 @@
 #include <QUrl>
 #include <QtQuickTest>
 #include <filesystem>
+#include <memory>
 #include <optional>
 
+#include "plugins/plugin_list.h"
+#include "ui/document_model.h"
 #include "ui/user_settings.h"
 
 namespace mulciber {
@@ -49,6 +52,10 @@ class Setup : public QObject {
   Q_OBJECT
 
  public slots:
+  void applicationAvailable() {
+    DocumentModel::UsePlugins(
+        std::make_shared<const PluginList>(PluginPlaces{WORKER_PATH, PLUGIN_DIR}));
+  }
   void qmlEngineAvailable(QQmlEngine* engine) {
     engine->rootContext()->setContextProperty("testFiles", &files_);
   }

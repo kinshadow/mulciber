@@ -20,6 +20,9 @@ ApplicationWindow {
     // False if there is no graphics driver. Qt Quick then draws without one, but the viewport can't.
     readonly property alias viewportAvailable: status.hasDriver
 
+    // True once the initial file is open, if there is one. Read by --self-check.
+    readonly property bool isReady: initialFile.toString() === "" || documentModel.objectCount > 0
+
     width: 1100
     height: 750
     minimumWidth: 960
@@ -48,9 +51,9 @@ ApplicationWindow {
     palette.disabled.buttonText: UserSettings.usesOwnPalette ? systemPalette.placeholderText : undefined
 
     title: {
-        if (documentModel.fileName === "" && !documentModel.hasChanges)
+        if (documentModel.displayName === "" && !documentModel.hasChanges)
             return Application.displayName;
-        const name = documentModel.fileName === "" ? qsTr("Untitled") : documentModel.fileName;
+        const name = documentModel.displayName === "" ? qsTr("Untitled") : documentModel.displayName;
         return qsTr("%1 – %2").arg(documentModel.hasChanges ? name + "*" : name).arg(Application.displayName);
     }
     onClosing: close => {
@@ -70,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -107,8 +110,8 @@ ApplicationWindow {
     }
 
     function saveAs() {
-        if (documentModel.fileName !== "")
-            saveDialog.selectedFile = documentModel.fileUrl;
+        if (documentModel.suggestedUrl.toString() !== "")
+            saveDialog.selectedFile = documentModel.suggestedUrl;
         saveDialog.open();
     }
 
@@ -122,6 +125,7 @@ ApplicationWindow {
         id: documentModel
 
         onOpened: notice => noticeBar.text = notice
+        onUnitNeeded: name => unitDialog.ask(name, unitlessSize)
         onOpenFailed: message => window.showMessage(qsTr("The file wasn't opened"), message)
         onSaved: {
             const next = window.afterSaving;
@@ -151,7 +155,7 @@ ApplicationWindow {
     FileDialog {
         id: openDialog
 
-        nameFilters: [qsTr("3MF files (*.3mf)"), qsTr("All files (*)")]
+        nameFilters: documentModel.nameFilters
         onAccepted: window.openAfterAsking(selectedFile)
     }
 
@@ -209,6 +213,13 @@ ApplicationWindow {
             wrapMode: Text.Wrap
             text: messageDialog.message
         }
+    }
+
+    UnitDialog {
+        id: unitDialog
+
+        objectName: "unitDialog"
+        onChosen: millimeters => documentModel.chooseUnit(millimeters)
     }
 
     SettingsDialog {
@@ -381,6 +392,14 @@ ApplicationWindow {
     }
 
     Action {
+        id: showLogAction
+
+        text: qsTr("Show &Log File")
+        enabled: AppLog.file.toString() !== ""
+        onTriggered: Qt.openUrlExternally(AppLog.file)
+    }
+
+    Action {
         id: quitAction
 
         text: qsTr("&Quit")
@@ -521,6 +540,14 @@ ApplicationWindow {
                 view: viewport
             }
         }
+
+        Menu {
+            title: qsTr("&Help")
+
+            MenuItem {
+                action: showLogAction
+            }
+        }
     }
 
     header: ToolBar {
@@ -541,6 +568,36 @@ ApplicationWindow {
             }
             ToolButton {
                 action: zoomToFitAction
+            }
+            ToolButton {
+                objectName: "viewStyleButton"
+                text: qsTr("View Style")
+                enabled: window.viewportAvailable
+                down: pressed || styleMenu.visible
+                onClicked: styleMenu.popup(this, 0, height)
+
+                Menu {
+                    id: styleMenu
+
+                    objectName: "styleMenu"
+
+                    MenuItem {
+                        action: shadedAction
+                    }
+                    MenuItem {
+                        action: edgesAction
+                    }
+                    MenuItem {
+                        action: wireframeAction
+                    }
+                    MenuItem {
+                        action: xrayAction
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        action: orthographicAction
+                    }
+                }
             }
             Item {
                 Layout.fillWidth: true
@@ -661,7 +718,7 @@ ApplicationWindow {
         Label {
             Layout.alignment: Qt.AlignHCenter
             font.pixelSize: 20
-            text: qsTr("Drop a 3MF file here")
+            text: qsTr("Drop a 3D model here")
         }
         Button {
             Layout.alignment: Qt.AlignHCenter
@@ -742,7 +799,7 @@ ApplicationWindow {
 
         anchors.fill: parent
         onEntered: drag => {
-            file = drag.urls.find(url => url.toString().toLowerCase().endsWith(".3mf")) ?? "";
+            file = drag.urls.find(url => documentModel.canOpen(url)) ?? "";
         }
         onDropped: drop => {
             if (file.toString() !== "") {
@@ -761,7 +818,7 @@ ApplicationWindow {
             Label {
                 anchors.centerIn: parent
                 font.pixelSize: 20
-                text: dropArea.file.toString() !== "" ? qsTr("Open this file") : qsTr("Only 3MF files can be opened so far")
+                text: dropArea.file.toString() !== "" ? qsTr("Open this file") : qsTr("Mulciber can't open this kind of file yet")
             }
         }
     }

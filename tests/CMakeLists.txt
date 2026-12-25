@@ -50,18 +50,30 @@ if(XMLLINT)
                    ${CMAKE_CURRENT_SOURCE_DIR}/data/profile_v1.xml)
 endif()
 
+add_subdirectory(plugins)
+
+add_executable(mulciber_log_tests ui/app_log_test.cc)
+target_link_libraries(mulciber_log_tests PRIVATE mulciber_ui GTest::gtest_main)
+set_project_warnings(mulciber_log_tests)
+add_test(NAME log COMMAND mulciber_log_tests)
+
 # Runs every tests/qml/tst_*.qml in a real window.
 qt_add_executable(mulciber_ui_tests ui_test_main.cc)
 target_link_libraries(mulciber_ui_tests PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickTest)
 target_compile_definitions(mulciber_ui_tests
-                           PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
-add_test(NAME ui COMMAND mulciber_ui_tests)
+                           PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+                                   WORKER_PATH="$<TARGET_FILE:mulciber_worker>"
+                                   PLUGIN_DIR="$<TARGET_FILE_DIR:stl_plugin>/..")
+add_dependencies(mulciber_ui_tests mulciber_worker obj_plugin stl_plugin)
+# Windows shows none of its output, so it also goes to a file.
+add_test(NAME ui COMMAND mulciber_ui_tests -o -,txt -o ui_tests.txt,txt -o ui_tests.xml,junitxml)
 
-add_test(NAME self_check COMMAND mulciber_desktop --self-check)
+add_test(NAME self_check COMMAND mulciber_desktop --self-check ${CMAKE_CURRENT_SOURCE_DIR}/data/box.stl)
 # The app prints this only after it has drawn a frame.
 set_tests_properties(
   self_check PROPERTIES PASS_REGULAR_EXPRESSION "started, (Software|OpenGL|Direct3D|Vulkan|Metal)")
-set_tests_properties(ui self_check PROPERTIES TIMEOUT 60)
+set_tests_properties(self_check PROPERTIES TIMEOUT 60)
+set_tests_properties(ui PROPERTIES TIMEOUT 120)
 # Not the developer's own profile.
 set_tests_properties(self_check PROPERTIES ENVIRONMENT
                                            "MULCIBER_PROFILE=${CMAKE_CURRENT_BINARY_DIR}")

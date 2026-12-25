@@ -36,6 +36,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D30 | An undo step is the whole earlier scene | Proposed | Can't fail or drift, and is small because meshes are shared | A way to reverse each change |
 | D31 | Qt Quick Dialogs for choosing files | Owner | Each system's own file window. LGPL, and part of Qt Quick | Opening only by dropping files |
 | D32 | fast_float for reading fractions | Proposed | Apple's `std::from_chars` can't read them on the oldest macOS we support. Header only | `strtod`, which depends on the language |
+| D33 | Workers send results through a pipe, and native ones end after one request | Proposed | Simple, leaves nothing behind after a crash, and fast enough: 0.1 s for a million triangles | Shared memory; keeping workers waiting |
+| D34 | In OBJ files, groups that touch become one part | Proposed | Groups often divide one closed surface, and alone each would be reported as open | One part for each group |
 
 \* From memory; check before relying on it.
 

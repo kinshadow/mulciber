@@ -6,9 +6,10 @@ Bambu Studio 3MF projects without losing their plates, filaments, painting or pr
 plugins add other formats. Windows is released first; macOS and Linux are built and tested from the
 start.
 
-**Status: early viewer.** The app opens 3MF files and Bambu Studio projects, and shows their parts,
-plates, filament colors and painting, and finds holes and other faults. It saves
-what you make in it, and exact copies of other files, but not yet changes to them. Read
+**Status: early viewer.** The app opens 3MF files, Bambu Studio projects, and STL and OBJ files. It
+shows their parts, plates, filament colors and painting, and finds holes and other faults. It saves
+3MF files of what you make or import, and exact copies of other programs' 3MF files, but not yet
+changes to those. Read
 [`docs/`](docs/README.md) for what is planned.
 
 ## Build

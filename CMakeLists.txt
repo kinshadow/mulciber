@@ -29,6 +29,7 @@ include(cmake/Dependencies.cmake)
 include(cmake/Tooling.cmake)
 
 add_subdirectory(src)
+add_subdirectory(plugins)
 add_subdirectory(tools)
 
 include(CTest)

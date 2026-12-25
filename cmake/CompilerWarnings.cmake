@@ -12,8 +12,8 @@ function(set_project_warnings target)
               -Wshadow
               -Wconversion
               -Wsign-conversion
-              -Wnon-virtual-dtor
-              -Woverloaded-virtual
+              $<$<COMPILE_LANGUAGE:CXX>:-Wnon-virtual-dtor>
+              $<$<COMPILE_LANGUAGE:CXX>:-Woverloaded-virtual>
               -Werror)
   endif()
 endfunction()

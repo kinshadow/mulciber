@@ -26,8 +26,9 @@ unknown.
   faults, with holes and crossing surfaces outlined and listed; new, save and save as, for what was made in Mulciber, and
   as exact copies of other files; asking before changes are lost; the user profile, with a settings
   window for appearance, orbiting, and the speed and direction of movement; shaded, edges, wireframe
-  and X-ray views, in perspective or orthographic.
-- **Next:** the log, then the plugin worker with STL and OBJ.
+  and X-ray views, in perspective or orthographic; the plugin worker, with STL and OBJ files, and a
+  question about the unit if the size is unlikely; the log.
+- **Next:** what is left of M1's requirements, and trying it with more real files.
 - **To confirm:** how painting divides a triangle was written from the notation alone, and has only
   been tried on files that we made. Compare a project painted in Bambu Studio.
 
@@ -53,6 +54,10 @@ turned at 95.5 frames per second at 2,200 × 1,334 pixels, and the slowest 1% of
 PE4 asks for 30. This was one object in one color, so measure again when there are many objects,
 painting and highlighted edges. To repeat it, run the release build with
 `mulciber --benchmark 5000000`.
+
+**S4: almost none.** On the build computer (Linux), reading 998,000 triangles through the worker took
+0.12 s from a binary STL file of 50 MB, and 0.44 s from an OBJ file of 39 MB. PE2 allows 2 s until it
+is shown. Not measured on Windows yet.
 
 **S2: yes.** `rewrite_project` (in `tools/`) moved one object in a sample project that comes with
 Bambu Studio, and copied every other part as it is. Bambu Studio opened the copy without a warning,

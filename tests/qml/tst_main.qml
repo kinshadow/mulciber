@@ -39,6 +39,61 @@ TestCase {
         compare(model.loadingName, "");
     }
 
+    // A box in text, 0.02 units large, so probably meters.
+    function smallStl(): string {
+        const corners = [0, 1, 2, 3].map(i => (i === 1 ? 0.02 : 0) + " " + (i === 2 ? 0.02 : 0) + " " + (i === 3 ? 0.02 : 0));
+        const facets = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
+        return "solid a\n" + facets.map(facet => "facet normal 0 0 0 outer loop " + facet.map(i => "vertex " + corners[i]).join(" ") + " endloop endfacet\n").join("") + "endsolid a\n";
+    }
+
+    function test_an_stl_file_is_imported_after_asking_for_its_unit() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const file = testFiles.url("klein é.stl");
+        testFiles.write(file, smallStl());
+        verify(model.canOpen(file));
+        verify(!model.canOpen(testFiles.url("notes.txt")));
+        verify(model.nameFilters[0].includes("*.stl"));
+        watch(model);
+
+        const dialog = findChild(window, "unitDialog");
+        model.open(file);
+        tryCompare(dialog, "opened", true);
+        compare(model.objectCount, 0);
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        compare(model.objectCount, 0);
+
+        model.open(file);
+        tryCompare(dialog, "opened", true);
+        compare(findChild(dialog, "unitBox").currentText, "Meters");
+        verify(findChild(dialog, "unitResult").text.includes("20 mm"));
+        dialog.accept();
+        compare(model.objectCount, 1);
+        compare(model.triangleCount, 4);
+        // It is saved to a new file, never to the STL file.
+        compare(model.fileName, "");
+        compare(model.displayName, "klein é.stl");
+        verify(window.title.startsWith("klein é.stl"));
+        verify(!model.hasChanges);
+        compare(model.suggestedUrl, testFiles.url("klein é.3mf"));
+        model.saveAs(model.suggestedUrl);
+        tryCompare(savedSpy, "count", 1);
+        compare(model.fileName, "klein é.3mf");
+    }
+
+    function test_the_toolbar_changes_the_view_style() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        mouseClick(findChild(window, "viewStyleButton"));
+        const menu = findChild(window, "styleMenu");
+        tryCompare(menu, "opened", true);
+        mouseClick(menu.itemAt(2));
+        compare(UserSettings.viewStyle, 2);
+        UserSettings.viewStyle = 0;
+    }
+
     function test_the_object_list_marks_faults_and_selects() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;

@@ -16,13 +16,13 @@ src/
 │   ├── input/       # actions, and which input starts them
 │   ├── profile/     # the user's settings, as one XML file
 │   └── io/          # 3MF, Bambu projects, zip and XML
-├── platform/        # shared memory, free memory, starting programs found on the system
+├── platform/        # memory, loading libraries, starting programs found on the system
 ├── plugins/         # finds plugins, runs workers, checks results
 ├── worker/          # the mulciber_worker program
 ├── render/          # the viewport's drawing code
 ├── update/          # finds and downloads updates; the only user of Qt Network
 └── ui/              # QML, view models, tools
-sdk/                 # mulciber_plugin.h and .hpp, Python module, examples
+sdk/                 # mulciber_plugin.h and .hpp, later the Python module and examples
 plugins/             # stl, obj, assimp, step
 ```
 

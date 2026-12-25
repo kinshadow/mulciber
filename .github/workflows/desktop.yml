@@ -72,10 +72,15 @@ jobs:
             ctest --preset release --verbose
           fi
 
+      - name: Show the output of the UI tests
+        if: always() && runner.os == 'Windows'
+        run: cat build/release/tests/ui_tests.txt || true
+
       - name: Package
         run: cpack --preset release
 
-      # Hides Qt, so that the package can only use what it contains.
+      # Hides Qt, so that the package can only use what it contains. Opening an STL file also proves that
+      # it has the worker and the plugins.
       - name: Check that the package runs without Qt
         run: |
           mkdir "$RUNNER_TEMP/package"
@@ -84,12 +89,12 @@ jobs:
           case "$RUNNER_OS" in
             Linux)
               tar xzf build/release/mulciber*.tar.gz -C "$RUNNER_TEMP/package"
-              xvfb-run -a "$RUNNER_TEMP"/package/*/bin/mulciber --self-check
+              xvfb-run -a "$RUNNER_TEMP"/package/*/bin/mulciber --self-check tests/data/box.stl
               ;;
             Windows)
               archive="$PWD/$(ls build/release/mulciber*.zip)"
               (cd "$RUNNER_TEMP/package" && cmake -E tar xf "$archive")
-              "$RUNNER_TEMP"/package/*/bin/mulciber.exe --self-check | cat
+              "$RUNNER_TEMP"/package/*/bin/mulciber.exe --self-check tests/data/box.stl | cat
               ;;
             macOS)
               hdiutil attach build/release/mulciber*.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
@@ -97,7 +102,8 @@ jobs:
               hdiutil detach "$RUNNER_TEMP/dmg"
               app="$RUNNER_TEMP/package/mulciber.app/Contents/MacOS/mulciber"
               lipo "$app" -verify_arch arm64 x86_64
-              "$app" --self-check
+              lipo "$(dirname "$app")/mulciber_worker" -verify_arch arm64 x86_64
+              "$app" --self-check tests/data/box.stl
               ;;
           esac
 

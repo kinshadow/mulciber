@@ -61,7 +61,21 @@ FetchContent_Declare(
   URL https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip
   URL_HASH SHA256=f0446d863f9c19926ad9483c523fdc42e42b8d4a6a431d27e09d49c79a140d9a)
 
-FetchContent_MakeAvailable(manifold meshoptimizer expat pugixml nlohmann_json fast_float miniz)
+# SOURCE_SUBDIR names a folder that doesn't exist, so that its CMakeLists.txt isn't used.
+FetchContent_Declare(
+  tinyobjloader
+  URL https://github.com/tinyobjloader/tinyobjloader/archive/refs/tags/v2.0.1.tar.gz
+  URL_HASH SHA256=ef3b16bf969698337a1107e2f1d16c7cf7c50d87b881ccf2721e02f1244fb116
+  SOURCE_SUBDIR not-used)
+
+FetchContent_MakeAvailable(manifold meshoptimizer expat pugixml nlohmann_json fast_float miniz
+                           tinyobjloader)
+
+add_library(tinyobjloader STATIC ${tinyobjloader_SOURCE_DIR}/tiny_obj_loader.cc)
+target_include_directories(tinyobjloader SYSTEM PUBLIC ${tinyobjloader_SOURCE_DIR})
+# It becomes part of a plugin, which is a shared library. As C++20, it has constexpr functions that
+# aren't valid, and some compilers complain.
+set_target_properties(tinyobjloader PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD 17)
 
 add_library(miniz STATIC ${miniz_SOURCE_DIR}/miniz.c)
 target_include_directories(miniz SYSTEM PUBLIC ${miniz_SOURCE_DIR})
