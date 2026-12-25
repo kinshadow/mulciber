@@ -8,9 +8,26 @@
 
 namespace mulciber {
 
+struct PickHit {
+  Vec3d point;
+  InstanceId instance;
+};
+
 // The nearest point of any object that the ray meets, from either side of a surface. Looks at every
 // triangle of the parts whose bounds it meets.
-std::optional<Vec3d> Pick(const Scene& scene, const Ray& ray);
+std::optional<PickHit> Pick(const Scene& scene, const Ray& ray);
+
+// A part of the view, measured as in Camera::RayThrough().
+struct ViewBox {
+  double left = 0;
+  double top = 0;
+  double right = 1;
+  double bottom = 1;
+};
+
+// The copies that are seen completely inside `box`, or would be if nothing were in front of them.
+Selection FindInside(const Scene& scene, const Camera& camera, double aspect_ratio,
+                     const ViewBox& box);
 
 }  // namespace mulciber
 

@@ -114,5 +114,15 @@ TEST(DocumentTest, ResetForgetsTheHistoryAndGivesNewIds) {
   EXPECT_NE(document.scene()->objects.at(0).id, first);
 }
 
+TEST(SceneTest, KnowsWhatSticksOutOverThePlate) {
+  Scene scene;
+  scene.objects.push_back(MakeObject(ObjectId{1}, "A", MakeBox({20, 20, 20})));
+  Object& object = scene.objects.front();
+  EXPECT_TRUE(scene.IsOutsidePlate(object, {0, Matrix4::Translation({250, 100, 0})}));
+  EXPECT_FALSE(scene.IsOutsidePlate(object, {0, Matrix4::Translation({100, 100, 0})}));
+  object.parts.front().role = PartRole::kModifier;
+  EXPECT_FALSE(scene.IsOutsidePlate(object, {0, Matrix4::Translation({250, 100, 0})}));
+}
+
 }  // namespace
 }  // namespace mulciber

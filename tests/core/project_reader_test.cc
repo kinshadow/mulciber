@@ -104,7 +104,11 @@ TEST_F(ProjectReaderTest, ReadsAPlainFileWithCopies) {
   EXPECT_EQ(object.instances[0].transform.TransformPoint({1, 0, 0}), (Vec3d{10, 21, 30}));
   EXPECT_EQ(object.parts.at(0).mesh->triangles().size(), 4U);
   EXPECT_FALSE(project.is_bambu_project);
-  EXPECT_TRUE(project.has_painting);
+  const SurfaceColorsPtr surface = object.parts[0].surface;
+  ASSERT_NE(surface, nullptr);
+  ASSERT_EQ(surface->painted.size(), 1U);
+  EXPECT_EQ(surface->painted[0].triangle, 3U);
+  EXPECT_EQ(surface->TextOf(surface->painted[0]), "8");
   EXPECT_EQ(progress().fraction, 1);
 }
 
@@ -147,6 +151,29 @@ TEST_F(ProjectReaderTest, ReadsColorsOfObjects) {
               R"(<item objectid="1"/><item objectid="2"/>)")}});
   EXPECT_EQ(project.scene.objects.at(0).parts.at(0).color, (Color{10, 11, 12, 128}));
   EXPECT_EQ(project.scene.objects.at(1).parts.at(0).color, (Color{255, 0, 0, 255}));
+}
+
+TEST_F(ProjectReaderTest, ReadsColorsOfTriangles) {
+  std::string mesh = kMesh;
+  mesh.replace(mesh.find("v3=\"1\"/>"), 8, "v3=\"1\" p1=\"1\"/>");
+  mesh.replace(mesh.find("v3=\"3\"/>"), 8, "v3=\"3\" pid=\"6\" p1=\"0\" p2=\"1\" p3=\"0\"/>");
+  // A color that doesn't exist.
+  mesh.replace(mesh.find("v3=\"3\"/>"), 8, "v3=\"3\" pid=\"6\" p1=\"9\"/>");
+  const LoadedProject project = MustLoad(
+      {{"3D/3dmodel.model",
+        Model(R"(<basematerials id="5"><base displaycolor="#010101"/><base displaycolor="#020202"/>
+              </basematerials><m:colorgroup id="6"><m:color color="#030303"/>
+              <m:color color="#040404"/></m:colorgroup><object id="1" pid="5" pindex="0">)" +
+                  mesh + "</object>",
+              R"(<item objectid="1"/>)")}});
+  const Part& part = project.scene.objects.at(0).parts.at(0);
+  EXPECT_EQ(part.color, (Color{1, 1, 1, 255}));
+  ASSERT_NE(part.surface, nullptr);
+  ASSERT_EQ(part.surface->corners.size(), 2U);
+  EXPECT_EQ(part.surface->corners[0].colors[2], (Color{2, 2, 2, 255}));
+  EXPECT_EQ(part.surface->corners[1].triangle, 1U);
+  EXPECT_EQ(part.surface->corners[1].colors[0], (Color{3, 3, 3, 255}));
+  EXPECT_EQ(part.surface->corners[1].colors[1], (Color{4, 4, 4, 255}));
 }
 
 Parts BambuProject(const std::string& version) {

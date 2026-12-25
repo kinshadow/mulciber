@@ -178,9 +178,14 @@ class Loader {
   LoadedProject Load();
 
  private:
+  struct Geometry {
+    MeshPtr mesh;  // Null if the object has no triangles.
+    SurfaceColorsPtr surface;
+  };
+
   // A shape inside an object, with everything that the 3MF part of the file says about it.
   struct Shape {
-    MeshPtr mesh;
+    Geometry geometry;
     Matrix4 transform;
     std::string name;
     std::optional<Color> color;
@@ -191,8 +196,7 @@ class Loader {
   ModelPart& Parsed(const std::string& part_name);
   void Collect(const std::string& part_name, std::uint32_t object_id, const Matrix4& transform,
                int depth, std::vector<Shape>& shapes);
-  // Null if the object has no triangles.
-  MeshPtr MeshFor(const std::string& part_name, std::uint32_t object_id);
+  const Geometry& GeometryFor(const std::string& part_name, std::uint32_t object_id);
   std::size_t PlateFor(const Scene& scene, const std::vector<Shape>& shapes,
                        const Matrix4& transform) const;
   Object MakeObject(std::uint32_t id, const std::string& name, std::vector<Shape> shapes) const;
@@ -202,7 +206,7 @@ class Loader {
   std::uint64_t bytes_read_ = 0;
   std::uint64_t bytes_total_ = 1;
   std::map<std::string, ModelPart> parsed_;
-  std::map<std::pair<std::string, std::uint32_t>, MeshPtr> meshes_;
+  std::map<std::pair<std::string, std::uint32_t>, Geometry> geometries_;
   std::size_t shape_count_ = 0;
   BambuSettings bambu_;
 };
@@ -250,13 +254,14 @@ ModelPart& Loader::Parsed(const std::string& part_name) {
   return parsed_.emplace(part_name, std::move(parser.result())).first->second;
 }
 
-MeshPtr Loader::MeshFor(const std::string& part_name, std::uint32_t object_id) {
-  const auto [entry, is_new] = meshes_.try_emplace({part_name, object_id});
+const Loader::Geometry& Loader::GeometryFor(const std::string& part_name, std::uint32_t object_id) {
+  const auto [entry, is_new] = geometries_.try_emplace({part_name, object_id});
+  Geometry& result = entry->second;
   if (is_new) {
     ModelPart& part = Parsed(part_name);
     ModelPart::Object& object = part.objects.at(object_id);
     if (object.triangles.empty()) {
-      return nullptr;
+      return result;
     }
     if (part.unit_mm != 1) {
       for (Vec3f& vertex : object.vertices) {
@@ -269,9 +274,25 @@ MeshPtr Loader::MeshFor(const std::string& part_name, std::uint32_t object_id) {
           std::get<MeshError>(mesh) == MeshError::kTooLarge ? Kind::kTooLarge : Kind::kDamaged,
           part_name);
     }
-    entry->second = std::get<MeshPtr>(std::move(mesh));
+    result.mesh = std::get<MeshPtr>(std::move(mesh));
+
+    SurfaceColors surface = std::move(object.surface);
+    for (const ModelPart::TriangleColors& triangle : object.triangle_colors) {
+      const auto group = part.colors.find(triangle.group);
+      if (group == part.colors.end() ||
+          std::ranges::max(triangle.indices) >= group->second.size()) {
+        continue;  // Such as a texture, which isn't supported.
+      }
+      const std::vector<Color>& colors = group->second;
+      surface.corners.push_back({triangle.triangle,
+                                 {colors[triangle.indices[0]], colors[triangle.indices[1]],
+                                  colors[triangle.indices[2]]}});
+    }
+    if (!surface.empty()) {
+      result.surface = std::make_shared<const SurfaceColors>(std::move(surface));
+    }
   }
-  return entry->second;
+  return result;
 }
 
 // Transforms in a file have its unit. Only the part that moves depends on it.
@@ -303,8 +324,8 @@ void Loader::Collect(const std::string& part_name, std::uint32_t object_id,
   if (!object.components.empty()) {
     return;
   }
-  Shape shape{MeshFor(part_name, object_id), transform, object.name, std::nullopt, object_id};
-  if (shape.mesh == nullptr) {
+  Shape shape{GeometryFor(part_name, object_id), transform, object.name, std::nullopt, object_id};
+  if (shape.geometry.mesh == nullptr) {
     return;
   }
   if (object.color) {
@@ -319,9 +340,11 @@ void Loader::Collect(const std::string& part_name, std::uint32_t object_id,
 // The plate that holds the middle of the shapes, or else the nearest.
 std::size_t Loader::PlateFor(const Scene& scene, const std::vector<Shape>& shapes,
                              const Matrix4& transform) const {
-  Bounds bounds = shapes.front().mesh->bounds().Transformed(transform * shapes.front().transform);
+  Bounds bounds =
+      shapes.front().geometry.mesh->bounds().Transformed(transform * shapes.front().transform);
   for (const Shape& shape : shapes) {
-    bounds = bounds.MergedWith(shape.mesh->bounds().Transformed(transform * shape.transform));
+    bounds =
+        bounds.MergedWith(shape.geometry.mesh->bounds().Transformed(transform * shape.transform));
   }
   Vec3d middle = bounds.center();
   middle.z = 0;
@@ -343,8 +366,9 @@ Object Loader::MakeObject(std::uint32_t id, const std::string& name,
   Object object;
   object.name = has_settings && !settings->second.name.empty() ? settings->second.name : name;
   for (Shape& shape : shapes) {
-    Part part{std::move(shape.name), PartRole::kNormal, std::move(shape.mesh),
-              shape.transform,       std::nullopt,      shape.color};
+    Part part{
+        std::move(shape.name), PartRole::kNormal, std::move(shape.geometry.mesh),   shape.transform,
+        std::nullopt,          shape.color,       std::move(shape.geometry.surface)};
     if (has_settings) {
       part.filament = settings->second.filament;
       const auto part_settings = settings->second.parts.find(shape.object_id);
@@ -440,10 +464,6 @@ LoadedProject Loader::Load() {
   }
   if (scene.objects.empty()) {
     throw LoadFailure(Kind::kNothingToShow);
-  }
-  for (const auto& [name, part] : parsed_) {
-    result.has_painting = result.has_painting || part.has_painting;
-    result.has_triangle_colors = result.has_triangle_colors || part.has_triangle_colors;
   }
   progress_.fraction = 1;
   return result;

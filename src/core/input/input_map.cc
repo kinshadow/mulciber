@@ -26,6 +26,12 @@ InputMap::InputMap() {
   add(action::kZoomIn, "=");  // The same key as + on many keyboards.
   add(action::kZoomOut, "-");
   add(action::kZoomToFit, "Shift+Z");
+  add(action::kZoomToSelection, "Z");
+  add(action::kSelect, "Left+Click");
+  add(action::kToggleSelected, "Ctrl+Left+Click");
+  add(action::kSelectBox, "Shift+Left+Drag");
+  add(action::kSelectAll, "Ctrl+A");
+  add(action::kClearSelection, "Escape");
   add(action::kFront, "1");
   add(action::kBack, "Shift+1");
   add(action::kRight, "2");

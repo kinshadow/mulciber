@@ -32,6 +32,11 @@ class Controls : public QObject {
   // The shortcuts of an action, for a Shortcut.
   Q_INVOKABLE static QVariantList shortcuts(const QString& action);
 
+  // The action for a click with the main button and the keys that are held now, or empty.
+  Q_INVOKABLE static QString clickAction();
+
+  static std::optional<std::string_view> ActionForClick(Qt::MouseButton button,
+                                                        Qt::KeyboardModifiers held);
   static std::optional<std::string_view> ActionForDrag(Qt::MouseButton button,
                                                        Qt::KeyboardModifiers held);
   static std::optional<std::string_view> ActionForWheel(const QWheelEvent& event);

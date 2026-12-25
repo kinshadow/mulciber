@@ -19,10 +19,7 @@ struct LoadProgress {
 struct LoadedProject {
   Scene scene;  // The objects have no IDs yet. Has at least one object.
   bool is_bambu_project = false;
-  // Things that the user should know about.
   bool is_from_newer_version = false;  // Of Bambu Studio than Mulciber was tested with.
-  bool has_painting = false;           // Isn't shown yet.
-  bool has_triangle_colors = false;    // Aren't shown yet.
 };
 
 // Reads a 3MF file, with the names, roles, filaments and plates of a Bambu Studio project if it is

@@ -99,7 +99,7 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 
 | Task | Approach |
 |---|---|
-| Checks (RE1) | Own; edge table. Self-intersection with a bounding volume tree |
+| Checks (RE1) | Own; edge table, 0.1 s for 1.25 million triangles. Self-intersection with a bounding volume tree |
 | Repair (RE3, AR) | Own modules, run as a script. If still not solid, offer to wrap: rebuild from a distance field, which loses detail and says so |
 | Simplify (ME1, AE8) | meshoptimizer, then check that it is still a solid |
 | Smooth (ME2, AE9) | Own; Taubin smoothing, which doesn't shrink the model |
@@ -150,7 +150,7 @@ source.
 | 2 | Solid parts, one draw per part and color. Copies use instancing |
 | 3 | Section caps, using the stencil buffer |
 | 4 | See-through parts and X-ray, sorted by part |
-| 5 | Selection outline, drawn from an ID image; holes and other faults; areas under repair |
+| 5 | Selection outline, drawn from an ID image (for now a box around each object); holes and other faults; areas under repair |
 | 6 | Handles and measurements, on top |
 
 - Flat shading is worked out in the shader, so corners aren't duplicated. Edges use a second index

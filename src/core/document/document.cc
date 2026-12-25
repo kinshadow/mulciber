@@ -1,21 +1,57 @@
 #include "core/document/document.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace mulciber {
+
+Bounds Scene::WorldBounds(const Object& object, const Instance& instance) const {
+  const Matrix4 world = WorldTransform(instance);
+  const auto bounds_of = [&world](const Part& part) {
+    return part.mesh->bounds().Transformed(world * part.transform);
+  };
+  Bounds result = bounds_of(object.parts.front());
+  for (const Part& part : object.parts) {
+    result = result.MergedWith(bounds_of(part));
+  }
+  return result;
+}
 
 std::optional<Bounds> Scene::WorldBounds() const {
   std::optional<Bounds> result;
   for (const Object& object : objects) {
     for (const Instance& instance : object.instances) {
-      const Matrix4 world = WorldTransform(instance);
-      for (const Part& part : object.parts) {
-        const Bounds bounds = part.mesh->bounds().Transformed(world * part.transform);
+      const Bounds bounds = WorldBounds(object, instance);
+      result = result ? result->MergedWith(bounds) : bounds;
+    }
+  }
+  return result;
+}
+
+std::optional<Bounds> Scene::WorldBounds(const Selection& selection) const {
+  std::optional<Bounds> result;
+  for (const Object& object : objects) {
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      if (selection.contains({object.id, i})) {
+        const Bounds bounds = WorldBounds(object, object.instances[i]);
         result = result ? result->MergedWith(bounds) : bounds;
       }
     }
   }
   return result;
+}
+
+bool Scene::IsOutsidePlate(const Object& object, const Instance& instance) const {
+  constexpr double kToleranceMm = 0.01;
+  return std::ranges::any_of(object.parts, [&](const Part& part) {
+    if (part.role != PartRole::kNormal) {
+      return false;
+    }
+    const Bounds bounds = part.mesh->bounds().Transformed(instance.transform * part.transform);
+    return bounds.minimum.x < -kToleranceMm || bounds.minimum.y < -kToleranceMm ||
+           bounds.maximum.x > plate_width_mm + kToleranceMm ||
+           bounds.maximum.y > plate_depth_mm + kToleranceMm;
+  });
 }
 
 Bounds Scene::PlateBounds() const {

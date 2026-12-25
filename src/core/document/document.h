@@ -1,29 +1,23 @@
 #ifndef MULCIBER_CORE_DOCUMENT_DOCUMENT_H_
 #define MULCIBER_CORE_DOCUMENT_DOCUMENT_H_
 
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "core/document/surface_colors.h"
 #include "core/geometry/mesh.h"
 
 namespace mulciber {
 
 // Stays the same for the life of the document. Never used twice, also after undo.
 enum class ObjectId : std::uint64_t {};
-
-struct Color {
-  std::uint8_t red = 0;
-  std::uint8_t green = 0;
-  std::uint8_t blue = 0;
-  std::uint8_t alpha = 255;
-
-  friend bool operator==(const Color&, const Color&) = default;
-};
 
 // What the slicer does with a part.
 enum class PartRole { kNormal, kNegative, kModifier, kSupportBlocker, kSupportEnforcer };
@@ -35,6 +29,7 @@ struct Part {
   Matrix4 transform;                    // From the part to its object.
   std::optional<std::size_t> filament;  // An index into Scene::filaments, but may be too large.
   std::optional<Color> color;           // Used if there is no filament.
+  SurfaceColorsPtr surface;             // Null if no triangle has a color of its own.
 
   friend bool operator==(const Part&, const Part&) = default;
 };
@@ -55,6 +50,16 @@ struct Object {
 
   friend bool operator==(const Object&, const Object&) = default;
 };
+
+// Names one copy of one object. Stays valid while the object keeps its copies.
+struct InstanceId {
+  ObjectId object{};
+  std::size_t index = 0;  // In Object::instances.
+
+  friend auto operator<=>(const InstanceId&, const InstanceId&) = default;
+};
+
+using Selection = std::set<InstanceId>;
 
 struct Plate {
   std::string name;  // May be empty.
@@ -78,8 +83,13 @@ struct Scene {
   // Nothing if the part has no color of its own.
   std::optional<Color> PartColor(const Part& part) const;
 
+  Bounds WorldBounds(const Object& object, const Instance& instance) const;
   std::optional<Bounds> WorldBounds() const;  // Of all objects.
-  Bounds PlateBounds() const;                 // Of all plates.
+  // Of the copies in `selection` that exist.
+  std::optional<Bounds> WorldBounds(const Selection& selection) const;
+  // True if what will be printed sticks out over the side of its plate.
+  bool IsOutsidePlate(const Object& object, const Instance& instance) const;
+  Bounds PlateBounds() const;  // Of all plates.
   friend bool operator==(const Scene&, const Scene&) = default;
 };
 

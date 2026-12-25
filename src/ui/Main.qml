@@ -64,7 +64,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts(modelData)
-            enabled: window.viewportAvailable
+            enabled: window.viewportAvailable && !errorDialog.visible && !discardDialog.visible && (modelData !== "select.clear" || documentModel.selectedCount > 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -167,6 +167,14 @@ ApplicationWindow {
     }
 
     Action {
+        id: showFaultsAction
+
+        text: qsTr("Show F&aults")
+        checkable: true
+        checked: true
+    }
+
+    Action {
         id: quitAction
 
         text: qsTr("&Quit")
@@ -204,6 +212,17 @@ ApplicationWindow {
             MenuItem {
                 action: redoAction
             }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("Select &All")
+                actionId: "select.all"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Clear Selection")
+                actionId: "select.clear"
+                view: viewport
+            }
         }
 
         Menu {
@@ -219,6 +238,14 @@ ApplicationWindow {
 
             MenuItem {
                 action: zoomToFitAction
+            }
+            ViewItem {
+                text: qsTr("Zoom to &Selection")
+                actionId: "view.zoom_to_selection"
+                view: viewport
+            }
+            MenuItem {
+                action: showFaultsAction
             }
             MenuSeparator {}
             ViewItem {
@@ -342,19 +369,47 @@ ApplicationWindow {
         id: viewport
 
         objectName: "viewport"
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: objectPanel.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
         visible: window.viewportAvailable
         document: documentModel
+        showFaults: showFaultsAction.checked
+        selectionColor: systemPalette.highlight
+        holeColor: "#e00000"
+        crowdedEdgeColor: "#c000c0"
         backgroundColor: systemPalette.window
         gridColor: Qt.alpha(systemPalette.windowText, 0.35)
         objectColor: "#e08a3c"
 
         Accessible.role: Accessible.Graphic
         Accessible.name: qsTr("3D view")
+
+        Rectangle {
+            x: viewport.selectionBox.x
+            y: viewport.selectionBox.y
+            width: viewport.selectionBox.width
+            height: viewport.selectionBox.height
+            visible: width > 0 || height > 0
+            color: Qt.alpha(systemPalette.highlight, 0.2)
+            border.color: systemPalette.highlight
+        }
+    }
+
+    ObjectPanel {
+        id: objectPanel
+
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: 260
+        document: documentModel
+        onFaultChosen: row => viewport.zoomToFault(faults, row)
     }
 
     ColumnLayout {
-        anchors.centerIn: parent
+        anchors.centerIn: viewport
         visible: window.viewportAvailable && documentModel.objectCount === 0 && documentModel.loadingName === ""
         spacing: 12
 
@@ -370,7 +425,7 @@ ApplicationWindow {
     }
 
     Pane {
-        anchors.centerIn: parent
+        anchors.centerIn: viewport
         visible: documentModel.loadingName !== ""
         width: 360
 
@@ -401,8 +456,8 @@ ApplicationWindow {
 
         property string text
 
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.left: viewport.left
+        anchors.right: viewport.right
         anchors.top: parent.top
         visible: text !== ""
 

@@ -1,7 +1,10 @@
 #include "viewport.h"
 
+#include <QGuiApplication>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
+#include <QQuickWindow>
+#include <QStyleHints>
 #include <QWheelEvent>
 #include <algorithm>
 #include <array>
@@ -41,6 +44,7 @@ Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
   setSampleCount(4);
   setAcceptedMouseButtons(Qt::AllButtons);
   connect(this, &Viewport::colorsChanged, this, &QQuickItem::update);
+  connect(this, &Viewport::showFaultsChanged, this, &QQuickItem::update);
 }
 
 void Viewport::setDocument(DocumentModel* document) {
@@ -56,6 +60,8 @@ void Viewport::setDocument(DocumentModel* document) {
       anchor_position_.reset();
       update();
     });
+    connect(document_, &DocumentModel::selectionChanged, this, &QQuickItem::update);
+    connect(document_, &DocumentModel::meshesChecked, this, &QQuickItem::update);
     connect(document_, &DocumentModel::opened, this, &Viewport::zoomToFit);
   }
   update();
@@ -72,9 +78,23 @@ void Viewport::setAzimuth(double degrees) {
 }
 
 void Viewport::zoomToFit() {
-  anchor_position_.reset();
   const ScenePtr scene = document_ ? document_->scene() : std::make_shared<const Scene>();
-  camera_.FitTo(scene->WorldBounds().value_or(scene->PlateBounds()), AspectRatio());
+  FitTo(scene->WorldBounds().value_or(scene->PlateBounds()));
+}
+
+void Viewport::zoomToFault(const FaultListModel* faults, int row) {
+  const std::optional<Bounds> place = faults != nullptr ? faults->PlaceOf(row) : std::nullopt;
+  if (place) {
+    // With some of what is around it, so that it can be recognized.
+    const double margin = std::max(Length(place->size()), 0.5);
+    const Vec3d around{margin, margin, margin};
+    FitTo({place->minimum - around, place->maximum + around});
+  }
+}
+
+void Viewport::FitTo(const Bounds& bounds) {
+  anchor_position_.reset();
+  camera_.FitTo(bounds, AspectRatio());
   CameraChanged();
 }
 
@@ -83,6 +103,20 @@ void Viewport::trigger(const QString& action) {
   anchor_position_.reset();
   if (id == action::kZoomToFit) {
     zoomToFit();
+    return;
+  }
+  if (document_ && id == action::kZoomToSelection) {
+    if (const auto bounds = document_->scene()->WorldBounds(document_->selection())) {
+      FitTo(*bounds);
+    }
+    return;
+  }
+  if (document_ && id == action::kSelectAll) {
+    document_->selectAll();
+    return;
+  }
+  if (document_ && id == action::kClearSelection) {
+    document_->clearSelection();
     return;
   }
   for (const StandardView& view : kStandardViews) {
@@ -94,19 +128,20 @@ void Viewport::trigger(const QString& action) {
     }
   }
   const Vec3d anchor = MiddleOfView();
+  const Vec3d orbit_anchor = AnchorFor(action::kOrbit, {width() / 2, height() / 2});
   const double step = height() * kPanStep;
   const double turn = height() * kOrbitStep / kDegreesPerHeight;
   if (id == action::kZoomIn || id == action::kZoomOut) {
     camera_.Zoom(id == action::kZoomIn ? kZoomStep : 1 / kZoomStep, anchor);
     CameraChanged();
   } else if (id == action::kOrbitLeft) {
-    Move(action::kOrbit, {-turn, 0}, anchor);
+    Move(action::kOrbit, {-turn, 0}, orbit_anchor);
   } else if (id == action::kOrbitRight) {
-    Move(action::kOrbit, {turn, 0}, anchor);
+    Move(action::kOrbit, {turn, 0}, orbit_anchor);
   } else if (id == action::kOrbitUp) {
-    Move(action::kOrbit, {0, -turn}, anchor);
+    Move(action::kOrbit, {0, -turn}, orbit_anchor);
   } else if (id == action::kOrbitDown) {
-    Move(action::kOrbit, {0, turn}, anchor);
+    Move(action::kOrbit, {0, turn}, orbit_anchor);
   } else if (id == action::kPanLeft) {
     Move(action::kPan, {-step, 0}, anchor);
   } else if (id == action::kPanRight) {
@@ -132,37 +167,88 @@ bool Viewport::event(QEvent* event) {
 }
 
 void Viewport::mousePressEvent(QMouseEvent* event) {
-  const auto action = Controls::ActionForDrag(event->button(), event->modifiers());
   // The first button counts until it is released.
-  if (drag_ || !action) {
+  if (press_) {
     return;
   }
-  anchor_ = AnchorAt(event->position());
-  drag_ = {*action, event->button(), event->position()};
+  press_ = {
+      .button = event->button(),
+      .held_keys = event->modifiers(),
+      .start = event->position(),
+      .position = event->position(),
+      .drag_action = Controls::ActionForDrag(event->button(), event->modifiers()).value_or("")};
 }
 
 void Viewport::mouseMoveEvent(QMouseEvent* event) {
-  if (drag_) {
-    Move(drag_->action, event->position() - drag_->position, anchor_);
-    drag_->position = event->position();
+  if (!press_ || press_->drag_action.empty()) {
+    return;
   }
+  if (!press_->is_drag) {
+    const QPointF moved = event->position() - press_->start;
+    if (moved.manhattanLength() < QGuiApplication::styleHints()->startDragDistance()) {
+      return;
+    }
+    press_->is_drag = true;
+    anchor_ = AnchorFor(press_->drag_action, press_->start);
+  }
+  if (press_->drag_action == action::kSelectBox) {
+    SetSelectionBox(QRectF(press_->start, event->position()).normalized());
+  } else {
+    Move(press_->drag_action, event->position() - press_->position, anchor_);
+  }
+  press_->position = event->position();
 }
 
 void Viewport::mouseReleaseEvent(QMouseEvent* event) {
-  if (drag_ && event->button() == drag_->button) {
-    drag_.reset();
-    anchor_position_.reset();
+  if (!press_ || event->button() != press_->button) {
+    return;
   }
+  const Press press = *press_;
+  press_.reset();
+  if (!press.is_drag) {
+    Click(press);
+  } else if (press.drag_action == action::kSelectBox && document_) {
+    const double w = std::max(width(), 1.0);
+    const double h = std::max(height(), 1.0);
+    document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
+                                       {.left = selection_box_.left() / w,
+                                        .top = selection_box_.top() / h,
+                                        .right = selection_box_.right() / w,
+                                        .bottom = selection_box_.bottom() / h}));
+  }
+  SetSelectionBox({});
+  anchor_position_.reset();
 }
 
 void Viewport::mouseUngrabEvent() {
-  drag_.reset();
+  press_.reset();
+  SetSelectionBox({});
   anchor_position_.reset();
+}
+
+void Viewport::Click(const Press& press) {
+  const auto action = Controls::ActionForClick(press.button, press.held_keys);
+  if (!document_ || !action) {
+    return;
+  }
+  const std::optional<PickHit> hit = Pick(*document_->scene(), RayAt(press.start));
+  if (*action == action::kSelect) {
+    document_->SetSelection(hit ? Selection{hit->instance} : Selection{});
+  } else if (*action == action::kToggleSelected && hit) {
+    document_->ToggleSelected(hit->instance);
+  }
+}
+
+void Viewport::SetSelectionBox(const QRectF& box) {
+  if (box != selection_box_) {
+    selection_box_ = box;
+    emit selectionBoxChanged();
+  }
 }
 
 void Viewport::wheelEvent(QWheelEvent* event) {
   const auto action = Controls::ActionForWheel(*event);
-  if (drag_ || !action) {
+  if (press_ || !action) {
     event->ignore();
     return;
   }
@@ -174,18 +260,22 @@ void Viewport::wheelEvent(QWheelEvent* event) {
     CameraChanged();
   } else {
     Move(*action, Controls::IsTrackpad(*event) ? event->pixelDelta() : event->angleDelta() / 8,
-         AnchorAt(event->position()));
+         AnchorFor(*action, event->position()));
   }
 }
 
 double Viewport::AspectRatio() const { return width() / std::max(height(), 1.0); }
 
+Ray Viewport::RayAt(const QPointF& position) const {
+  return camera_.RayThrough(position.x() / std::max(width(), 1.0),
+                            position.y() / std::max(height(), 1.0), AspectRatio());
+}
+
 Vec3d Viewport::PointAt(const QPointF& position) const {
-  const Ray ray = camera_.RayThrough(position.x() / std::max(width(), 1.0),
-                                     position.y() / std::max(height(), 1.0), AspectRatio());
+  const Ray ray = RayAt(position);
   if (document_) {
-    if (const auto point = Pick(*document_->scene(), ray)) {
-      return *point;
+    if (const auto hit = Pick(*document_->scene(), ray)) {
+      return hit->point;
     }
   }
   const Vec3d forward = Normalized(camera_.target - ray.origin);
@@ -198,6 +288,15 @@ Vec3d Viewport::AnchorAt(const QPointF& position) {
     anchor_position_ = position;
   }
   return anchor_;
+}
+
+Vec3d Viewport::AnchorFor(std::string_view action, const QPointF& position) {
+  if (document_ && action == action::kOrbit) {
+    if (const auto selected = document_->scene()->WorldBounds(document_->selection())) {
+      return selected->center();
+    }
+  }
+  return AnchorAt(position);
 }
 
 Vec3d Viewport::MiddleOfView() const { return PointAt({width() / 2, height() / 2}); }
@@ -225,8 +324,23 @@ void Viewport::CameraChanged() {
 }
 
 ViewportFrame Viewport::frame() const {
-  return {document_ ? document_->scene() : std::make_shared<const Scene>(), camera_,
-          background_color_, grid_color_, object_color_};
+  ViewportFrame result;
+  result.scene = document_ ? document_->scene() : std::make_shared<const Scene>();
+  result.camera = camera_;
+  result.background_color = background_color_;
+  result.grid_color = grid_color_;
+  result.object_color = object_color_;
+  result.selection_color = selection_color_;
+  result.hole_color = hole_color_;
+  result.crowded_edge_color = crowded_edge_color_;
+  if (document_) {
+    result.selection = document_->selection();
+    result.reports = show_faults_ ? document_->reports() : nullptr;
+  }
+  if (window() != nullptr) {
+    result.pixels_per_point = static_cast<float>(window()->effectiveDevicePixelRatio());
+  }
+  return result;
 }
 
 QQuickRhiItemRenderer* Viewport::createRenderer() {

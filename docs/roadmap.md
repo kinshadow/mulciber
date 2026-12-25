@@ -20,10 +20,14 @@ unknown.
 ### M1 so far
 
 - **Done:** opening 3MF files and Bambu projects from the menu, by dropping them, or from the command
-  line, in the background; parts, roles, copies, plates and filament colors; orbit, pan and zoom
-  with mouse, trackpad and keys, through the table of actions; standard views.
-- **Next:** painting and colors of single triangles, the object list and selection, the check for
-  holes, saving, the user profile, then the plugin worker with STL and OBJ.
+  line, in the background; parts, roles, copies, plates and filament colors; painting, and colors of
+  single triangles; orbit, pan and zoom with mouse, trackpad and keys, through the table of actions;
+  standard views; the object list, and selecting in it, by clicking and with a box; the check for
+  faults, with holes outlined and listed.
+- **Next:** saving, the user profile, shaded, wireframe and X-ray views, the orthographic view, the
+  check for surfaces that cross each other, then the plugin worker with STL and OBJ.
+- **To confirm:** how painting divides a triangle was written from the notation alone, and has only
+  been tried on files that we made. Compare a project painted in Bambu Studio.
 
 ## Try these first
 

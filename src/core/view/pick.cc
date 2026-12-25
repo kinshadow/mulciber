@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <span>
 #include <utility>
 
@@ -69,11 +70,12 @@ double NearestTriangle(const Ray& ray, const Mesh& mesh, double nearest) {
 
 }  // namespace
 
-std::optional<Vec3d> Pick(const Scene& scene, const Ray& ray) {
+std::optional<PickHit> Pick(const Scene& scene, const Ray& ray) {
   double nearest = std::numeric_limits<double>::infinity();
+  InstanceId hit;
   for (const Object& object : scene.objects) {
-    for (const Instance& instance : object.instances) {
-      const Matrix4 world = scene.WorldTransform(instance);
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      const Matrix4 world = scene.WorldTransform(object.instances[i]);
       for (const Part& part : object.parts) {
         const std::optional<Matrix4> part_from_world = (world * part.transform).Inverse();
         if (!part_from_world) {
@@ -82,7 +84,11 @@ std::optional<Vec3d> Pick(const Scene& scene, const Ray& ray) {
         const Ray local{part_from_world->TransformPoint(ray.origin),
                         part_from_world->TransformVector(ray.direction)};
         if (Meets(local, part.mesh->bounds(), nearest)) {
-          nearest = NearestTriangle(local, *part.mesh, nearest);
+          const double distance = NearestTriangle(local, *part.mesh, nearest);
+          if (distance < nearest) {
+            nearest = distance;
+            hit = {object.id, i};
+          }
         }
       }
     }
@@ -90,7 +96,37 @@ std::optional<Vec3d> Pick(const Scene& scene, const Ray& ray) {
   if (!std::isfinite(nearest)) {
     return std::nullopt;
   }
-  return ray.origin + ray.direction * nearest;
+  return PickHit{ray.origin + ray.direction * nearest, hit};
+}
+
+Selection FindInside(const Scene& scene, const Camera& camera, double aspect_ratio,
+                     const ViewBox& box) {
+  const Matrix4 view = camera.ViewMatrix();
+  const double half_height = std::tan(camera.vertical_field_degrees / 2 * std::numbers::pi / 180);
+  const double half_width = half_height * aspect_ratio;
+  const auto is_inside = [&](const Matrix4& view_from_part, const Mesh& mesh) {
+    return std::ranges::all_of(mesh.vertices(), [&](const Vec3f& vertex) {
+      const Vec3d p = view_from_part.TransformPoint(ToDouble(vertex));
+      if (p.z >= 0) {
+        return false;  // Behind the camera.
+      }
+      const double x = (p.x / -p.z / half_width + 1) / 2;
+      const double y = (1 - p.y / -p.z / half_height) / 2;
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    });
+  };
+  Selection result;
+  for (const Object& object : scene.objects) {
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      const Matrix4 view_from_object = view * scene.WorldTransform(object.instances[i]);
+      if (std::ranges::all_of(object.parts, [&](const Part& part) {
+            return is_inside(view_from_object * part.transform, *part.mesh);
+          })) {
+        result.insert({object.id, i});
+      }
+    }
+  }
+  return result;
 }
 
 }  // namespace mulciber

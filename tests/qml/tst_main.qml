@@ -38,4 +38,23 @@ TestCase {
         compare(model.objectCount, 1);
         compare(model.loadingName, "");
     }
+
+    function test_the_object_list_marks_faults_and_selects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        model.open(Qt.resolvedUrl("../data/painted_and_open.3mf"));
+        const list = findChild(window, "objectList");
+        tryCompare(list, "count", 2);
+        tryVerify(() => list.itemAtIndex(0)?.isFaulty ?? false);
+        compare(list.itemAtIndex(0).detail, "Not closed: 1 hole");
+        compare(list.itemAtIndex(1).isFaulty, false);
+
+        const faults = findChild(window, "faultList");
+        mouseClick(list.itemAtIndex(1));
+        compare(model.selectedCount, 1);
+        compare(faults.count, 0);
+        mouseClick(list.itemAtIndex(0), 20, 10, Qt.LeftButton, Qt.ControlModifier);
+        compare(model.selectedCount, 2);
+        compare(faults.count, 1);
+    }
 }

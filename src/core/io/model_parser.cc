@@ -301,24 +301,46 @@ void ModelParser::Impl::AddVertex(const XML_Char** attributes) {
 void ModelParser::Impl::AddTriangle(const XML_Char** attributes) {
   Triangle triangle{};
   int found = 0;
+  std::string_view paint;
+  std::optional<std::uint32_t> group;
+  std::array<std::optional<std::uint32_t>, 3> color_indices;
   ForEachAttribute(attributes, [&](const Name& name, std::string_view value) {
     if (!name.space.empty()) {
       return;
     }
-    if (name.local.size() == 2 && name.local[0] == 'v' && name.local[1] >= '1' &&
-        name.local[1] <= '3') {
-      if (ParseNumber(value, triangle.at(static_cast<std::size_t>(name.local[1] - '1')))) {
+    std::uint32_t number = 0;
+    if (name.local.size() == 2 && name.local[1] >= '1' && name.local[1] <= '3') {
+      const auto corner = static_cast<std::size_t>(name.local[1] - '1');
+      if (name.local[0] == 'v' && ParseNumber(value, triangle.at(corner))) {
         ++found;
+      } else if (name.local[0] == 'p' && ParseNumber(value, number)) {
+        color_indices.at(corner) = number;
       }
     } else if (name.local == "paint_color") {
-      part.has_painting = part.has_painting || !value.empty();
-    } else if (name.local == "p1") {
-      part.has_triangle_colors = true;
+      paint = value;
+    } else if (name.local == "pid" && ParseNumber(value, number)) {
+      group = number;
     }
   });
   if (object == nullptr || found != 3) {
     Fail(LoadError::Kind::kDamaged);
     return;
+  }
+  // Mesh::Create refuses a mesh with more triangles than 32 bits can count.
+  const auto index = static_cast<std::uint32_t>(object->triangles.size());
+  if (!paint.empty()) {
+    object->surface.painted.push_back(
+        {index, static_cast<std::uint32_t>(paint.size()), object->surface.paint_text.size()});
+    object->surface.paint_text += paint;
+  }
+  if (!group && object->color) {
+    group = object->color->group;
+  }
+  if (const auto first = color_indices[0]; group && first) {
+    object->triangle_colors.push_back(
+        {index,
+         *group,
+         {*first, color_indices[1].value_or(*first), color_indices[2].value_or(*first)}});
   }
   object->triangles.push_back(triangle);
 }

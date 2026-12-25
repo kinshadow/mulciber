@@ -4,12 +4,14 @@
 #include <QColor>
 #include <QPointer>
 #include <QQuickRhiItem>
+#include <QRectF>
 #include <QtQmlIntegration>
 #include <optional>
 #include <string_view>
 
 #include "core/view/camera.h"
 #include "document_model.h"
+#include "fault_list_model.h"
 #include "render/viewport_renderer.h"
 
 namespace mulciber {
@@ -31,6 +33,12 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(QColor backgroundColor MEMBER background_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor gridColor MEMBER grid_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor objectColor MEMBER object_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor selectionColor MEMBER selection_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor holeColor MEMBER hole_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor crowdedEdgeColor MEMBER crowded_edge_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(bool showFaults MEMBER show_faults_ NOTIFY showFaultsChanged)
+  // The box that is being dragged to select what is in it. Empty if there is none.
+  Q_PROPERTY(QRectF selectionBox READ selectionBox NOTIFY selectionBoxChanged)
 
  public:
   explicit Viewport(QQuickItem* parent = nullptr);
@@ -45,6 +53,11 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Moves the camera so that all objects are visible, or the plate if there are none.
   Q_INVOKABLE void zoomToFit();
 
+  // Moves the camera to a row of `faults`, if it is in one place.
+  Q_INVOKABLE void zoomToFault(const mulciber::FaultListModel* faults, int row);
+
+  QRectF selectionBox() const { return selection_box_; }
+
   // Does an action from Controls::viewActions.
   Q_INVOKABLE void trigger(const QString& action);
 
@@ -54,6 +67,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void documentChanged();
   void azimuthChanged();
   void colorsChanged();
+  void showFaultsChanged();
+  void selectionBoxChanged();
 
  protected:
   QQuickRhiItemRenderer* createRenderer() override;
@@ -65,10 +80,14 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void wheelEvent(QWheelEvent* event) override;
 
  private:
-  struct Drag {
-    std::string_view action;
-    Qt::MouseButton button;
+  // A button that is down. It is a click until the pointer has moved far enough.
+  struct Press {
+    Qt::MouseButton button = Qt::NoButton;
+    Qt::KeyboardModifiers held_keys;
+    QPointF start;
     QPointF position;
+    std::string_view drag_action;  // Empty if there is none.
+    bool is_drag = false;
   };
 
   double AspectRatio() const;
@@ -76,6 +95,12 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Vec3d PointAt(const QPointF& position) const;
   // PointAt(), remembered while the pointer stays there, since looking for it takes time.
   Vec3d AnchorAt(const QPointF& position);
+  // What an action turns around or moves with. The middle of the selection for orbiting (VI10).
+  Vec3d AnchorFor(std::string_view action, const QPointF& position);
+  void Click(const Press& press);
+  void SetSelectionBox(const QRectF& box);
+  void FitTo(const Bounds& bounds);
+  Ray RayAt(const QPointF& position) const;
   // What the camera turns around when no pointer is used.
   Vec3d MiddleOfView() const;
   void Move(std::string_view action, const QPointF& change, const Vec3d& anchor);
@@ -83,12 +108,17 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   QPointer<DocumentModel> document_;
   Camera camera_;
-  std::optional<Drag> drag_;
+  std::optional<Press> press_;
+  QRectF selection_box_;
   Vec3d anchor_;
   std::optional<QPointF> anchor_position_;  // Nothing if anchor_ is out of date.
   QColor background_color_ = Qt::white;
   QColor grid_color_ = Qt::gray;
   QColor object_color_ = Qt::lightGray;
+  QColor selection_color_ = Qt::blue;
+  QColor hole_color_ = Qt::red;
+  QColor crowded_edge_color_ = Qt::magenta;
+  bool show_faults_ = true;
 };
 
 }  // namespace mulciber

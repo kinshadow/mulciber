@@ -5,12 +5,17 @@
 #include <QQuickRhiItem>
 #include <QQuickWindow>
 #include <QString>
+#include <map>
 #include <memory>
 
 #include "core/document/document.h"
+#include "core/geometry/mesh_check.h"
 #include "core/view/camera.h"
 
 namespace mulciber {
+
+// The results of checking meshes. A mesh that isn't in it wasn't checked yet.
+using MeshReports = std::map<MeshPtr, std::shared_ptr<const MeshReport>>;
 
 // Everything needed to draw one picture.
 struct ViewportFrame {
@@ -19,6 +24,12 @@ struct ViewportFrame {
   QColor background_color;
   QColor grid_color;
   QColor object_color;  // For parts without a color of their own.
+  QColor selection_color;
+  QColor hole_color;
+  QColor crowded_edge_color;
+  Selection selection;
+  std::shared_ptr<const MeshReports> reports;  // Null if faults aren't to be shown.
+  float pixels_per_point = 1;                  // On screens with more pixels, lines need more.
 };
 
 // Implemented by the item that shows the viewport. Called while the main thread is stopped.

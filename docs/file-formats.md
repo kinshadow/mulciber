@@ -132,6 +132,17 @@ Each digit is four bits. The low two bits say how many of the triangle's sides a
 - **Split:** the high two bits say which side is special. The smaller triangles follow, last one
   first.
 
+How a triangle is split, with its corners *a*, *b* and *c* counted from the special side's number,
+and the middle of an edge written as *ab*:
+
+| Sides split | Smaller triangles, from first to last |
+|---|---|
+| 1 | *a b bc*; *bc c a* |
+| 2 | *a ab ca*; *ab b ca*; *b c ca* |
+| 3 | *a ab ca*; *ab b bc*; *bc c ca*; *ab bc ca* |
+
+This table still has to be confirmed with a project painted in Bambu Studio.
+
 State 0 means not painted. For color, state *k* is filament *k*. For supports and seams, 1 is
 enforced and 2 is blocked. So a triangle painted entirely with filament 1 is `4`, with filament 2 is
 `8`, and with filament 3 is `0C`.

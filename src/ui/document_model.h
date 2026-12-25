@@ -11,6 +11,7 @@
 
 #include "core/document/document.h"
 #include "core/io/project_reader.h"
+#include "mesh_checker.h"
 
 namespace mulciber {
 
@@ -29,6 +30,7 @@ class DocumentModel : public QObject {
   Q_PROPERTY(bool hasChanges READ hasChanges NOTIFY changed)
   // The name of the file that is being opened, or empty.
   Q_PROPERTY(QString loadingName READ loadingName NOTIFY loadingNameChanged)
+  Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
   Q_PROPERTY(double loadingProgress READ loadingProgress NOTIFY loadingProgressChanged)
 
  public:
@@ -38,6 +40,18 @@ class DocumentModel : public QObject {
   const ScenePtr& scene() const { return document_.scene(); }
   int objectCount() const;
   qint64 triangleCount() const;
+
+  // Copies that no longer exist are taken out. Not part of undo.
+  const Selection& selection() const { return selection_; }
+  int selectedCount() const { return static_cast<int>(selection_.size()); }
+  void SetSelection(Selection selection);
+  void ToggleSelected(const InstanceId& instance);
+  Q_INVOKABLE void selectAll();
+  Q_INVOKABLE void clearSelection();
+
+  // What is wrong with each mesh, as far as it was checked. Never null.
+  const std::shared_ptr<const MeshReports>& reports() const { return checker_.reports(); }
+
   QString undoName() const;
   QString redoName() const;
 
@@ -60,6 +74,9 @@ class DocumentModel : public QObject {
 
  signals:
   void changed();
+  void selectionChanged();
+  // reports() has more in it. Some time after changed(), since checking is done in the background.
+  void meshesChecked();
   // `notice` says what the user should know about the file. Often empty.
   void opened(const QString& notice);
   void openFailed(const QString& message);
@@ -67,10 +84,13 @@ class DocumentModel : public QObject {
   void loadingProgressChanged();
 
  private:
+  void SceneChanged();
   void Add(const QString& name, MeshPtr mesh);
   void FinishOpening(const QString& name, std::variant<LoadedProject, LoadError> result);
 
   Document document_;
+  Selection selection_;
+  MeshChecker checker_;
   QString file_name_;
   QString loading_name_;
   std::shared_ptr<LoadProgress> progress_;  // Null unless a file is being opened.

@@ -9,8 +9,10 @@
 #include <variant>
 
 #include "core/document/document.h"
+#include "core/geometry/mesh_check.h"
 #include "core/io/project_reader.h"
 #include "core/view/camera.h"
+#include "core/view/colored_surface.h"
 #include "core/view/pick.h"
 
 namespace {
@@ -46,9 +48,7 @@ std::ostream& operator<<(std::ostream& out, const mulciber::Bounds& bounds) {
 void Describe(const mulciber::LoadedProject& project) {
   const mulciber::Scene& scene = project.scene;
   std::cout << (project.is_bambu_project ? "  Bambu project" : "  plain 3MF")
-            << (project.is_from_newer_version ? ", newer than tested" : "")
-            << (project.has_painting ? ", painted" : "")
-            << (project.has_triangle_colors ? ", colored triangles" : "") << "; "
+            << (project.is_from_newer_version ? ", newer than tested" : "") << "; "
             << scene.plates.size() << " plate(s) of " << scene.plate_width_mm << " x "
             << scene.plate_depth_mm << " mm; " << scene.filaments.size() << " filament(s)\n";
   for (const mulciber::Object& object : scene.objects) {
@@ -59,14 +59,28 @@ void Describe(const mulciber::LoadedProject& project) {
       if (part.filament) {
         std::cout << ", filament " << *part.filament + 1;
       }
-      std::cout << '\n';
+      if (part.surface) {
+        std::cout << ", " << part.surface->painted.size() << " painted and "
+                  << part.surface->corners.size() << " colored";
+        const Clock::time_point start = Clock::now();
+        const auto colored =
+            mulciber::MakeColoredSurface(*part.mesh, *part.surface, scene.filaments, {});
+        std::cout << ", drawn as " << colored.triangles.size() << " triangles, made in "
+                  << MillisecondsSince(start) << " ms";
+      }
+      const Clock::time_point start = Clock::now();
+      const mulciber::MeshReport report = mulciber::CheckMesh(*part.mesh);
+      std::cout << "; " << (report.is_solid() ? "solid" : "not solid") << ": "
+                << report.holes.size() << " hole(s), " << report.crowded_edges.size()
+                << " crowded and " << report.misfacing_edges << " misfacing edge(s), "
+                << report.duplicate_faces << " duplicate and " << report.flat_faces
+                << " flat face(s)" << (report.is_inside_out ? ", inside out" : "")
+                << "; checked in " << MillisecondsSince(start) << " ms\n";
     }
     for (const mulciber::Instance& instance : object.instances) {
-      mulciber::Scene single = scene;
-      single.objects = {object};
-      single.objects.front().instances = {instance};
       std::cout << "    on plate " << instance.plate + 1 << ": "
-                << single.WorldBounds().value_or(mulciber::Bounds{}) << '\n';
+                << scene.WorldBounds(object, instance)
+                << (scene.IsOutsidePlate(object, instance) ? ", outside it" : "") << '\n';
     }
   }
 }

@@ -7,7 +7,8 @@ plugins add other formats. Windows is released first; macOS and Linux are built 
 start.
 
 **Status: early viewer.** The app opens 3MF files and Bambu Studio projects, and shows their parts,
-plates and filament colors. It can't save yet. Read [`docs/`](docs/README.md) for what is planned.
+plates, filament colors and painting, and finds holes and other faults. It can't save yet. Read
+[`docs/`](docs/README.md) for what is planned.
 
 ## Build
 

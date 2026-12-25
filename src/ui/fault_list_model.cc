@@ -1,0 +1,131 @@
+#include "fault_list_model.h"
+
+#include <QLocale>
+#include <algorithm>
+#include <cstddef>
+#include <span>
+
+#include "core/geometry/mesh_check.h"
+
+namespace mulciber {
+namespace {
+
+Bounds BoundsOf(std::span<const Vec3f> points, const Matrix4& world) {
+  const Vec3d first = world.TransformPoint(ToDouble(points.front()));
+  Bounds result{first, first};
+  for (const Vec3f& point : points) {
+    const Vec3d p = world.TransformPoint(ToDouble(point));
+    result = result.MergedWith({p, p});
+  }
+  return result;
+}
+
+}  // namespace
+
+void FaultListModel::setDocument(DocumentModel* document) {
+  if (document == document_) {
+    return;
+  }
+  if (document_) {
+    disconnect(document_, nullptr, this, nullptr);
+  }
+  document_ = document;
+  if (document_) {
+    connect(document_, &DocumentModel::changed, this, &FaultListModel::Rebuild);
+    connect(document_, &DocumentModel::meshesChecked, this, &FaultListModel::Rebuild);
+    connect(document_, &DocumentModel::selectionChanged, this, &FaultListModel::Rebuild);
+  }
+  Rebuild();
+  emit documentChanged();
+}
+
+int FaultListModel::rowCount(const QModelIndex& parent) const {
+  return parent.isValid() ? 0 : count();
+}
+
+QVariant FaultListModel::data(const QModelIndex& index, int role) const {
+  if (!checkIndex(index, CheckIndexOption::IndexIsValid)) {
+    return {};
+  }
+  const Row& row = rows_[static_cast<std::size_t>(index.row())];
+  switch (role) {
+    case Qt::DisplayRole:
+    case kText:
+      return row.text;
+    case kHasPlace:
+      return row.place.has_value();
+    default:
+      return {};
+  }
+}
+
+QHash<int, QByteArray> FaultListModel::roleNames() const {
+  return {{kText, "description"}, {kHasPlace, "hasPlace"}};
+}
+
+std::optional<Bounds> FaultListModel::PlaceOf(int row) const {
+  return row >= 0 && row < count() ? rows_[static_cast<std::size_t>(row)].place : std::nullopt;
+}
+
+void FaultListModel::Rebuild() {
+  beginResetModel();
+  rows_.clear();
+  if (document_ && !document_->selection().empty()) {
+    const Scene& scene = *document_->scene();
+    const MeshReports& reports = *document_->reports();
+    for (const Object& object : scene.objects) {
+      for (std::size_t i = 0; i < object.instances.size(); ++i) {
+        if (!document_->selection().contains({object.id, i})) {
+          continue;
+        }
+        const Matrix4 world = scene.WorldTransform(object.instances[i]);
+        for (const Part& part : object.parts) {
+          if (const auto report = reports.find(part.mesh); report != reports.end()) {
+            AddPart(part, world * part.transform, *report->second);
+          }
+        }
+      }
+    }
+  }
+  endResetModel();
+  emit countChanged();
+}
+
+void FaultListModel::AddPart(const Part& part, const Matrix4& world, const MeshReport& report) {
+  constexpr std::size_t kMaxHoles = 1'000;
+  const QLocale locale;
+  const auto add = [this](const QString& text, std::optional<Bounds> place = std::nullopt) {
+    rows_.push_back({text, place});
+  };
+  for (std::size_t i = 0; i < std::min(report.holes.size(), kMaxHoles); ++i) {
+    const Bounds bounds = BoundsOf(report.holes[i].outline, world);
+    add(tr("Hole %L1: %2 mm across").arg(i + 1).arg(locale.toString(Length(bounds.size()), 'g', 3)),
+        bounds);
+  }
+  if (report.holes.size() > kMaxHoles) {
+    add(tr("%L1 smaller holes").arg(report.holes.size() - kMaxHoles));
+  }
+  if (!report.crowded_edges.empty()) {
+    std::vector<Vec3f> points;
+    for (const auto& edge : report.crowded_edges) {
+      points.insert(points.end(), edge.begin(), edge.end());
+    }
+    add(tr("Edges with more than two faces: %L1").arg(report.crowded_edges.size()),
+        BoundsOf(points, world));
+  }
+  const Bounds whole = part.mesh->bounds().Transformed(world);
+  if (report.misfacing_edges > 0) {
+    add(tr("Edges between faces that face opposite ways: %L1").arg(report.misfacing_edges), whole);
+  }
+  if (report.is_inside_out) {
+    add(tr("All faces face inward"), whole);
+  }
+  if (report.duplicate_faces > 0) {
+    add(tr("Duplicate faces: %L1").arg(report.duplicate_faces), whole);
+  }
+  if (report.flat_faces > 0) {
+    add(tr("Faces without area: %L1. They do no harm.").arg(report.flat_faces));
+  }
+}
+
+}  // namespace mulciber

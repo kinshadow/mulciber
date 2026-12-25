@@ -139,4 +139,120 @@ TestCase {
         verify(Controls.viewActions.includes("view.right"));
         compare(Controls.shortcuts("view.right"), ["2"]);
     }
+
+    Component {
+        id: faultsComponent
+
+        FaultListModel {}
+    }
+
+    Component {
+        id: spyComponent
+
+        SignalSpy {}
+    }
+
+    function openFaulty(): DocumentModel {
+        const model = createTemporaryObject(modelComponent, testCase);
+        const spy = createTemporaryObject(spyComponent, testCase, {
+            target: model,
+            signalName: "meshesChecked"
+        });
+        // Two boxes of 20 mm. The left one is painted, and has no top.
+        model.open(Qt.resolvedUrl("../data/painted_and_open.3mf"));
+        tryCompare(model, "objectCount", 2);
+        tryVerify(() => spy.count > 0);
+        return model;
+    }
+
+    function test_clicking_selects() {
+        const model = createTemporaryObject(modelComponent, testCase);
+        model.addBox();
+        compare(model.selectedCount, 1);
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        view.zoomToFit();
+        mouseClick(view, 2, 2);
+        compare(model.selectedCount, 0);
+        mouseClick(view, 200, 150);
+        compare(model.selectedCount, 1);
+        mouseClick(view, 200, 150, Qt.LeftButton, Qt.ControlModifier);
+        compare(model.selectedCount, 0);
+        // Turning the view is not a click.
+        mouseDrag(view, 200, 150, 40, 0);
+        compare(model.selectedCount, 0);
+        // Undo removes the object, and with it the selection.
+        view.trigger("select.all");
+        compare(model.selectedCount, 1);
+        model.undo();
+        compare(model.selectedCount, 0);
+    }
+
+    function test_dragging_a_box_selects_what_is_inside() {
+        const model = openFaulty();
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        view.trigger("view.front");
+        mouseDrag(view, 5, 5, 190, 290, Qt.LeftButton, Qt.ShiftModifier);
+        compare(model.selectedCount, 1);
+        compare(view.selectionBox.width, 0);
+        mouseDrag(view, 5, 5, 390, 290, Qt.LeftButton, Qt.ShiftModifier);
+        compare(model.selectedCount, 2);
+    }
+
+    function test_lists_the_hole_of_the_selected_object() {
+        const model = openFaulty();
+        const faults = createTemporaryObject(faultsComponent, testCase, {
+            document: model
+        });
+        compare(faults.count, 0);
+        model.selectAll();
+        compare(faults.count, 1);
+        compare(faults.data(faults.index(0, 0)), "Hole 1: 28.3 mm across");
+    }
+
+    function test_draws_painting_and_shows_holes_through_the_model() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const model = openFaulty();
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model,
+            objectColor: "gray",
+            holeColor: "#ff00ff",
+            showFaults: false
+        });
+        function count(matches) {
+            const image = grabImage(view);
+            let found = 0;
+            for (let y = 0; y < 300; ++y) {
+                for (let x = 0; x < 400; ++x) {
+                    if (matches(image.red(x, y), image.green(x, y), image.blue(x, y)))
+                        ++found;
+                }
+            }
+            return found;
+        }
+        view.trigger("view.front");
+        verify(waitForRendering(view));
+        // The front of the left box: one triangle red, half of the other blue, and the rest the
+        // color of the part, which is green.
+        const red = count((r, g, b) => r > 60 && g < 20 && b < 20);
+        const blue = count((r, g, b) => b > 60 && r < 20 && g < 20);
+        const green = count((r, g, b) => g > 60 && r < 20 && b < 20);
+        verify(red > 1000, "red: " + red);
+        fuzzyCompare(blue / red, 0.5, 0.05);
+        // More than half, since the side is also seen a little.
+        verify(green / red > 0.45, "green: " + green);
+
+        // From below, the bottom hides the hole at the top.
+        const isMagenta = (r, g, b) => r > 200 && g < 60 && b > 200;
+        view.trigger("view.bottom");
+        verify(waitForRendering(view));
+        compare(count(isMagenta), 0);
+        view.showFaults = true;
+        verify(waitForRendering(view));
+        verify(count(isMagenta) > 300);
+    }
 }

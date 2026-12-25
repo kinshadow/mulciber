@@ -120,9 +120,31 @@ TEST(PickTest, FindsTheNearestSurfaceOfMovedAndScaledParts) {
   const Ray down{{50.5, 50.5, 100}, {0, 0, -1}};
   const auto point = Pick(scene, down);
   ASSERT_TRUE(point.has_value());
-  ExpectNear(point.value_or(Vec3d{}), {50.5, 50.5, 10});
+  ExpectNear(point.value_or(PickHit{}).point, {50.5, 50.5, 10});
   EXPECT_FALSE(Pick(scene, {{0, 0, 100}, {0, 0, -1}}).has_value());
   EXPECT_FALSE(Pick(scene, {{50.5, 50.5, 100}, {0, 0, 1}}).has_value());
+}
+
+TEST(PickTest, TellsWhichCopyWasHit) {
+  Scene scene;
+  Part part;
+  part.mesh = MakeBox({2, 2, 2});
+  scene.objects.push_back({ObjectId{7}, "A", {part}, {{}, {0, Matrix4::Translation({50, 0, 0})}}});
+  const auto hit = Pick(scene, {{50.5, 0.5, 100}, {0, 0, -1}});
+  ASSERT_TRUE(hit.has_value());
+  EXPECT_EQ(hit.value_or(PickHit{}).instance, (InstanceId{ObjectId{7}, 1}));
+}
+
+TEST(PickTest, FindsOnlyWhatIsCompletelyInsideABox) {
+  Scene scene;
+  Part part;
+  part.mesh = MakeBox({2, 2, 2});
+  scene.objects.push_back(
+      {ObjectId{7}, "A", {part}, {{}, {0, Matrix4::Translation({1000, 0, 0})}}});
+  Camera camera;
+  camera.FitTo(scene.WorldBounds(scene.objects[0], scene.objects[0].instances[0]), 1);
+  EXPECT_EQ(FindInside(scene, camera, 1, {}), (Selection{{ObjectId{7}, 0}}));
+  EXPECT_TRUE(FindInside(scene, camera, 1, {0, 0, 0.5, 1}).empty());
 }
 
 }  // namespace

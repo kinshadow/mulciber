@@ -3,7 +3,6 @@
 #include <QFileInfo>
 #include <QFuture>
 #include <QPromise>
-#include <QStringList>
 #include <QThreadPool>
 #include <algorithm>
 #include <cmath>
@@ -67,19 +66,11 @@ QString Describe(const LoadError& error, const QString& name) {
 }
 
 QString NoticeFor(const LoadedProject& project) {
-  QStringList notices;
-  if (project.is_from_newer_version) {
-    notices.append(
-        DocumentModel::tr("This project is from a newer Bambu Studio than Mulciber was "
-                          "tested with. Something may look wrong or be missing."));
-  }
-  if (project.has_painting) {
-    notices.append(DocumentModel::tr("Painted colors aren't shown yet."));
-  }
-  if (project.has_triangle_colors) {
-    notices.append(DocumentModel::tr("Colors of single triangles aren't shown yet."));
-  }
-  return notices.join(QLatin1Char(' '));
+  return project.is_from_newer_version
+             ? DocumentModel::tr(
+                   "This project is from a newer Bambu Studio than Mulciber was "
+                   "tested with. Something may look wrong or be missing.")
+             : QString();
 }
 
 }  // namespace
@@ -88,6 +79,7 @@ DocumentModel::DocumentModel(QObject* parent) : QObject(parent) {
   constexpr int kProgressIntervalMs = 100;
   progress_timer_.setInterval(kProgressIntervalMs);
   connect(&progress_timer_, &QTimer::timeout, this, &DocumentModel::loadingProgressChanged);
+  connect(&checker_, &MeshChecker::checked, this, &DocumentModel::meshesChecked);
 }
 
 DocumentModel::~DocumentModel() {
@@ -154,7 +146,7 @@ void DocumentModel::FinishOpening(const QString& name,
   const QString notice = NoticeFor(project);
   document_.Reset(std::move(project.scene));
   file_name_ = name;
-  emit changed();
+  SceneChanged();
   emit opened(notice);
 }
 
@@ -190,15 +182,53 @@ void DocumentModel::addTestSphere(int triangles) {
   Add(tr("Test Sphere"), MakeSphere(80, rings * 2, rings + 1));
 }
 
+void DocumentModel::SetSelection(Selection selection) {
+  std::erase_if(selection, [this](const InstanceId& id) {
+    const auto object = std::ranges::find(scene()->objects, id.object, &Object::id);
+    return object == scene()->objects.end() || id.index >= object->instances.size();
+  });
+  if (selection != selection_) {
+    selection_ = std::move(selection);
+    emit selectionChanged();
+  }
+}
+
+void DocumentModel::ToggleSelected(const InstanceId& instance) {
+  Selection selection = selection_;
+  if (selection.erase(instance) == 0) {
+    selection.insert(instance);
+  }
+  SetSelection(std::move(selection));
+}
+
+void DocumentModel::selectAll() {
+  Selection all;
+  for (const Object& object : scene()->objects) {
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      all.insert({object.id, i});
+    }
+  }
+  SetSelection(std::move(all));
+}
+
+void DocumentModel::clearSelection() { SetSelection({}); }
+
+void DocumentModel::SceneChanged() {
+  checker_.Update(*scene());
+  emit changed();
+  // Takes out what no longer exists.
+  SetSelection(selection_);
+}
+
 void DocumentModel::undo() {
   if (document_.Undo()) {
-    emit changed();
+    SceneChanged();
   }
 }
 
 void DocumentModel::redo() {
   if (document_.Redo()) {
-    emit changed();
+    SceneChanged();
   }
 }
 
@@ -213,13 +243,15 @@ void DocumentModel::Add(const QString& name, MeshPtr mesh) {
   Part part;
   part.name = object_name;
   part.mesh = std::move(mesh);
-  scene.objects.push_back({document_.NewId(),
+  const ObjectId id = document_.NewId();
+  scene.objects.push_back({id,
                            object_name,
                            {std::move(part)},
                            {{.plate = 0, .transform = Matrix4::Translation(position)}}});
   //: The name of an undo step. %1 is what was added, such as "Box".
   document_.Commit(tr("Add %1").arg(name).toStdString(), std::move(scene));
-  emit changed();
+  SceneChanged();
+  SetSelection({{id, 0}});
 }
 
 }  // namespace mulciber

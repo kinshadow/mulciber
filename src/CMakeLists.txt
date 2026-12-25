@@ -7,6 +7,7 @@ function(add_core_library name)
 endfunction()
 
 add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/mesh.cc
+                 core/geometry/mesh_check.cc
                  core/geometry/primitives.cc core/geometry/vector.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold)
 
@@ -15,7 +16,7 @@ target_link_libraries(mulciber_document PUBLIC mulciber_geometry)
 
 add_core_library(mulciber_input core/input/input_map.cc)
 
-add_core_library(mulciber_view core/view/camera.cc core/view/pick.cc)
+add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc core/view/pick.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 
 add_core_library(mulciber_io core/io/model_parser.cc core/io/package.cc core/io/project_reader.cc)
@@ -45,19 +46,29 @@ qt_add_shaders(
   BASE
   render/shaders
   FILES
+  render/shaders/colored.frag
+  render/shaders/colored.vert
   render/shaders/line.frag
   render/shaders/line.vert
   render/shaders/mesh.frag
-  render/shaders/mesh.vert)
+  render/shaders/mesh.vert
+  render/shaders/overlay.frag
+  render/shaders/overlay.vert)
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/Main.qml)
+set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml)
 set(UI_SOURCES
     ui/controls.cc
     ui/controls.h
     ui/document_model.cc
     ui/document_model.h
+    ui/fault_list_model.cc
+    ui/fault_list_model.h
+    ui/mesh_checker.cc
+    ui/mesh_checker.h
+    ui/object_list_model.cc
+    ui/object_list_model.h
     ui/viewport.cc
     ui/viewport.h
     ui/viewport_benchmark.cc

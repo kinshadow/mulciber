@@ -26,6 +26,7 @@ inline constexpr std::string_view kPanDown = "camera.pan_down";
 inline constexpr std::string_view kZoomIn = "camera.zoom_in";
 inline constexpr std::string_view kZoomOut = "camera.zoom_out";
 inline constexpr std::string_view kZoomToFit = "view.zoom_to_fit";
+inline constexpr std::string_view kZoomToSelection = "view.zoom_to_selection";
 inline constexpr std::string_view kFront = "view.front";
 inline constexpr std::string_view kBack = "view.back";
 inline constexpr std::string_view kRight = "view.right";
@@ -34,10 +35,16 @@ inline constexpr std::string_view kTop = "view.top";
 inline constexpr std::string_view kBottom = "view.bottom";
 inline constexpr std::string_view kIsometric = "view.isometric";
 
+inline constexpr std::string_view kSelect = "select.click";
+inline constexpr std::string_view kToggleSelected = "select.toggle";
+inline constexpr std::string_view kSelectBox = "select.box";
+inline constexpr std::string_view kSelectAll = "select.all";
+inline constexpr std::string_view kClearSelection = "select.clear";
+
 }  // namespace action
 
 // Which input starts which action. An input is text such as "Ctrl+Left", "Shift+Right+Drag",
-// "Wheel", "Pinch" or "TwoFingers", with held keys in the order Ctrl, Shift, Alt.
+// "Left+Click", "Wheel", "Pinch" or "TwoFingers", with held keys in the order Ctrl, Shift, Alt.
 class InputMap {
  public:
   // The defaults in docs/ui.md.

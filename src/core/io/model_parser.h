@@ -1,6 +1,7 @@
 #ifndef MULCIBER_CORE_IO_MODEL_PARSER_H_
 #define MULCIBER_CORE_IO_MODEL_PARSER_H_
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -26,6 +27,12 @@ struct ModelPart {
     std::uint32_t object_id = 0;
     Matrix4 transform;
   };
+  // The colors of a triangle's corners.
+  struct TriangleColors {
+    std::uint32_t triangle = 0;
+    std::uint32_t group = 0;
+    std::array<std::uint32_t, 3> indices{};
+  };
   // Has either triangles or components.
   struct Object {
     std::string name;
@@ -33,6 +40,8 @@ struct ModelPart {
     std::vector<Triangle> triangles;
     std::vector<Component> components;
     std::optional<ColorReference> color;
+    std::vector<TriangleColors> triangle_colors;
+    SurfaceColors surface;  // Only has painting.
   };
   struct Item {
     std::string path;
@@ -45,8 +54,6 @@ struct ModelPart {
   std::map<std::uint32_t, Object> objects;
   std::vector<Item> items;
   std::map<std::uint32_t, std::vector<Color>> colors;  // Base materials and color groups.
-  bool has_painting = false;                           // Bambu Studio's painting.
-  bool has_triangle_colors = false;
 };
 
 // Reads a 3D model part, piece by piece. Refuses document type declarations, so nothing outside the
