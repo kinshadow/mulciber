@@ -16,21 +16,70 @@ namespace mulciber {
 // Stays the same for the life of the document. Never used twice, also after undo.
 enum class ObjectId : std::uint64_t {};
 
+struct Color {
+  std::uint8_t red = 0;
+  std::uint8_t green = 0;
+  std::uint8_t blue = 0;
+  std::uint8_t alpha = 255;
+
+  friend bool operator==(const Color&, const Color&) = default;
+};
+
+// What the slicer does with a part.
+enum class PartRole { kNormal, kNegative, kModifier, kSupportBlocker, kSupportEnforcer };
+
+struct Part {
+  std::string name;
+  PartRole role = PartRole::kNormal;
+  MeshPtr mesh;                         // Never null.
+  Matrix4 transform;                    // From the part to its object.
+  std::optional<std::size_t> filament;  // An index into Scene::filaments, but may be too large.
+  std::optional<Color> color;           // Used if there is no filament.
+
+  friend bool operator==(const Part&, const Part&) = default;
+};
+
+// One copy of an object.
+struct Instance {
+  std::size_t plate = 0;  // An index into Scene::plates.
+  Matrix4 transform;      // From the object to the front left corner of its plate.
+
+  friend bool operator==(const Instance&, const Instance&) = default;
+};
+
 struct Object {
   ObjectId id{};
   std::string name;
-  MeshPtr mesh;  // Never null.
-  Matrix4 transform;
+  std::vector<Part> parts;          // Never empty.
+  std::vector<Instance> instances;  // Never empty.
 
-  Bounds WorldBounds() const { return mesh->bounds().Transformed(transform); }
   friend bool operator==(const Object&, const Object&) = default;
+};
+
+struct Plate {
+  std::string name;  // May be empty.
+
+  friend bool operator==(const Plate&, const Plate&) = default;
 };
 
 // Everything that can be undone. Copying it is cheap, since meshes are shared.
 struct Scene {
+  std::vector<Color> filaments;
+  std::vector<Plate> plates = {{}};  // Never empty.
+  double plate_width_mm = 256;
+  double plate_depth_mm = 256;
   std::vector<Object> objects;
 
-  std::optional<Bounds> WorldBounds() const;
+  // The front left corner of a plate. Plates lie side by side in one world, in rows that go to the
+  // right and then toward the front, as Bambu Studio places them.
+  Vec3d PlateOrigin(std::size_t plate) const;
+  // From an object to the world.
+  Matrix4 WorldTransform(const Instance& instance) const;
+  // Nothing if the part has no color of its own.
+  std::optional<Color> PartColor(const Part& part) const;
+
+  std::optional<Bounds> WorldBounds() const;  // Of all objects.
+  Bounds PlateBounds() const;                 // Of all plates.
   friend bool operator==(const Scene&, const Scene&) = default;
 };
 
@@ -46,6 +95,9 @@ class Document {
   const ScenePtr& scene() const { return scene_; }
 
   ObjectId NewId() { return ObjectId{next_id_++}; }
+
+  // Replaces everything with `scene`, whose objects get new IDs. Can't be undone.
+  void Reset(Scene scene);
 
   // Makes `scene` the current one, as a single undo step. `name` is for the undo menu, such as "Add
   // Box". Forgets the steps that could be redone.

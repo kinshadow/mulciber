@@ -6,8 +6,8 @@ Bambu Studio 3MF projects without losing their plates, filaments, painting or pr
 plugins add other formats. Windows is released first; macOS and Linux are built and tested from the
 start.
 
-**Status: foundation.** The app shows an empty build plate, and can add boxes and undo. It can't open
-files yet. Read [`docs/`](docs/README.md) for what is planned.
+**Status: early viewer.** The app opens 3MF files and Bambu Studio projects, and shows their parts,
+plates and filament colors. It can't save yet. Read [`docs/`](docs/README.md) for what is planned.
 
 ## Build
 

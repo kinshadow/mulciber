@@ -156,7 +156,8 @@ source.
 - Flat shading is worked out in the shader, so corners aren't duplicated. Edges use a second index
   buffer.
 - Picking uses the bounding volume tree on the processor. It gives an exact point, and works the
-  same on every graphics API.
+  same on every graphics API. Until that tree exists, it looks at every triangle of the parts under
+  the pointer. That took 18 ms for a project of 5 million triangles, and happens once for each drag.
 - Painted triangles are split into smaller ones once, when loaded, following the painting tree.
 - Large meshes are divided into blocks. Blocks out of view aren't drawn, and while the camera moves
   a simplified copy is used if frames take too long (PE4).
@@ -164,7 +165,8 @@ source.
 ## Reading and writing
 
 - The mesh XML can be hundreds of megabytes. **Expat** reads it as a stream, straight from the zip
-  file. Package parts are read in parallel. Small XML files use **pugixml**, which keeps the order
+  file. Package parts are to be read in parallel; one after the other,
+  a project with 5 million triangles took 6.3 s of the 10 that PE3 allows. Small XML files use **pugixml**, which keeps the order
   of what we don't change.
 - `project_settings.config` is JSON, and is written only if a filament changes, keeping the order of
   keys.
@@ -189,7 +191,7 @@ standard asks.
 
 | Library | Current | License | Used for | Linked |
 |---|---|---|---|---|
-| Qt 6.8 or later: Core, Gui, Quick, Quick Controls, Svg | | LGPL-3.0 | UI, drawing | Dynamically |
+| Qt 6.8 or later: Core, Gui, Quick, Quick Controls, Quick Dialogs, Svg | | LGPL-3.0 | UI, drawing | Dynamically |
 | Qt Network | | LGPL-3.0 | Updates only | Dynamically |
 | Monocypher | | BSD or CC0 | Checking update signatures | Statically |
 | Qt Shader Tools | | LGPL-3.0 | Building only | Not included |
@@ -199,6 +201,7 @@ standard asks.
 | miniz | 3.1.2 | MIT | Packages | Statically |
 | Expat* | | MIT | Streaming XML | Statically |
 | pugixml | 1.16 | MIT | Small XML files, user profile | Statically |
+| fast_float | 9.0.2 | MIT (also Apache-2.0, BSL-1.0) | Reading numbers from text | Header only |
 | nlohmann/json* | | MIT | Bambu settings, plugin manifests, `update.json` | Header only |
 | tinyobjloader | 2.0.1 | MIT | `obj` plugin | In the plugin |
 | Assimp | 6.0.6 | BSD | `assimp` plugin | In the plugin |

@@ -47,13 +47,21 @@ FetchContent_Declare(
   URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
   SYSTEM EXCLUDE_FROM_ALL)
 
+# Reads numbers from text. Apple's std::from_chars can't read fractions on the macOS versions we support.
+set(FASTFLOAT_INSTALL OFF)
+FetchContent_Declare(
+  fast_float
+  URL https://github.com/fastfloat/fast_float/archive/refs/tags/v9.0.2.tar.gz
+  URL_HASH SHA256=9626c2e310e0ae2f96efb971ccfa612c92fe9a3a4b13620098bf95feaf9b25a6
+  SYSTEM EXCLUDE_FROM_ALL)
+
 # Comes as one source file, without a CMakeLists.txt.
 FetchContent_Declare(
   miniz
   URL https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip
   URL_HASH SHA256=f0446d863f9c19926ad9483c523fdc42e42b8d4a6a431d27e09d49c79a140d9a)
 
-FetchContent_MakeAvailable(manifold meshoptimizer expat pugixml nlohmann_json miniz)
+FetchContent_MakeAvailable(manifold meshoptimizer expat pugixml nlohmann_json fast_float miniz)
 
 add_library(miniz STATIC ${miniz_SOURCE_DIR}/miniz.c)
 target_include_directories(miniz SYSTEM PUBLIC ${miniz_SOURCE_DIR})

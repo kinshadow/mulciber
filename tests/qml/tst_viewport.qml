@@ -106,4 +106,37 @@ TestCase {
         model.redo();
         compare(model.objectCount, 1);
     }
+
+    function test_dragging_turns_the_view_and_the_wheel_zooms() {
+        const model = createTemporaryObject(modelComponent, testCase);
+        model.addBox();
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        view.zoomToFit();
+        const azimuth = view.azimuth;
+        mouseDrag(view, 200, 150, 60, 0, Qt.RightButton);
+        verify(view.azimuth < azimuth);
+
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        verify(waitForRendering(view));
+        const before = countObjectPixels(view);
+        mouseWheel(view, 200, 150, 0, -360);
+        verify(waitForRendering(view));
+        const after = countObjectPixels(view);
+        verify(after < before && after > 0, before + " became " + after);
+    }
+
+    function test_standard_views_come_from_their_actions() {
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: createTemporaryObject(modelComponent, testCase)
+        });
+        view.trigger("view.right");
+        compare(view.azimuth, 90);
+        view.trigger("camera.orbit_left");
+        compare(view.azimuth, 105);
+        verify(Controls.viewActions.includes("view.right"));
+        compare(Controls.shortcuts("view.right"), ["2"]);
+    }
 }

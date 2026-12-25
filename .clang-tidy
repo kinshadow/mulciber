@@ -1,7 +1,8 @@
 ---
 # Turned off, because they report code that isn't ours, in places where NOLINT can't be written:
-# macro-parentheses finds a definition that Manifold sets on the command line, and NewDelete doesn't
-# understand QPointer. The sanitizers find what the second one is for.
+# macro-parentheses finds a definition that Manifold sets on the command line, NewDelete doesn't
+# understand QPointer, and EnumCastOutOfRange doesn't understand the flags of fast_float. The
+# sanitizers find what the second one is for.
 Checks: >
   -*,
   bugprone-*,
@@ -9,6 +10,7 @@ Checks: >
   -bugprone-macro-parentheses,
   clang-analyzer-*,
   -clang-analyzer-cplusplus.NewDelete,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
   google-*,
   misc-const-correctness,
   misc-unused-parameters,

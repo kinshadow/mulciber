@@ -59,25 +59,32 @@ Uniforms MakeUniforms(const QMatrix4x4& clip_from_view, const Matrix4& view_from
   return result;
 }
 
-// Pairs of points: a line every 10 mm in both directions, around the origin.
-std::vector<Vec3f> MakeGrid(double size_mm) {
+// Pairs of points: the outline, and a line every 10 mm in both directions.
+std::vector<Vec3f> MakeGrid(double width_mm, double depth_mm) {
   constexpr double kStepMm = 10;
-  const double half = size_mm / 2;
-  const int steps = static_cast<int>(std::floor(half / kStepMm));
-  std::vector<double> offsets = {-half, half};
-  for (int i = -steps; i <= steps; ++i) {
-    offsets.push_back(i * kStepMm);
-  }
   std::vector<Vec3f> points;
-  points.reserve(offsets.size() * 4);
-  for (const double offset : offsets) {
-    points.push_back(ToFloat({offset, -half, 0}));
-    points.push_back(ToFloat({offset, half, 0}));
-    points.push_back(ToFloat({-half, offset, 0}));
-    points.push_back(ToFloat({half, offset, 0}));
+  const auto add_line = [&points](const Vec3d& from, const Vec3d& to) {
+    points.push_back(ToFloat(from));
+    points.push_back(ToFloat(to));
+  };
+  for (int i = 0; i * kStepMm < width_mm; ++i) {
+    add_line({i * kStepMm, 0, 0}, {i * kStepMm, depth_mm, 0});
   }
+  add_line({width_mm, 0, 0}, {width_mm, depth_mm, 0});
+  for (int i = 0; i * kStepMm < depth_mm; ++i) {
+    add_line({0, i * kStepMm, 0}, {width_mm, i * kStepMm, 0});
+  }
+  add_line({0, depth_mm, 0}, {width_mm, depth_mm, 0});
   return points;
 }
+
+// One part of one copy of an object.
+struct DrawItem {
+  const GpuMesh* mesh = nullptr;
+  Matrix4 world;
+  QColor color;
+  Bounds bounds;  // Of the mesh.
+};
 
 class ViewportRenderer : public QQuickRhiItemRenderer {
  protected:
@@ -93,13 +100,17 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     grid_.reset();
     line_pipeline_.reset();
     mesh_pipeline_.reset();
+    see_through_pipeline_.reset();
     bindings_.reset();
     uniforms_.reset();
     uniform_capacity_ = 0;
     uniform_stride_ = static_cast<quint32>(rhi_->ubufAligned(sizeof(Uniforms)));
     ReserveUniforms(16);
-    mesh_pipeline_ = CreatePipeline(QStringLiteral("mesh"), QRhiGraphicsPipeline::Triangles);
-    line_pipeline_ = CreatePipeline(QStringLiteral("line"), QRhiGraphicsPipeline::Lines);
+    mesh_pipeline_ = CreatePipeline(QStringLiteral("mesh"), QRhiGraphicsPipeline::Triangles, true);
+    // Doesn't hide what is behind it, not even in the depth buffer.
+    see_through_pipeline_ =
+        CreatePipeline(QStringLiteral("mesh"), QRhiGraphicsPipeline::Triangles, false);
+    line_pipeline_ = CreatePipeline(QStringLiteral("line"), QRhiGraphicsPipeline::Lines, true);
   }
 
   void synchronize(QQuickRhiItem* item) override {
@@ -110,10 +121,12 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
   void render(QRhiCommandBuffer* commands) override {
     QRhiResourceUpdateBatch* updates = rhi_->nextResourceUpdateBatch();
-    const bool ready = frame_.scene != nullptr && mesh_pipeline_ && line_pipeline_;
+    const bool ready =
+        frame_.scene != nullptr && mesh_pipeline_ && see_through_pipeline_ && line_pipeline_;
     if (ready) {
       UpdateGrid(*updates);
       UpdateMeshes(*updates);
+      UpdateItems();
       UpdateUniforms(*updates);
     }
 
@@ -124,24 +137,25 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
                                   static_cast<float>(size.height()));
       commands->setGraphicsPipeline(line_pipeline_.get());
       commands->setViewport(viewport);
-      BindUniforms(*commands, 0);
       const QRhiCommandBuffer::VertexInput grid(grid_.get(), 0);
       commands->setVertexInput(0, 1, &grid);
-      commands->draw(grid_points_);
+      quint32 slot = 0;
+      for (std::size_t i = 0; i < frame_.scene->plates.size(); ++i) {
+        BindUniforms(*commands, slot++);
+        commands->draw(grid_points_);
+      }
 
       commands->setGraphicsPipeline(mesh_pipeline_.get());
       commands->setViewport(viewport);
-      quint32 slot = 1;
-      for (const Object& object : frame_.scene->objects) {
+      for (const DrawItem& item : solid_items_) {
         BindUniforms(*commands, slot++);
-        const GpuMesh& mesh = meshes_.at(object.mesh);
-        if (mesh.index_count == 0) {
-          continue;
-        }
-        const QRhiCommandBuffer::VertexInput vertices(mesh.vertices.get(), 0);
-        commands->setVertexInput(0, 1, &vertices, mesh.indices.get(), 0,
-                                 QRhiCommandBuffer::IndexUInt32);
-        commands->drawIndexed(mesh.index_count);
+        Draw(*commands, *item.mesh);
+      }
+      commands->setGraphicsPipeline(see_through_pipeline_.get());
+      commands->setViewport(viewport);
+      for (const DrawItem& item : see_through_items_) {
+        BindUniforms(*commands, slot++);
+        Draw(*commands, *item.mesh);
       }
     }
     commands->endPass();
@@ -151,6 +165,15 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   void BindUniforms(QRhiCommandBuffer& commands, quint32 slot) {
     const QRhiCommandBuffer::DynamicOffset offset(0, slot * uniform_stride_);
     commands.setShaderResources(bindings_.get(), 1, &offset);
+  }
+
+  static void Draw(QRhiCommandBuffer& commands, const GpuMesh& mesh) {
+    if (mesh.index_count == 0) {
+      return;
+    }
+    const QRhiCommandBuffer::VertexInput vertices(mesh.vertices.get(), 0);
+    commands.setVertexInput(0, 1, &vertices, mesh.indices.get(), 0, QRhiCommandBuffer::IndexUInt32);
+    commands.drawIndexed(mesh.index_count);
   }
 
   // Makes room for `count` sets of uniforms.
@@ -173,11 +196,12 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
   // Null if this graphics API has no matching shader.
   std::unique_ptr<QRhiGraphicsPipeline> CreatePipeline(const QString& shader,
-                                                       QRhiGraphicsPipeline::Topology topology) {
+                                                       QRhiGraphicsPipeline::Topology topology,
+                                                       bool writes_depth) {
     std::unique_ptr<QRhiGraphicsPipeline> pipeline(rhi_->newGraphicsPipeline());
     pipeline->setTopology(topology);
     pipeline->setDepthTest(true);
-    pipeline->setDepthWrite(true);
+    pipeline->setDepthWrite(writes_depth);
     pipeline->setSampleCount(sample_count_);
     QRhiGraphicsPipeline::TargetBlend blend;  // For premultiplied alpha, which is the default.
     blend.enable = true;
@@ -206,46 +230,80 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   }
 
   void UpdateGrid(QRhiResourceUpdateBatch& updates) {
-    if (grid_ && grid_size_mm_ == frame_.plate_size_mm) {
+    const double width = frame_.scene->plate_width_mm;
+    const double depth = frame_.scene->plate_depth_mm;
+    if (grid_ && grid_width_mm_ == width && grid_depth_mm_ == depth) {
       return;
     }
-    const std::vector<Vec3f> points = MakeGrid(frame_.plate_size_mm);
+    const std::vector<Vec3f> points = MakeGrid(width, depth);
     grid_ = Upload(updates, QRhiBuffer::VertexBuffer, std::as_bytes(std::span(points)));
     grid_points_ = grid_ ? static_cast<quint32>(points.size()) : 0;
-    grid_size_mm_ = frame_.plate_size_mm;
+    grid_width_mm_ = width;
+    grid_depth_mm_ = depth;
   }
 
   void UpdateMeshes(QRhiResourceUpdateBatch& updates) {
     std::map<MeshPtr, GpuMesh> used;
     for (const Object& object : frame_.scene->objects) {
-      if (used.contains(object.mesh)) {
-        continue;
+      for (const Part& part : object.parts) {
+        if (used.contains(part.mesh)) {
+          continue;
+        }
+        if (auto existing = meshes_.extract(part.mesh)) {
+          used.insert(std::move(existing));
+        } else {
+          used.emplace(part.mesh, UploadMesh(updates, *part.mesh));
+        }
       }
-      if (auto existing = meshes_.extract(object.mesh)) {
-        used.insert(std::move(existing));
-        continue;
-      }
-      GpuMesh mesh;
-      mesh.vertices =
-          Upload(updates, QRhiBuffer::VertexBuffer, std::as_bytes(object.mesh->vertices()));
-      mesh.indices =
-          Upload(updates, QRhiBuffer::IndexBuffer, std::as_bytes(object.mesh->triangles()));
-      if (mesh.vertices && mesh.indices) {
-        mesh.index_count = static_cast<quint32>(object.mesh->triangles().size() * 3);
-      }
-      used.emplace(object.mesh, std::move(mesh));
     }
     // What is left in the old map is no longer shown.
     meshes_ = std::move(used);
   }
 
-  void UpdateUniforms(QRhiResourceUpdateBatch& updates) {
-    ReserveUniforms(static_cast<quint32>(frame_.scene->objects.size() + 1));
+  GpuMesh UploadMesh(QRhiResourceUpdateBatch& updates, const Mesh& mesh) {
+    GpuMesh result;
+    result.vertices = Upload(updates, QRhiBuffer::VertexBuffer, std::as_bytes(mesh.vertices()));
+    result.indices = Upload(updates, QRhiBuffer::IndexBuffer, std::as_bytes(mesh.triangles()));
+    if (result.vertices && result.indices) {
+      result.index_count = static_cast<quint32>(mesh.triangles().size() * 3);
+    }
+    return result;
+  }
 
-    const double half = frame_.plate_size_mm / 2;
-    Bounds visible{{-half, -half, 0}, {half, half, 0}};
-    if (const auto bounds = frame_.scene->WorldBounds()) {
-      visible = visible.MergedWith(*bounds);
+  void UpdateItems() {
+    constexpr float kSeeThroughAlpha = 0.35F;
+    solid_items_.clear();
+    see_through_items_.clear();
+    for (const Object& object : frame_.scene->objects) {
+      for (const Instance& instance : object.instances) {
+        const Matrix4 world = frame_.scene->WorldTransform(instance);
+        for (const Part& part : object.parts) {
+          DrawItem item{&meshes_.at(part.mesh), world * part.transform, frame_.object_color,
+                        part.mesh->bounds()};
+          if (const auto color = frame_.scene->PartColor(part)) {
+            item.color = QColor(color->red, color->green, color->blue);
+          }
+          if (part.role == PartRole::kNormal) {
+            solid_items_.push_back(item);
+          } else {
+            item.color.setAlphaF(kSeeThroughAlpha);
+            see_through_items_.push_back(item);
+          }
+        }
+      }
+    }
+  }
+
+  void UpdateUniforms(QRhiResourceUpdateBatch& updates) {
+    const Scene& scene = *frame_.scene;
+    ReserveUniforms(static_cast<quint32>(scene.plates.size() + solid_items_.size() +
+                                         see_through_items_.size()));
+
+    Bounds visible = scene.PlateBounds();
+    for (const auto* items : {&solid_items_, &see_through_items_}) {
+      for (const DrawItem& item : *items) {
+        visible = visible.MergedWith(item.bounds.Transformed(item.world));
+      }
     }
     const double radius =
         Length(visible.center() - frame_.camera.target) + Length(visible.size()) / 2;
@@ -255,14 +313,19 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         rhi_->clipSpaceCorrMatrix() * ToQt(frame_.camera.ProjectionMatrix(aspect, radius));
     const Matrix4 view = frame_.camera.ViewMatrix();
 
-    const auto write = [&](quint32 slot, const Uniforms& uniforms) {
-      updates.updateDynamicBuffer(uniforms_.get(), slot * uniform_stride_, sizeof(Uniforms),
+    quint32 slot = 0;
+    const auto write = [&](const Matrix4& world, const QColor& color) {
+      const Uniforms uniforms = MakeUniforms(projection, view * world, color);
+      updates.updateDynamicBuffer(uniforms_.get(), slot++ * uniform_stride_, sizeof(Uniforms),
                                   &uniforms);
     };
-    write(0, MakeUniforms(projection, view, frame_.grid_color));
-    quint32 slot = 1;
-    for (const Object& object : frame_.scene->objects) {
-      write(slot++, MakeUniforms(projection, view * object.transform, frame_.object_color));
+    for (std::size_t i = 0; i < scene.plates.size(); ++i) {
+      write(Matrix4::Translation(scene.PlateOrigin(i)), frame_.grid_color);
+    }
+    for (const auto* items : {&solid_items_, &see_through_items_}) {
+      for (const DrawItem& item : *items) {
+        write(item.world, item.color);
+      }
     }
   }
 
@@ -273,15 +336,19 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::map<MeshPtr, GpuMesh> meshes_;
   std::unique_ptr<QRhiBuffer> grid_;
   quint32 grid_points_ = 0;
-  double grid_size_mm_ = 0;
+  double grid_width_mm_ = 0;
+  double grid_depth_mm_ = 0;
+  std::vector<DrawItem> solid_items_;
+  std::vector<DrawItem> see_through_items_;
 
-  // One set of uniforms for the grid, then one for each object. Pipelines use the bindings, so they
+  // One set of uniforms for each plate, then one for each item. Pipelines use the bindings, so they
   // are listed, and with that destroyed, in this order.
   std::unique_ptr<QRhiBuffer> uniforms_;
   quint32 uniform_capacity_ = 0;
   quint32 uniform_stride_ = 0;
   std::unique_ptr<QRhiShaderResourceBindings> bindings_;
   std::unique_ptr<QRhiGraphicsPipeline> mesh_pipeline_;
+  std::unique_ptr<QRhiGraphicsPipeline> see_through_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> line_pipeline_;
 };
 

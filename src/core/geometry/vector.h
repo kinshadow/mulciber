@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 
 namespace mulciber {
 
@@ -62,6 +63,12 @@ class Matrix4 {
 
   // For matrices without perspective.
   Vec3d TransformPoint(const Vec3d& p) const;
+
+  // Like TransformPoint, but for a direction, which moving doesn't change.
+  Vec3d TransformVector(const Vec3d& v) const;
+
+  // For matrices without perspective. Nothing if this one flattens space, and so can't be undone.
+  std::optional<Matrix4> Inverse() const;
 
   friend Matrix4 operator*(const Matrix4& a, const Matrix4& b);
   friend bool operator==(const Matrix4&, const Matrix4&) = default;

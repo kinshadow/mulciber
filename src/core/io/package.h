@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -55,6 +56,15 @@ class Package {
 
   // Nothing if there is no such part, or if it is damaged.
   [[nodiscard]] std::optional<std::string> Read(std::string_view name);
+
+  // Unpacks a part piece by piece, for parts that are too large to hold. Stops early if `consume`
+  // returns false, which counts as success. Returns false if there is no such part, or if it is
+  // damaged, which may only show after all pieces.
+  [[nodiscard]] bool ReadInPieces(std::string_view name,
+                                  const std::function<bool(std::string_view)>& consume);
+
+  // The unpacked size that the file claims, or 0 if there is no such part.
+  std::uint64_t UnpackedSize(std::string_view name);
 
   // Writes a new package to `destination`: the parts in `changes`, and all others copied without
   // unpacking them. Replaces an existing file only after the new one is written and checked.

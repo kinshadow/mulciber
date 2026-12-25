@@ -76,6 +76,24 @@ TEST_F(PackageTest, ReadsPartsInTheOrderOfTheFile) {
   EXPECT_FALSE(package.Read("missing").has_value());
 }
 
+TEST_F(PackageTest, ReadsLargePartsInPieces) {
+  std::string large;
+  for (int i = 0; i < 200'000; ++i) {
+    large += std::to_string(i);
+  }
+  Package package = MustOpen(WriteZip({{"a", large}}));
+  std::string pieces;
+  int count = 0;
+  EXPECT_TRUE(package.ReadInPieces("a", [&](std::string_view piece) {
+    pieces += piece;
+    ++count;
+    return true;
+  }));
+  EXPECT_EQ(pieces, large);
+  EXPECT_GT(count, 1);
+  EXPECT_FALSE(package.ReadInPieces("missing", [](std::string_view) { return true; }));
+}
+
 TEST_F(PackageTest, CopyChangesOnlyWhatWasAsked) {
   const std::string large(100'000, 'x');
   Package package = MustOpen(
@@ -107,6 +125,7 @@ TEST_F(PackageTest, AFailedCopyLeavesTheExistingFileAlone) {
   bytes[40] = static_cast<char>(bytes[40] ^ 0x55);
   Package package = MustOpen(WriteBytes(bytes));
   EXPECT_FALSE(package.Read("a").has_value());
+  EXPECT_FALSE(package.ReadInPieces("a", [](std::string_view) { return true; }));
 
   const std::filesystem::path existing = folder() / "existing.3mf";
   std::ofstream(existing) << "precious";

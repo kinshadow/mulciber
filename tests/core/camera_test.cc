@@ -4,6 +4,9 @@
 
 #include <cmath>
 
+#include "core/geometry/primitives.h"
+#include "core/view/pick.h"
+
 namespace mulciber {
 namespace {
 
@@ -61,6 +64,65 @@ TEST(CameraTest, NearerPointsHaveSmallerDepth) {
   camera.azimuth_degrees = 0;
   camera.elevation_degrees = 0;
   EXPECT_LT(Project(camera, 1, 100, {0, -50, 0}).z, Project(camera, 1, 100, {0, 50, 0}).z);
+}
+
+constexpr Vec3d kAnchor{20, 30, 10};
+
+Camera Tilted() {
+  Camera camera;
+  camera.target = {5, 6, 7};
+  camera.distance_mm = 200;
+  return camera;
+}
+
+TEST(CameraTest, RayGoesThroughThePointThatIsSeenThere) {
+  const Camera camera = Tilted();
+  const Vec3d seen = Project(camera, 1.5, 100, kAnchor);
+  const Ray ray = camera.RayThrough((seen.x + 1) / 2, (1 - seen.y) / 2, 1.5);
+  const Vec3d to_anchor = kAnchor - ray.origin;
+  EXPECT_NEAR(Length(Cross(to_anchor, ray.direction)), 0, 1e-9);
+  EXPECT_GT(Dot(to_anchor, ray.direction), 0);
+}
+
+TEST(CameraTest, OrbitAndZoomKeepTheAnchorWhereItIsSeen) {
+  Camera camera = Tilted();
+  const Vec3d before = Project(camera, 1.5, 100, kAnchor);
+  camera.Orbit(25, -10, kAnchor);
+  camera.Zoom(1.7, kAnchor);
+  const Vec3d after = Project(camera, 1.5, 100, kAnchor);
+  EXPECT_NEAR(after.x, before.x, 1e-9);
+  EXPECT_NEAR(after.y, before.y, 1e-9);
+  EXPECT_NEAR(camera.distance_mm, 200 / 1.7, 1e-9);
+}
+
+TEST(CameraTest, PanMovesTheAnchorWithThePointer) {
+  Camera camera = Tilted();
+  const Vec3d before = Project(camera, 1.5, 100, kAnchor);
+  camera.Pan(0.25, 0.1, 1.5, kAnchor);
+  const Vec3d after = Project(camera, 1.5, 100, kAnchor);
+  // Clip space is 2 wide, and its y goes up.
+  EXPECT_NEAR(after.x - before.x, 0.5, 1e-9);
+  EXPECT_NEAR(after.y - before.y, -0.2, 1e-9);
+}
+
+TEST(CameraTest, OrbitStopsAtTheTop) {
+  Camera camera;
+  camera.Orbit(0, 500, camera.target);
+  EXPECT_EQ(camera.elevation_degrees, 90);
+}
+
+TEST(PickTest, FindsTheNearestSurfaceOfMovedAndScaledParts) {
+  Scene scene;
+  Part part;
+  part.mesh = MakeBox({2, 2, 2});
+  part.transform.at(2, 2) = 5;  // 10 mm high.
+  scene.objects.push_back({ObjectId{1}, "A", {part}, {{0, Matrix4::Translation({50, 50, 0})}}});
+  const Ray down{{50.5, 50.5, 100}, {0, 0, -1}};
+  const auto point = Pick(scene, down);
+  ASSERT_TRUE(point.has_value());
+  ExpectNear(point.value_or(Vec3d{}), {50.5, 50.5, 10});
+  EXPECT_FALSE(Pick(scene, {{0, 0, 100}, {0, 0, -1}}).has_value());
+  EXPECT_FALSE(Pick(scene, {{50.5, 50.5, 100}, {0, 0, 1}}).has_value());
 }
 
 }  // namespace

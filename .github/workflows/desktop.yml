@@ -57,7 +57,8 @@ jobs:
             options+=("-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")
           fi
           cmake --preset release ${options[@]+"${options[@]}"}
-          cmake --build --preset release
+          # Goes on after an error, so that one run shows all of them.
+          cmake --build --preset release -- -k 0
 
       - name: Lint QML
         if: runner.os == 'Linux'

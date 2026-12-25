@@ -17,6 +17,14 @@ much time goes into it.
 M1 and M2 come first because keeping Bambu projects whole is the main promise and the largest
 unknown.
 
+### M1 so far
+
+- **Done:** opening 3MF files and Bambu projects from the menu, by dropping them, or from the command
+  line, in the background; parts, roles, copies, plates and filament colors; orbit, pan and zoom
+  with mouse, trackpad and keys, through the table of actions; standard views.
+- **Next:** painting and colors of single triangles, the object list and selection, the check for
+  holes, saving, the user profile, then the plugin worker with STL and OBJ.
+
 ## Try these first
 
 Short experiments, before the code that depends on them:

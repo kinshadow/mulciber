@@ -16,19 +16,19 @@ add_executable(
   core/boolean_test.cc
   core/camera_test.cc
   core/document_test.cc
+  core/input_map_test.cc
   core/libraries_test.cc
   core/mesh_test.cc
-  core/package_test.cc)
+  core/package_test.cc
+  core/project_reader_test.cc)
 target_link_libraries(
   mulciber_core_tests
   PRIVATE mulciber_document
+          mulciber_input
           mulciber_io
           mulciber_view
-          expat
           meshoptimizer
           miniz
-          nlohmann_json::nlohmann_json
-          pugixml
           GTest::gtest_main)
 set_project_warnings(mulciber_core_tests)
 gtest_discover_tests(mulciber_core_tests)

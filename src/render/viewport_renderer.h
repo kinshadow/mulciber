@@ -16,10 +16,9 @@ namespace mulciber {
 struct ViewportFrame {
   ScenePtr scene;  // Never null.
   Camera camera;
-  double plate_size_mm = 256;
   QColor background_color;
   QColor grid_color;
-  QColor object_color;
+  QColor object_color;  // For parts without a color of their own.
 };
 
 // Implemented by the item that shows the viewport. Called while the main thread is stopped.

@@ -13,11 +13,16 @@ target_link_libraries(mulciber_geometry PRIVATE manifold)
 add_core_library(mulciber_document core/document/document.cc)
 target_link_libraries(mulciber_document PUBLIC mulciber_geometry)
 
-add_core_library(mulciber_view core/view/camera.cc)
-target_link_libraries(mulciber_view PUBLIC mulciber_geometry)
+add_core_library(mulciber_input core/input/input_map.cc)
 
-add_core_library(mulciber_io core/io/package.cc)
-target_link_libraries(mulciber_io PRIVATE miniz)
+add_core_library(mulciber_view core/view/camera.cc core/view/pick.cc)
+target_link_libraries(mulciber_view PUBLIC mulciber_document)
+
+add_core_library(mulciber_io core/io/model_parser.cc core/io/package.cc core/io/project_reader.cc)
+target_link_libraries(
+  mulciber_io
+  PUBLIC mulciber_document
+  PRIVATE expat fast_float miniz nlohmann_json::nlohmann_json pugixml)
 
 # render/: the only place that uses QRhi.
 qt_add_library(mulciber_render STATIC render/viewport_renderer.cc render/viewport_renderer.h)
@@ -47,7 +52,10 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
+set(UI_QML_FILES ui/Main.qml)
 set(UI_SOURCES
+    ui/controls.cc
+    ui/controls.h
     ui/document_model.cc
     ui/document_model.h
     ui/viewport.cc
@@ -59,9 +67,10 @@ qt_add_qml_module(
   URI App
   DEPENDENCIES QtQuick
   OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/App
-  QML_FILES ui/Main.qml
+  QML_FILES ${UI_QML_FILES}
   SOURCES ${UI_SOURCES})
-target_link_libraries(mulciber_ui PUBLIC mulciber_document mulciber_render Qt6::Quick)
+target_link_libraries(mulciber_ui PUBLIC mulciber_document mulciber_input mulciber_io mulciber_render
+                                         Qt6::Quick)
 target_include_directories(mulciber_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 
 # Our own files get our warnings. The code that Qt generates for this target does not.
@@ -83,3 +92,13 @@ set_target_properties(
              MACOSX_BUNDLE_GUI_IDENTIFIER io.github.kinshadow.mulciber
              MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
              MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
+
+# Qt looks for the QML modules to package while building, but not again when a QML file changes. A
+# newly imported module would then be missing from the package. Runs after Qt has added its command.
+function(rescan_changed_qml_files)
+  add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/.qt/qml_imports/mulciber_desktop_build.cmake
+    APPEND
+    DEPENDS ${UI_QML_FILES})
+endfunction()
+cmake_language(DEFER CALL rescan_changed_qml_files)

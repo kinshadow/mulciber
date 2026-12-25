@@ -25,4 +25,17 @@ TestCase {
         mouseClick(findChild(window, "undoButton"));
         compare(model.objectCount, 0);
     }
+
+    function test_a_file_that_is_not_a_package_shows_an_error() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        model.addBox();
+        model.open(Qt.resolvedUrl("tst_main.qml"));
+        const dialog = findChild(window, "errorDialog");
+        tryCompare(dialog, "opened", true);
+        verify(dialog.message.includes("tst_main.qml"));
+        // What was open is still there.
+        compare(model.objectCount, 1);
+        compare(model.loadingName, "");
+    }
 }

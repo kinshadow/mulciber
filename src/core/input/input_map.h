@@ -1,0 +1,58 @@
+#ifndef MULCIBER_CORE_INPUT_INPUT_MAP_H_
+#define MULCIBER_CORE_INPUT_INPUT_MAP_H_
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mulciber {
+
+// The fixed IDs of actions. They are written to the user's profile, so they must never change.
+namespace action {
+
+inline constexpr std::string_view kOrbit = "camera.orbit";
+inline constexpr std::string_view kPan = "camera.pan";
+inline constexpr std::string_view kZoom = "camera.zoom";
+inline constexpr std::string_view kOrbitLeft = "camera.orbit_left";
+inline constexpr std::string_view kOrbitRight = "camera.orbit_right";
+inline constexpr std::string_view kOrbitUp = "camera.orbit_up";
+inline constexpr std::string_view kOrbitDown = "camera.orbit_down";
+inline constexpr std::string_view kPanLeft = "camera.pan_left";
+inline constexpr std::string_view kPanRight = "camera.pan_right";
+inline constexpr std::string_view kPanUp = "camera.pan_up";
+inline constexpr std::string_view kPanDown = "camera.pan_down";
+inline constexpr std::string_view kZoomIn = "camera.zoom_in";
+inline constexpr std::string_view kZoomOut = "camera.zoom_out";
+inline constexpr std::string_view kZoomToFit = "view.zoom_to_fit";
+inline constexpr std::string_view kFront = "view.front";
+inline constexpr std::string_view kBack = "view.back";
+inline constexpr std::string_view kRight = "view.right";
+inline constexpr std::string_view kLeft = "view.left";
+inline constexpr std::string_view kTop = "view.top";
+inline constexpr std::string_view kBottom = "view.bottom";
+inline constexpr std::string_view kIsometric = "view.isometric";
+
+}  // namespace action
+
+// Which input starts which action. An input is text such as "Ctrl+Left", "Shift+Right+Drag",
+// "Wheel", "Pinch" or "TwoFingers", with held keys in the order Ctrl, Shift, Alt.
+class InputMap {
+ public:
+  // The defaults in docs/ui.md.
+  InputMap();
+
+  // The action for an input, or nothing.
+  std::optional<std::string_view> ActionFor(std::string_view input) const;
+
+  // All inputs of an action. Empty if it has none, or doesn't exist.
+  std::vector<std::string> InputsFor(std::string_view action) const;
+
+ private:
+  std::map<std::string, std::string, std::less<>> actions_by_input_;
+};
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_CORE_INPUT_INPUT_MAP_H_

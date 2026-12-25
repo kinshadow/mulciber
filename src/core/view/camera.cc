@@ -56,6 +56,39 @@ Matrix4 Camera::ProjectionMatrix(double aspect_ratio, double radius_mm) const {
   return result;
 }
 
+Ray Camera::RayThrough(double x, double y, double aspect_ratio) const {
+  const double half_height = std::tan(Radians(vertical_field_degrees) / 2);
+  const Vec3d in_view{(2 * x - 1) * half_height * aspect_ratio, (1 - 2 * y) * half_height, -1};
+  // The view matrix only turns and moves, so this can't fail.
+  const Matrix4 world_from_view = ViewMatrix().Inverse().value_or(Matrix4());
+  return {Position(), Normalized(world_from_view.TransformVector(in_view))};
+}
+
+void Camera::Orbit(double azimuth_change_degrees, double elevation_change_degrees,
+                   const Vec3d& pivot) {
+  const Vec3d before = ViewMatrix().TransformPoint(pivot);
+  azimuth_degrees = std::remainder(azimuth_degrees + azimuth_change_degrees, 360.0);
+  elevation_degrees = std::clamp(elevation_degrees + elevation_change_degrees, -90.0, 90.0);
+  const Matrix4 world_from_view = ViewMatrix().Inverse().value_or(Matrix4());
+  target = target + (pivot - world_from_view.TransformPoint(before));
+}
+
+void Camera::Pan(double x, double y, double aspect_ratio, const Vec3d& anchor) {
+  const double depth = std::max(-ViewMatrix().TransformPoint(anchor).z, distance_mm / 1000);
+  const double view_height = 2 * depth * std::tan(Radians(vertical_field_degrees) / 2);
+  const Matrix4 world_from_view = ViewMatrix().Inverse().value_or(Matrix4());
+  target = target -
+           world_from_view.TransformVector({x * view_height * aspect_ratio, -y * view_height, 0});
+}
+
+void Camera::Zoom(double factor, const Vec3d& anchor) {
+  constexpr double kMinimumMm = 0.1;
+  constexpr double kMaximumMm = 1e5;
+  const double distance = std::clamp(distance_mm / factor, kMinimumMm, kMaximumMm);
+  target = anchor + (target - anchor) * (distance / distance_mm);
+  distance_mm = distance;
+}
+
 void Camera::FitTo(const Bounds& bounds, double aspect_ratio) {
   target = bounds.center();
   const double radius = std::max(Length(bounds.size()) / 2, 0.01);

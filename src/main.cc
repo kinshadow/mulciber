@@ -1,9 +1,11 @@
 #include <QCommandLineParser>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
+#include <QUrl>
 #include <chrono>
 #include <iostream>
 
@@ -52,6 +54,7 @@ int main(int argc, char** argv) {
   const QCommandLineOption benchmark(
       "benchmark", "Measure how fast a sphere with this many triangles is drawn.", "triangles");
   parser.addOption(benchmark);
+  parser.addPositionalArgument("file", "3MF file to open.", "[file]");
   parser.process(app);
 
   QQmlApplicationEngine engine;
@@ -65,6 +68,11 @@ int main(int argc, char** argv) {
     // Otherwise the screen's refresh rate would hide how fast it really is.
     qputenv("QSG_NO_VSYNC", "1");
     engine.setInitialProperties({{"benchmarkTriangles", triangles}});
+  }
+  const QStringList files = parser.positionalArguments();
+  if (!files.isEmpty()) {
+    engine.setInitialProperties(
+        {{"initialFile", QUrl::fromLocalFile(QFileInfo(files.constFirst()).absoluteFilePath())}});
   }
   engine.loadFromModule("App", "Main");
   if (engine.rootObjects().isEmpty()) {

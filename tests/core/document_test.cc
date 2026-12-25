@@ -3,15 +3,23 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
 
 #include "core/geometry/primitives.h"
 
 namespace mulciber {
 namespace {
 
+Object MakeObject(ObjectId id, const std::string& name, MeshPtr mesh) {
+  Part part;
+  part.name = name;
+  part.mesh = std::move(mesh);
+  return {id, name, {std::move(part)}, {Instance{}}};
+}
+
 void AddBox(Document& document, const std::string& name) {
   Scene scene = *document.scene();
-  scene.objects.push_back({document.NewId(), name, MakeBox({1, 1, 1}), {}});
+  scene.objects.push_back(MakeObject(document.NewId(), name, MakeBox({1, 1, 1})));
   document.Commit("Add " + name, scene);
 }
 
@@ -62,15 +70,48 @@ TEST(DocumentTest, CopiesOfASceneShareTheirMeshes) {
   Document document;
   AddBox(document, "A");
   const Scene copy = *document.scene();
-  EXPECT_EQ(copy.objects.at(0).mesh, document.scene()->objects.at(0).mesh);
+  EXPECT_EQ(copy.objects.at(0).parts.at(0).mesh, document.scene()->objects.at(0).parts.at(0).mesh);
 }
 
 TEST(SceneTest, BoundsIncludeWhereObjectsAre) {
   Scene scene;
   EXPECT_FALSE(scene.WorldBounds().has_value());
-  scene.objects.push_back({ObjectId{1}, "A", MakeBox({2, 2, 2}), {}});
-  scene.objects.push_back({ObjectId{2}, "B", MakeBox({2, 2, 2}), Matrix4::Translation({10, 0, 5})});
+  scene.objects.push_back(MakeObject(ObjectId{1}, "A", MakeBox({2, 2, 2})));
+  scene.objects.push_back(MakeObject(ObjectId{2}, "B", MakeBox({2, 2, 2})));
+  scene.objects.back().instances.push_back({0, Matrix4::Translation({10, 0, 5})});
   EXPECT_EQ(scene.WorldBounds(), (Bounds{{-1, -1, 0}, {11, 1, 7}}));
+}
+
+TEST(SceneTest, PlatesLieInRowsWithGaps) {
+  Scene scene;
+  scene.plate_width_mm = 100;
+  scene.plate_depth_mm = 50;
+  scene.plates.resize(5);  // So three columns.
+  EXPECT_EQ(scene.PlateOrigin(0), (Vec3d{0, 0, 0}));
+  EXPECT_EQ(scene.PlateOrigin(2), (Vec3d{240, 0, 0}));
+  EXPECT_EQ(scene.PlateOrigin(4), (Vec3d{120, -60, 0}));
+  EXPECT_EQ(scene.PlateBounds(), (Bounds{{0, -60, 0}, {340, 50, 0}}));
+}
+
+TEST(SceneTest, FilamentGivesThePartItsColor) {
+  Scene scene;
+  scene.filaments = {{1, 2, 3, 255}};
+  Part part;
+  EXPECT_FALSE(scene.PartColor(part).has_value());
+  part.color = Color{9, 9, 9, 255};
+  part.filament = 0;
+  EXPECT_EQ(scene.PartColor(part), (Color{1, 2, 3, 255}));
+  part.filament = 7;  // Doesn't exist.
+  EXPECT_EQ(scene.PartColor(part), (Color{9, 9, 9, 255}));
+}
+
+TEST(DocumentTest, ResetForgetsTheHistoryAndGivesNewIds) {
+  Document document;
+  AddBox(document, "A");
+  const ObjectId first = document.scene()->objects.at(0).id;
+  document.Reset(*document.scene());
+  EXPECT_FALSE(document.undo_name().has_value());
+  EXPECT_NE(document.scene()->objects.at(0).id, first);
 }
 
 }  // namespace

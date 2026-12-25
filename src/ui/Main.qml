@@ -1,5 +1,8 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 ApplicationWindow {
@@ -7,6 +10,9 @@ ApplicationWindow {
 
     // If more than 0, measures the drawing speed with this many triangles.
     property int benchmarkTriangles: 0
+
+    // Opened at the start, unless empty.
+    property url initialFile
 
     // Read by --self-check.
     readonly property alias graphicsApi: status.api
@@ -19,7 +25,7 @@ ApplicationWindow {
     minimumWidth: 960
     minimumHeight: 600
     visible: true
-    title: Application.displayName
+    title: documentModel.fileName === "" ? Application.displayName : qsTr("%1 – %2").arg(documentModel.fileName).arg(Application.displayName)
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -27,10 +33,88 @@ ApplicationWindow {
             viewport.zoomToFit();
             benchmark.start(viewport);
         }
+        if (initialFile.toString() !== "")
+            documentModel.open(initialFile);
+    }
+
+    function openAfterAsking(file: url) {
+        if (documentModel.hasChanges) {
+            discardDialog.file = file;
+            discardDialog.open();
+        } else {
+            documentModel.open(file);
+        }
     }
 
     DocumentModel {
         id: documentModel
+
+        onOpened: notice => noticeBar.text = notice
+        onOpenFailed: message => {
+            errorDialog.message = message;
+            errorDialog.open();
+        }
+    }
+
+    // Every shortcut comes from the table of actions.
+    Instantiator {
+        model: Controls.viewActions
+
+        Shortcut {
+            required property string modelData
+
+            sequences: Controls.shortcuts(modelData)
+            enabled: window.viewportAvailable
+            onActivated: viewport.trigger(modelData)
+        }
+    }
+
+    FileDialog {
+        id: openDialog
+
+        nameFilters: [qsTr("3MF files (*.3mf)"), qsTr("All files (*)")]
+        onAccepted: window.openAfterAsking(selectedFile)
+    }
+
+    Dialog {
+        id: discardDialog
+
+        property url file
+
+        anchors.centerIn: Overlay.overlay
+        width: 400
+        modal: true
+        title: qsTr("Discard your changes?")
+        standardButtons: Dialog.Discard | Dialog.Cancel
+        onDiscarded: {
+            close();
+            documentModel.open(file);
+        }
+
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: qsTr("Opening another file removes what you have added. It can't be saved yet.")
+        }
+    }
+
+    Dialog {
+        id: errorDialog
+
+        property string message
+
+        objectName: "errorDialog"
+        anchors.centerIn: Overlay.overlay
+        width: 460
+        modal: true
+        title: qsTr("The file wasn't opened")
+        standardButtons: Dialog.Ok
+
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: errorDialog.message
+        }
     }
 
     ViewportBenchmark {
@@ -39,6 +123,14 @@ ApplicationWindow {
 
     SystemPalette {
         id: systemPalette
+    }
+
+    Action {
+        id: openAction
+
+        text: qsTr("&Open…")
+        shortcut: StandardKey.Open
+        onTriggered: openDialog.open()
     }
 
     Action {
@@ -82,10 +174,22 @@ ApplicationWindow {
         onTriggered: Qt.quit()
     }
 
+    component ViewItem: MenuItem {
+        required property string actionId
+        required property Viewport view
+
+        enabled: view.visible
+        onTriggered: view.trigger(actionId)
+    }
+
     menuBar: MenuBar {
         Menu {
             title: qsTr("&File")
 
+            MenuItem {
+                action: openAction
+            }
+            MenuSeparator {}
             MenuItem {
                 action: quitAction
             }
@@ -116,6 +220,42 @@ ApplicationWindow {
             MenuItem {
                 action: zoomToFitAction
             }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("&Front")
+                actionId: "view.front"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Back")
+                actionId: "view.back"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Left")
+                actionId: "view.left"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Right")
+                actionId: "view.right"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Top")
+                actionId: "view.top"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("B&ottom")
+                actionId: "view.bottom"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Isometric")
+                actionId: "view.isometric"
+                view: viewport
+            }
         }
     }
 
@@ -123,6 +263,10 @@ ApplicationWindow {
         RowLayout {
             anchors.fill: parent
 
+            ToolButton {
+                action: openAction
+                text: qsTr("Open")
+            }
             ToolButton {
                 objectName: "addBoxButton"
                 action: addBoxAction
@@ -207,6 +351,106 @@ ApplicationWindow {
 
         Accessible.role: Accessible.Graphic
         Accessible.name: qsTr("3D view")
+    }
+
+    ColumnLayout {
+        anchors.centerIn: parent
+        visible: window.viewportAvailable && documentModel.objectCount === 0 && documentModel.loadingName === ""
+        spacing: 12
+
+        Label {
+            Layout.alignment: Qt.AlignHCenter
+            font.pixelSize: 20
+            text: qsTr("Drop a 3MF file here")
+        }
+        Button {
+            Layout.alignment: Qt.AlignHCenter
+            action: openAction
+        }
+    }
+
+    Pane {
+        anchors.centerIn: parent
+        visible: documentModel.loadingName !== ""
+        width: 360
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                elide: Text.ElideMiddle
+                text: qsTr("Opening %1").arg(documentModel.loadingName)
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                value: documentModel.loadingProgress
+                Accessible.name: qsTr("Progress")
+            }
+            Button {
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Cancel")
+                onClicked: documentModel.cancelOpening()
+            }
+        }
+    }
+
+    Pane {
+        id: noticeBar
+
+        property string text
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        visible: text !== ""
+
+        RowLayout {
+            anchors.fill: parent
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: noticeBar.text
+            }
+            Button {
+                text: qsTr("Close")
+                onClicked: noticeBar.text = ""
+            }
+        }
+    }
+
+    DropArea {
+        id: dropArea
+
+        // The first dropped file that can be opened, or empty.
+        property url file
+
+        anchors.fill: parent
+        onEntered: drag => {
+            file = drag.urls.find(url => url.toString().toLowerCase().endsWith(".3mf")) ?? "";
+        }
+        onDropped: drop => {
+            if (file.toString() !== "") {
+                drop.accept();
+                window.openAfterAsking(file);
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            visible: dropArea.containsDrag
+            color: Qt.alpha(systemPalette.highlight, 0.25)
+            border.color: systemPalette.highlight
+            border.width: 3
+
+            Label {
+                anchors.centerIn: parent
+                font.pixelSize: 20
+                text: dropArea.file.toString() !== "" ? qsTr("Open this file") : qsTr("Only 3MF files can be opened so far")
+            }
+        }
     }
 
     Label {

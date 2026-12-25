@@ -205,4 +205,5 @@ kernel. That is why STEP has a separate, larger plugin.
 - **Ignore, but report:** animation, bones, cameras, lights.
 - **Polygons** become triangles. Points and lines are skipped and reported.
 - **Not a solid:** import it anyway, and mark it (RE2).
-- **Numbers:** read text with `std::from_chars`, never with functions that depend on the language.
+- **Numbers:** read text with fast_float or, for whole numbers, `std::from_chars`, never with
+  functions that depend on the language.

@@ -173,6 +173,42 @@ std::optional<std::string> Package::Read(std::string_view name) {
   return contents;
 }
 
+bool Package::ReadInPieces(std::string_view name,
+                           const std::function<bool(std::string_view)>& consume) {
+  const auto found = impl_->indices.find(name);
+  if (found == impl_->indices.end()) {
+    return false;
+  }
+  struct IteratorEnd {
+    void operator()(mz_zip_reader_extract_iter_state* state) const {
+      mz_zip_reader_extract_iter_free(state);
+    }
+  };
+  std::unique_ptr<mz_zip_reader_extract_iter_state, IteratorEnd> state(
+      mz_zip_reader_extract_iter_new(&impl_->zip, found->second, 0));
+  if (!state) {
+    return false;
+  }
+  std::vector<char> piece(std::size_t{256} * 1024);
+  while (const std::size_t size =
+             mz_zip_reader_extract_iter_read(state.get(), piece.data(), piece.size())) {
+    if (!consume({piece.data(), size})) {
+      return true;
+    }
+  }
+  // This is also what compares the size and the checksum.
+  return mz_zip_reader_extract_iter_free(state.release()) != 0;
+}
+
+std::uint64_t Package::UnpackedSize(std::string_view name) {
+  const auto found = impl_->indices.find(name);
+  mz_zip_archive_file_stat stat;
+  return found != impl_->indices.end() &&
+                 mz_zip_reader_file_stat(&impl_->zip, found->second, &stat) != 0
+             ? stat.m_uncomp_size
+             : 0;
+}
+
 std::optional<PackageError> Package::WriteCopy(const std::filesystem::path& destination,
                                                const Changes& changes) {
   for (const auto& [name, contents] : changes) {
