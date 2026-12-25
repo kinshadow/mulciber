@@ -11,8 +11,25 @@ set(INSTALL_GTEST OFF)
 FetchContent_MakeAvailable(googletest)
 include(GoogleTest)
 
-add_executable(mulciber_core_tests duration_test.cc)
-target_link_libraries(mulciber_core_tests PRIVATE mulciber_core GTest::gtest_main)
+add_executable(
+  mulciber_core_tests
+  core/boolean_test.cc
+  core/camera_test.cc
+  core/document_test.cc
+  core/libraries_test.cc
+  core/mesh_test.cc
+  core/package_test.cc)
+target_link_libraries(
+  mulciber_core_tests
+  PRIVATE mulciber_document
+          mulciber_io
+          mulciber_view
+          expat
+          meshoptimizer
+          miniz
+          nlohmann_json::nlohmann_json
+          pugixml
+          GTest::gtest_main)
 set_project_warnings(mulciber_core_tests)
 gtest_discover_tests(mulciber_core_tests)
 

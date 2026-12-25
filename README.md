@@ -6,14 +6,14 @@ Bambu Studio 3MF projects without losing their plates, filaments, painting or pr
 plugins add other formats. Windows is released first; macOS and Linux are built and tested from the
 start.
 
-**Status: specification.** The code is still the starter example from the project template. Read
-[`docs/`](docs/README.md) for what is planned.
+**Status: foundation.** The app shows an empty build plate, and can add boxes and undo. It can't open
+files yet. Read [`docs/`](docs/README.md) for what is planned.
 
 ## Build
 
-Needs CMake 3.25 or later, Ninja, a C++20 compiler (Visual Studio 2022, Xcode or GCC 13), and Qt
-6.8 or later with the **Qt Multimedia** and **Qt Shader Tools** modules. Tell CMake where Qt is, for
-example:
+Needs CMake 3.28 or later, Ninja, a C++20 compiler (Visual Studio 2022, Xcode or GCC 13), and Qt
+6.8 or later with the **Qt Shader Tools** module. The other libraries are downloaded while
+configuring. Tell CMake where Qt is, for example:
 
 ```bash
 export CMAKE_PREFIX_PATH=~/Qt/6.8.3/gcc_64

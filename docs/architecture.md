@@ -12,6 +12,7 @@ src/
 │   ├── geometry/    # shared base: meshes, neighbors, checks, primitives, booleans, picking
 │   ├── mesh_ops/    # one independent module for each mesh operation
 │   ├── document/    # objects, plates, undo
+│   ├── view/        # the camera
 │   ├── input/       # actions, and which input starts them
 │   ├── profile/     # the user's settings, as one XML file
 │   └── io/          # 3MF, Bambu projects, zip and XML
@@ -35,7 +36,7 @@ worker → platform, sdk, core/geometry
 ```
 
 **Difference from the standard:** it says that `core/` uses only the standard library. Here it also
-uses small portable libraries without Qt: Manifold, meshoptimizer, libzip, Expat, pugixml and
+uses small portable libraries without Qt: Manifold, meshoptimizer, miniz, Expat, pugixml and
 nlohmann/json. The aim is the same: `core/` builds and is tested without Qt or a window. None of
 their types appear in our public headers.
 
@@ -59,8 +60,9 @@ Document
 - **Meshes never change.** An edit makes a new mesh, and the part points to it. Copies, undo and
   background work can then share meshes safely. This is the case for `std::shared_ptr<const Mesh>`,
   as the C++ standard asks us to explain.
-- Vertices and triangles are stored in blocks, and a new mesh shares the blocks that didn't change.
-  Small edits to a large mesh then use little undo memory.
+- Vertices and triangles are to be stored in blocks, so that a new mesh shares the blocks that
+  didn't change, and small edits to a large mesh use little undo memory. This comes with mesh
+  editing (M5). Until then each mesh has one list of each.
 - **IDs** are ours, and stay the same for the life of the document. 3MF and Bambu numbers are worked
   out while saving.
 - **Transforms** use `double`. Meshes use `float` for positions, because the graphics card needs
@@ -70,8 +72,9 @@ Document
 
 ## Changing the document
 
-Every change is a **command** with a name for the undo menu, a way to apply it and a way to reverse
-it. Only the main thread applies commands. Because meshes are shared, most undo steps hold a few
+Every change is a **command**: a new scene, with a name for the undo menu. Only the main thread
+applies commands. An undo step is the whole scene from before, not instructions for reversing the
+change, so undoing can't go wrong. It is small, because meshes are shared and a scene is mostly
 pointers.
 
 A slow operation goes like this:
@@ -193,7 +196,7 @@ standard asks.
 | Manifold | 4.0.0 | Apache-2.0 | Booleans | Statically |
 | oneTBB* | | Apache-2.0 | Speeds up Manifold | Either |
 | meshoptimizer | 1.3 | MIT | Simplify, drawing order | Statically |
-| libzip | 1.12.1 | BSD | Packages | Statically |
+| miniz | 3.1.2 | MIT | Packages | Statically |
 | Expat* | | MIT | Streaming XML | Statically |
 | pugixml | 1.16 | MIT | Small XML files, user profile | Statically |
 | nlohmann/json* | | MIT | Bambu settings, plugin manifests, `update.json` | Header only |
@@ -208,8 +211,8 @@ standard asks.
 **Considered and not used:** Qt Quick 3D (GPL), CGAL (its mesh boolean packages are GPL*), and code
 from any slicer (AGPL).
 
-Manifold 4.0.0 is a new major version. Compare it with the last 3.x release in M0 before
-settling, including how each cancels and reports progress, which AR13 depends on.
+Manifold 4.0.0 is a new major version. It was compared with 3.5.5, and is the one to use; see
+[the results](roadmap.md#results).
 
 ## Testing
 

@@ -1,11 +1,9 @@
 #include <QCommandLineParser>
-#include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
-#include <QUrl>
 #include <chrono>
 #include <iostream>
 
@@ -51,15 +49,22 @@ int main(int argc, char** argv) {
   parser.addVersionOption();
   const QCommandLineOption self_check("self-check", "Start, draw one frame and exit.");
   parser.addOption(self_check);
-  parser.addPositionalArgument("file", "Media file to play.", "[file]");
+  const QCommandLineOption benchmark(
+      "benchmark", "Measure how fast a sphere with this many triangles is drawn.", "triangles");
+  parser.addOption(benchmark);
   parser.process(app);
 
   QQmlApplicationEngine engine;
-  const QStringList files = parser.positionalArguments();
-  if (!files.isEmpty()) {
-    engine.setInitialProperties(
-        {{"initialFile",
-          QUrl::fromUserInput(files.constFirst(), QDir::currentPath(), QUrl::AssumeLocalFile)}});
+  if (parser.isSet(benchmark)) {
+    bool valid = false;
+    const int triangles = parser.value(benchmark).toInt(&valid);
+    if (!valid || triangles < 100 || triangles > 100'000'000) {
+      std::cerr << "--benchmark needs a number from 100 to 100000000\n";
+      return 2;
+    }
+    // Otherwise the screen's refresh rate would hide how fast it really is.
+    qputenv("QSG_NO_VSYNC", "1");
+    engine.setInitialProperties({{"benchmarkTriangles", triangles}});
   }
   engine.loadFromModule("App", "Main");
   if (engine.rootObjects().isEmpty()) {

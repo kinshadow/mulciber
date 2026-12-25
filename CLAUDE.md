@@ -14,21 +14,23 @@ which platforms it has not been tried on; the workflow in `.github/` covers all 
 
 ## Layout
 
-- `src/core/`: plain C++ with no Qt; most logic and most tests belong here
-- `src/ui/`: QML screens, shaders, and the thin C++ types that connect them to `core/`
+- `src/core/`: plain C++ with no Qt; most logic and most tests belong here. One library for each folder
+- `src/render/`: the viewport's drawing code and shaders; the only place that uses `QRhi`
+- `src/ui/`: QML screens, and the thin C++ types that connect them to `core/` and `render/`
 - `src/platform/`: the only place for operating-system code; create it when first needed
 - `src/main.cc`: startup only
-- `tests/`: `*_test.cc` for C++, `qml/tst_*.qml` for the UI
+- `tests/`: `core/*_test.cc` for C++, `qml/tst_*.qml` for the UI
+- `tools/`: small programs for experiments, not in the package
+- `cmake/Dependencies.cmake`: third-party libraries, each fixed to a release
 - `packaging/`: installer settings
 - `docs/requirements.md`: numbered requirements; read the section you are about to change
 - `docs/README.md`: list of the other specifications (formats, plugins, UI, architecture, roadmap)
 
-`docs/architecture.md` describes the planned layout. The code is still the template's example, to be
-replaced in M0.
+`docs/architecture.md` describes the planned layout. Create the other folders when first needed.
 
 ## Rules
 
-- No platform `#ifdef` outside `src/platform/`, no direct graphics API calls, no fixed paths.
+- No platform `#ifdef` outside `src/platform/`, no direct graphics API calls (only `QRhi`), no fixed paths.
 - One control style and one set of screens for all platforms.
 - QML shows state; decisions and calculations go in C++.
 - No code copied or translated from Bambu Studio or other slicers (AGPL), and no GPL libraries.

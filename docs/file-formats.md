@@ -22,7 +22,7 @@ lib3mf is the consortium's own library and has a suitable license. But when its 
 meets an attribute it doesn't know, it records a warning and drops the value. Bambu Studio stores
 painting in exactly such attributes. A project opened and saved through lib3mf would lose them.
 
-So Mulciber has its own reader and writer, built on libzip and Expat. lib3mf is used **in tests**,
+So Mulciber has its own reader and writer, built on miniz and Expat. lib3mf is used **in tests**,
 as an independent check that what we write is valid.
 
 ### Keeping what we don't understand

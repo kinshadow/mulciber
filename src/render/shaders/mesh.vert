@@ -1,0 +1,16 @@
+#version 440
+
+layout(location = 0) in vec3 position;
+
+layout(location = 0) out vec3 viewPosition;
+
+layout(std140, binding = 0) uniform Block {
+    mat4 clipFromModel;
+    mat4 viewFromModel;
+    vec4 color;
+};
+
+void main() {
+    viewPosition = (viewFromModel * vec4(position, 1.0)).xyz;
+    gl_Position = clipFromModel * vec4(position, 1.0);
+}

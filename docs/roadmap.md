@@ -32,6 +32,35 @@ Short experiments, before the code that depends on them:
 | S7 | M3 | How close are the memory estimates for Manifold and wrapping to what is measured? | Larger margin, or run those steps in the worker |
 | S8 | M1 | Can a trackpad and a mouse wheel be told apart on all three platforms? | Rely on the "Scrolling means" setting |
 
+### Results
+
+**S1: yes.** On a Windows computer with Intel integrated graphics, a sphere of 4,999,696 triangles
+turned at 95.5 frames per second at 2,200 × 1,334 pixels, and the slowest 1% of frames took 14.3 ms.
+PE4 asks for 30. This was one object in one color, so measure again when there are many objects,
+painting and highlighted edges. To repeat it, run the release build with
+`mulciber --benchmark 5000000`.
+
+**S2: yes.** `rewrite_project` (in `tools/`) moved one object in a sample project that comes with
+Bambu Studio, and copied every other part as it is. Bambu Studio opened the copy without a warning,
+and the print settings appeared to be there. The sample has no painting and only small meshes, so
+the test set for BA3 and BA4 must include larger, painted projects.
+
+**S3: yes, use 4.0.0.** Measured on Linux with 4 processor cores, without oneTBB:
+
+| | 3.5.5 | 4.0.0 |
+|---|---|---|
+| Subtract a sphere from another, 100,000 triangles each (PE5 allows 1 second) | 0.26 s | 0.26 s |
+| Triangles left after subtracting a copy moved by 0.000001 mm (ideally none) | 17,104 | 1,122 |
+| Merge six spheres of 2 million triangles each | 16 s | 19 s |
+| Time to stop that merge when canceled, one try | 0.9 s | 2.0 s |
+
+- Both stayed solid for faces that lie on each other, nearly identical spheres, long chains of cuts
+  and very thin sheets. `tests/core/boolean_test.cc` keeps checking 4.0.0.
+- Every new triangle names the triangle it came from, and the tests check that it lies in the same
+  plane.
+- Progress stayed at 0 for the first 0.3 seconds of the large merge. What it shows later wasn't
+  looked at, so check this before building the progress bar for AR13.
+
 ## Risks
 
 | Risk | Likely | Harm | Answer |

@@ -1,34 +1,79 @@
-# Plain C++ with no Qt, so that it can be tested and reused anywhere.
-add_library(mulciber_core STATIC core/duration.cc)
-target_include_directories(mulciber_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-set_project_warnings(mulciber_core)
+# core/: plain C++ with no Qt. One library for each folder, so that CMake enforces which may use
+# which.
+function(add_core_library name)
+  add_library(${name} STATIC ${ARGN})
+  target_include_directories(${name} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  set_project_warnings(${name})
+endfunction()
 
-# The user interface: QML files, and the C++ types that they use.
+add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/mesh.cc
+                 core/geometry/primitives.cc core/geometry/vector.cc)
+target_link_libraries(mulciber_geometry PRIVATE manifold)
+
+add_core_library(mulciber_document core/document/document.cc)
+target_link_libraries(mulciber_document PUBLIC mulciber_geometry)
+
+add_core_library(mulciber_view core/view/camera.cc)
+target_link_libraries(mulciber_view PUBLIC mulciber_geometry)
+
+add_core_library(mulciber_io core/io/package.cc)
+target_link_libraries(mulciber_io PRIVATE miniz)
+
+# render/: the only place that uses QRhi.
+qt_add_library(mulciber_render STATIC render/viewport_renderer.cc render/viewport_renderer.h)
+target_include_directories(mulciber_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(
+  mulciber_render
+  PUBLIC mulciber_document mulciber_view Qt6::Quick
+  PRIVATE Qt6::GuiPrivate)
+set_project_warnings(mulciber_render)
+
+# Compiled at build time for Direct3D, Metal, Vulkan and OpenGL. These OpenGL versions are the oldest
+# that have dFdx() without an extension.
+qt_add_shaders(
+  mulciber_render
+  mulciber_shaders
+  GLSL
+  "300es,130,150"
+  PREFIX
+  /shaders
+  BASE
+  render/shaders
+  FILES
+  render/shaders/line.frag
+  render/shaders/line.vert
+  render/shaders/mesh.frag
+  render/shaders/mesh.vert)
+
+# ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_SOURCES ui/formatter.cc ui/formatter.h)
+set(UI_SOURCES
+    ui/document_model.cc
+    ui/document_model.h
+    ui/viewport.cc
+    ui/viewport.h
+    ui/viewport_benchmark.cc
+    ui/viewport_benchmark.h)
 qt_add_qml_module(
   mulciber_ui
   URI App
+  DEPENDENCIES QtQuick
   OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/App
-  QML_FILES ui/GraphicsView.qml ui/Main.qml ui/MediaView.qml
+  QML_FILES ui/Main.qml
   SOURCES ${UI_SOURCES})
-target_link_libraries(mulciber_ui PUBLIC mulciber_core Qt6::Multimedia Qt6::Quick)
+target_link_libraries(mulciber_ui PUBLIC mulciber_document mulciber_render Qt6::Quick)
 target_include_directories(mulciber_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 
 # Our own files get our warnings. The code that Qt generates for this target does not.
 set_source_files_properties(
-  ${UI_SOURCES} PROPERTIES COMPILE_OPTIONS "$<TARGET_PROPERTY:mulciber_core,COMPILE_OPTIONS>")
-
-# Compiled at build time for Direct3D, Metal, Vulkan and OpenGL.
-qt_add_shaders(mulciber_ui mulciber_shaders PREFIX /shaders BASE ui/shaders FILES
-               ui/shaders/wave.frag)
+  ${UI_SOURCES} PROPERTIES COMPILE_OPTIONS
+                           "$<TARGET_PROPERTY:mulciber_geometry,COMPILE_OPTIONS>")
 
 qt_add_executable(mulciber_desktop main.cc)
-target_link_libraries(mulciber_desktop PRIVATE mulciber_ui mulciber_uiplugin
-                                                  Qt6::QuickControls2)
+target_link_libraries(mulciber_desktop PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickControls2)
 target_compile_definitions(mulciber_desktop PRIVATE APP_VERSION="${PROJECT_VERSION}")
 set_source_files_properties(
-  main.cc PROPERTIES COMPILE_OPTIONS "$<TARGET_PROPERTY:mulciber_core,COMPILE_OPTIONS>")
+  main.cc PROPERTIES COMPILE_OPTIONS "$<TARGET_PROPERTY:mulciber_geometry,COMPILE_OPTIONS>")
 set_target_properties(
   mulciber_desktop
   PROPERTIES OUTPUT_NAME mulciber

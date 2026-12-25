@@ -1,9 +1,14 @@
 ---
+# Turned off, because they report code that isn't ours, in places where NOLINT can't be written:
+# macro-parentheses finds a definition that Manifold sets on the command line, and NewDelete doesn't
+# understand QPointer. The sanitizers find what the second one is for.
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
+  -bugprone-macro-parentheses,
   clang-analyzer-*,
+  -clang-analyzer-cplusplus.NewDelete,
   google-*,
   misc-const-correctness,
   misc-unused-parameters,
@@ -13,6 +18,7 @@ Checks: >
   modernize-make-unique,
   modernize-make-shared,
   performance-*,
+  -performance-enum-size,
   readability-braces-around-statements,
   readability-container-size-empty,
   readability-identifier-naming

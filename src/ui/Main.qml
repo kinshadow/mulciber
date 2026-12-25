@@ -1,56 +1,77 @@
-import QtCore
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Layouts
 
 ApplicationWindow {
     id: window
 
-    property url initialFile
+    // If more than 0, measures the drawing speed with this many triangles.
+    property int benchmarkTriangles: 0
 
     // Read by --self-check.
-    readonly property alias graphicsApi: graphicsLabel.api
+    readonly property alias graphicsApi: status.api
 
-    function openFile(file: url) {
-        tabs.currentIndex = 1;
-        mediaView.source = file;
-        mediaView.player.play();
-    }
+    // False if there is no graphics driver. Qt Quick then draws without one, but the viewport can't.
+    readonly property alias viewportAvailable: status.hasDriver
 
-    width: 900
-    height: 600
-    minimumWidth: 640
-    minimumHeight: 400
+    width: 1100
+    height: 750
+    minimumWidth: 960
+    minimumHeight: 600
     visible: true
     title: Application.displayName
 
     Component.onCompleted: {
-        if (initialFile.toString() !== "")
-            openFile(initialFile);
+        if (benchmarkTriangles > 0) {
+            documentModel.addTestSphere(benchmarkTriangles);
+            viewport.zoomToFit();
+            benchmark.start(viewport);
+        }
     }
 
-    Settings {
-        category: "window"
-        property alias width: window.width
-        property alias height: window.height
-        property alias volume: mediaView.volume
+    DocumentModel {
+        id: documentModel
     }
 
-    FileDialog {
-        id: openDialog
+    ViewportBenchmark {
+        id: benchmark
+    }
 
-        currentFolder: StandardPaths.writableLocation(StandardPaths.MoviesLocation)
-        nameFilters: [qsTr("Media files (*.webm *.mkv *.mp4 *.mov *.ogg *.opus *.flac *.mp3 *.wav)"), qsTr("All files (*)")]
-        onAccepted: window.openFile(selectedFile)
+    SystemPalette {
+        id: systemPalette
     }
 
     Action {
-        id: openAction
+        id: addBoxAction
 
-        text: qsTr("&Open…")
-        shortcut: StandardKey.Open
-        onTriggered: openDialog.open()
+        text: qsTr("&Box")
+        onTriggered: documentModel.addBox()
+    }
+
+    Action {
+        id: undoAction
+
+        text: documentModel.undoName === "" ? qsTr("&Undo") : qsTr("&Undo %1").arg(documentModel.undoName)
+        shortcut: StandardKey.Undo
+        enabled: documentModel.undoName !== ""
+        onTriggered: documentModel.undo()
+    }
+
+    Action {
+        id: redoAction
+
+        text: documentModel.redoName === "" ? qsTr("&Redo") : qsTr("&Redo %1").arg(documentModel.redoName)
+        shortcut: StandardKey.Redo
+        enabled: documentModel.redoName !== ""
+        onTriggered: documentModel.redo()
+    }
+
+    Action {
+        id: zoomToFitAction
+
+        text: qsTr("&Zoom to Fit")
+        enabled: window.viewportAvailable
+        onTriggered: viewport.zoomToFit()
     }
 
     Action {
@@ -61,26 +82,31 @@ ApplicationWindow {
         onTriggered: Qt.quit()
     }
 
-    Action {
-        id: fullScreenAction
-
-        text: qsTr("&Full Screen")
-        shortcut: StandardKey.FullScreen
-        checkable: true
-        checked: window.visibility === Window.FullScreen
-        onTriggered: window.visibility === Window.FullScreen ? window.showNormal() : window.showFullScreen()
-    }
-
     menuBar: MenuBar {
         Menu {
             title: qsTr("&File")
 
             MenuItem {
-                action: openAction
-            }
-            MenuSeparator {}
-            MenuItem {
                 action: quitAction
+            }
+        }
+
+        Menu {
+            title: qsTr("&Edit")
+
+            MenuItem {
+                action: undoAction
+            }
+            MenuItem {
+                action: redoAction
+            }
+        }
+
+        Menu {
+            title: qsTr("&Insert")
+
+            MenuItem {
+                action: addBoxAction
             }
         }
 
@@ -88,63 +114,108 @@ ApplicationWindow {
             title: qsTr("&View")
 
             MenuItem {
-                action: fullScreenAction
+                action: zoomToFitAction
             }
         }
     }
 
-    header: TabBar {
-        id: tabs
+    header: ToolBar {
+        RowLayout {
+            anchors.fill: parent
 
-        TabButton {
-            text: qsTr("Graphics")
-        }
-        TabButton {
-            text: qsTr("Media")
+            ToolButton {
+                objectName: "addBoxButton"
+                action: addBoxAction
+            }
+            ToolButton {
+                action: zoomToFitAction
+            }
+            Item {
+                Layout.fillWidth: true
+            }
+            ToolButton {
+                objectName: "undoButton"
+                action: undoAction
+                // The menu names the step. Here the width shouldn't change with it.
+                text: qsTr("Undo")
+            }
+            ToolButton {
+                action: redoAction
+                text: qsTr("Redo")
+            }
         }
     }
 
     footer: ToolBar {
-        // Useful when a problem appears on only one platform.
-        Label {
-            id: graphicsLabel
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
 
-            readonly property string api: {
-                switch (GraphicsInfo.api) {
-                case GraphicsInfo.Software:
-                    return qsTr("Software");
-                case GraphicsInfo.OpenGL:
-                    return "OpenGL";
-                case GraphicsInfo.Direct3D11:
-                    return "Direct3D 11";
-                case GraphicsInfo.Direct3D12:
-                    return "Direct3D 12";
-                case GraphicsInfo.Vulkan:
-                    return "Vulkan";
-                case GraphicsInfo.Metal:
-                    return "Metal";
-                default:
-                    return qsTr("Unknown");
+            Label {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: {
+                    if (benchmark.report !== "")
+                        return benchmark.report;
+                    if (window.benchmarkTriangles > 0)
+                        return qsTr("Measuring…");
+                    return qsTr("Objects: %1 · Triangles: %2").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0));
                 }
             }
 
-            anchors.fill: parent
-            anchors.leftMargin: 12
-            verticalAlignment: Text.AlignVCenter
-            text: qsTr("Graphics: %1").arg(api)
+            // Useful when a problem appears on only one platform.
+            Label {
+                id: status
+
+                // Asked for here, because the window itself has no GraphicsInfo.
+                readonly property bool hasDriver: GraphicsInfo.api !== GraphicsInfo.Software
+                readonly property string api: {
+                    switch (GraphicsInfo.api) {
+                    case GraphicsInfo.Software:
+                        return qsTr("Software");
+                    case GraphicsInfo.OpenGL:
+                        return "OpenGL";
+                    case GraphicsInfo.Direct3D11:
+                        return "Direct3D 11";
+                    case GraphicsInfo.Direct3D12:
+                        return "Direct3D 12";
+                    case GraphicsInfo.Vulkan:
+                        return "Vulkan";
+                    case GraphicsInfo.Metal:
+                        return "Metal";
+                    default:
+                        return qsTr("Unknown");
+                    }
+                }
+
+                text: qsTr("Graphics: %1").arg(api)
+            }
         }
     }
 
-    StackLayout {
+    Viewport {
+        id: viewport
+
+        objectName: "viewport"
         anchors.fill: parent
-        currentIndex: tabs.currentIndex
+        visible: window.viewportAvailable
+        document: documentModel
+        backgroundColor: systemPalette.window
+        gridColor: Qt.alpha(systemPalette.windowText, 0.35)
+        objectColor: "#e08a3c"
 
-        GraphicsView {}
+        Accessible.role: Accessible.Graphic
+        Accessible.name: qsTr("3D view")
+    }
 
-        MediaView {
-            id: mediaView
-
-            onOpenRequested: openDialog.open()
-        }
+    Label {
+        anchors.fill: parent
+        anchors.margins: 24
+        visible: !window.viewportAvailable
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        wrapMode: Text.Wrap
+        text: qsTr("The 3D view needs a graphics driver, and none is available.")
     }
 }
