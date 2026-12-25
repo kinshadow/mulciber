@@ -1,0 +1,37 @@
+# Decisions
+
+Newest last. When one changes, add a new entry and mark the old one as replaced.
+
+| | Decision | Decided by | Why | Instead of |
+|---|---|---|---|---|
+| D1 | Qt 6.8 or later with QML and C++20, from the `desktop` template | Project standards | One source for three platforms | |
+| D2 | Name `mulciber`, app ID `io.github.kinshadow.mulciber` | Owner | The app ID can't change after release | |
+| D3 | Apache License 2.0 | Owner | Permissive, with patent terms. Rules out GPL and AGPL code | MIT; GPL-3.0; closed source |
+| D4 | Native plugins through a C interface, plus Python | Owner | Any compiler, and lasts across versions; scripts are easy to write | Qt plugins; native only |
+| D5 | Plugins run in a separate program | Proposed | A bad file or plugin can't lose the user's work. Costs some speed and complexity | In the app, which is simpler |
+| D6 | 3MF is the native format, with no private one | Proposed | Goes to the slicer without exporting | Own format plus export |
+| D7 | Own 3MF reader and writer | Proposed | lib3mf drops Bambu's painting attributes | lib3mf |
+| D8 | Keep the original package and rewrite only what changed | Proposed | The only way to keep what we don't know | Rebuild the file from our model |
+| D9 | Manifold for booleans | Proposed | Guarantees solids; permissive | CGAL (GPL); Open CASCADE (not made for meshes) |
+| D10 | Draw with `QQuickRhiItem` | Proposed | Portable, and LGPL | Qt Quick 3D (GPL); a separate engine |
+| D11 | Not parametric CAD; primitives stay adjustable until edited | Proposed | Keeps it as simple as 3D Builder | Feature history |
+| D12 | Windows released first; all three built from the start | Owner; standards | Finds portability faults while they are small | Port later |
+| D13 | No audio or video; Qt Multimedia removed | Proposed | Not needed; smaller package | |
+| D14 | An advanced mesh editing mode, with repair modeled on Netfabb | Owner | Scans and broken downloads need more than one-click repair | Whole-object tools only |
+| D15 | Each mesh operation is an independent module | Owner | Changing one must not affect the others | One mesh editing library |
+| D16 | Only this mode may leave a part broken between steps | Proposed | Repair by hand is impossible otherwise | Requiring a solid after every step |
+| D17 | Operations report where triangles came from, and one place carries over colors and painting | Proposed | Otherwise every module would repeat those rules | Each module handles them |
+| D18 | Repairs can be canceled, limited in memory, and watched on the model | Owner | Large broken meshes take long and use much memory | |
+| D19 | The memory limit is kept by the operations themselves, and is an estimate inside libraries | Owner | Works the same on all three platforms, and needs no copying | A separate process with a hard limit from the operating system, which macOS supports poorly* |
+| D20 | Holes are highlighted as soon as a file is opened | Owner | The user should know before printing | Only when asked, or only in mesh editing mode |
+| D21 | Every mouse, trackpad and keyboard input can be changed by the user | Owner | People come from different programs, and need different things | Presets only |
+| D22 | 3D mice, touchscreens and shadows wait until after 1.0 | Owner | Keeps 1.0 smaller | |
+| D23 | All user configuration in one XML profile, whose place can be set with `MULCIBER_PROFILE` | Owner | Portable between computers and systems | Qt's settings, which use the registry on Windows |
+| D24 | An installer on Windows, made with Inno Setup | Owner; tool proposed | Installs without administrator rights, supported by CPack, free to use | WiX (fee for some users); MSIX; NSIS |
+| D25 | The app updates itself from GitHub releases, if the user agrees. This replaces the rule of never using the network | Owner; asking first proposed | Users stay current without looking for new versions | Manual downloads only |
+| D26 | Updates have our own signature, made with a key kept off GitHub | Proposed | A stolen GitHub account can't push software to every user | Trusting HTTPS and GitHub alone |
+| D27 | Private source repository, with a separate public one for releases | Owner | The source stays private, and updates still work without a token | One public repository |
+
+\* From memory; check before relying on it.
+
+"Proposed" means chosen while writing these documents, and open to change until M0 starts.

@@ -1,0 +1,208 @@
+# File formats
+
+## 3MF
+
+3MF is Mulciber's own format as well as an exchange format. It is a zip package of XML and other
+files. We read and write:
+
+| Specification | Read | Write |
+|---|---|---|
+| Core | Yes | Yes |
+| Production (objects in separate package parts) | Yes | When the source used it, or for a Bambu project |
+| Materials and properties | Base materials, color groups; textures from M6 | Base materials, color groups |
+| Beam lattice, slices, volumetric, boolean operations | Reported as unsupported | No |
+| Secure content (encrypted) | Refused, with a reason | No |
+
+If a file **requires** an extension that we don't support, we say so and don't open it, as the core
+specification demands.
+
+### Why not only lib3mf
+
+lib3mf is the consortium's own library and has a suitable license. But when its triangle reader
+meets an attribute it doesn't know, it records a warning and drops the value. Bambu Studio stores
+painting in exactly such attributes. A project opened and saved through lib3mf would lose them.
+
+So Mulciber has its own reader and writer, built on libzip and Expat. lib3mf is used **in tests**,
+as an independent check that what we write is valid.
+
+### Keeping what we don't understand
+
+The document holds on to the original package. On saving:
+
+1. A package part with no changes is copied without being read again (BA3).
+2. A known package part with changes is written again. Unknown elements and attributes that were
+   read with an object, part, build item or triangle are written back with it, if it still exists.
+3. An unknown package part is copied, with its relationships and content type.
+4. A package part that the edit made wrong is removed, by the rules below.
+
+### Data that Mulciber adds
+
+Primitive sizes and text settings (PR3, ME7) go in `Metadata/mulciber.json`, linked by a
+relationship with our own type. Each entry holds a hash of the mesh it describes. If another program
+has changed the mesh, the hash differs, and the entry is ignored. If another program removes the
+file, the model is still complete, but its primitives are plain meshes.
+
+## Bambu Studio projects
+
+A Bambu project is a valid 3MF file, plus settings and private attributes. The facts here come from
+reading the public Bambu Studio source on 24 December 2026 (`src/libslic3r/Format/bbs_3mf.cpp`,
+`TriangleSelector.cpp` and `src/slic3r/GUI/PartPlate.cpp`, `master` branch). There is no official
+specification, and any version may change them. **Confirm each against real files in M1.** That
+source is AGPL-3.0: use it to understand the format, and don't copy or translate it (LI5).
+
+### Recognizing one
+
+The `Application` metadata in `3D/3dmodel.model` starts with `BambuStudio-`, followed by the
+version. Forks such as OrcaSlicer use a similar layout. We treat them the same way where the files
+match, but only Bambu Studio is tested for 1.0.
+
+**This value must be kept when saving.** Without it, Bambu Studio treats the file as coming from
+another program and ignores the project's settings. Mulciber records its own name in a separate,
+namespaced metadata entry. A new document that was never a Bambu project says `Mulciber-<version>`.
+
+### Contents
+
+| Package part | Holds | Mulciber |
+|---|---|---|
+| `3D/3dmodel.model` | Objects, build items, metadata | Reads and writes |
+| `3D/Objects/*.model` | Meshes, one file per object, with the Production extension | Reads and writes |
+| `Metadata/model_settings.config` (XML) | Names, part roles, filament per object and part, plates and what is on them | Reads and writes; keeps unknown keys |
+| `Metadata/project_settings.config` (JSON) | Every print setting. Includes `filament_colour` and the bed's shape | Reads a few keys; keeps |
+| `Metadata/process_settings_*`, `filament_settings_*`, `machine_settings_*` | Presets stored in the project | Keeps |
+| `Metadata/layer_heights_profile.txt`, `layer_config_ranges.xml`, `brim_ear_points.txt` | Settings by height or position, **by object number** | Renumbers; see below |
+| `Metadata/custom_gcode_per_layer.xml` | Pauses and color changes, by plate | Keeps |
+| `Metadata/cut_information.xml` | Links between the halves of a cut object | Keeps, or removes the entry of an object whose shape changed |
+| `Metadata/assembly_*.json` | Assembly view | Keeps |
+| `Metadata/plate_N.gcode`, `.md5`, `plate_N.json`, `slice_info.config` | Slicing results | Removes when out of date |
+| `Metadata/plate_N.png`, `top_N.png`, `pick_N.png` | Pictures of plates | Draws `plate_N` again; removes the others when out of date |
+| `Auxiliaries/` | The author's pictures and documents | Keeps |
+
+### Objects and parts
+
+- A top-level object has components, and each one refers to a mesh object, often in another package
+  part through `p:path`. A component's transform places the part in the object, and a build item's
+  transform places the object in the world.
+- `model_settings.config` describes the same objects and parts by ID. The role is in the part's
+  `subtype`:
+
+| `subtype` | Role in Mulciber | Shown as |
+|---|---|---|
+| `normal_part` | Normal | Solid |
+| `negative_part` | Negative (hole) | See-through, with an outline |
+| `modifier_part` | Modifier | See-through |
+| `support_blocker`, `support_enforcer` | Support blocker or enforcer | See-through |
+
+- The `extruder` key gives the filament, counting from 1. A part without one uses its object's.
+- Settings that apply to one object or part are other keys in the same place. They are kept, and
+  copied when an object is duplicated or split.
+- Several package parts refer to an object by its **place in the list**, counting from 1. Deleting,
+  adding or reordering objects must update these, or a setting moves to the wrong object. This is
+  the easiest way to damage a project without noticing, so it has its own tests.
+
+### Plates
+
+All plates share one world space, side by side. The build item's transform includes the plate's
+position. With plates of width *w* and depth *d*, and *n* plates in total:
+
+- columns = the square root of *n*, rounded up
+- plate *i*, counting from 0, is at column *i* mod columns and row *i* div columns
+- its origin is at (column × 1.2 *w*, −row × 1.2 *d*)
+
+So adding or removing a plate can change the number of columns, and move every object on the others.
+Positions are kept relative to the plate in the document, and turned into world positions when
+reading and writing.
+
+### Painting
+
+Painting is stored on each `<triangle>`, in attributes without a namespace:
+
+| Attribute | Meaning |
+|---|---|
+| `paint_color` | Filament |
+| `paint_supports` | Support enforced or blocked |
+| `paint_seam` | Seam preferred or avoided |
+| `paint_fuzzy_skin` | Fuzzy skin |
+| `face_property` | Other face data; kept but not read |
+
+The value is a string of hexadecimal digits, **read from right to left**, that describes a tree.
+Each digit is four bits. The low two bits say how many of the triangle's sides are split (0 to 3).
+
+- **Not split:** the high two bits are the state, 0, 1 or 2. If they are 3, the state is 3 plus the
+  next digit, and a next digit of 15 means to add the one after it as well.
+- **Split:** the high two bits say which side is special. The smaller triangles follow, last one
+  first.
+
+State 0 means not painted. For color, state *k* is filament *k*. For supports and seams, 1 is
+enforced and 2 is blocked. So a triangle painted entirely with filament 1 is `4`, with filament 2 is
+`8`, and with filament 3 is `0C`.
+
+What happens to painting when the shape changes:
+
+| Edit | Painting |
+|---|---|
+| Move, rotate, scale, change filament | Unchanged |
+| Mirror | Order of corners changes, so the tree is written again to match |
+| Move vertices, smooth, flatten | Unchanged, since the triangles are the same |
+| Extract, delete, stitch, fill holes | Triangles that remain keep theirs. New ones have none |
+| Subdivide, resolve intersections | As for booleans |
+| Boolean, split | Triangles that weren't cut keep theirs. Pieces of a cut triangle get the state that covers most of the piece. New surfaces inside a cut have none |
+| Simplify, remesh, hollow, wrap | Copied from the nearest point on the old surface |
+
+Pieces of cut triangles, and anything copied, are approximate, so the save report mentions them
+(BA7).
+
+### Results of slicing
+
+If a plate's contents changed in any way, including position, its G-code, checksum, `plate_N.json`,
+and its entry in `slice_info.config` and in the plate's metadata are removed. Other plates keep
+theirs. A change to the filament list affects every plate.
+
+### Test set
+
+`tests/data/bambu/` holds small projects that we made ourselves, so they can be published:
+
+- one plate and one object; several plates; the same object several times
+- parts with each role; several filaments; color painting that splits triangles
+- support, seam and fuzzy-skin painting; layer height profile and modifier by height
+- a cut object with connectors; text and SVG shapes; sliced and not sliced
+- file names and object names in other scripts
+
+Each is saved from the oldest supported version and the newest. Projects from other people are
+tested only on the developer's computer.
+
+## Other formats
+
+**1.0** marks what IO1 requires. All are plugins, and all use the public interface (PL2).
+
+| Format | Extensions | Import | Export | Library | Notes |
+|---|---|---|---|---|---|
+| STL | `.stl` | 1.0, M1 | 1.0, M2 | Own | Binary and text. No unit or color; joins identical corners |
+| Wavefront OBJ | `.obj`, `.mtl` | 1.0, M1 | 1.0, M2 | tinyobjloader | Polygons, material and vertex colors. No unit |
+| COLLADA | `.dae` | 1.0, M3 | No | Assimp | Reads the unit and which way is up |
+| PLY | `.ply` | 1.0, M3 | 1.0, M3 | Assimp | Common for scans; vertex colors |
+| glTF 2.0 | `.gltf`, `.glb` | 1.0, M3 | 1.0, M3 | Assimp | Meters, Y-up |
+| OFF | `.off` | 1.0, M3 | No | Assimp | |
+| 3D Studio | `.3ds` | 1.0, M3 | No | Assimp | |
+| FBX | `.fbx` | 1.0, M3 | No | Assimp | Geometry only |
+| STEP | `.step`, `.stp` | 1.0, M6 | No | Open CASCADE | Exact surfaces become triangles, with a chosen precision |
+| SVG | `.svg` | 1.0, M4 | No | Qt SVG or own | Shapes are given a height; belongs to ME5 |
+| AMF | `.amf` | Later | No | Own | Replaced by 3MF, but still found |
+| IGES | `.igs`, `.iges` | Later | No | Open CASCADE | Comes at little cost with STEP |
+| VRML, X3D | `.wrl`, `.x3d` | Later | No | Assimp | VRML must be turned on when building Assimp |
+| USD | `.usdz` | Later | No | Assimp | Support in Assimp must be turned on and is young |
+| Blender | `.blend` | No | No | | Assimp has deprecated it. Export from Blender instead |
+| SolidWorks, Fusion and other CAD files | | No | No | | Need paid libraries. Use STEP |
+
+Assimp also claims `.stp`, but STEP files from CAD programs hold exact surfaces, which need a CAD
+kernel. That is why STEP has a separate, larger plugin.
+
+### Rules for every importer
+
+- **Units:** use the file's. If there are none, assume millimeters, and ask if the largest side is
+  under 1 mm or over 2 m (IO3).
+- **Up:** convert to Z-up (IO4).
+- **Structure:** keep names, and separate objects. Use shared meshes for copies.
+- **Ignore, but report:** animation, bones, cameras, lights.
+- **Polygons** become triangles. Points and lines are skipped and reported.
+- **Not a solid:** import it anyway, and mark it (RE2).
+- **Numbers:** read text with `std::from_chars`, never with functions that depend on the language.

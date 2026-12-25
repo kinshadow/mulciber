@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "C++: lint",
+      "type": "shell",
+      "command": "cmake --preset debug && cmake --build --preset debug --target lint",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": { "base": "$gcc", "fileLocation": ["autoDetect", "${workspaceFolder}"] }
+    },
+    {
+      "label": "C++: check formatting",
+      "type": "shell",
+      "command": "cmake --preset debug && cmake --build --preset debug --target format-check",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": { "base": "$gcc", "fileLocation": ["autoDetect", "${workspaceFolder}"] }
+    }
+  ]
+}

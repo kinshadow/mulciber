@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=mulciber
+Exec=mulciber %f
+Categories=AudioVideo;
+Terminal=false

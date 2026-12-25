@@ -1,1 +1,57 @@
 # mulciber
+
+A 3D model viewer and editor for people who 3D print. It offers the simple solid editing of
+Microsoft 3D Builder (primitives, merge, subtract, intersect, split, emboss), and opens and saves
+Bambu Studio 3MF projects without losing their plates, filaments, painting or print settings. Import
+plugins add other formats. Windows is released first; macOS and Linux are built and tested from the
+start.
+
+**Status: specification.** The code is still the starter example from the project template. Read
+[`docs/`](docs/README.md) for what is planned.
+
+## Build
+
+Needs CMake 3.25 or later, Ninja, a C++20 compiler (Visual Studio 2022, Xcode or GCC 13), and Qt
+6.8 or later with the **Qt Multimedia** and **Qt Shader Tools** modules. Tell CMake where Qt is, for
+example:
+
+```bash
+export CMAKE_PREFIX_PATH=~/Qt/6.8.3/gcc_64
+```
+
+On Windows, set the same variable to a path such as `C:\Qt\6.8.3\msvc2022_64`, and work in the "x64
+Native Tools" command prompt.
+
+```bash
+cmake --preset debug
+```
+
+```bash
+cmake --build --preset debug
+```
+
+```bash
+ctest --preset debug
+```
+
+## Package
+
+Builds a `.zip`, `.dmg` or `.tar.gz` for the system it runs on, with Qt included:
+
+```bash
+cmake --preset release
+```
+
+```bash
+cmake --build --preset release
+```
+
+```bash
+cpack --preset release
+```
+
+See [`docs/requirements.md`](docs/requirements.md) for what must work on every platform.
+
+## License
+
+Apache License 2.0. See [`LICENSE`](LICENSE).

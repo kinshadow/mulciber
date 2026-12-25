@@ -1,0 +1,286 @@
+# Mesh editing mode
+
+The normal tools work on whole objects and always give a solid. Mesh editing mode is for when that
+isn't enough: a scan with loose fragments, a broken download, one bad corner. It works on the
+triangles of one part at a time.
+
+It is modeled on the repair features of Autodesk Netfabb. Autodesk's help pages describe its
+stitching, hole closing, removal of double, degenerate and self-intersecting triangles, surface
+wrapping, shell list and repair scripts. The rest of this design is our own.
+
+Requirements: AE (editing), AR (advanced repair) and MO (modules) in
+[`requirements.md`](requirements.md#mesh-editing-mode).
+
+## The mode
+
+| | Normal tools | Mesh editing mode |
+|---|---|---|
+| Works on | Objects and parts | Shells, triangles, edges and vertices of one part |
+| Result | Always a solid (BO2) | May be broken between steps |
+| Where | Edit tab | **Edit mesh** button, or double-click a part |
+
+- **Entering:** other objects are dimmed. If the part has copies, the app asks whether to change all
+  of them or make this one separate. A primitive or text becomes a plain mesh at the first change,
+  and the app says so first.
+- **During:** each action is one undo step. A panel counts faults and updates after each action.
+  Faults are shown, but never block the next action.
+- **Leaving:** the part is checked. If it isn't a solid, the choices are **Repair**, **Keep as it
+  is** (marked as faulty, as in RE2) and **Go back to editing**. Undo still works, step by step,
+  afterwards.
+
+## Selecting
+
+Four kinds, switched with the keys 1 to 4 while in the mode: vertex, edge, triangle, shell.
+
+| Way | Selects |
+|---|---|
+| Click, Ctrl+click, box, lasso, brush | What is under the pointer. A switch includes hidden ones behind |
+| Flat region, smooth region | Neighbors up to a chosen angle |
+| Connected | The whole shell |
+| Edge loop | The outline of a hole, or a sharp edge |
+| Grow, shrink, invert | From the current selection |
+| By fault | Every hole edge, flipped, double, thin or intersecting triangle |
+| By size | Shells or triangles under a chosen size |
+| Convert | From one kind to another, such as triangles to their vertices |
+
+A selection can be saved under a name until the mode is left.
+
+## Operations
+
+Each row is one module (see below). **On** says what it accepts; "part" means everything.
+
+| Module | Does | On | Needs |
+|---|---|---|---|
+| `extract_shells` | Moves shells to a new object, or a new part of the same object | Shells | AE4 |
+| `extract_faces` | Same for any triangles, with a choice to close both sides | Triangles | AE5 |
+| `move_vertices` | Moves, rotates or scales vertices by handles or numbers, with optional soft falloff | Any | AE6 |
+| `align_vertices` | Flattens to a plane, or lines up on an axis | Any | AE7 |
+| `merge_vertices` | Joins vertices, at their middle or within a distance | Vertices | AE7 |
+| `delete` | Removes triangles, or vertices with their triangles | Any | AE7 |
+| `add_faces` | Makes a triangle, or a bridge between two edge loops | Vertices, edges | AE7 |
+| `subdivide` | Splits triangles or edges | Triangles, edges, part | AE7 |
+| `simplify` | Fewer triangles, to a count or a largest change in shape | Triangles, part | AE8, ME1 |
+| `smooth` | Moves vertices to even out the surface | Any, part | AE9, ME2 |
+| `remesh` | Even triangles of a chosen size, close to the old surface | Triangles, part | AE10 |
+| `stitch` | Joins open edges that nearly touch | Edges, part | AR2 |
+| `fill_holes` | Closes holes: flat, curved to match, or simple | Edges, part | AR3 |
+| `fix_facing` | Turns triangles so that all face out | Triangles, shells, part | AR4 |
+| `remove_faulty` | Removes double and zero-area triangles | Triangles, part | AR5 |
+| `split_shared` | Separates edges and vertices shared by too many triangles | Part | AR6 |
+| `resolve_intersections` | Cuts surfaces where they cross, and removes the inside | Shells, part | AR7 |
+| `remove_shells` | Removes small, hidden or inside-out shells | Shells, part | AR8 |
+| `wrap` | Builds a new closed skin around everything | Part | AR9 |
+
+**Edges of a partial edit:** `simplify`, `smooth` and `remesh` must leave the outline of the
+selection where it is, so the changed area still joins the rest. Smooth can fade its strength near
+the outline.
+
+**Hollow shells:** a shell inside another may be a cavity made on purpose. `remove_shells` tells
+cavities (facing inwards) from leftover fragments, lists what it will remove, and keeps cavities
+unless told otherwise.
+
+## Repair scripts
+
+A script is a list of modules with their settings, run in order. The fault counts are shown after
+each step. Three are included, and users can copy, change and share them. They are
+kept in the [user profile](user-profile.md):
+
+| Script | Steps | Changes the shape |
+|---|---|---|
+| **Simple** | `stitch`, `remove_faulty`, `fix_facing`, `fill_holes` | Hardly |
+| **Standard** | Simple, with `split_shared` and `resolve_intersections` before `fill_holes` | A little |
+| **Rebuild** | `wrap` | Yes. Loses fine detail |
+
+The one-click Repair of RE3 runs Standard. If the result still isn't a solid, it offers Rebuild,
+from M5. A script can be run on several objects, and from the command line. A script file names
+modules only, and can't contain code (SC4).
+
+## Finding meshes that aren't closed
+
+A closed mesh has exactly two triangles on every edge. An edge with one triangle is **open**, and
+open edges joined end to end outline a **hole**. An edge with three or more is **shared by too
+many**. That is a different fault with a different repair (RE8).
+
+- The check runs in the background when a file is opened, after identical corners are joined, since
+  every edge of an STL is open before that. It runs again after each change, only around what
+  changed.
+- It covers every part, in the normal view too, and doesn't wait to be asked. A file with holes
+  opens as usual (RE4).
+
+| Shown | How |
+|---|---|
+| Hole | A thick, dashed outline on the open edges, drawn over the model so that it can be seen from any side. The part behind is fainter |
+| Inside of the hole | The back of the surface seen through it is striped, so an open model never looks solid |
+| Tiny or distant hole | A round marker with a number, always the same size on screen. Close ones join into one marker with a count |
+| Edge shared by too many | A solid thick line with a different marker |
+| The part | A mark in the object list, and "Not closed: 3 holes" when selected, with **Show** and **Repair** |
+
+Shape and pattern carry the meaning as well as color (U8). With over 1,000 holes, only the largest
+are marked one by one, and the list says how many more there are. Highlights can be turned off in
+the View tab; the mark in the list stays.
+
+## While a repair runs
+
+This applies to the one-click repair, scripts and single repair operations.
+
+### What is shown
+
+```
+│ Repairing: Bracket / body                    Step 3 of 5: Filling holes  │
+│ ███████████████░░░░░░░░░  62%    Holes 41 → 16    Memory 0.8 of 4.0 GB   │
+│ [✓] Show progress on model                       [Stop here]  [Cancel]   │
+```
+
+- On the model, the area being worked on is outlined, and finished areas fade from "fixed" back to
+  normal. New triangles are tinted until the repair is done.
+- Within a step, the original mesh is shown with marks on it. When a step is finished, its result
+  replaces it on screen, so the model is seen getting better. These are previews: the document
+  changes only at the end.
+- `wrap` has no single area. It shows the new skin growing, as a coarse grid of blocks.
+- The view stays where the user put it. **Follow** moves it along with the work, and is off at
+  first.
+- A repair of less than half a second shows only its result.
+- Afterwards, the summary says what each step fixed, and **Compare** shows before and after (AR12).
+
+Operations don't draw. They tell the runner which triangles they are on, and the runner passes this
+to the viewport at most 10 times a second and drops the rest. A slow screen therefore can't hold up
+the repair (AR19).
+
+### Canceling
+
+| Button | Result |
+|---|---|
+| **Cancel** (Escape) | Everything is dropped, and the document is exactly as before |
+| **Stop here**, scripts only | Finished steps are kept as one undo step. The unfinished one is dropped |
+
+- Operations check for a cancel at least every 100 ms in our own code. Manifold 4.0 has its own way
+  to cancel and report progress for its slow functions, but not for all, which is why AR13 allows
+  longer there. Those functions must be run in a way that allows it.
+- For a library call that can't be interrupted, the app gives up the result at once and shows
+  "Finishing in the background". The memory counts as used until it ends.
+
+### Limiting memory
+
+| Setting | Choices | At first |
+|---|---|---|
+| Limit memory for repairs | Off, or an amount from 256 MB to the size of the computer's memory | Off |
+| Warn before using more memory than is free | On or off | On |
+
+A limit can be changed for one repair in its settings, and is `--repair-memory` on the command line.
+
+**What it covers:** all memory that a repair needs beyond the open document, including the previews.
+Several repairs at once share one limit.
+
+**How it works:**
+
+1. Every operation can estimate its need from the size of the mesh and its settings. The runner asks
+   before each step (AR17).
+2. Large arrays in our own code are requested from a shared budget. If there isn't enough, the
+   request fails, and the operation returns an error.
+3. Previews are the first to go: they stop before a repair does.
+
+**How exact it is:** in our own code, exact for large arrays, with a few percent for the rest.
+Manifold and other libraries take memory directly, and Manifold has no setting to limit it. For
+those the limit is an **estimate**, checked before the step, with a safety margin. The setting's
+description says "about". A hard limit would need a separate process for repairs; see D19.
+
+**When it isn't enough,** the message is specific: "Wrapping needs about 6 GB, and the limit is 4
+GB. Nothing was changed." It offers what applies: raise the limit, repair a selection only, use a
+coarser precision, or simplify first. The app never does one of these by itself (AR16).
+
+## Modules
+
+The aim: **changing one operation can't change another.**
+
+### Structure
+
+```
+src/core/
+├── geometry/          # shared base: Mesh, neighbors, selection, checks, exact tests
+└── mesh_ops/
+    ├── api/           # MeshOperation, OperationResult, settings, registry
+    ├── runner/        # runs an operation: checks, layers, undo, scripts
+    ├── smooth/        # one folder and one library target for each module
+    ├── stitch/
+    └── …
+```
+
+```
+ui, command line → runner → api → geometry
+                    each module → api → geometry
+```
+
+Rules (MO1–MO8):
+
+1. A module links only `api`, `geometry` and the outside libraries it needs, such as meshoptimizer,
+   which it uses privately. **No module includes, links or calls another.**
+2. Modules are combined only in a script, or by the runner. An operation that seems to need another
+   is either a script, or needs a shared piece in `geometry`.
+3. A module gets a mesh that it can't change, a selection and settings. It returns a result, and has
+   no other effect: no document, no UI, no globals, no saved state.
+4. A module describes itself: ID, version, name, what it accepts and its settings. The UI and the
+   scripts are built from that, so adding a module changes no UI code.
+5. One list in CMake says which modules are built. Leaving any one out must still build and pass. A
+   script that names a missing module says so and doesn't start.
+
+```cpp
+class MeshOperation {
+ public:
+  virtual ~MeshOperation() = default;
+  virtual const OperationInfo& info() const = 0;
+  // Thread-safe. Doesn't throw. Changes nothing that it is given.
+  [[nodiscard]] virtual std::variant<OperationResult, OperationError> Run(
+      const Mesh& mesh, const Selection& selection, const OperationSettings& settings,
+      OperationContext& context) const = 0;
+  // Bytes needed beyond the input. May be too high, but should not be too low.
+  virtual std::uint64_t EstimateMemory(const Mesh& mesh, const Selection& selection,
+                                       const OperationSettings& settings) const = 0;
+};
+
+// Given by the runner. The only way for an operation to reach the outside.
+class OperationContext {
+ public:
+  bool canceled() const;
+  void ReportProgress(double fraction);
+  void ReportArea(std::span<const TriangleId> triangles, AreaState state);  // Working or fixed.
+  MemoryBudget& memory();  // Large arrays come from here, and a request can fail.
+};
+```
+
+### What a module returns
+
+The new mesh, a new selection, a count of what it did, and **where each triangle and vertex came
+from**: unchanged, moved, cut from an old triangle, or new.
+
+Only the runner uses that to carry over colors, painting, texture coordinates and unknown
+attributes, to make the undo step, and to count faults again. So the rules for painting exist once,
+and no module knows about Bambu Studio.
+
+### What still connects them
+
+- **`geometry` is shared.** A change there can reach every module. It stays small, changes to it
+  need the tests of all modules to pass, and a function used by only one module belongs in that
+  module.
+- **Scripts depend on results.** A module's version rises when its results change on purpose.
+  Scripts record the version they were made with, and the app mentions a difference.
+
+### Tests
+
+| Test | Proves |
+|---|---|
+| Contract: the same set runs on every module | Input unchanged, origins complete, cancel works in time at random moments, stays within the memory limit, fails cleanly when any request for memory is refused, estimate not too low, same input gives same output, empty and broken input handled |
+| Reference results for each module | A change to one module, or to `geometry`, shows exactly which results moved |
+| Build with each module left out, every night | No hidden dependency |
+| Check of CMake links and `#include` lines | Rule 1, on every change |
+
+The contract compares results with a small tolerance across platforms, since rounding can differ.
+
+## Data
+
+- A mesh here may be broken, so it can't be stored in a form that only allows solids. It is a list
+  of triangles, with a table of neighbors that allows any number of triangles on an edge.
+- Meshes never change ([architecture](architecture.md#document-model)), but copying five million
+  triangles for each dragged corner would fill the undo memory. So vertices and triangles are stored
+  in blocks, and a new mesh shares every block that didn't change.
+- While dragging, only the moved vertices are sent to the graphics card. The step is made on
+  release.

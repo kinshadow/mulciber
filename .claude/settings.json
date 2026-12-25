@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "project-standards": {
+      "source": {
+        "source": "github",
+        "repo": "kinshadow/project-standards"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "project-standards@project-standards": true
+  }
+}

@@ -1,0 +1,228 @@
+# Architecture
+
+Follows the `desktop-standards` and `cpp-standards` skills. This document covers what is particular
+to Mulciber.
+
+## Layers
+
+```
+src/
+├── main.cc
+├── core/            # plain C++, no Qt
+│   ├── geometry/    # shared base: meshes, neighbors, checks, primitives, booleans, picking
+│   ├── mesh_ops/    # one independent module for each mesh operation
+│   ├── document/    # objects, plates, undo
+│   ├── input/       # actions, and which input starts them
+│   ├── profile/     # the user's settings, as one XML file
+│   └── io/          # 3MF, Bambu projects, zip and XML
+├── platform/        # shared memory, free memory, starting programs found on the system
+├── plugins/         # finds plugins, runs workers, checks results
+├── worker/          # the mulciber_worker program
+├── render/          # the viewport's drawing code
+├── update/          # finds and downloads updates; the only user of Qt Network
+└── ui/              # QML, view models, tools
+sdk/                 # mulciber_plugin.h and .hpp, Python module, examples
+plugins/             # stl, obj, assimp, step
+```
+
+Each folder is a library target, so CMake enforces the direction:
+
+```
+main → ui → render ──────────────┐
+        ├──→ plugins → platform ─┴→ core
+        └──→ update → platform
+worker → platform, sdk, core/geometry
+```
+
+**Difference from the standard:** it says that `core/` uses only the standard library. Here it also
+uses small portable libraries without Qt: Manifold, meshoptimizer, libzip, Expat, pugixml and
+nlohmann/json. The aim is the same: `core/` builds and is tested without Qt or a window. None of
+their types appear in our public headers.
+
+## Document model
+
+```
+Document
+├── units, metadata, filaments (color, type, name)
+├── package: the original 3MF, unchanged
+├── plates[]: name, size, settings we keep but don't read
+└── objects[]
+    ├── name, group, visible, locked
+    ├── instances[]: plate, transform on the plate
+    └── parts[]
+        ├── name, role, filament, transform in the object
+        ├── mesh ──▶ shared, never changes
+        ├── source: primitive settings, text settings, or none
+        └── kept: unknown attributes and settings
+```
+
+- **Meshes never change.** An edit makes a new mesh, and the part points to it. Copies, undo and
+  background work can then share meshes safely. This is the case for `std::shared_ptr<const Mesh>`,
+  as the C++ standard asks us to explain.
+- Vertices and triangles are stored in blocks, and a new mesh shares the blocks that didn't change.
+  Small edits to a large mesh then use little undo memory.
+- **IDs** are ours, and stay the same for the life of the document. 3MF and Bambu numbers are worked
+  out while saving.
+- **Transforms** use `double`. Meshes use `float` for positions, because the graphics card needs
+  that and 3D printing doesn't need more, except that text from a 3MF file is kept with the
+  unchanged package part.
+- A mesh holds positions, triangles, and optional layers: colors, painting, texture coordinates.
+
+## Changing the document
+
+Every change is a **command** with a name for the undo menu, a way to apply it and a way to reverse
+it. Only the main thread applies commands. Because meshes are shared, most undo steps hold a few
+pointers.
+
+A slow operation goes like this:
+
+1. The tool takes a snapshot. This is cheap, since it is pointers.
+2. `QtConcurrent::run` does the work on the snapshot, with progress and a cancel flag. Repairs
+   also have a memory limit; see [`mesh-editing.md`](mesh-editing.md#while-a-repair-runs).
+3. The main thread gets the result, and checks that the inputs are still current.
+4. It applies one command. If anything failed or was canceled, there is no command, and nothing
+   changed (RO2).
+
+A preview is the same up to step 3, and is drawn without a command.
+
+## Geometry
+
+**Manifold** does booleans, splitting, hulls, extrusion and revolving. It states a guarantee of
+valid output for valid input, which is what BO2 needs, and has a suitable license. It refuses input
+that isn't a solid, so the order is: check, offer repair, then boolean. It also reports which
+original triangle each new one came from. BO6 is built on that.
+
+Each part keeps its Manifold form in a cache, because building it takes time.
+
+| Task | Approach |
+|---|---|
+| Checks (RE1) | Own; edge table. Self-intersection with a bounding volume tree |
+| Repair (RE3, AR) | Own modules, run as a script. If still not solid, offer to wrap: rebuild from a distance field, which loses detail and says so |
+| Simplify (ME1, AE8) | meshoptimizer, then check that it is still a solid |
+| Smooth (ME2, AE9) | Own; Taubin smoothing, which doesn't shrink the model |
+| Hollow (ME3) | Offset surface from a distance field, then subtract |
+| Extrude down (ME6) | Cut at the height, extrude the outline to the plate, merge |
+| Text (ME4) | Qt gives the font's outlines, `core/` makes the solid. Outlines are saved, so the font isn't needed again (ME7) |
+| Picking, measuring, thin walls | Bounding volume tree for each mesh |
+
+Mesh operations are separate modules that can't depend on each other.
+[`mesh-editing.md`](mesh-editing.md#modules) has the interface and the rules.
+
+Hollow and rebuilding from a distance field are the two least certain. The roadmap tests them early.
+
+## Input
+
+All input goes through one table (CT13):
+
+```
+key, button, wheel, gesture → InputMap (mode, input → action) → action → tool or command
+```
+
+- Every action has a fixed ID such as `camera.orbit`, a name, a group and its modes. Menus,
+  tooltips, the Controls page and the shortcuts are all built from the same list.
+- Actions are of two kinds: **once**, such as Undo, and **continuous**, such as Orbit, which gets
+  movement until the input ends.
+- `InputMap` is plain C++ in `core/`, so conflicts and updates are tested without a window. `ui/`
+  turns Qt's events into its inputs.
+- Defaults that are platform standards come from `StandardKey`. Only what the user changed is saved,
+  by action ID, so new defaults can arrive without touching it (CT8). It is kept
+  in the [user profile](user-profile.md).
+
+## Drawing
+
+The viewport is a `QQuickRhiItem`, which draws with Direct3D, Metal, Vulkan or OpenGL from one
+source.
+
+- **Why not Qt Quick 3D:** its open-source license is GPL-3.0 only, which conflicts with LI2. It is
+  also made for scenes with materials, not for meshes with millions of triangles.
+- **Cost:** the item is a public class, but the `QRhi` classes behind it are only promised to work
+  with the Qt version they were built for. All use of them stays in `src/render/`, the Qt version is
+  fixed, and each Qt update is tested on its own.
+- **Threads:** Qt Quick draws on its own thread. The item copies pointers to a snapshot during
+  synchronization, and shares nothing else.
+
+| Step | What |
+|---|---|
+| 1 | Background, build plate, grid |
+| 2 | Solid parts, one draw per part and color. Copies use instancing |
+| 3 | Section caps, using the stencil buffer |
+| 4 | See-through parts and X-ray, sorted by part |
+| 5 | Selection outline, drawn from an ID image; holes and other faults; areas under repair |
+| 6 | Handles and measurements, on top |
+
+- Flat shading is worked out in the shader, so corners aren't duplicated. Edges use a second index
+  buffer.
+- Picking uses the bounding volume tree on the processor. It gives an exact point, and works the
+  same on every graphics API.
+- Painted triangles are split into smaller ones once, when loaded, following the painting tree.
+- Large meshes are divided into blocks. Blocks out of view aren't drawn, and while the camera moves
+  a simplified copy is used if frames take too long (PE4).
+
+## Reading and writing
+
+- The mesh XML can be hundreds of megabytes. **Expat** reads it as a stream, straight from the zip
+  file. Package parts are read in parallel. Small XML files use **pugixml**, which keeps the order
+  of what we don't change.
+- `project_settings.config` is JSON, and is written only if a filament changes, keeping the order of
+  keys.
+- Limits (SC2): 100,000 package parts; 16 GB unpacked; names are checked and nothing is unpacked to
+  disk by name.
+- The writer makes a new file from the old package and the changed package parts (DO5).
+
+## Threads
+
+| Thread | Does |
+|---|---|
+| Main | UI, commands |
+| Qt Quick render | Drawing, uploading meshes a little at a time |
+| Thread pool | Geometry, reading, writing |
+| Worker processes | Plugins |
+
+## Libraries
+
+Licenses were checked in each project's repository on 24 December 2026, except those marked *, which
+are to be checked when added. Fix the exact version when adding one, with a hash, as the C++
+standard asks.
+
+| Library | Current | License | Used for | Linked |
+|---|---|---|---|---|
+| Qt 6.8 or later: Core, Gui, Quick, Quick Controls, Svg | | LGPL-3.0 | UI, drawing | Dynamically |
+| Qt Network | | LGPL-3.0 | Updates only | Dynamically |
+| Monocypher | | BSD or CC0 | Checking update signatures | Statically |
+| Qt Shader Tools | | LGPL-3.0 | Building only | Not included |
+| Manifold | 4.0.0 | Apache-2.0 | Booleans | Statically |
+| oneTBB* | | Apache-2.0 | Speeds up Manifold | Either |
+| meshoptimizer | 1.3 | MIT | Simplify, drawing order | Statically |
+| libzip | 1.12.1 | BSD | Packages | Statically |
+| Expat* | | MIT | Streaming XML | Statically |
+| pugixml | 1.16 | MIT | Small XML files, user profile | Statically |
+| nlohmann/json* | | MIT | Bambu settings, plugin manifests, `update.json` | Header only |
+| tinyobjloader | 2.0.1 | MIT | `obj` plugin | In the plugin |
+| Assimp | 6.0.6 | BSD | `assimp` plugin | In the plugin |
+| Open CASCADE | 8.0.2 | LGPL-2.1 with an exception | `step` plugin | Dynamically |
+| nanobind | 3.1.0 | BSD | Python module | In the module |
+| CPython*, NumPy* | | PSF, BSD | Python plugins | Included as files |
+| lib3mf | 2.5.0 | BSD | Tests only | Not included |
+| GoogleTest | From the template | BSD | Tests only | Not included |
+
+**Considered and not used:** Qt Quick 3D (GPL), CGAL (its mesh boolean packages are GPL*), and code
+from any slicer (AGPL).
+
+Manifold 4.0.0 is a new major version. Compare it with the last 3.x release in M0 before
+settling, including how each cancels and reports progress, which AR13 depends on.
+
+## Testing
+
+| Kind | For |
+|---|---|
+| Unit | Everything in `core/` |
+| Property | Undo, booleans, painting trees: random input, rules that must always hold |
+| Contract | Every mesh operation, with one shared set (MO5) |
+| Round trip | 3MF: open, save, compare package parts (BA3, BA4). Check with lib3mf |
+| Fuzzing | Every reader, with `asan` |
+| Image comparison | The viewport, with a tolerance; one set for each graphics API |
+| UI | `tst_*.qml` |
+| Benchmark | PE1–PE9. Runs every night, and warns when 20% slower |
+
+The workflow needs a few changes from the template: remove Qt Multimedia, build the plugins, and
+check the package without Python as well as without Qt.

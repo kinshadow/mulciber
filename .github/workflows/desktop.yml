@@ -1,0 +1,110 @@
+# Builds, tests and packages the desktop app on every platform it supports.
+name: desktop
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: .
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          modules: qtmultimedia qtshadertools
+          cache: true
+
+      - name: Install Linux build and display tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb libgl1-mesa-dev libegl1 libpulse0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0
+
+      - name: Install macOS build tools
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Build
+        run: |
+          options=()
+          if [ "$RUNNER_OS" = macOS ]; then
+            options+=("-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")
+          fi
+          cmake --preset release ${options[@]+"${options[@]}"}
+          cmake --build --preset release
+
+      - name: Lint QML
+        if: runner.os == 'Linux'
+        run: cmake --build --preset release --target all_qmllint
+
+      - name: Test
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a ctest --preset release --verbose
+          else
+            ctest --preset release --verbose
+          fi
+
+      - name: Package
+        run: cpack --preset release
+
+      # Hides Qt, so that the package can only use what it contains.
+      - name: Check that the package runs without Qt
+        run: |
+          mkdir "$RUNNER_TEMP/package"
+          mv "$QT_ROOT_DIR" "$QT_ROOT_DIR.hidden"
+          trap 'mv "$QT_ROOT_DIR.hidden" "$QT_ROOT_DIR"' EXIT
+          case "$RUNNER_OS" in
+            Linux)
+              tar xzf build/release/mulciber*.tar.gz -C "$RUNNER_TEMP/package"
+              xvfb-run -a "$RUNNER_TEMP"/package/*/bin/mulciber --self-check
+              ;;
+            Windows)
+              archive="$PWD/$(ls build/release/mulciber*.zip)"
+              (cd "$RUNNER_TEMP/package" && cmake -E tar xf "$archive")
+              "$RUNNER_TEMP"/package/*/bin/mulciber.exe --self-check | cat
+              ;;
+            macOS)
+              hdiutil attach build/release/mulciber*.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
+              cp -R "$RUNNER_TEMP/dmg/mulciber.app" "$RUNNER_TEMP/package/"
+              hdiutil detach "$RUNNER_TEMP/dmg"
+              app="$RUNNER_TEMP/package/mulciber.app/Contents/MacOS/mulciber"
+              lipo "$app" -verify_arch arm64 x86_64
+              "$app" --self-check
+              ;;
+          esac
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mulciber-${{ runner.os }}
+          path: |
+            ./build/release/mulciber*.zip
+            ./build/release/mulciber*.dmg
+            ./build/release/mulciber*.tar.gz
+          if-no-files-found: error

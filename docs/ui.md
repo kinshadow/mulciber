@@ -1,0 +1,211 @@
+# User interface
+
+Familiar to 3D Builder users, without copying its icons or artwork: tabs of large, labeled buttons
+above a big viewport, a list on the side, and numbers at the bottom.
+
+## Main window
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│ File  Edit  View  Tools  Help                         (macOS: at the top)│
+├──────────────────────────────────────────────────────────────────────────┤
+│ Insert │ Object │ Edit │ Paint │ View                       Undo  Redo   │
+│ [Open] [Box] [Cylinder] [Cone] [Sphere] [More ▾]  [Text] [SVG]           │
+├───────────────────────────────────────────────────────────┬──────────────┤
+│                                                           │ Objects      │
+│                                                   ┌─────┐ │ ▾ Plate 1    │
+│                                                   │ top │ │   ▾ Bracket  │
+│                                                   └─────┘ │     body     │
+│                      3D viewport                          │     ○ hole   │
+│                                                           │   Lid      ⚠ │
+│                                                           │ ▸ Plate 2    │
+│                                                           ├──────────────┤
+│   ┌───────────────────────────────────────────────┐       │ Properties   │
+│   │ Move  X 12.00  Y 0.00  Z 0.00 mm   ⤓ Settle   │       │ Diameter 8   │
+│   └───────────────────────────────────────────────┘       │ Filament ■ 2 │
+├───────────────────────────────────────────────────────────┴──────────────┤
+│ 1 object · 42.0 × 18.0 × 6.5 mm · 3.2 cm³ · 12,480 triangles             │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+| Tab | Commands |
+|---|---|
+| **Insert** | Open, add file; primitives; text; SVG; hole |
+| **Object** | Move, rotate, scale; mirror, duplicate, grid of copies; align; settle, lay face down; group, ungroup, separate; move to plate |
+| **Edit** | Merge, subtract, intersect, split; emboss, extrude down, hollow; simplify, smooth; repair; **edit mesh** |
+| **Paint** | Filament list; color object, faces, fill, brush; clear |
+| **View** | Shaded, edges, wireframe, X-ray, section; measure; overhangs; holes and faults; standard views; perspective |
+
+- Every command is in a menu as well, with its shortcut.
+- A command that can't be used now is dimmed, and its tooltip says why: "Select two or more solids."
+- Tabs scroll or collapse into "More" when the window is narrow. The smallest size is 960 × 600.
+- The side panel can be hidden.
+
+## How a tool works
+
+All tools work alike:
+
+1. Choose the tool. If the selection doesn't fit, the tool says what to select.
+2. A bar shows its settings, with sensible values filled in. The viewport shows a preview.
+3. **Apply** (Enter) or **Cancel** (Escape). Apply is one undo step.
+
+If a preview takes over 200 ms, the old one stays, with a progress mark. If the tool can't work, the
+bar says why, and Apply is dimmed.
+
+**Booleans:** the first object selected is the one that is kept and cut. The others are the cutters,
+outlined differently and listed by name in the bar, with a Swap button (BO3). A choice of "keep the
+cutters" leaves them in place. In a Bambu project, "keep as negative part" does the subtraction in
+the slicer instead, so that it can still be moved.
+
+**Split:** a plane with handles. The bar has height, two angles, and keep top, bottom or both.
+
+## Mesh editing mode
+
+What the mode does is in [`mesh-editing.md`](mesh-editing.md). Its tabs replace the normal ones, and
+a colored bar with **Done** shows that the mode is on:
+
+```
+│ Editing mesh: Bracket / body                                      [Done] │
+│ Select │ Edit │ Repair │ View                               Undo  Redo   │
+│ [Vertex] [Edge] [Triangle] [Shell]   [Region] [Loop] [Grow] [By fault ▾] │
+```
+
+The side panel shows **Shells** (size, volume, faults) in place of objects, and **Faults** below it:
+
+```
+│ Faults                     │
+│ ● Holes                 3  │
+│ ▲ Flipped triangles    12  │
+│ ✕ Crossing triangles    0  │
+│ [◀ Previous] [Next ▶]      │
+│ [Repair: Standard ▾] [Run] │
+```
+
+- Choosing a fault selects it and moves the camera to it.
+- Tools work as described above, with preview, Apply and Cancel. Their forms are made from each
+  operation's own description, so all look alike.
+- Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop
+  do the same for selections.
+
+## Shortcuts
+
+These are the defaults. All of them can be [changed](#customizing-controls). Ctrl is Command on
+macOS. Standard ones come from `StandardKey`.
+
+| Action | Keys |
+|---|---|
+| New, open, save, save as | Ctrl+N, O, S, Shift+S |
+| Undo, redo; cut, copy, paste | Standard |
+| Duplicate; delete | Ctrl+D; Delete |
+| Select all; clear the selection | Ctrl+A; Escape |
+| Group; ungroup | Ctrl+G; Ctrl+Shift+G |
+| Move, rotate, scale | W, E, R |
+| Settle; lay face down | S; F |
+| Merge, subtract, intersect | Ctrl+Shift+M, B, I |
+| Zoom to selection; to everything | Z; Shift+Z |
+| Front, right, top; the opposite | 1, 2, 3; Shift with the same |
+| Isometric | 4 |
+| Perspective or orthographic | 5 |
+| Isolate the selection, or show everything again | I |
+| Switch between the plate's axes and the object's | X |
+| Nudge by the snap step; by a tenth | Arrows, Page Up and Down; with Shift |
+| Turn snapping off while dragging | Hold Alt |
+
+Alt with a drag moves the window on some Linux desktops. Those users can choose another key.
+
+| In mesh editing mode | Keys |
+|---|---|
+| Vertex, edge, triangle, shell (in place of the standard views) | 1, 2, 3, 4 |
+| Grow, shrink the selection | Ctrl + and Ctrl − |
+| Invert the selection | Ctrl+I |
+| Next, previous fault | N, Shift+N |
+| Leave the mode | Ctrl+Enter |
+
+| Viewport | Mouse | Trackpad | Keyboard |
+|---|---|---|---|
+| Orbit | Right drag, or left drag on empty space | Two-finger drag | Ctrl+arrows |
+| Pan | Middle drag, or Shift+right drag | Shift+two fingers | Ctrl+Shift+arrows |
+| Zoom | Wheel | Pinch | +, − |
+| Select; add | Click; Ctrl+click | Same | In the object list |
+| Box select | Shift+left drag | Same | |
+
+With the defaults, no action needs a right click, a hover or a middle button.
+
+## Customizing controls
+
+**Settings → Controls**, also in the Edit menu as "Customize Controls…":
+
+```
+┌ Controls ────────────────────────────────────────────────────────────────┐
+│ Preset [Mulciber ▾] (changed)        [Load…] [Save…] [Reset everything]  │
+│ Search [ orbit              ]  or  [Press an input to find it]           │
+├──────────────────────────────────────────────────────────────────────────┤
+│ ▾ Camera                 Mouse             Trackpad          Keyboard    │
+│   Orbit                  Right drag    +   Two fingers   +   Ctrl+arrows │
+│   Pan                    Middle drag   +   Shift+two     +   Ctrl+Sh…    │
+│   Zoom                   Wheel         +   Pinch         +   + −         │
+│ ▸ Selection    ▸ Move, rotate, scale    ▸ Views    ▸ Files and editing   │
+│ ▸ Tools        ▸ Mesh editing mode      ▸ Plugins                        │
+├──────────────────────────────────────────────────────────────────────────┤
+│ Orbit around [Selection, then pointer ▾]                                 │
+│ Speed   Orbit ──●──   Pan ──●──   Zoom ──●──                             │
+│ Reverse [ ] Orbit left-right  [ ] Orbit up-down  [ ] Pan  [ ] Zoom       │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- **To change an input,** choose it and press the new key, or do the new drag or gesture. The same
+  can be done with lists of keys and buttons, for people who can't make the gesture (U6).
+- **In a conflict,** the page says which action has the input now: "Middle drag is used by Pan."
+  **Replace** takes it from the other action, and **Cancel** changes nothing.
+- **Modes:** normal view and mesh editing mode are separate lists, so 1 to 4 can mean different
+  things. An input for both is marked "everywhere", and conflicts with either.
+- **An action without an input** says "None", and stays in its menu.
+
+What can be used:
+
+| Input | Choices |
+|---|---|
+| Keyboard | Any key, with any of Ctrl, Shift and Alt (Command, Shift, Option and Control on macOS) |
+| Mouse | Click, double-click or drag with any button, including side buttons; the wheel. All with held keys |
+| Trackpad | Two-finger drag and pinch, with held keys. What else exists depends on the system |
+| Left drag on empty space | Can differ from left drag on an object |
+
+Not changeable: Enter, Escape, Tab, and the arrow keys inside dialogs and text boxes, and shortcuts
+that the operating system keeps for itself. Escape and Enter can be changed for viewport actions.
+
+Some systems report a trackpad as a wheel. A setting **Scrolling means** (detect, mouse wheel,
+trackpad) covers those.
+
+Later than 1.0: 3D mice such as SpaceMouse, and touchscreens. The table of actions leaves room for
+them.
+
+## States and messages
+
+| State | Shown |
+|---|---|
+| Nothing open | Buttons to open a file, insert a primitive, and recent files |
+| Loading | Name, progress and Cancel. The window stays usable |
+| Failed | What happened, to which file, and what to do. For example: "bracket.stl ends too early; 4,211 of 9,800 triangles could be read." with **Open what was read** and **Cancel** |
+| No graphics | A message in place of the viewport. Open, export and save still work (G3) |
+| Broken mesh | A mark in the list, the faults outlined and numbered in the viewport, words such as "Not closed: 3 holes", and a Repair button |
+| Repairing | Step, progress, faults left and memory in a bar, with the work shown on the model. **Cancel**, and **Stop here** for scripts |
+| Out of memory for a repair | Which step, about how much it needs, the limit, and what else to try |
+| Saving loses something | A list of what and why, then Save or Cancel (BA7). Not shown when nothing is lost |
+
+Notices that need no answer appear in a strip above the status bar, not in a dialog.
+
+## Settings
+
+Units, snap steps, controls, appearance (system, light, dark), default plate size, memory
+for undo, memory limit for repairs (off at first), showing repairs on the model, recovery interval,
+path to the slicer, plugins, updates, and language.
+
+All of it is kept in the [user profile](user-profile.md). A **Profile** page shows which file is in
+use and why, with Export, Import and Reset.
+
+## Accessibility
+
+- The object list is the keyboard and screen reader route to everything in the viewport. Selecting
+  in one selects in the other.
+- Axes have letters as well as colors. Faults have shapes as well as colors.
+- Colors are taken from the palette, except for axes, filaments and the model itself.

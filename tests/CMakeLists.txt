@@ -1,0 +1,30 @@
+find_package(Qt6 6.8 REQUIRED COMPONENTS QuickTest)
+
+# Uses an installed GoogleTest if there is one, otherwise downloads the pinned release.
+include(FetchContent)
+FetchContent_Declare(
+  googletest
+  URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz
+  URL_HASH SHA256=7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926
+  FIND_PACKAGE_ARGS NAMES GTest)
+set(INSTALL_GTEST OFF)
+FetchContent_MakeAvailable(googletest)
+include(GoogleTest)
+
+add_executable(mulciber_core_tests duration_test.cc)
+target_link_libraries(mulciber_core_tests PRIVATE mulciber_core GTest::gtest_main)
+set_project_warnings(mulciber_core_tests)
+gtest_discover_tests(mulciber_core_tests)
+
+# Runs every tests/qml/tst_*.qml in a real window.
+qt_add_executable(mulciber_ui_tests ui_test_main.cc)
+target_link_libraries(mulciber_ui_tests PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickTest)
+target_compile_definitions(mulciber_ui_tests
+                           PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+add_test(NAME ui COMMAND mulciber_ui_tests)
+
+add_test(NAME self_check COMMAND mulciber_desktop --self-check)
+# The app prints this only after it has drawn a frame.
+set_tests_properties(
+  self_check PROPERTIES PASS_REGULAR_EXPRESSION "started, (Software|OpenGL|Direct3D|Vulkan|Metal)")
+set_tests_properties(ui self_check PROPERTIES TIMEOUT 60)

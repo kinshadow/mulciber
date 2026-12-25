@@ -1,0 +1,43 @@
+# mulciber (Qt desktop app for Windows, macOS and Linux)
+
+## Commands
+
+- Configure: `cmake --preset debug` (also `release`, `asan`). Qt is found through `CMAKE_PREFIX_PATH`.
+- Build: `cmake --build --preset debug`
+- Test: `ctest --preset debug`; without a display on Linux, put `xvfb-run -a` in front
+- Format C++: `cmake --build --preset debug --target format`; QML: `qmlformat -i <file>`
+- Lint: `cmake --build --preset debug --target lint`, and `--target all_qmllint`
+- Package: `cpack --preset release`, after building the release preset
+
+Before calling a change done: build, tests, `format-check`, `lint` and `all_qmllint` pass here. Say
+which platforms it has not been tried on; the workflow in `.github/` covers all three.
+
+## Layout
+
+- `src/core/`: plain C++ with no Qt; most logic and most tests belong here
+- `src/ui/`: QML screens, shaders, and the thin C++ types that connect them to `core/`
+- `src/platform/`: the only place for operating-system code; create it when first needed
+- `src/main.cc`: startup only
+- `tests/`: `*_test.cc` for C++, `qml/tst_*.qml` for the UI
+- `packaging/`: installer settings
+- `docs/requirements.md`: numbered requirements; read the section you are about to change
+- `docs/README.md`: list of the other specifications (formats, plugins, UI, architecture, roadmap)
+
+`docs/architecture.md` describes the planned layout. The code is still the template's example, to be
+replaced in M0.
+
+## Rules
+
+- No platform `#ifdef` outside `src/platform/`, no direct graphics API calls, no fixed paths.
+- One control style and one set of screens for all platforms.
+- QML shows state; decisions and calculations go in C++.
+- No code copied or translated from Bambu Studio or other slicers (AGPL), and no GPL libraries.
+- When saving 3MF, keep everything that wasn't edited, including what we don't recognize.
+- An editing operation gives a valid solid, or fails and changes nothing. Only mesh editing mode may
+  leave a part broken between steps.
+- Everything the user can configure goes in the XML profile (CF1), never in `QSettings`. Only
+  `src/update/` may use the network (SC1).
+- No fixed keys or buttons in views or tools: all input goes through the table of actions (CT13).
+- A mesh operation in `src/core/mesh_ops/` never depends on another one; see `docs/mesh-editing.md`.
+- Ask before adding a Qt module: some are GPL-only, which would affect the app's license.
+- Full standards: the `desktop-standards` skill, if the project-standards plugin is installed.
