@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -149,6 +149,7 @@ ApplicationWindow {
             window.afterSaving = null;
             window.showMessage(qsTr("The file wasn't saved"), message);
         }
+        onSaveQuestion: notes => saveNotesDialog.ask(notes)
     }
 
     // Every shortcut comes from the table of actions.
@@ -205,7 +206,7 @@ ApplicationWindow {
         Label {
             width: parent.width
             wrapMode: Text.Wrap
-            text: documentModel.canSave ? qsTr("Otherwise they are lost.") : documentModel.objectCount === 0 ? qsTr("They are lost if you go on.") : qsTr("They are lost if you go on. Mulciber can't save changes to things from other programs yet.")
+            text: documentModel.canSave ? qsTr("Otherwise they are lost.") : qsTr("They are lost if you go on.")
         }
     }
 
@@ -223,7 +224,19 @@ ApplicationWindow {
         Label {
             width: parent.width
             wrapMode: Text.Wrap
+            textFormat: Text.PlainText
             text: messageDialog.message
+        }
+    }
+
+    SaveNotesDialog {
+        id: saveNotesDialog
+
+        objectName: "saveNotesDialog"
+        onAccepted: documentModel.continueSaving(true)
+        onRejected: {
+            window.afterSaving = null;
+            documentModel.continueSaving(false);
         }
     }
 

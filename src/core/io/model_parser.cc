@@ -155,6 +155,7 @@ struct ModelParser::Impl {
   void StartObject(const XML_Char** attributes);
   void AddVertex(const XML_Char** attributes);
   void AddTriangle(const XML_Char** attributes);
+  void AddOtherAttribute(std::string_view name, std::string_view value);
   void AddReference(const XML_Char** attributes, bool is_item);
   void End(const Name& element);
 };
@@ -320,6 +321,8 @@ void ModelParser::Impl::AddTriangle(const XML_Char** attributes) {
       paint = value;
     } else if (name.local == "pid" && ParseNumber(value, number)) {
       group = number;
+    } else if (!value.empty() && object != nullptr) {
+      AddOtherAttribute(name.local, value);
     }
   });
   if (object == nullptr || found != 3) {
@@ -345,8 +348,26 @@ void ModelParser::Impl::AddTriangle(const XML_Char** attributes) {
   object->triangles.push_back(triangle);
 }
 
+// Of the triangle that is being read.
+void ModelParser::Impl::AddOtherAttribute(std::string_view name, std::string_view value) {
+  constexpr std::size_t kMostNames = 16;
+  TriangleAttributes& all = object->other_attributes;
+  auto attribute = std::ranges::find(all, name, &TriangleAttribute::name);
+  if (attribute == all.end()) {
+    if (all.size() == kMostNames) {
+      return;  // No program has this many.
+    }
+    all.push_back({std::string(name), {}, {}});
+    attribute = all.end() - 1;
+  }
+  attribute->values.push_back({static_cast<std::uint32_t>(object->triangles.size()),
+                               static_cast<std::uint32_t>(value.size()), attribute->text.size()});
+  attribute->text += value;
+}
+
 void ModelParser::Impl::AddReference(const XML_Char** attributes, bool is_item) {
   ModelPart::Component reference;
+  std::string printable;
   bool has_id = false;
   bool valid = true;
   ForEachAttribute(attributes, [&](const Name& name, std::string_view value) {
@@ -358,12 +379,15 @@ void ModelParser::Impl::AddReference(const XML_Char** attributes, bool is_item) 
       const std::optional<Matrix4> transform = ParseTransform(value);
       valid = transform.has_value();
       reference.transform = transform.value_or(Matrix4());
+    } else if (name.space.empty() && name.local == "printable") {
+      printable = value;
     }
   });
   if (!has_id || !valid || (!is_item && object == nullptr)) {
     Fail(LoadError::Kind::kDamaged);
   } else if (is_item) {
-    part.items.push_back({std::move(reference.path), reference.object_id, reference.transform});
+    part.items.push_back({std::move(reference.path), reference.object_id, reference.transform,
+                          std::move(printable)});
   } else {
     object->components.push_back(std::move(reference));
   }

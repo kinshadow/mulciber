@@ -35,9 +35,13 @@ The document holds on to the original package. On saving:
 3. An unknown package part is copied, with its relationships and content type.
 4. A package part that the edit made wrong is removed, by the rules below.
 
-**Until M2**, only the first and simplest case works: a file that wasn't changed is copied as a
-whole. Changes to a file from another program can't be saved, and the app says so. A file that
-Mulciber wrote itself, with nothing added by another program, is always written again.
+A document without changes is saved by copying the whole file. A file that Mulciber wrote itself, with
+nothing added by another program, is always written again.
+
+In a model file, only the text of the elements that changed is replaced. The rest isn't written
+again, so nothing in it can change by accident. New meshes go in files of their own,
+`3D/Objects/mulciber_<id>.model`, or in the root model if the file doesn't use the Production
+extension.
 
 The original isn't kept open, since that would stop other programs from replacing it on Windows. Its
 size and time are compared when saving. If they differ, nothing is written (see DO6).
@@ -80,8 +84,8 @@ version. Forks such as OrcaSlicer use a similar layout. We treat them the same w
 match, but only Bambu Studio is tested for 1.0.
 
 **This value must be kept when saving.** Without it, Bambu Studio treats the file as coming from
-another program and ignores the project's settings. Mulciber records its own name in a separate,
-namespaced metadata entry. A new document that was never a Bambu project says `Mulciber-<version>`.
+another program and ignores the project's settings. A new document that was never a Bambu project
+says `Mulciber-<version>`.
 
 ### Contents
 
@@ -97,7 +101,8 @@ namespaced metadata entry. A new document that was never a Bambu project says `M
 | `Metadata/cut_information.xml` | Links between the halves of a cut object | Keeps, or removes the entry of an object whose shape changed |
 | `Metadata/assembly_*.json` | Assembly view | Keeps |
 | `Metadata/plate_N.gcode`, `.md5`, `plate_N.json`, `slice_info.config` | Slicing results | Removes when out of date |
-| `Metadata/plate_N.png`, `top_N.png`, `pick_N.png` | Pictures of plates | Draws `plate_N` again; removes the others when out of date |
+| `Metadata/plate_N.png`, `plate_N_small.png`, `plate_no_light_N.png` | Pictures of plates | Draws them again when the plate changed, without its surface or painting |
+| `Metadata/top_N.png`, `pick_N.png` | Tell the printer where each object is | Removes when out of date. Bambu Studio makes them when slicing |
 | `Auxiliaries/` | The author's pictures and documents | Keeps |
 
 ### Objects and parts
@@ -121,6 +126,11 @@ namespaced metadata entry. A new document that was never a Bambu project says `M
 - Several package parts refer to an object by its **place in the list**, counting from 1. Deleting,
   adding or reordering objects must update these, or a setting moves to the wrong object. This is
   the easiest way to damage a project without noticing, so it has its own tests.
+- That place is the order of the first build item of each object, not the order of the resources.
+- Bambu Studio finds shared meshes by their ID **without the path**. So a new mesh gets an ID that
+  no mesh in the whole package has.
+- It refuses a project in which something names an object that doesn't exist. This includes the
+  assembly view (`assemble_item`), and any object listed twice.
 
 ### Plates
 
@@ -183,6 +193,9 @@ What happens to painting when the shape changes:
 | Bake | Replaced by the result |
 | Boolean, split | Triangles that weren't cut keep theirs. Pieces of a cut triangle get the state that covers most of the piece. New surfaces inside a cut have none |
 | Simplify, remesh, hollow, wrap | Copied from the nearest point on the old surface |
+
+**So far** (M2), a boolean or a split removes the painting of an object, and the save report says so.
+The rules for shapes that change come with painting in M3.
 
 Pieces of cut triangles, and anything copied, are approximate, so the save report mentions them
 (BA7).

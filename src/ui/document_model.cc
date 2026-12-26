@@ -18,6 +18,8 @@
 #include <utility>
 
 #include "core/geometry/primitives.h"
+#include "core/io/project_changes.h"
+#include "core/io/project_updater.h"
 #include "user_settings.h"
 
 namespace mulciber {
@@ -78,9 +80,11 @@ QString Describe(const LoadError& error, const QString& name) {
     case Kind::kNoModel:
       return DocumentModel::tr("“%1” holds no 3D model.").arg(name);
     case Kind::kNothingToShow:
+      return DocumentModel::tr("“%1” holds no objects.").arg(name);
+    case Kind::kOnlySliced:
       return DocumentModel::tr(
-                 "“%1” holds no objects. If it was saved as a sliced file, open the "
-                 "project that it was made from.")
+                 "“%1” holds a print that is already sliced, and no model that could be shown or "
+                 "changed. Open the project that it was made from.")
           .arg(name);
     case Kind::kUnsupportedExtension:
       return DocumentModel::tr("“%1” needs a 3MF extension that Mulciber doesn't support: %2")
@@ -143,6 +147,49 @@ QString Describe(SaveError error, const QString& name) {
              "this folder, and that no other program has the file open. An older file with this "
              "name is unchanged.")
       .arg(name);
+}
+
+QString Describe(const SaveNote& note) {
+  using Kind = SaveNote::Kind;
+  const QString object = QString::fromStdString(note.object);
+  switch (note.kind) {
+    case Kind::kSlicing:
+      return DocumentModel::tr(
+                 "Plate %1 was changed, so its G-code no longer fits and is removed. Slice it "
+                 "again.")
+          .arg(note.plate + 1);
+    case Kind::kPainting:
+      return DocumentModel::tr("“%1” loses its painting, because its shape was changed.")
+          .arg(object);
+    case Kind::kHeightSettings:
+      return DocumentModel::tr(
+                 "“%1” loses its layer heights, settings for certain heights and brim ears, "
+                 "because its shape was changed.")
+          .arg(object);
+    case Kind::kText:
+      return DocumentModel::tr(
+                 "“%1” has text or a drawing whose shape was changed. Bambu Studio can't edit it "
+                 "as text or a drawing anymore.")
+          .arg(object);
+    case Kind::kCutLink:
+      return DocumentModel::tr(
+                 "“%1” is no longer linked to the other pieces of the object that Bambu Studio "
+                 "cut it from.")
+          .arg(object);
+    case Kind::kNewFilaments:
+      return DocumentModel::tr(
+          "Some pasted parts use filaments that this project doesn't have. They get the first "
+          "filament, and lose their painting.");
+    case Kind::kLeftOutParts:
+      return DocumentModel::tr(
+                 "“%1” has parts that change how it is printed, such as holes. Only a Bambu "
+                 "Studio project can have them, so they are left out.")
+          .arg(object);
+    case Kind::kFilaments:
+      break;
+  }
+  return DocumentModel::tr(
+      "Only a Bambu Studio project can have filaments. Their colors are saved instead.");
 }
 
 QString NoticeFor(const LoadedProject& project) {
@@ -293,7 +340,7 @@ void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult 
   const QString notice = NoticeFor(project);
   source_path_.clear();
   stamp_ = project.stamp;
-  can_rewrite_ = project.is_own_project;
+  index_ = project.is_own_project ? nullptr : project.index;
   Show(std::move(project.scene), path);
   is_opened_ = true;
   emit opened(notice);
@@ -321,7 +368,7 @@ void DocumentModel::FinishImporting(double millimeters_per_unit) {
   }
   source_path_ = imported_path_;
   stamp_.reset();
-  can_rewrite_ = true;
+  index_.reset();
   Show(PlaceImported(file, millimeters_per_unit), {});
   is_opened_ = true;
   emit opened(notices.join('\n'));
@@ -390,7 +437,7 @@ void DocumentModel::clear() {
   imported_.reset();
   source_path_.clear();
   stamp_.reset();
-  can_rewrite_ = true;
+  index_.reset();
   Show({}, {});
 }
 
@@ -428,12 +475,28 @@ void DocumentModel::StartSaving(const std::filesystem::path& path) {
     emit saveFailed(tr("There are no objects to save."));
     return;
   }
-  if (!canSave()) {
-    emit saveFailed(
-        tr("This has things from another program that Mulciber can't save yet, such as painting. "
-           "It can only save exact copies of such files so far. Undo the changes to save it."));
-    return;
+  if (hasChanges()) {
+    QStringList notes;
+    for (const SaveNote& note : NotesFor(*scene(), *saved_scene_, index_.get())) {
+      notes.append(Describe(note));
+    }
+    if (!notes.isEmpty()) {
+      unanswered_path_ = path;
+      emit saveQuestion(notes);
+      return;
+    }
   }
+  SaveNow(path);
+}
+
+void DocumentModel::continueSaving(bool save) {
+  const auto path = std::exchange(unanswered_path_, std::nullopt);
+  if (path && save && saving_name_.isEmpty()) {
+    SaveNow(*path);
+  }
+}
+
+void DocumentModel::SaveNow(const std::filesystem::path& path) {
   saving_name_ = ToQString(path.filename());
   emit savingNameChanged();
 
@@ -443,12 +506,24 @@ void DocumentModel::StartSaving(const std::filesystem::path& path) {
   });
   promise->start();
   QThreadPool::globalInstance()->start(
-      [promise, path, scene = scene(), rewrite = can_rewrite_, original = path_,
+      [promise, path, scene = scene(), index = index_, has_changes = hasChanges(), original = path_,
        stamp = stamp_.value_or(FileStamp{}),
        version = QCoreApplication::applicationVersion().toStdString()] {
-        const auto error =
-            rewrite ? WriteProject(*scene, path, version) : CopyProject(original, stamp, path);
-        promise->addResult(SaveResult{error, FileStamp::Of(path)});
+        SaveResult result{std::nullopt, std::nullopt, index};
+        if (!index) {
+          result.error = WriteProject(*scene, path, version);
+        } else if (!has_changes) {
+          result.error = CopyProject(original, stamp, path);
+        } else {
+          auto updated = UpdateProject(*scene, *index, original, stamp, path);
+          if (const auto* error = std::get_if<SaveError>(&updated)) {
+            result.error = *error;
+          } else {
+            result.index = std::get<ProjectIndexPtr>(std::move(updated));
+          }
+        }
+        result.stamp = FileStamp::Of(path);
+        promise->addResult(std::move(result));
         promise->finish();
       });
 }
@@ -466,6 +541,7 @@ void DocumentModel::FinishSaving(const std::filesystem::path& path, const SceneP
   }
   path_ = path;
   stamp_ = result.stamp;
+  index_ = result.index;
   saved_scene_ = scene;
   emit changed();
   emit saved();

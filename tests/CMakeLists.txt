@@ -27,10 +27,12 @@ add_executable(
   core/mesh_edges_test.cc
   core/mesh_test.cc
   core/package_test.cc
+  core/picture_test.cc
   core/scrolling_test.cc
   core/primitives_test.cc
   core/profile_test.cc
   core/project_reader_test.cc
+  core/project_updater_test.cc
   core/project_writer_test.cc)
 target_link_libraries(
   mulciber_core_tests
@@ -41,6 +43,7 @@ target_link_libraries(
           mulciber_view
           meshoptimizer
           miniz
+          pugixml
           GTest::gtest_main)
 target_compile_definitions(mulciber_core_tests
                            PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

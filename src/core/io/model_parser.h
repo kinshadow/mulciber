@@ -42,11 +42,13 @@ struct ModelPart {
     std::optional<ColorReference> color;
     std::vector<TriangleColors> triangle_colors;
     SurfaceColors surface;  // Only has painting.
+    TriangleAttributes other_attributes;
   };
   struct Item {
     std::string path;
     std::uint32_t object_id = 0;
     Matrix4 transform;
+    std::string printable;
   };
 
   double unit_mm = 1;

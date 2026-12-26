@@ -7,6 +7,7 @@
 
 #include "core/document/document.h"
 #include "core/io/load_error.h"
+#include "core/io/project_index.h"
 #include "core/io/project_writer.h"
 
 namespace mulciber {
@@ -24,6 +25,7 @@ struct LoadedProject {
   bool is_own_project = false;
   bool is_from_newer_version = false;  // Of Bambu Studio than Mulciber was tested with.
   FileStamp stamp;
+  ProjectIndexPtr index;  // Never null. For UpdateProject().
 };
 
 // Reads a 3MF file, with the names, roles, filaments and plates of a Bambu Studio project if it is

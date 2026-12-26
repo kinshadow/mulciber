@@ -10,7 +10,8 @@ struct LoadError {
     kCannotOpen,
     kNotAPackage,
     kNoModel,               // A package, but without a 3D model.
-    kNothingToShow,         // A model without any objects, such as a sliced file.
+    kNothingToShow,         // A model without any objects.
+    kOnlySliced,            // The same, but with G-code.
     kDamaged,               // `detail` is the package part.
     kUnsupportedExtension,  // `detail` is the extension that the file needs.
     kEncrypted,

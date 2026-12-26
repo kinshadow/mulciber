@@ -1,0 +1,96 @@
+// Makes one edit to the first object of a 3MF file, and saves the result as the app would. For
+// trying this on many real projects, whose results can then be compared and opened in Bambu Studio.
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <iostream>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <variant>
+
+#include "core/document/arrange.h"
+#include "core/document/combine.h"
+#include "core/document/document.h"
+#include "core/io/project_changes.h"
+#include "core/io/project_reader.h"
+#include "core/io/project_updater.h"
+
+namespace mulciber {
+namespace {
+
+// Leaves the scene as it is if it doesn't know the name.
+Scene Edited(const Scene& scene, std::string_view edit, std::uint64_t& next_id) {
+  const InstanceId first{scene.objects.front().id, 0};
+  const auto new_id = [&next_id] { return ObjectId{next_id++}; };
+  const Bounds bounds = scene.WorldBounds({first}).value_or(Bounds{});
+  if (edit == "move") {
+    return Transformed(scene, {first}, Matrix4::Translation({7, 3, 0})).value_or(scene);
+  }
+  if (edit == "mirror") {
+    return Transformed(scene, {first}, ScalingAround({-1, 1, 1}, bounds.center())).value_or(scene);
+  }
+  if (edit == "delete") {
+    return Without(scene, {first});
+  }
+  if (edit == "duplicate") {
+    return WithCopies(scene, scene, {first}, new_id).scene;
+  }
+  if (edit == "cut") {
+    SplitRequest request;
+    request.objects = {first};
+    request.point = bounds.center();
+    request.normal = {1, 0, 0};
+    request.new_ids = {new_id(), new_id()};
+    SolidProgress progress;
+    auto result = SplitObjects(scene, request, progress);
+    if (auto* cut = std::get_if<CombineResult>(&result)) {
+      return std::move(cut->scene);
+    }
+    std::cerr << "can't be cut\n";
+  }
+  return scene;
+}
+
+int Run(std::span<char*> arguments) {
+  if (arguments.size() != 4) {
+    std::cerr << "Usage: edit_project input.3mf output.3mf move|mirror|delete|duplicate|cut|none\n";
+    return 2;
+  }
+  LoadProgress progress;
+  auto loaded = LoadProject(arguments[1], progress);
+  auto* const project = std::get_if<LoadedProject>(&loaded);
+  if (project == nullptr) {
+    std::cerr << "can't be read\n";
+    return 1;
+  }
+  std::uint64_t next_id = 1;
+  for (Object& object : project->scene.objects) {
+    object.id = ObjectId{next_id++};
+  }
+  const Scene scene = Edited(project->scene, arguments[3], next_id);
+  for (const SaveNote& note : NotesFor(scene, project->scene, project->index.get())) {
+    std::cout << "note " << static_cast<int>(note.kind) << " \"" << note.object << "\" plate "
+              << note.plate + 1 << '\n';
+  }
+  const auto result =
+      UpdateProject(scene, *project->index, arguments[1], project->stamp, arguments[2]);
+  if (const auto* error = std::get_if<SaveError>(&result)) {
+    std::cerr << "can't be saved, error " << static_cast<int>(*error) << '\n';
+    return 1;
+  }
+  return 0;
+}
+
+}  // namespace
+}  // namespace mulciber
+
+int main(int argc, char** argv) {
+  try {
+    return mulciber::Run({argv, static_cast<std::size_t>(argc)});
+  } catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
+}

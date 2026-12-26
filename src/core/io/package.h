@@ -22,6 +22,7 @@ enum class PackageError {
   kTooLarge,
   kDamaged,
   kCannotWrite,
+  kRefused,  // By `may_replace` of WriteCopy().
 };
 
 // True for a relative path with forward slashes that stays inside the package.
@@ -76,9 +77,12 @@ class Package {
 
   // Writes a new package to `destination`: the parts in `changes`, and all others copied without
   // unpacking them. Replaces an existing file only after the new one is written and checked.
-  // Returns nothing on success. `destination` must not be the file that this package has open.
-  [[nodiscard]] std::optional<PackageError> WriteCopy(const std::filesystem::path& destination,
-                                                      const Changes& changes);
+  // Returns nothing on success. `destination` may be the file that this package has open, so it is
+  // closed, and this must not be used again. `may_replace` is asked just before the new file is put
+  // in place, and stops that by returning false.
+  [[nodiscard]] std::optional<PackageError> WriteCopy(
+      const std::filesystem::path& destination, const Changes& changes,
+      const std::function<bool()>& may_replace = {});
 
  private:
   struct Impl;

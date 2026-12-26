@@ -125,7 +125,7 @@ module.
 |---|---|
 | Apple Clang | An unused lambda capture |
 | Apple Clang | Removed a `malloc` that nobody read, so a test that fills the memory ran forever. Keep the pointer in a `void* volatile` |
-| MSVC | `const auto*` for an iterator of `std::array`. It isn't a pointer there |
+| MSVC | `const auto*` for an iterator of `std::array`. It isn't a pointer there. clang-tidy asks for this spelling, so use a loop instead of keeping the iterator |
 | MSVC | `near`, `far` and `interface` as names. Windows headers define them |
 | MSVC | Text in the source that isn't ASCII, without `/utf-8` |
 | GCC | Struct members left out of `{.a = 1}`. Give every member a default value |
@@ -177,6 +177,14 @@ file too, and print that at the end of the workflow, also after a failure:
 A test for a fixed bug counts only after it has failed without the fix. The one for overlapping handles
 failed in 19 places without it, and in none with it.
 
+### Try real files from several programs
+
+Our own test files all passed. Files from two other programs then showed three faults in a few
+minutes: archives that couldn't be copied, IDs left out, and a list in another order. A small tool that
+applies one edit to any file, and a list of which package parts changed, was enough.
+
+**Code:** `tools/edit_project.cc`
+
 ### Loops that never end
 
 A wrong constant made a search run forever instead of giving a wrong answer. Limit the number of steps
@@ -216,6 +224,28 @@ links first, or the link itself is replaced. Killing the app 30 times while it s
 
 **Code:** `src/core/io/replacement_file.cc`
 
+On Windows, a file can't be replaced while it is open, not even by the program that has it open. Close
+the original before replacing it with its changed copy.
+
+### Archives from .NET programs
+
+**Seen:** some 3MF files could be opened but not saved.
+**Cause:** .NET writes even small zip files in the format for large ones (zip64). miniz reads them, but
+`mz_zip_writer_add_from_zip_reader` refuses to copy from them into a normal archive.
+**Fix:** when copying fails, read the entry and add it again.
+**Code:** `Package::WriteCopy` in `src/core/io/package.cc`
+
+### Changing XML without disturbing it
+
+Reading a whole XML file and writing it again changes spaces, the order of attributes, and numbers. To
+keep everything else exactly as it was, note where each element starts and ends (Expat:
+`XML_GetCurrentByteIndex64`) and replace only those bytes. It is also faster for large meshes.
+
+- These positions are in UTF-8. Refuse this way for files in another encoding, or with a `DOCTYPE`.
+- New elements must use the prefixes that this file declares, not the usual ones.
+
+**Code:** `src/core/io/model_outline.cc`
+
 ### Long names in zip files
 
 miniz cuts off long names in `mz_zip_archive_file_stat`. Ask for the name separately with
@@ -225,6 +255,10 @@ miniz cuts off long names in `mz_zip_archive_file_stat`. Ask for the name separa
 
 - Version 2.8.2 says "invalid config" for every 3MF file without print settings. It is harmless, and
   gone from the source of 2.8.3. Look into the other program before searching for a fault in the file.
+- It finds shared meshes by their ID and ignores the path. Two files that both have an object 1 are
+  fine only until something shares one of them, so give new meshes IDs that are unique in the package.
+- Several files refer to objects by their place in the list. That is the order of the build items.
+- Text that names an object which doesn't exist can make it refuse the whole project.
 - Extra files in the package, such as our own `Metadata/mulciber.json`, are ignored.
 
 ## Plugins and helper programs

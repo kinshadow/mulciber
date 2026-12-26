@@ -246,6 +246,8 @@ TEST_F(ProjectReaderTest, SaysWhyAFileCannotBeOpened) {
   using Kind = LoadError::Kind;
   EXPECT_EQ(MustFail({{"readme.txt", "x"}}).kind, Kind::kNoModel);
   EXPECT_EQ(MustFail({{"3D/3dmodel.model", Model("", "")}}).kind, Kind::kNothingToShow);
+  EXPECT_EQ(MustFail({{"3D/3dmodel.model", Model("", "")}, {"Metadata/plate_1.gcode", "G1"}}).kind,
+            Kind::kOnlySliced);
   EXPECT_EQ(
       MustFail(
           {{"3D/3dmodel.model",

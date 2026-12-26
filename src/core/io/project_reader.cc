@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/io/bambu_settings.h"
 #include "core/io/model_parser.h"
 #include "core/io/package.h"
 #include "core/io/primitive_records.h"
@@ -24,8 +25,6 @@ namespace {
 
 using Kind = LoadError::Kind;
 
-constexpr std::string_view kModelSettings = "Metadata/model_settings.config";
-constexpr std::string_view kProjectSettings = "Metadata/project_settings.config";
 constexpr std::string_view kBambuApplication = "BambuStudio-";
 
 // The newest version that sample projects were read from, as major and minor.
@@ -34,7 +33,6 @@ constexpr std::pair kNewestTestedVersion = {2, 7};
 // Components can refer to objects with more components, which multiplies quickly.
 constexpr int kMaxDepth = 32;
 constexpr std::size_t kMaxParts = 100'000;
-constexpr std::size_t kMaxPlates = 1'000;
 
 // Thrown and caught only in this file, since the error can arise deep in a recursion.
 class LoadFailure : public std::exception {
@@ -53,81 +51,6 @@ std::optional<Number> ToNumber(std::string_view text) {
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
   return error == std::errc() && end == text.data() + text.size() ? std::optional(value)
                                                                   : std::nullopt;
-}
-
-// What Metadata/model_settings.config says. Numbers of filaments and plates count from 1 there, and
-// from 0 here.
-struct BambuSettings {
-  struct Part {
-    std::string name;
-    PartRole role = PartRole::kNormal;
-    std::optional<std::size_t> filament;
-  };
-  struct Object {
-    std::string name;
-    std::optional<std::size_t> filament;
-    std::map<std::uint32_t, Part> parts;
-  };
-
-  std::map<std::uint32_t, Object> objects;
-  std::vector<Plate> plates;
-  // The plate of each copy, by object and number of the copy.
-  std::map<std::pair<std::uint32_t, std::size_t>, std::size_t> plate_of_copy;
-};
-
-// The value of <metadata key="..." value="..."/> in `node`.
-std::string_view Setting(const pugi::xml_node& node, const char* key) {
-  return node.find_child_by_attribute("metadata", "key", key).attribute("value").as_string();
-}
-
-std::optional<std::size_t> FilamentSetting(const pugi::xml_node& node) {
-  // 0 means that the slicer decides.
-  const auto number = ToNumber<std::size_t>(Setting(node, "extruder"));
-  return number && *number > 0 ? std::optional(*number - 1) : std::nullopt;
-}
-
-PartRole RoleFor(std::string_view subtype) {
-  static const std::map<std::string_view, PartRole> roles = {
-      {"negative_part", PartRole::kNegative},
-      {"modifier_part", PartRole::kModifier},
-      {"support_blocker", PartRole::kSupportBlocker},
-      {"support_enforcer", PartRole::kSupportEnforcer}};
-  const auto found = roles.find(subtype);
-  return found != roles.end() ? found->second : PartRole::kNormal;
-}
-
-BambuSettings ParseModelSettings(const std::string& text) {
-  BambuSettings result;
-  pugi::xml_document document;
-  if (!document.load_buffer(text.data(), text.size())) {
-    throw LoadFailure(Kind::kDamaged, std::string(kModelSettings));
-  }
-  const pugi::xml_node config = document.child("config");
-  for (const pugi::xml_node node : config.children("object")) {
-    BambuSettings::Object& object = result.objects[node.attribute("id").as_uint()];
-    object.name = Setting(node, "name");
-    object.filament = FilamentSetting(node);
-    for (const pugi::xml_node part : node.children("part")) {
-      object.parts[part.attribute("id").as_uint()] = {
-          std::string(Setting(part, "name")), RoleFor(part.attribute("subtype").as_string()),
-          FilamentSetting(part)};
-    }
-  }
-  for (const pugi::xml_node node : config.children("plate")) {
-    const std::size_t index = result.plates.size();
-    if (index == kMaxPlates) {
-      throw LoadFailure(Kind::kTooLarge);
-    }
-    result.plates.push_back({std::string(Setting(node, "plater_name"))});
-    for (const pugi::xml_node copy : node.children("model_instance")) {
-      const auto object = ToNumber<std::uint32_t>(Setting(copy, "object_id"));
-      const auto number = ToNumber<std::size_t>(Setting(copy, "instance_id"));
-      if (object && number) {
-        result.plate_of_copy[{*object, *number}] = index;
-      }
-    }
-  }
-  return result;
 }
 
 // Reads filament colors and the size of the plate. What is missing or odd keeps its default, since
@@ -182,6 +105,7 @@ class Loader {
   struct Geometry {
     MeshPtr mesh;  // Null if the object has no triangles.
     SurfaceColorsPtr surface;
+    std::shared_ptr<const TriangleAttributes> attributes;
   };
 
   // A shape inside an object, with everything that the 3MF part of the file says about it.
@@ -190,7 +114,15 @@ class Loader {
     Matrix4 transform;
     std::string name;
     std::optional<Color> color;
-    std::uint32_t object_id = 0;
+    ProjectIndex::Key key;
+  };
+
+  // The entries of all objects in the package parts that go by place.
+  struct Places {
+    EntriesByPlace layer_heights;
+    EntriesByPlace layer_ranges;
+    EntriesByPlace brim_ears;
+    EntriesByPlace cuts;
   };
 
   std::string RootPartName();
@@ -200,7 +132,11 @@ class Loader {
   const Geometry& GeometryFor(const std::string& part_name, std::uint32_t object_id);
   std::size_t PlateFor(const Scene& scene, const std::vector<Shape>& shapes,
                        const Matrix4& transform) const;
-  Object MakeObject(std::uint32_t id, const std::string& name, std::vector<Shape> shapes) const;
+  // `place` counts from 1.
+  Object MakeObject(const ProjectIndex::Key& key, const std::vector<Shape>& shapes,
+                    std::size_t place);
+  void ReadBambuSettings(LoadedProject& project, std::string_view version);
+  void FinishIndex(const Scene& scene);
 
   Package& package_;
   LoadProgress& progress_;
@@ -210,7 +146,9 @@ class Loader {
   std::map<std::pair<std::string, std::uint32_t>, Geometry> geometries_;
   std::size_t shape_count_ = 0;
   BambuSettings bambu_;
+  Places places_;
   PrimitiveRecords primitives_;
+  std::shared_ptr<ProjectIndex> index_ = std::make_shared<ProjectIndex>();
 };
 
 std::string Loader::RootPartName() {
@@ -293,6 +231,10 @@ const Loader::Geometry& Loader::GeometryFor(const std::string& part_name, std::u
     if (!surface.empty()) {
       result.surface = std::make_shared<const SurfaceColors>(std::move(surface));
     }
+    if (!object.other_attributes.empty()) {
+      result.attributes =
+          std::make_shared<const TriangleAttributes>(std::move(object.other_attributes));
+    }
   }
   return result;
 }
@@ -326,7 +268,11 @@ void Loader::Collect(const std::string& part_name, std::uint32_t object_id,
   if (!object.components.empty()) {
     return;
   }
-  Shape shape{GeometryFor(part_name, object_id), transform, object.name, std::nullopt, object_id};
+  Shape shape{GeometryFor(part_name, object_id),
+              transform,
+              object.name,
+              std::nullopt,
+              {part_name, object_id}};
   if (shape.geometry.mesh == nullptr) {
     return;
   }
@@ -361,40 +307,116 @@ std::size_t Loader::PlateFor(const Scene& scene, const std::vector<Shape>& shape
   return nearest;
 }
 
-Object Loader::MakeObject(std::uint32_t id, const std::string& name,
-                          std::vector<Shape> shapes) const {
-  const auto settings = bambu_.objects.find(id);
-  const bool has_settings = settings != bambu_.objects.end();
+Object Loader::MakeObject(const ProjectIndex::Key& key, const std::vector<Shape>& shapes,
+                          std::size_t place) {
+  const auto found = bambu_.objects.find(key.second);
+  const BambuSettings::Object* const settings =
+      found != bambu_.objects.end() ? &found->second : nullptr;
+  auto file_data = std::make_shared<ObjectFileData>();
   Object object;
-  object.name = has_settings && !settings->second.name.empty() ? settings->second.name : name;
-  for (Shape& shape : shapes) {
-    Part part{
-        std::move(shape.name), PartRole::kNormal, std::move(shape.geometry.mesh),   shape.transform,
-        std::nullopt,          shape.color,       std::move(shape.geometry.surface)};
-    const auto primitive = primitives_.find(shape.object_id);
+  object.name = settings != nullptr && !settings->name.empty()
+                    ? settings->name
+                    : Parsed(key.first).objects.at(key.second).name;
+  for (std::size_t i = 0; i < shapes.size(); ++i) {
+    const Shape& shape = shapes[i];
+    Part part;
+    part.name = shape.name;
+    part.mesh = shape.geometry.mesh;
+    part.transform = shape.transform;
+    part.color = shape.color;
+    part.surface = shape.geometry.surface;
+    const auto primitive = primitives_.find(shape.key.second);
     if (primitive != primitives_.end() && part.surface == nullptr &&
         HashOf(*part.mesh) == primitive->second.mesh_hash) {
       part.primitive = primitive->second.primitive;
     }
-    if (has_settings) {
-      part.filament = settings->second.filament;
-      const auto part_settings = settings->second.parts.find(shape.object_id);
-      if (part_settings != settings->second.parts.end()) {
-        part.role = part_settings->second.role;
-        if (!part_settings->second.name.empty()) {
-          part.name = part_settings->second.name;
-        }
-        if (part_settings->second.filament) {
-          part.filament = part_settings->second.filament;
-        }
+    const BambuSettings::Part* const part_settings =
+        settings != nullptr ? settings->Find(i, shape.key.second) : nullptr;
+    if (settings != nullptr) {
+      part.filament = settings->filament;
+    }
+    if (part_settings != nullptr) {
+      part.role = part_settings->role;
+      if (!part_settings->name.empty()) {
+        part.name = part_settings->name;
+      }
+      if (part_settings->filament) {
+        part.filament = part_settings->filament;
       }
     }
     if (object.name.empty()) {
       object.name = part.name;
     }
+    part.file_data = std::make_shared<const PartFileData>(
+        PartFileData{part.mesh, part.surface, shape.geometry.attributes,
+                     part_settings != nullptr ? part_settings->text : std::string()});
+    index_->meshes.try_emplace(ProjectIndex::ShapeOf(part), shape.key);
+    file_data->shape.emplace_back(part.mesh, part.transform);
     object.parts.push_back(std::move(part));
   }
+  if (settings != nullptr) {
+    file_data->settings = settings->text;
+    file_data->part_assembly = settings->assembly;
+  }
+  const auto entry = [place](const EntriesByPlace& entries) {
+    const auto text = entries.find(place);
+    return text != entries.end() ? text->second : std::string();
+  };
+  file_data->layer_heights = entry(places_.layer_heights);
+  file_data->layer_ranges = entry(places_.layer_ranges);
+  file_data->brim_ears = entry(places_.brim_ears);
+  file_data->cut = entry(places_.cuts);
+  index_->objects.push_back(key);
+  index_->copies.emplace_back();
+  object.file_data = std::move(file_data);
   return object;
+}
+
+void Loader::ReadBambuSettings(LoadedProject& project, std::string_view version) {
+  project.is_bambu_project = true;
+  // Such as "02.07.01.02".
+  const std::size_t dot = version.find('.');
+  const auto major = ToNumber<int>(version.substr(0, dot));
+  const auto minor =
+      dot == std::string_view::npos
+          ? std::nullopt
+          : ToNumber<int>(version.substr(dot + 1, version.find('.', dot + 1) - dot - 1));
+  project.is_from_newer_version =
+      !major || !minor || std::pair(*major, *minor) > kNewestTestedVersion;
+  if (const auto text = package_.Read(kModelSettings)) {
+    auto settings = ParseModelSettings(*text);
+    if (!settings) {
+      throw LoadFailure(Kind::kDamaged, std::string(kModelSettings));
+    }
+    bambu_ = *std::move(settings);
+    index_->has_settings = true;
+  }
+  if (const auto text = package_.Read(kProjectSettings)) {
+    ApplyProjectSettings(*text, project.scene);
+  }
+  places_ = {ParseLines(package_.Read(kLayerHeights).value_or("")),
+             ParseElements(package_.Read(kLayerRanges).value_or("")),
+             ParseLines(package_.Read(kBrimEars).value_or("")),
+             ParseElements(package_.Read(kCutInformation).value_or(""))};
+}
+
+// Notes what only the parsed files tell.
+void Loader::FinishIndex(const Scene& scene) {
+  ProjectIndex& index = *index_;
+  index.scene = scene;
+  for (const auto& [name, part] : parsed_) {
+    for (const auto& [id, object] : part.objects) {
+      std::vector<ProjectIndex::Key>& components = index.components[{name, id}];
+      for (const ModelPart::Component& component : object.components) {
+        components.emplace_back(component.path.empty() ? name : component.path,
+                                component.object_id);
+      }
+      index.largest_id = std::max(index.largest_id, id);
+    }
+    for (const auto& [id, colors] : part.colors) {
+      index.largest_id = std::max(index.largest_id, id);
+    }
+  }
 }
 
 LoadedProject Loader::Load() {
@@ -408,31 +430,16 @@ LoadedProject Loader::Load() {
   if (package_.UnpackedSize(root_name) == 0) {
     throw LoadFailure(Kind::kNoModel);
   }
+  index_->root_name = root_name;
   const ModelPart& root = Parsed(root_name);
 
   LoadedProject result;
   const auto application = root.metadata.find("Application");
   if (application != root.metadata.end()) {
     result.is_own_project = IsOwnProject(application->second, package_.part_names());
-  }
-  if (application != root.metadata.end() && application->second.starts_with(kBambuApplication)) {
-    result.is_bambu_project = true;
-    // Such as "02.07.01.02".
-    const std::string_view version =
-        std::string_view(application->second).substr(kBambuApplication.size());
-    const std::size_t dot = version.find('.');
-    const auto major = ToNumber<int>(version.substr(0, dot));
-    const auto minor =
-        dot == std::string_view::npos
-            ? std::nullopt
-            : ToNumber<int>(version.substr(dot + 1, version.find('.', dot + 1) - dot - 1));
-    result.is_from_newer_version =
-        !major || !minor || std::pair(*major, *minor) > kNewestTestedVersion;
-    if (const auto text = package_.Read(kModelSettings)) {
-      bambu_ = ParseModelSettings(*text);
-    }
-    if (const auto text = package_.Read(kProjectSettings)) {
-      ApplyProjectSettings(*text, result.scene);
+    if (application->second.starts_with(kBambuApplication)) {
+      ReadBambuSettings(result,
+                        std::string_view(application->second).substr(kBambuApplication.size()));
     }
   }
   if (const auto text = package_.Read(kOwnDataName)) {
@@ -448,17 +455,17 @@ LoadedProject Loader::Load() {
     std::size_t index = 0;
     std::vector<Shape> shapes;
   };
-  std::map<std::pair<std::string, std::uint32_t>, Entry> entries;
-  for (const ModelPart::Item& item : root.items) {
-    const std::string part_name = item.path.empty() ? root_name : item.path;
-    const auto [found, is_new] = entries.try_emplace({part_name, item.object_id});
+  std::map<ProjectIndex::Key, Entry> entries;
+  for (std::size_t number = 0; number < root.items.size(); ++number) {
+    const ModelPart::Item& item = root.items[number];
+    const ProjectIndex::Key key(item.path.empty() ? root_name : item.path, item.object_id);
+    const auto [found, is_new] = entries.try_emplace(key);
     Entry& entry = found->second;
     if (is_new) {
-      Collect(part_name, item.object_id, Matrix4(), 0, entry.shapes);
+      Collect(key.first, key.second, Matrix4(), 0, entry.shapes);
       if (!entry.shapes.empty()) {
         entry.index = scene.objects.size();
-        scene.objects.push_back(MakeObject(
-            item.object_id, Parsed(part_name).objects.at(item.object_id).name, entry.shapes));
+        scene.objects.push_back(MakeObject(key, entry.shapes, entries.size()));
       }
     }
     if (entry.shapes.empty()) {
@@ -466,18 +473,34 @@ LoadedProject Loader::Load() {
     }
     std::vector<Instance>& instances = scene.objects[entry.index].instances;
     const Matrix4 world = InMillimeters(item.transform, root.unit_mm);
-    const auto listed = bambu_.plate_of_copy.find({item.object_id, instances.size()});
-    const std::size_t plate = listed != bambu_.plate_of_copy.end()
-                                  ? listed->second
-                                  : PlateFor(scene, entry.shapes, world);
-    instances.push_back({plate, Matrix4::Translation(scene.PlateOrigin(plate) * -1) * world});
+    const auto listed = bambu_.copies.find({item.object_id, instances.size()});
+    const bool is_listed = listed != bambu_.copies.end();
+    const std::optional<std::size_t> listed_plate = is_listed ? listed->second.plate : std::nullopt;
+    const std::size_t plate = listed_plate ? *listed_plate : PlateFor(scene, entry.shapes, world);
+    auto file_data = std::make_shared<InstanceFileData>();
+    file_data->printable = item.printable;
+    if (is_listed) {
+      file_data->plate_entry = listed->second.text;
+      file_data->assembly = listed->second.assembly;
+    }
+    index_->copies[entry.index].push_back(
+        {plate, number, is_listed ? listed->second.number : std::string()});
+    instances.push_back(
+        {plate, Matrix4::Translation(scene.PlateOrigin(plate) * -1) * world, std::move(file_data)});
     if (instances.size() > kMaxParts) {
       throw LoadFailure(Kind::kTooLarge);
     }
   }
+  const auto is_gcode = [](const std::string& name) { return name.ends_with(".gcode"); };
   if (scene.objects.empty()) {
-    throw LoadFailure(Kind::kNothingToShow);
+    throw LoadFailure(std::ranges::any_of(package_.part_names(), is_gcode) ? Kind::kOnlySliced
+                                                                           : Kind::kNothingToShow);
   }
+  FinishIndex(scene);
+  if (index_->has_settings) {
+    index_->sliced_plates = bambu_.SlicedPlates(package_.part_names());
+  }
+  result.index = index_;
   progress_.fraction = 1;
   return result;
 }

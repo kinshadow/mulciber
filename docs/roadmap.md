@@ -39,11 +39,14 @@ unknown.
 - **Done:** merging, subtracting, intersecting, and splitting along a plane, with the result shown
   before it is applied (BO1 to BO4, BO7, BO8). BO5 is half done: an object that isn't a solid is
   refused by name, but the offer to repair it has to wait for RE3 in M3.
-- **Next:** saving changed Bambu projects.
+- **Done:** saving changed Bambu projects. Only what changed is written again. The app first lists what
+  is lost, and saving can be canceled (BA4, BA6 to BA8). A project with a
+  duplicated, cut and moved object opened in Bambu Studio without an error (BA5).
+- **Next:** grouping and separating, and the object list (SE2, SE4, SE5).
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.
-- **Until BA4 is done,** a project from another program can be changed but not saved.
+- **Until painting comes in M3,** cutting or combining a painted object removes its painting.
 
 ## Try these first
 
@@ -96,7 +99,7 @@ unsigned programs, which signing may help with (Q6). This was not proven. The la
 smoothly, also with edges and in X-ray.
 
 
-**S2: yes.** `rewrite_project` (in `tools/`) moved one object in a sample project that comes with
+**S2: yes.** A small tool, since replaced by `edit_project` (in `tools/`), moved one object in a sample project that comes with
 Bambu Studio, and copied every other part as it is. Bambu Studio opened the copy without a warning,
 and the print settings appeared to be there. The sample has no painting and only small meshes, so
 the test set for BA3 and BA4 must include larger, painted projects.

@@ -7,9 +7,9 @@ plugins add other formats. Windows is released first; macOS and Linux are built 
 start.
 
 **Status: early viewer.** The app opens 3MF files, Bambu Studio projects, and STL and OBJ files. It
-shows their parts, plates, filament colors and painting, and finds holes and other faults. It saves
-3MF files of what you make or import, and exact copies of other programs' 3MF files, but not yet
-changes to those. Read
+shows their parts, plates, filament colors and painting, and finds holes and other faults. You can
+add shapes, arrange, combine and split objects, and save the result. Changed Bambu Studio projects
+keep their settings. Read
 [`docs/`](docs/README.md) for what is planned.
 
 ## Build

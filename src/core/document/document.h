@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/document/file_data.h"
 #include "core/document/surface_colors.h"
 #include "core/geometry/mesh.h"
 #include "core/geometry/primitives.h"
@@ -33,6 +34,7 @@ struct Part {
   SurfaceColorsPtr surface;             // Null if no triangle has a color of its own.
   // The settings that `mesh` was made from. Goes when the mesh is changed in another way.
   std::optional<Primitive> primitive = {};
+  PartFileDataPtr file_data = nullptr;  // Null if it isn't from a project file.
 
   friend bool operator==(const Part&, const Part&) = default;
 };
@@ -41,6 +43,7 @@ struct Part {
 struct Instance {
   std::size_t plate = 0;  // An index into Scene::plates.
   Matrix4 transform;      // From the object to the front left corner of its plate.
+  InstanceFileDataPtr file_data = nullptr;
 
   friend bool operator==(const Instance&, const Instance&) = default;
 };
@@ -50,6 +53,7 @@ struct Object {
   std::string name;
   std::vector<Part> parts;          // Never empty.
   std::vector<Instance> instances;  // Never empty.
+  ObjectFileDataPtr file_data = nullptr;
 
   friend bool operator==(const Object&, const Object&) = default;
 };

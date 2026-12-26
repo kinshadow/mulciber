@@ -18,6 +18,7 @@
 
 #include "core/document/arrange.h"
 #include "core/document/document.h"
+#include "core/io/project_index.h"
 #include "core/io/project_reader.h"
 #include "core/io/project_writer.h"
 #include "mesh_checker.h"
@@ -162,10 +163,7 @@ class DocumentModel : public QObject {
   double unitlessSize() const { return imported_ ? imported_->LargestSide() : 0; }
   // Undoing back to what was saved counts as no change.
   bool hasChanges() const { return scene() != saved_scene_; }
-  bool canSave() const {
-    return !scene()->objects.empty() &&
-           (!hasChanges() || (can_rewrite_ && CanWriteEverything(*scene())));
-  }
+  bool canSave() const { return !scene()->objects.empty(); }
   QString savingName() const { return saving_name_; }
   QString loadingName() const { return loading_name_; }
   double loadingProgress() const;
@@ -188,11 +186,14 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void clear();
 
   // Save in the background, and emit saved() or saveFailed(). What is changed meanwhile isn't
-  // saved, and still counts as a change. Do nothing while something is being saved.
+  // saved, and still counts as a change. Do nothing while something is being saved. If that would
+  // lose something, they first emit saveQuestion().
   // save() needs a file. If another program changed the file, it fails instead of replacing it.
   Q_INVOKABLE void save();
   // Replaces the file if it exists.
   Q_INVOKABLE void saveAs(const QUrl& file);
+  // Answers saveQuestion().
+  Q_INVOKABLE void continueSaving(bool save);
 
   // Adds one and selects it, in the free place that is nearest to `target`.
   void AddPrimitive(PrimitiveShape shape, const Vec3d& target);
@@ -227,6 +228,8 @@ class DocumentModel : public QObject {
   void unitNeeded(const QString& name);
   void loadingNameChanged();
   void savingNameChanged();
+  // Tells what saving would lose or change. Waits for continueSaving().
+  void saveQuestion(const QStringList& notes);
   void saved();
   void saveFailed(const QString& message);
   void loadingProgressChanged();
@@ -255,11 +258,13 @@ class DocumentModel : public QObject {
   // `path` is empty for objects that have no 3MF file yet.
   void Show(Scene scene, const std::filesystem::path& path);
   void StartSaving(const std::filesystem::path& path);
+  void SaveNow(const std::filesystem::path& path);
 
   // What the thread that saves gives back.
   struct SaveResult {
     std::optional<SaveError> error;
     std::optional<FileStamp> stamp;  // Of the new file.
+    ProjectIndexPtr index;           // The same.
   };
   void FinishSaving(const std::filesystem::path& path, const ScenePtr& scene,
                     const SaveResult& result);
@@ -282,8 +287,10 @@ class DocumentModel : public QObject {
   std::optional<FileStamp> stamp_;     // Of the file at path_, when it was read or written.
   // The scene that the file at path_ has. At first, the empty one.
   ScenePtr saved_scene_;
-  // True if WriteProject() can write everything that the document has.
-  bool can_rewrite_ = true;
+  // Of the file at path_ if saving has to keep things in it that aren't in the document. Null if
+  // WriteProject() can write everything.
+  ProjectIndexPtr index_;
+  std::optional<std::filesystem::path> unanswered_path_;  // While waiting for continueSaving().
   QString saving_name_;
   QString loading_name_;
   std::shared_ptr<LoadProgress> progress_;  // Null unless a file is being opened.

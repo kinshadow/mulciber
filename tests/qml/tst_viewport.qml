@@ -697,20 +697,6 @@ TestCase {
         verify(model.canSave);
     }
 
-    // Saving would lose the painting.
-    function test_painted_objects_can_be_pasted_but_not_saved_yet() {
-        const model = openFaulty();
-        model.selectAll();
-        model.copySelection();
-        model.clear();
-        model.paste();
-        compare(model.objectCount, 2);
-        verify(!model.canSave);
-        model.undo();
-        model.addBox();
-        verify(model.canSave);
-    }
-
     function test_inserts_every_shape_and_changes_it_later() {
         const [model, view] = boxAndView();
         const names = ["box", "cylinder", "cone", "pyramid", "sphere", "wedge", "hexagonal_prism", "tetrahedron", "torus", "tube"];

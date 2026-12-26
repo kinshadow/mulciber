@@ -32,15 +32,14 @@ enum class SaveError {
 // Both of these return nothing on success, replace an existing file only once the new one is
 // complete, can be called from any thread, and never throw.
 
-// Writes a new 3MF file. It has the shapes, names and places of the objects, which is all that an
-// object made in Mulciber has so far. Colors, painting, part roles and plates are NOT written, so
-// don't use this for a scene from another program's file. `version` is Mulciber's own.
+// Writes a new 3MF file with ForPlainFile(scene). `version` is Mulciber's own.
 [[nodiscard]] std::optional<SaveError> WriteProject(const Scene& scene,
                                                     const std::filesystem::path& destination,
                                                     std::string_view version);
 
-// True if WriteProject() can write everything that `scene` has.
-[[nodiscard]] bool CanWriteEverything(const Scene& scene);
+// What a file without the settings of Bambu Studio can have. Colors take the place of filaments.
+// Holes and other parts that aren't printed are left out, unless an object has nothing else.
+[[nodiscard]] Scene ForPlainFile(const Scene& scene);
 
 // Copies a file that was read when it had `stamp`, byte for byte.
 [[nodiscard]] std::optional<SaveError> CopyProject(const std::filesystem::path& original,

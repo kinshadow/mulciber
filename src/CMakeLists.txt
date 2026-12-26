@@ -19,15 +19,19 @@ target_link_libraries(mulciber_document PUBLIC mulciber_geometry)
 add_core_library(mulciber_input core/input/input_map.cc core/input/scrolling.cc)
 
 add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc
-                 core/view/handles.cc core/view/pick.cc)
+                 core/view/handles.cc core/view/pick.cc core/view/picture.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 
-add_core_library(mulciber_io core/io/model_parser.cc core/io/package.cc core/io/primitive_records.cc core/io/project_reader.cc
-                 core/io/project_writer.cc core/io/replacement_file.cc)
+add_core_library(mulciber_io core/io/bambu_settings.cc core/io/model_outline.cc
+                 core/io/model_parser.cc core/io/model_text.cc core/io/package.cc
+                 core/io/primitive_records.cc core/io/project_reader.cc
+                 core/io/project_changes.cc core/io/project_updater.cc
+                 core/io/project_writer.cc
+                 core/io/replacement_file.cc)
 target_link_libraries(
   mulciber_io
   PUBLIC mulciber_document
-  PRIVATE expat fast_float miniz nlohmann_json::nlohmann_json pugixml)
+  PRIVATE mulciber_view expat fast_float miniz nlohmann_json::nlohmann_json pugixml)
 
 add_core_library(mulciber_profile core/profile/profile.cc)
 target_link_libraries(
@@ -87,7 +91,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/NumberField.qml ui/PrimitivePanel.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/app_log.cc

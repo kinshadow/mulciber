@@ -66,10 +66,11 @@ class ZipWriter {
 };
 
 // Writes a package beside `destination`, reads it back, and then puts it in place. `add_parts` gets
-// a ZipWriter and returns false if it fails.
+// a ZipWriter and returns false if it fails. `may_replace` is asked last.
 template <typename AddParts>
 std::optional<PackageError> WriteChecked(const std::filesystem::path& destination,
-                                         const AddParts& add_parts) {
+                                         const AddParts& add_parts,
+                                         const std::function<bool()>& may_replace) {
   ReplacementFile replacement(destination);
   {
     std::ofstream file(replacement.path(), std::ios::binary | std::ios::trunc);
@@ -92,6 +93,9 @@ std::optional<PackageError> WriteChecked(const std::filesystem::path& destinatio
         })) {
       return PackageError::kDamaged;
     }
+  }
+  if (!may_replace()) {
+    return PackageError::kRefused;
   }
   return replacement.Commit() ? std::nullopt : std::optional(PackageError::kCannotWrite);
 }
@@ -247,33 +251,48 @@ std::optional<PackageError> Package::Create(const std::filesystem::path& destina
   if (!std::ranges::all_of(parts, [](const auto& part) { return IsSafePartName(part.first); })) {
     return PackageError::kUnsafeName;
   }
-  return WriteChecked(destination, [&parts](ZipWriter& writer) {
+  const auto add_parts = [&parts](ZipWriter& writer) {
     return std::ranges::all_of(
         parts, [&writer](const auto& part) { return writer.Add(part.first, part.second); });
-  });
+  };
+  return WriteChecked(destination, add_parts, [] { return true; });
 }
 
 std::optional<PackageError> Package::WriteCopy(const std::filesystem::path& destination,
-                                               const Changes& changes) {
+                                               const Changes& changes,
+                                               const std::function<bool()>& may_replace) {
   if (!std::ranges::all_of(changes,
                            [](const auto& change) { return IsSafePartName(change.first); })) {
     return PackageError::kUnsafeName;
   }
-  return WriteChecked(destination, [&](ZipWriter& writer) {
+  const auto add_parts = [&](ZipWriter& writer) {
     // Changed parts keep their place, since some readers want certain parts first.
     for (const std::string& name : impl_->names) {
       const auto change = changes.find(name);
-      const bool written = change == changes.end()
-                               ? writer.Copy(impl_->zip, impl_->indices.find(name)->second)
-                               : !change->second || writer.Add(name, *change->second);
-      if (!written) {
-        return false;
+      if (change != changes.end()) {
+        if (change->second && !writer.Add(name, *change->second)) {
+          return false;
+        }
+        continue;
+      }
+      if (!writer.Copy(impl_->zip, impl_->indices.find(name)->second)) {
+        // miniz doesn't copy from archives in the format for large files, which .NET programs also
+        // use for small ones.
+        const std::optional<std::string> contents = Read(name);
+        if (!contents || !writer.Add(name, *contents)) {
+          return false;
+        }
       }
     }
     return std::ranges::all_of(changes, [&](const auto& change) {
       return !change.second || impl_->indices.contains(change.first) ||
              writer.Add(change.first, *change.second);
     });
+  };
+  return WriteChecked(destination, add_parts, [&] {
+    // Windows doesn't replace a file that is open.
+    impl_.reset();
+    return !may_replace || may_replace();
   });
 }
 

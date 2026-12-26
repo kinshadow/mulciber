@@ -18,6 +18,7 @@
 #include "core/document/arrange.h"
 #include "core/geometry/primitives.h"
 #include "core/io/package.h"
+#include "core/io/project_changes.h"
 #include "core/io/project_reader.h"
 #include "core/io/replacement_file.h"
 
@@ -72,6 +73,13 @@ Part MakePart(const std::string& name, MeshPtr mesh) {
   return part;
 }
 
+// What came from a file also has data about it.
+void ExpectSamePlaces(const std::vector<Instance>& actual, const std::vector<Instance>& expected) {
+  EXPECT_TRUE(std::ranges::equal(actual, expected, [](const Instance& a, const Instance& b) {
+    return a.plate == b.plate && a.transform == b.transform;
+  }));
+}
+
 FileStamp MustStamp(const fs::path& path) {
   const auto stamp = FileStamp::Of(path);
   EXPECT_TRUE(stamp.has_value());
@@ -121,7 +129,7 @@ TEST_F(ProjectWriterTest, ReadingGivesBackExactlyWhatWasWritten) {
     const Object& expected = scene.objects[i];
     const Object& actual = loaded.scene.objects[i];
     EXPECT_EQ(actual.name, expected.name);
-    EXPECT_EQ(actual.instances, expected.instances);
+    ExpectSamePlaces(actual.instances, expected.instances);
     ASSERT_EQ(actual.parts.size(), expected.parts.size());
     for (std::size_t j = 0; j < expected.parts.size(); ++j) {
       EXPECT_EQ(actual.parts[j].name, expected.parts[j].name);
@@ -145,7 +153,7 @@ TEST_F(ProjectWriterTest, KeepsMirroredAndTurnedObjects) {
   ASSERT_FALSE(WriteProject(scene, path, "1.0").has_value());
   const LoadedProject loaded = MustLoad(path);
   ASSERT_EQ(loaded.scene.objects.size(), 1U);
-  EXPECT_EQ(loaded.scene.objects.at(0).instances, scene.objects.at(0).instances);
+  ExpectSamePlaces(loaded.scene.objects.at(0).instances, scene.objects.at(0).instances);
 }
 
 TEST_F(ProjectWriterTest, PrimitivesStayPrimitives) {
@@ -197,22 +205,26 @@ TEST_F(ProjectWriterTest, AMeshThatAnotherProgramChangedIsNoPrimitive) {
   EXPECT_FALSE(MustLoad(changed).scene.objects.at(0).parts.at(0).primitive);
 }
 
-TEST_F(ProjectWriterTest, TellsWhatItCannotWrite) {
-  EXPECT_TRUE(CanWriteEverything(BoxScene()));
-  Scene plates = BoxScene();
-  plates.plates = {{}, {}};
-  EXPECT_FALSE(CanWriteEverything(plates));
-  Scene role = BoxScene();
-  role.objects.at(0).parts.at(0).role = PartRole::kNegative;
-  EXPECT_FALSE(CanWriteEverything(role));
-  Scene filament = BoxScene();
-  filament.objects.at(0).parts.at(0).filament = 0;
-  EXPECT_FALSE(CanWriteEverything(filament));
-  Scene painted = BoxScene();
-  auto surface = std::make_shared<SurfaceColors>();
-  surface->painted = {{}};
-  painted.objects.at(0).parts.at(0).surface = std::move(surface);
-  EXPECT_FALSE(CanWriteEverything(painted));
+TEST_F(ProjectWriterTest, TellsWhatAPlainFileCannotHave) {
+  EXPECT_TRUE(NotesFor(BoxScene(), {}, nullptr).empty());
+  Scene scene = BoxScene();
+  scene.filaments = {{1, 2, 3, 255}};
+  Part hole = scene.objects.at(0).parts.at(0);
+  hole.role = PartRole::kNegative;
+  scene.objects.at(0).parts.at(0).filament = 0;
+  scene.objects.at(0).parts.push_back(hole);
+  const std::vector<SaveNote> notes = NotesFor(scene, {}, nullptr);
+  ASSERT_EQ(notes.size(), 2U);
+  EXPECT_EQ(notes[0].kind, SaveNote::Kind::kLeftOutParts);
+  EXPECT_EQ(notes[0].object, scene.objects.at(0).name);
+  EXPECT_EQ(notes[1].kind, SaveNote::Kind::kFilaments);
+  EXPECT_TRUE(NotesFor(scene, scene, nullptr).empty());
+
+  const fs::path path = folder() / "plain.3mf";
+  ASSERT_FALSE(WriteProject(scene, path, "1.0"));
+  const LoadedProject project = MustLoad(path);
+  ASSERT_EQ(project.scene.objects.at(0).parts.size(), 1U);
+  EXPECT_EQ(project.scene.objects[0].parts[0].color, (Color{1, 2, 3, 255}));
 }
 
 TEST_F(ProjectWriterTest, KeepsColors) {

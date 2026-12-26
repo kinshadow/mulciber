@@ -110,6 +110,7 @@ std::variant<CombineResult, CombineError> CombineObjects(const Scene& scene,
   Object result;
   result.id = request.new_id;
   result.name = base->object->name;
+  result.file_data = base->object->file_data;
   result.instances = {base->object->instances[request.base.index]};
   bool has_changed = false;
   const bool is_merge = request.operation == BooleanOperation::kMerge;
@@ -206,6 +207,7 @@ std::variant<CombineResult, CombineError> SplitObjects(const Scene& scene,
     Object above;
     above.id = request.new_ids[next_id++];
     above.name = found->object->name;
+    above.file_data = found->object->file_data;
     above.instances = {found->object->instances[id->index]};
     Object below = above;
     below.id = request.new_ids[next_id++];

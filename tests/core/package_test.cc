@@ -30,10 +30,10 @@ class PackageTest : public testing::Test {
   void TearDown() override { std::filesystem::remove_all(folder_); }
 
   // Writes a zip without using the code under test.
-  std::filesystem::path WriteZip(const Parts& parts) {
+  std::filesystem::path WriteZip(const Parts& parts, mz_uint flags = 0) {
     mz_zip_archive zip;
     mz_zip_zero_struct(&zip);
-    EXPECT_TRUE(mz_zip_writer_init_heap(&zip, 0, 0));
+    EXPECT_TRUE(mz_zip_writer_init_heap_v2(&zip, 0, 0, flags));
     for (const auto& [name, contents] : parts) {
       EXPECT_TRUE(mz_zip_writer_add_mem(&zip, name.c_str(), contents.data(), contents.size(),
                                         MZ_BEST_COMPRESSION));
@@ -180,6 +180,18 @@ TEST_F(PackageTest, SurvivesFilesThatWereCutOffOrChanged) {
     changed[i] = static_cast<char>(changed[i] ^ 0xFF);
     read_everything(WriteBytes(changed));
   }
+}
+
+// .NET programs write small files like this too.
+TEST_F(PackageTest, CopiesFromTheFormatForLargeFiles) {
+  auto opened = Package::Open(WriteZip({{"a", "first"}, {"b", "second"}}, MZ_ZIP_FLAG_WRITE_ZIP64));
+  ASSERT_TRUE(std::holds_alternative<Package>(opened));
+  const std::filesystem::path copy = folder() / "copy.3mf";
+  ASSERT_EQ(std::get<Package>(opened).WriteCopy(copy, {{"b", "changed"}}), std::nullopt);
+  auto copied = Package::Open(copy);
+  ASSERT_TRUE(std::holds_alternative<Package>(copied));
+  EXPECT_EQ(std::get<Package>(copied).Read("a"), "first");
+  EXPECT_EQ(std::get<Package>(copied).Read("b"), "changed");
 }
 
 TEST(IsSafePartNameTest, AcceptsOnlyRelativePathsInsideThePackage) {

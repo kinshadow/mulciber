@@ -235,7 +235,7 @@ TestCase {
         verify(model.canSave);
     }
 
-    function test_another_programs_file_is_saved_as_an_exact_copy_or_not_at_all() {
+    function test_another_programs_file_is_copied_exactly_until_it_is_changed() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;
         const original = Qt.resolvedUrl("../data/painted_and_open.3mf");
@@ -249,11 +249,47 @@ TestCase {
         verify(Qt.btoa(testFiles.read(copy)) === Qt.btoa(testFiles.read(original)));
 
         model.addBox();
-        verify(!model.canSave);
         model.save();
-        compare(saveFailedSpy.count, 1);
-        tryCompare(findChild(window, "messageDialog"), "opened", true);
-        verify(Qt.btoa(testFiles.read(copy)) === Qt.btoa(testFiles.read(original)));
+        tryCompare(savedSpy, "count", 2);
+        verify(!model.hasChanges);
+        model.open(copy);
+        tryCompare(model, "objectCount", 3);
+        verify(Qt.btoa(testFiles.read(copy)) !== Qt.btoa(testFiles.read(original)));
+    }
+
+    function test_says_what_saving_loses_and_can_be_canceled() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const copy = testFiles.url("copy.3mf");
+        const dialog = findChild(window, "saveNotesDialog") as SaveNotesDialog;
+        watch(model);
+        model.open(Qt.resolvedUrl("../data/sliced.3mf"));
+        tryCompare(model, "objectCount", 1);
+        model.saveAs(copy);
+        tryCompare(savedSpy, "count", 1);
+        const before = Qt.btoa(testFiles.read(copy));
+
+        model.selectAll();
+        model.moveSelectionTo(0, 5);
+        model.save();
+        tryCompare(dialog, "opened", true);
+        compare(dialog.notes.length, 1);
+        verify(dialog.notes[0].includes("Plate 1"));
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        compare(savedSpy.count, 1);
+        verify(Qt.btoa(testFiles.read(copy)) === before);
+        verify(model.hasChanges);
+
+        model.save();
+        tryCompare(dialog, "opened", true);
+        dialog.accept();
+        tryCompare(savedSpy, "count", 2);
+        tryCompare(dialog, "visible", false);
+        // It isn't said again.
+        model.moveSelectionTo(0, 6);
+        model.save();
+        tryCompare(savedSpy, "count", 3);
     }
 
     function test_does_not_replace_a_file_that_another_program_changed() {
