@@ -50,6 +50,9 @@ int Run(const QCoreApplication& app) {
   const QCommandLineOption unit(
       "unit", "The unit of the input, whatever the file says: um, mm, cm, m, in or ft.", "unit");
   parser.addOption(unit);
+  const QCommandLineOption up(
+      "up", "What points up in the input, if it lies on its side: x, y, z, -x, -y or -z.", "axis");
+  parser.addOption(up);
   const QCommandLineOption overwrite("overwrite", "Replace the output if it exists.");
   parser.addOption(overwrite);
   parser.addPositionalArgument("command", "convert");
@@ -71,6 +74,16 @@ int Run(const QCoreApplication& app) {
       std::cerr << "The unit must be um, mm, cm, m, in or ft.\n";
       return kWrongUse;
     }
+  }
+
+  if (parser.isSet(up)) {
+    const QStringList axes = {"z", "y", "x", "-z", "-y", "-x"};  // As in mulciber::Up.
+    const auto axis = axes.indexOf(parser.value(up));
+    if (axis < 0) {
+      std::cerr << "What points up must be x, y, z, -x, -y or -z.\n";
+      return kWrongUse;
+    }
+    options.up = static_cast<mulciber::Up>(axis);
   }
 
   // Leaves no half-written file.

@@ -48,6 +48,7 @@ namespace {
 // The window does these itself, also without a viewport.
 constexpr std::array kOfWindow = {action::kNew,
                                   action::kOpen,
+                                  action::kOpenAgain,
                                   action::kAddFiles,
                                   action::kSave,
                                   action::kSaveAs,

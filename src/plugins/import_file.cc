@@ -267,10 +267,47 @@ std::variant<ImportedFile, LoadError> ImportFile(const PluginList& plugins,
   }
 }
 
-Scene PlaceImported(const ImportedFile& file, double millimeters_per_unit) {
+Matrix4 TurnUp(Up up) {
+  // What becomes x, y and z.
+  using Rows = std::array<Vec3d, 3>;
+  const Rows rows = [up]() -> Rows {
+    switch (up) {
+      case Up::kY:
+        return {{{1, 0, 0}, {0, 0, -1}, {0, 1, 0}}};
+      case Up::kX:
+        return {{{0, 0, -1}, {0, 1, 0}, {1, 0, 0}}};
+      case Up::kMinusZ:
+        return {{{1, 0, 0}, {0, -1, 0}, {0, 0, -1}}};
+      case Up::kMinusY:
+        return {{{1, 0, 0}, {0, 0, 1}, {0, -1, 0}}};
+      case Up::kMinusX:
+        return {{{0, 0, 1}, {0, 1, 0}, {-1, 0, 0}}};
+      case Up::kZ:
+        break;
+    }
+    return {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+  }();
+  Matrix4 result;
+  for (std::size_t row = 0; row < 3; ++row) {
+    result.at(row, 0) = rows[row].x;
+    result.at(row, 1) = rows[row].y;
+    result.at(row, 2) = rows[row].z;
+  }
+  return result;
+}
+
+Scene PlaceImported(const ImportedFile& file, double millimeters_per_unit, Up up) {
   Scene scene = file.scene;
   if (millimeters_per_unit != 1 && !Scale(scene, millimeters_per_unit)) {
     scene = file.scene;
+  }
+  if (up != Up::kZ) {
+    const Matrix4 turn = TurnUp(up);
+    for (Object& object : scene.objects) {
+      for (Instance& instance : object.instances) {
+        instance.transform = turn * instance.transform;
+      }
+    }
   }
   const Bounds bounds = BoundsOf(scene);
   const Vec3d middle = bounds.center();

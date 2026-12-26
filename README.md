@@ -5,8 +5,9 @@
 A 3D model viewer and editor for people who 3D print. It offers the simple solid editing of
 Microsoft 3D Builder (basic shapes, merge, subtract, intersect, split), and opens and saves Bambu
 Studio 3MF projects without losing their plates, filaments, painting or print settings. It also opens
-STL, OBJ, PLY, glTF, COLLADA, FBX, 3DS and OFF files, and exports STL, OBJ, PLY and glTF. It runs on Windows 10 (version 1809 or later) and Windows 11, 64-bit. macOS and
-Linux are built and tested too, and will be released later.
+STL, OBJ, PLY, glTF, COLLADA, FBX, 3DS and OFF files, and exports STL, OBJ, PLY and glTF. It runs on
+Windows 10 (version 1809 or later) and Windows 11, 64-bit. macOS and Linux are built and tested too,
+and will be released later.
 
 [`docs/`](docs/README.md) says how it works and what is planned.
 
@@ -40,7 +41,8 @@ If it is the same, choose **More info**, then **Run anyway**.
 ```
 
 It reads every format that the app opens, and writes 3MF, STL, OBJ, PLY and glTF. `--unit in` tells the
-unit of a file that doesn't have one, and `--overwrite` replaces an existing file.
+unit of a file that doesn't have one, `--up y` stands a model up that lies on its side, and
+`--overwrite` replaces an existing file.
 
 ## What it sends
 

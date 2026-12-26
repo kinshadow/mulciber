@@ -91,13 +91,9 @@ class SceneReader {
       : job_(job), format_(format), scene_(scene) {}
 
   void Run() {
+    const double scale = FileScale();
     if (format_.millimeters > 0) {
-      // Assimp forgets to apply the unit of FBX files, which is in centimeters.
-      float centimeters = 1;
-      if (format_.extension == "fbx" && scene_.mMetaData != nullptr) {
-        scene_.mMetaData->Get("UnitScaleFactor", centimeters);
-      }
-      job_.SetUnit(format_.millimeters * static_cast<double>(centimeters));
+      job_.SetUnit(Rounded(format_.millimeters * scale));
     }
     struct Step {
       const aiNode* node = nullptr;
@@ -107,6 +103,11 @@ class SceneReader {
     if (format_.is_y_up) {
       // x stays, y becomes z.
       start = aiMatrix4x4(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
+    }
+    if (format_.extension == "dae") {
+      // Back to the numbers in the file, so that the user can choose another unit for them.
+      aiMatrix4x4 smaller;
+      start = start * aiMatrix4x4::Scaling(aiVector3D(static_cast<float>(1 / scale)), smaller);
     }
     std::vector<Step> steps = {{scene_.mRootNode, start}};
     while (!steps.empty()) {
@@ -127,6 +128,25 @@ class SceneReader {
   }
 
  private:
+  // How many meters (COLLADA) or centimeters (FBX) a unit of the file is. Otherwise 1.
+  double FileScale() const {
+    float scale = 1;
+    if (format_.extension == "fbx" && scene_.mMetaData != nullptr) {
+      // Assimp forgets to apply this.
+      scene_.mMetaData->Get("UnitScaleFactor", scale);
+    } else if (format_.extension == "dae" && scene_.mRootNode != nullptr) {
+      // Assimp has applied it, and says it nowhere else.
+      scale = std::cbrt(std::abs(aiMatrix3x3(scene_.mRootNode->mTransformation).Determinant()));
+    }
+    return std::isfinite(scale) && scale > 0 ? static_cast<double>(scale) : 1;
+  }
+
+  // To 6 digits, so that an inch is 25.4 mm again, and not 25.39999962.
+  static double Rounded(double value) {
+    const double digits = std::pow(10, 5 - std::floor(std::log10(value)));
+    return std::round(value * digits) / digits;
+  }
+
   // The color of everything with this material, if it says any.
   std::optional<aiColor4D> MaterialColor(unsigned int number) {
     if (!format_.has_materials || number >= scene_.mNumMaterials) {

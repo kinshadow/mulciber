@@ -249,12 +249,14 @@ TEST_F(FormatsTest, ReadsColladaWithItsUnitAndDirection) {
     const ImportedFile file = ExpectSample(Write("model.dae", Collada(up)));
     EXPECT_EQ(file.scene.objects.at(0).name, "Corner é");
     EXPECT_EQ(file.scene.objects[0].parts.at(0).color, kOrange);
-    EXPECT_TRUE(file.millimeters_per_unit);
+    EXPECT_EQ(file.millimeters_per_unit, 10);
+    EXPECT_NEAR(file.LargestSide(), 3, 1e-6);  // As in the file.
   }
 }
 
 TEST_F(FormatsTest, ReadsFbxWithItsUnitAndDirection) {
   const ImportedFile file = ExpectSample(Write("model.fbx", kFbx));
+  EXPECT_EQ(file.millimeters_per_unit, 25.4);
   EXPECT_EQ(file.scene.objects.at(0).name, "Corner é");
   EXPECT_EQ(file.scene.objects[0].parts.at(0).color, kOrange);
 }

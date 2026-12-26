@@ -109,6 +109,7 @@ constexpr std::array kDefaults = {
 constexpr std::array kActions = {
     ActionInfo{action::kNew, ActionKind::kOnce},
     ActionInfo{action::kOpen, ActionKind::kOnce},
+    ActionInfo{action::kOpenAgain, ActionKind::kOnce},
     ActionInfo{action::kAddFiles, ActionKind::kOnce},
     ActionInfo{action::kSave, ActionKind::kOnce},
     ActionInfo{action::kSaveAs, ActionKind::kOnce},

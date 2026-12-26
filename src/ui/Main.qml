@@ -270,6 +270,7 @@ ApplicationWindow {
     readonly property var windowActions: ({
             "file.new": newAction,
             "file.open": openAction,
+            "file.open_again": openAgainAction,
             "file.add": addFilesAction,
             "file.save": saveAction,
             "file.save_as": saveAsAction,
@@ -478,6 +479,7 @@ ApplicationWindow {
 
         objectName: "unitDialog"
         onChosen: millimeters => documentModel.chooseUnit(millimeters)
+        onChosenAgain: (file, millimeters, up) => window.askThen(() => documentModel.openAgain(file, millimeters, up))
     }
 
     AddDialog {
@@ -588,6 +590,15 @@ ApplicationWindow {
         shortcut: window.firstShortcut("file.open")
         enabled: !window.hasOpenDialog && !window.isSaving
         onTriggered: openDialog.open()
+    }
+
+    Action {
+        id: openAgainAction
+
+        text: qsTr("Open Again With Another &Unit or Direction…")
+        shortcut: window.firstShortcut("file.open_again")
+        enabled: openAction.enabled && documentModel.importedFile.toString() !== ""
+        onTriggered: unitDialog.askAgain(documentModel)
     }
 
     Action {
@@ -947,6 +958,10 @@ ApplicationWindow {
             ActionItem {
                 action: openAction
                 actionId: "file.open"
+            }
+            ActionItem {
+                action: openAgainAction
+                actionId: "file.open_again"
             }
             ActionItem {
                 action: addFilesAction

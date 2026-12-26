@@ -362,6 +362,8 @@ Assimp 6.0.6.
   a message, and the factor stays 1.
 - **Fix:** read `UnitScaleFactor` from the scene's metadata as a `float`, and apply it. When updating
   Assimp, check that it isn't applied twice: a test with a file in inches notices that.
+- COLLADA files are the opposite: Assimp has applied the unit, and says it nowhere. It is the scale of
+  the root node. An app that lets the user correct the unit needs the numbers of the file.
 - Also worth knowing: Assimp turns COLLADA, FBX and 3DS files so that y is up, but leaves the others.
   It adds a gray material where a file has none. It names COLLADA nodes by their id unless
   `AI_CONFIG_IMPORT_COLLADA_USE_COLLADA_NAMES` is set. Addresses such as `my%20model.bin` in glTF

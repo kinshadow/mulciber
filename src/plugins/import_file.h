@@ -27,6 +27,13 @@ struct ImportedFile {
   bool NeedsUnit() const;
 };
 
+// The direction in a file that points up on the plate. Plugins turn what they read so that it is z,
+// but some files are wrong about it, and others don't say.
+enum class Up { kZ, kY, kX, kMinusZ, kMinusY, kMinusX };
+
+// Turns a direction so that it points up.
+Matrix4 TurnUp(Up up);
+
 struct ImportOptions {
   // What the worker may use, and what the app accepts from it. By default, half of the computer's.
   std::uint64_t memory_limit = 0;
@@ -42,7 +49,8 @@ struct ImportOptions {
 
 // Turns everything into millimeters, and moves it onto the middle of the plate. If a unit is so
 // large that positions can't be stored, keeps the size.
-[[nodiscard]] Scene PlaceImported(const ImportedFile& file, double millimeters_per_unit);
+[[nodiscard]] Scene PlaceImported(const ImportedFile& file, double millimeters_per_unit,
+                                  Up up = Up::kZ);
 
 }  // namespace mulciber
 

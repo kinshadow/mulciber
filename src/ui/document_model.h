@@ -57,6 +57,13 @@ class DocumentModel : public QObject {
   Q_PROPERTY(int plateCount READ plateCount NOTIFY changed)
   // True if another program changed the open file, until open(), keepVersion() or replaceFile().
   Q_PROPERTY(bool wasChangedOutside READ wasChangedOutside NOTIFY outsideChangeFound)
+  // What the objects were imported from, if openAgain() can read it in another way. Otherwise
+  // empty.
+  Q_PROPERTY(QUrl importedFile READ importedFile NOTIFY changed)
+  // How it was read. The largest side is in the unit of the file.
+  Q_PROPERTY(double importedUnit READ importedUnit NOTIFY changed)
+  Q_PROPERTY(int importedUp READ importedUp NOTIFY changed)
+  Q_PROPERTY(double importedSize READ importedSize NOTIFY changed)
   // For choosing a file to open.
   Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
   // The largest side of the files that unitNeeded() was about, in their own units.
@@ -223,6 +230,9 @@ class DocumentModel : public QObject {
   // If a file is already being opened, that is canceled. Does nothing while something is being
   // saved.
   Q_INVOKABLE void open(const QUrl& file);
+  // Opens a file that isn't a 3MF file with a unit in millimeters, instead of what it says. `up` is
+  // a number from mulciber::Up.
+  Q_INVOKABLE void openAgain(const QUrl& file, double millimeters, int up);
   // Adds the objects of files to what is open, near `spot`, which is a place in the world. Reads
   // them in the background, and after a file that is being opened. Then it is one undo step, and
   // emits added(). Those that can't be read are named in addingFailed().
@@ -239,6 +249,10 @@ class DocumentModel : public QObject {
   void LogShown();
   // Answers unitNeeded(). With 0, nothing is opened or added.
   Q_INVOKABLE void chooseUnit(double millimeters);
+  QUrl importedFile() const;
+  double importedUnit() const { return import_ ? import_->millimeters_per_unit : 1; }
+  int importedUp() const { return static_cast<int>(import_ ? import_->up : Up::kZ); }
+  double importedSize() const { return import_ ? import_->size : 0; }
 
   // Starts again with nothing. Doesn't ask. Does nothing while something is being saved.
   Q_INVOKABLE void clear();
@@ -342,14 +356,21 @@ class DocumentModel : public QObject {
   std::optional<SelectedPrimitive> FindSelectedPrimitive() const;
   // One undo step for the selected primitive, unless nothing changed.
   void ChangePrimitive(const Primitive& primitive);
+  struct ImportChoice {
+    double millimeters_per_unit = 1;
+    Up up = Up::kZ;
+    double size = 0;  // The largest side, in the unit of the file.
+  };
+  void Open(const QUrl& file, const std::optional<ImportChoice>& choice);
   // Reads a file in the background, unless cancelOpening() or another call comes first.
   void Read(const std::filesystem::path& path, const QString& name,
             std::function<void(OpenResult)> finish);
   // Goes on with adding_, unless something else is to be finished first.
   void ContinueAdding();
   void FinishAdding(double millimeters_per_unit);
-  void FinishOpening(const std::filesystem::path& path, OpenResult result);
-  void FinishImporting(double millimeters_per_unit);
+  void FinishOpening(const std::filesystem::path& path, OpenResult result,
+                     const std::optional<ImportChoice>& choice);
+  void FinishImporting(double millimeters_per_unit, Up up = Up::kZ);
   // `path` is empty for objects that have no 3MF file yet.
   void Show(Scene scene, const std::filesystem::path& path);
   // Where the parts of the file are that aren't in the document. False if nowhere: another program
@@ -398,9 +419,10 @@ class DocumentModel : public QObject {
     const ImportedFile* Unitless() const;
   };
   std::vector<AddedFile> adding_;
-  std::filesystem::path source_path_;  // What the objects were imported from. May be empty.
-  std::filesystem::path path_;         // Empty if there is no file yet.
-  std::optional<FileStamp> stamp_;     // Of the file at path_, when it was read or written.
+  std::optional<ImportChoice> import_;  // How source_path_ was read, if that is known.
+  std::filesystem::path source_path_;   // What the objects were imported from. May be empty.
+  std::filesystem::path path_;          // Empty if there is no file yet.
+  std::optional<FileStamp> stamp_;      // Of the file at path_, when it was read or written.
   // What index_ is about: a file, and when it was read or written. Usually the one at path_, but a
   // recovery copy after a crash, or when another program changed the file.
   struct Base {

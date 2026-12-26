@@ -16,6 +16,7 @@ namespace action {
 
 inline constexpr std::string_view kNew = "file.new";
 inline constexpr std::string_view kOpen = "file.open";
+inline constexpr std::string_view kOpenAgain = "file.open_again";
 inline constexpr std::string_view kAddFiles = "file.add";
 inline constexpr std::string_view kSave = "file.save";
 inline constexpr std::string_view kSaveAs = "file.save_as";

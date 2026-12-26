@@ -202,6 +202,26 @@ TEST_F(ImportTest, PlacesTheModelOnThePlateInMillimeters) {
   EXPECT_NEAR(PlaceImported(file, 1e60).WorldBounds().value_or(Bounds{}).size().x, 0.02, 1e-6);
 }
 
+TEST_F(ImportTest, TurnsTheChosenDirectionUp) {
+  for (const auto& [up, direction] : std::vector<std::pair<Up, Vec3d>>{{Up::kX, {1, 0, 0}},
+                                                                       {Up::kY, {0, 1, 0}},
+                                                                       {Up::kZ, {0, 0, 1}},
+                                                                       {Up::kMinusX, {-1, 0, 0}},
+                                                                       {Up::kMinusY, {0, -1, 0}},
+                                                                       {Up::kMinusZ, {0, 0, -1}}}) {
+    const Matrix4 turn = TurnUp(up);
+    EXPECT_LT(Length(turn.TransformPoint(direction) - Vec3d{0, 0, 1}), 1e-12);
+    // It only turns, and doesn't mirror.
+    const Vec3d x = turn.TransformPoint({1, 0, 0});
+    const Vec3d y = turn.TransformPoint({0, 1, 0});
+    EXPECT_LT(Length(Cross(x, y) - turn.TransformPoint({0, 0, 1})), 1e-12);
+  }
+  const ImportedFile file = FileOf(Import(Write("box.stl", BinaryStl(*MakeBox({10, 20, 30})))));
+  const Bounds bounds = PlaceImported(file, 1, Up::kY).WorldBounds().value_or(Bounds{});
+  EXPECT_LT(Length(bounds.size() - Vec3d{10, 30, 20}), 1e-4);
+  EXPECT_NEAR(bounds.minimum.z, 0, 1e-4);
+}
+
 }  // namespace
 }  // namespace mulciber
 

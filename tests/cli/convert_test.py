@@ -89,6 +89,13 @@ class ConvertTest(unittest.TestCase):
         self.expect_bounds("a.stl", [2540, 0, 127], [2794, 508, 889])
         self.assertIn("um, mm", self.run_program("convert", "corner.off", "b.stl", "--unit", "mile").stderr)
 
+    def test_turns_what_lies_on_its_side(self) -> None:
+        self.convert("corner.off", "a.stl", "--up", "y")
+        self.expect_bounds("a.stl", [100, -35, 0], [110, -5, 20])
+        self.convert("corner.off", "b.stl", "--up", "-x")
+        self.expect_bounds("b.stl", [5, 0, -110], [35, 20, -100])
+        self.assertIn("-z", self.run_program("convert", "corner.off", "c.stl", "--up", "w").stderr)
+
     def test_does_not_guess_an_unlikely_unit(self) -> None:
         self.write("tiny.off", OFF.replace("110", "100.001").replace("20", "0.002").replace("35", "5.003"))
         self.assertIn("--unit", self.fail_to_convert("tiny.off", "a.stl"))

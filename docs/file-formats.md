@@ -255,7 +255,7 @@ tested only on the developer's computer.
 - A triangle that painting divides gets the color of the largest area.
 - **On the command line:** `mulciber-cli convert <input> <output>` (IO6). Everything stays where it was in
   the file, except in a new 3MF file, where it is in the middle of the plate. A file whose unit is
-  unknown and unlikely to be the millimeter is refused, unless `--unit` is given.
+  unknown and unlikely to be the millimeter is refused, unless `--unit` is given. `--up` turns a model.
 - After the export, a notice says what the file doesn't have (IO5). The document doesn't change.
 
 ## Other formats
@@ -290,6 +290,8 @@ kernel. That is why STEP has a separate, larger plugin.
 - **Units:** use the file's. If there are none, assume millimeters, and ask if the largest side is
   under 1 mm or over 2 m (IO3).
 - **Up:** convert to Z-up (IO4).
+- **Wrong files:** the user can open a file again with another unit or direction (IO8). So positions stay
+  in the unit of the file, and the importer only says what that unit is.
 - **Structure:** keep names, and separate objects. Use shared meshes for copies; the plugin interface
   can't say that yet, so each copy has its own.
 - **Colors:** of vertices, or else of materials.

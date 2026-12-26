@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/io/project_reader.h"
+#include "plugins/import_file.h"
 #include "plugins/plugin_list.h"
 
 namespace mulciber {
@@ -15,6 +16,7 @@ struct ConvertOptions {
   std::filesystem::path input;
   std::filesystem::path output;                     // Its extension tells the format.
   std::optional<double> millimeters_per_unit = {};  // Instead of what the input says.
+  Up up = Up::kZ;                                   // What points up in the input.
   bool overwrite = false;
 };
 

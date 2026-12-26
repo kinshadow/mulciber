@@ -87,12 +87,13 @@ std::string Describe(const ExportError& error) {
 
 ConvertResult Failure(std::string error) { return {.error = std::move(error), .warnings = {}}; }
 
-// Puts everything back to where it was in the file.
-void Restore(Scene& scene, const Bounds& original) {
+// Puts everything back to where it was in the file, apart from the direction that points up.
+void Restore(Scene& scene, const Bounds& original, Up up) {
   const Bounds placed = scene.WorldBounds().value_or(Bounds{});
   const double size = Length(original.size());
   const double scale = size > 0 ? Length(placed.size()) / size : 1;
-  const Matrix4 move = Matrix4::Translation(original.center() * scale - placed.center());
+  const Matrix4 move =
+      Matrix4::Translation(TurnUp(up).TransformPoint(original.center()) * scale - placed.center());
   for (Object& object : scene.objects) {
     for (Instance& instance : object.instances) {
       instance.transform = move * instance.transform;
@@ -134,8 +135,9 @@ ConvertResult Convert(const PluginList& plugins, const ConvertOptions& options,
       return Failure(Describe(*failure));
     }
     scene = std::move(std::get<LoadedProject>(loaded).scene);
-    if (options.millimeters_per_unit) {
-      result.warnings.emplace_back("A 3MF file says its unit, so --unit was not used.");
+    if (options.millimeters_per_unit || options.up != Up::kZ) {
+      result.warnings.emplace_back(
+          "A 3MF file says its unit and what is up, so --unit and --up were not used.");
     }
   } else {
     const auto imported = ImportFile(plugins, options.input, progress);
@@ -148,9 +150,10 @@ ConvertResult Convert(const PluginList& plugins, const ConvertOptions& options,
           "The input doesn't say its unit, and its size is unlikely in millimeters. Use --unit.");
     }
     scene = PlaceImported(
-        file, options.millimeters_per_unit.value_or(file.millimeters_per_unit.value_or(1)));
+        file, options.millimeters_per_unit.value_or(file.millimeters_per_unit.value_or(1)),
+        options.up);
     if (!to_3mf) {
-      Restore(scene, file.scene.WorldBounds().value_or(Bounds{}));
+      Restore(scene, file.scene.WorldBounds().value_or(Bounds{}), options.up);
     }
     result.warnings = file.warnings;
   }
