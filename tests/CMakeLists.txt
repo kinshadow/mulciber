@@ -32,12 +32,14 @@ add_executable(
   core/pieces_test.cc
   core/scrolling_test.cc
   core/slicer_test.cc
+  core/update_install_test.cc
   core/view_cube_test.cc
   core/primitives_test.cc
   core/profile_test.cc
   core/project_reader_test.cc
   core/project_updater_test.cc
-  core/project_writer_test.cc)
+  core/project_writer_test.cc
+  update/manifest_test.cc)
 target_link_libraries(
   mulciber_core_tests
   PRIVATE mulciber_document
@@ -45,6 +47,7 @@ target_link_libraries(
           mulciber_io
           mulciber_platform
           mulciber_profile
+          mulciber_update
           mulciber_view
           meshoptimizer
           miniz
@@ -70,6 +73,23 @@ target_link_libraries(mulciber_log_tests PRIVATE mulciber_ui Qt6::Test GTest::gt
 set_project_warnings(mulciber_log_tests)
 add_test(NAME log COMMAND mulciber_log_tests)
 
+# With a server of its own on this computer.
+add_executable(mulciber_update_tests update/update_fetcher_test.cc)
+target_link_libraries(mulciber_update_tests PRIVATE mulciber_update Qt6::Test GTest::gtest)
+target_compile_definitions(mulciber_update_tests
+                           PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+set_project_warnings(mulciber_update_tests)
+add_test(NAME update COMMAND mulciber_update_tests)
+set_tests_properties(update PROPERTIES TIMEOUT 120)
+
+find_package(Python3 3.10 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME sign_update COMMAND Python3::Interpreter
+                                    ${CMAKE_CURRENT_SOURCE_DIR}/update/sign_update_test.py)
+  add_test(NAME network_use COMMAND Python3::Interpreter
+                                    ${CMAKE_CURRENT_SOURCE_DIR}/update/network_use_test.py)
+endif()
+
 # Starts itself again, and ends that process.
 add_executable(mulciber_recovery_tests ui/recovery_test.cc)
 target_link_libraries(mulciber_recovery_tests PRIVATE mulciber_ui Qt6::Test GTest::gtest)
@@ -84,6 +104,7 @@ qt_add_executable(mulciber_ui_tests ui_test_main.cc)
 target_link_libraries(mulciber_ui_tests PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickTest)
 target_compile_definitions(mulciber_ui_tests
                            PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+                                   TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
                                    WORKER_PATH="$<TARGET_FILE:mulciber_worker>"
                                    PLUGIN_DIR="$<TARGET_FILE_DIR:stl_plugin>/..")
 add_dependencies(mulciber_ui_tests mulciber_worker obj_plugin stl_plugin)

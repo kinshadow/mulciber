@@ -45,6 +45,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D39 | Print preview and design are two views of one arrangement | Proposed | Simple, and nothing can get out of step | An arrangement for each (roadmap, Q10) |
 | D40 | Design tools that need no history or constraints, before Python and STEP | Proposed | Most of what makers need to fit parts together, without becoming a CAD program | Leaving it to CAD programs |
 | D41 | How often recovery copies are written follows from how long that takes, and isn't a setting | Proposed | Keeps within two minutes without slowing down large projects | A fixed interval that the user sets |
+| D42 | Previews are offered at first, until 1.0. Then the first choice becomes finished versions only | Proposed | Before 1.0 there is nothing else, so nobody would get an update | Stable from the start |
+| D43 | Updates are signed with Ed25519, by one Python file that needs nothing else | Proposed | The key is used on a computer that is off line, and the file is short enough to be read first. It follows RFC 8032 and is tested with its samples | GnuPG or OpenSSL, which have to be installed; minisign |
 
 \* From memory; check before relying on it.
 

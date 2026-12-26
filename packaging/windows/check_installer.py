@@ -36,6 +36,15 @@ class Computer:
     def start(self, *command: str) -> subprocess.Popen:
         return subprocess.Popen([*self.launcher, *command])
 
+    def app_runs(self) -> bool:
+        return b"mulciber.exe" in self.run("tasklist", "/fo", "csv", "/nh").stdout
+
+    def end_app(self, process: subprocess.Popen | None = None) -> None:
+        self.run("taskkill", "/f", "/im", "mulciber.exe")
+        if process:
+            process.wait(30)
+        time.sleep(1)
+
     def path(self, windows_path: str) -> pathlib.Path:
         if self.drive is None:
             return pathlib.Path(windows_path)
@@ -128,15 +137,30 @@ def main() -> None:
     check(install("/MERGETASKS=startmenu,openwith") == 0, "installs with other choices")
     check(MODEL in classes()[".3mf"], "it is offered again")
 
+    # As the app updates itself: it starts the installer and then ends.
+    running = computer.start(program)
+    time.sleep(4)
+    (folder / "bin" / "mulciber_plugins" / "gone").mkdir(parents=True)
+    update = computer.start(str(pathlib.Path(options.installer).resolve()), "/SILENT",
+                            "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE=1", "/STARTAPP=1",
+                            r"/OPENFILE=C:\not there é.3mf")
+    time.sleep(3)
+    check(update.poll() is None, "an update waits for the app to end")
+    computer.end_app(running)
+    check(update.wait(120) == 0, "then it installs without questions")
+    check(not (folder / "bin" / "mulciber_plugins" / "gone").exists(), "in the same folder")
+    check(package_files <= files_in(folder), "everything is there after updating itself")
+    check(shortcut.exists() and MODEL in classes()[".3mf"], "with the same choices as before")
+    wait_until(computer.app_runs, "the new version is started")
+    print("ok: the new version is started")
+    computer.end_app()
+
     running = computer.start(program)
     time.sleep(4)
     check(running.poll() is None, "the installed app runs")
     check(install() != 0, "doesn't replace the app while it runs")
     check(running.poll() is None, "and doesn't end it")
-    running.terminate()
-    computer.run("taskkill", "/f", "/im", "mulciber.exe")
-    running.wait(30)
-    time.sleep(1)
+    computer.end_app(running)
 
     uninstall()
     check(not computer.registry(UNINSTALL_KEY), "it isn't in the list of programs any more")

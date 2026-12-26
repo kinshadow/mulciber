@@ -102,8 +102,38 @@ Root: HKA; Subkey: "Software\Classes\{#Extensions[Number]}\OpenWithProgids"; Val
 
 [Run]
 Filename: "{#Program}"; Description: "Start Mulciber"; Flags: nowait postinstall skipifsilent
+; After an update from inside the app. Never with administrator rights.
+Filename: "{#Program}"; Parameters: "{code:FileToOpen}"; Flags: nowait runasoriginaluser; Check: StartsAgain
 
 [Code]
+{ The app starts this with /UPDATE=1 while it ends itself, so that may take a moment. If it still runs
+  after that, such as with a second window, the usual question about AppMutex comes. }
+function InitializeSetup: Boolean;
+var
+  Tries: Integer;
+begin
+  if ExpandConstant('{param:UPDATE|0}') = '1' then
+    for Tries := 1 to 60 do
+    begin
+      if not CheckForMutexes('{#Id},Global\{#Id}') then
+        break;
+      Sleep(250);
+    end;
+  Result := True;
+end;
+
+function StartsAgain: Boolean;
+begin
+  Result := ExpandConstant('{param:STARTAPP|0}') = '1';
+end;
+
+function FileToOpen(Param: String): String;
+begin
+  Result := ExpandConstant('{param:OPENFILE|}');
+  if Result <> '' then
+    Result := '"' + Result + '"';
+end;
+
 function HasEarlierVersion: Boolean;
 begin
   Result := FileExists(ExpandConstant('{#Program}'));

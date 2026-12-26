@@ -27,7 +27,7 @@ unknown.
   triangles, about 0.3 s with edges, and 0.4 s for 1.2 million painted ones. Prepare edges and
   painting in the background if that is noticed. Debug builds log every wait over 100 ms.
 
-### M2 so far
+### M2: done, and released as 0.1.0 on 26 December 2026
 
 - **Done:** moving, turning and scaling with handles, with exact numbers and with keys; steps for
   distance and angle, and a held key that turns them off; proportions locked or not; mirroring,
@@ -56,13 +56,20 @@ unknown.
   and noticing changes to the settings file (CF10, CF12, CF13, DO15 for profiles).
 - **Done:** the Windows installer beside the portable `.zip`, both made and tried by the workflow (IN1 to
   IN8, IN10), and an About window with every license (LI4).
-- **Before the first public preview:** follow the steps in
-  [`distribution.md`](distribution.md#making-a-release). The notes for 0.1.0 and the notices of the parts
-  inside Qt are ready. It will not be signed (Q6).
+- 0.1.0 isn't signed for Windows (Q6).
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.
 - **Until painting comes in M3,** cutting or combining a painted object removes its painting.
+
+### M3 so far
+
+- **Done:** updates from inside the app on Windows (UP1 to UP12), tested with a server and a key that are
+  only for tests. The installer can replace the running app and start the new version.
+- **Needed before it does anything:** the owner makes the two keys, as in
+  [`distribution.md`](distribution.md#the-keys-for-updates), and the public ones go into the app.
+- **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
+  can be from 0.2.0 to the version after it.
 
 ## Try these first
 

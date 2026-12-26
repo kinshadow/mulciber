@@ -29,6 +29,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A model loses its colors if the name of its file has a space | [OBJ materials with a space in the name](#obj-materials-with-a-space-in-the-name) |
 | The app starts for developers, but not on other Windows computers | [The Visual C++ runtime](#the-visual-c-runtime) |
 | Testing a Windows installer costs a long build each time | [Trying an installer without Windows](#trying-an-installer-without-windows) |
+| An app sends more about the user than was meant | [What Qt adds to a request](#what-qt-adds-to-a-request) |
+| A server in a Qt test never gets a request | [Things made before the application](#things-made-before-the-application) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
 
 ## Input
@@ -393,6 +395,29 @@ through a pipe. A crash, a hang or a memory leak then ends only that program.
 
 - Empty the program's error output while waiting for its results, or it can fill up and block.
 - Test it with a plugin that crashes, hangs, fills the memory and returns nonsense on purpose.
+
+## Network
+
+### What Qt adds to a request
+
+Qt 6.8.
+
+- **Seen:** a test that lists every header of our requests found `Accept-Language` with the language of the
+  system. Our code never set it.
+- **Cause:** `QNetworkAccessManager` adds it by itself. Its usual `User-Agent` also names the browser that
+  Qt pretends to be.
+- **Fix:** set both to fixed values. Compare the complete list of headers in a test, so that something
+  new is noticed too. A test that only looks for what must not be there would miss it.
+- **Code:** `RequestFor` in `src/update/update_fetcher.cc`, `SendsNothingAboutTheUser` in
+  `tests/update/update_fetcher_test.cc`
+
+### Things made before the application
+
+- **Seen:** a `QTcpServer` in a UI test listened, but never got a request.
+- **Cause:** `QUICK_TEST_MAIN_WITH_SETUP` makes the setup object before the application. Without an
+  application there is no event loop to register with, and Qt says nothing.
+- **Fix:** make it in `qmlEngineAvailable`.
+- **Code:** `tests/ui_test_main.cc`
 
 ## Working
 

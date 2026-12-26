@@ -92,6 +92,10 @@ Settings AllChanged() {
                        .scroll_means = ScrollMeans::kTrackpad,
                        .inputs = {{"camera.pan", {"Alt+Left+Drag", "Middle+Drag"}},
                                   {"view.isometric", {}}}},
+          .updates = {.check = CheckForUpdates::kNo,
+                      .channel = UpdateChannel::kStable,
+                      .download = true,
+                      .skipped_version = "0.2.0"},
           .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
 }
 

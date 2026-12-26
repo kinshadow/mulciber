@@ -11,7 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 ShaderTools)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Network Quick QuickControls2 ShaderTools)
 qt_standard_project_setup(REQUIRES 6.8)
 
 if(Qt6_VERSION VERSION_GREATER_EQUAL 6.10)
@@ -23,6 +23,8 @@ if(MSVC)
   # Our files are UTF-8. Qt sets this only for targets that use it.
   add_compile_options(/utf-8)
 endif()
+
+option(MULCIBER_UPDATES "Look for new versions, if the user agrees. Off for package managers" ON)
 
 include(cmake/CompilerWarnings.cmake)
 include(cmake/Dependencies.cmake)

@@ -28,6 +28,7 @@ inline constexpr std::string_view kRedo = "edit.redo";
 inline constexpr std::string_view kSettings = "edit.settings";
 inline constexpr std::string_view kCustomizeControls = "edit.controls";
 inline constexpr std::string_view kAbout = "help.about";
+inline constexpr std::string_view kCheckForUpdates = "help.check_for_updates";
 inline constexpr std::string_view kShowLog = "help.show_log";
 
 inline constexpr std::string_view kOrbit = "camera.orbit";

@@ -20,6 +20,7 @@
 #include "ui/main_thread_watch.h"
 #include "ui/open_requests.h"
 #include "ui/scroll_input.h"
+#include "ui/updates.h"
 #include "ui/user_settings.h"
 
 namespace {
@@ -94,6 +95,11 @@ int main(int argc, char** argv) {
       std::make_shared<const mulciber::PluginList>(mulciber::PluginPlaces::Standard()));
   mulciber::UserSettings::Instance().OpenAtStart(
       parser.isSet(profile) ? std::optional(parser.value(profile)) : std::nullopt);
+
+  if (!parser.isSet(self_check) && !parser.isSet(benchmark)) {
+    mulciber::Updates::Instance().Use(mulciber::Updates::StandardSetup(
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)));
+  }
 
   QQmlApplicationEngine engine;
   if (parser.isSet(benchmark)) {

@@ -195,7 +195,7 @@ standard asks.
 |---|---|---|---|---|
 | Qt 6.8 or later: Core, Gui, Quick, Quick Controls, Quick Dialogs, Svg | | LGPL-3.0 | UI, drawing | Dynamically |
 | Qt Network | | LGPL-3.0 | Updates only | Dynamically |
-| Monocypher | | BSD or CC0 | Checking update signatures | Statically |
+| Monocypher | 4.0.3 | BSD or CC0 | Checking update signatures | Statically |
 | Qt Shader Tools | | LGPL-3.0 | Building only | Not included |
 | Manifold | 4.0.0 | Apache-2.0 | Booleans | Statically |
 | oneTBB* | | Apache-2.0 | Speeds up Manifold | Either |

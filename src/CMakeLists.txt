@@ -44,7 +44,7 @@ target_link_libraries(
 # platform/: the only place for code that differs between operating systems. No Qt.
 add_core_library(mulciber_platform platform/process.cc platform/scroll_message.cc
                  platform/running_mark.cc platform/shared_library.cc
-                 platform/slicer.cc)
+                 platform/slicer.cc platform/update_install.cc)
 target_link_libraries(mulciber_platform PRIVATE ${CMAKE_DL_LIBS})
 
 # plugins/: finds plugins, and runs them in mulciber_worker.
@@ -62,6 +62,13 @@ target_include_directories(mulciber_worker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(mulciber_worker PROPERTIES AUTOMOC OFF)
 target_link_libraries(mulciber_worker PRIVATE mulciber_platform mulciber_sdk Threads::Threads)
 set_project_warnings(mulciber_worker)
+
+# update/: gets new versions of the app. The only place that uses the network.
+add_core_library(mulciber_update update/manifest.cc update/update_fetcher.cc)
+target_link_libraries(
+  mulciber_update
+  PUBLIC Qt6::Core Qt6::Network
+  PRIVATE monocypher nlohmann_json::nlohmann_json)
 
 # render/: the only place that uses QRhi.
 qt_add_library(mulciber_render STATIC render/viewport_renderer.cc render/viewport_renderer.h)
@@ -95,7 +102,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/NumberField.qml ui/PrimitivePanel.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
@@ -132,6 +139,8 @@ set(UI_SOURCES
     ui/slicer.h
     ui/solid_tool.cc
     ui/solid_tool.h
+    ui/updates.cc
+    ui/updates.h
     ui/user_settings.cc
     ui/user_settings.h
     ui/view_cube.cc
@@ -149,7 +158,11 @@ qt_add_qml_module(
   SOURCES ${UI_SOURCES})
 target_link_libraries(
   mulciber_ui PUBLIC mulciber_document mulciber_input mulciber_io mulciber_platform
-                     mulciber_plugins mulciber_profile mulciber_render Qt6::Quick)
+                     mulciber_plugins mulciber_profile mulciber_render mulciber_update
+                     Qt6::Quick)
+if(NOT MULCIBER_UPDATES)
+  target_compile_definitions(mulciber_ui PRIVATE MULCIBER_NO_UPDATES)
+endif()
 target_include_directories(mulciber_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 
 # Our own files get our warnings. The code that Qt generates for this target does not.

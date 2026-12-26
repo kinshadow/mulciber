@@ -60,6 +60,12 @@ class UserSettings : public QObject {
   // Controls don't follow that palette by themselves.
   Q_PROPERTY(bool usesOwnPalette READ usesOwnPalette NOTIFY changed)
 
+  // Whether to look for updates, and whether the user has said so.
+  Q_PROPERTY(bool checkForUpdates READ checkForUpdates WRITE setCheckForUpdates NOTIFY changed)
+  Q_PROPERTY(bool saidWhetherToCheck READ saidWhetherToCheck NOTIFY changed)
+  Q_PROPERTY(bool offerPreviews READ offerPreviews WRITE setOfferPreviews NOTIFY changed)
+  Q_PROPERTY(bool downloadUpdates READ downloadUpdates WRITE setDownloadUpdates NOTIFY changed)
+
   // The file in use, with the separators of the system. Empty if there is none.
   Q_PROPERTY(QString path READ path NOTIFY stateChanged)
   // Why it is this file.
@@ -92,6 +98,8 @@ class UserSettings : public QObject {
   void SetInputs(const CustomInputs& inputs);
   // For this system. An empty one goes back to the default.
   void SetSlicerPath(const QString& path);
+  // A version that shouldn't be offered any more.
+  void SetSkippedVersion(const std::string& version);
 
   int appearance() const { return static_cast<int>(settings_.appearance); }
   void setAppearance(int value);
@@ -135,6 +143,14 @@ class UserSettings : public QObject {
   int scrollMeans() const { return static_cast<int>(settings_.controls.scroll_means); }
   void setScrollMeans(int means);
   void setReverseZoom(bool value);
+
+  bool checkForUpdates() const { return settings_.updates.check == CheckForUpdates::kYes; }
+  void setCheckForUpdates(bool value);
+  bool saidWhetherToCheck() const { return settings_.updates.check != CheckForUpdates::kAsk; }
+  bool offerPreviews() const { return settings_.updates.channel == UpdateChannel::kPreview; }
+  void setOfferPreviews(bool value);
+  bool downloadUpdates() const { return settings_.updates.download; }
+  void setDownloadUpdates(bool value);
 
   QString path() const;
   QString pathReason() const;

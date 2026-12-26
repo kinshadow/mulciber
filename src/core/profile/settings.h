@@ -49,6 +49,22 @@ inline constexpr double kMaximumSpeed = 10;
 inline constexpr int kMinimumUndoMemory = 64;
 inline constexpr int kMaximumUndoMemory = 65536;
 
+// Whether to look for a new version once a day. kAsk means that the user hasn't said it yet (UP2).
+enum class CheckForUpdates { kAsk, kNo, kYes };
+
+// Previews come more often, and are less tested.
+enum class UpdateChannel { kStable, kPreview };
+
+struct UpdateSettings {
+  CheckForUpdates check = CheckForUpdates::kAsk;
+  // There are only previews before 1.0.
+  UpdateChannel channel = UpdateChannel::kPreview;
+  bool download = false;        // Without asking. Installing always asks.
+  std::string skipped_version;  // One that the user doesn't want to hear of, such as "1.2.3".
+
+  friend bool operator==(const UpdateSettings&, const UpdateSettings&) = default;
+};
+
 // Everything that the user can configure. The defaults are those of a new user.
 struct Settings {
   Appearance appearance = Appearance::kSystem;
@@ -61,6 +77,7 @@ struct Settings {
   SnapStep snap_distance_mm{1};
   SnapStep snap_angle_degrees{15};
   ControlSettings controls;
+  UpdateSettings updates;
   // Programs to open models in, if not Bambu Studio. In UTF-8, by the name of the system:
   // "windows", "macos" or "linux".
   std::map<std::string, std::string> slicer_paths;

@@ -76,6 +76,9 @@ Dialog {
             TabButton {
                 text: qsTr("Profile")
             }
+            TabButton {
+                text: qsTr("Updates")
+            }
         }
 
         StackLayout {
@@ -364,6 +367,46 @@ Dialog {
                         textFormat: Text.PlainText
                         text: modelData
                     }
+                }
+            }
+
+            ColumnLayout {
+                spacing: 12
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    wrapMode: Text.Wrap
+                    text: Updates.whyNot
+                }
+                CheckBox {
+                    objectName: "checkForUpdatesBox"
+                    enabled: Updates.whyNot === ""
+                    text: qsTr("Look for updates once a day")
+                    checked: UserSettings.checkForUpdates
+                    onToggled: UserSettings.checkForUpdates = checked
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("Mulciber asks GitHub whether there is a new version. Nothing about you or your files is sent.")
+                }
+                CheckBox {
+                    objectName: "downloadUpdatesBox"
+                    enabled: Updates.canInstall && UserSettings.checkForUpdates
+                    text: qsTr("Download updates without asking. Installing always asks")
+                    checked: UserSettings.downloadUpdates
+                    onToggled: UserSettings.downloadUpdates = checked
+                }
+                CheckBox {
+                    objectName: "offerPreviewsBox"
+                    enabled: Updates.whyNot === ""
+                    text: qsTr("Offer previews too. There are only previews before version 1.0")
+                    checked: UserSettings.offerPreviews
+                    onToggled: UserSettings.offerPreviews = checked
+                }
+                Item {
+                    Layout.fillHeight: true
                 }
             }
         }

@@ -40,6 +40,8 @@ constexpr std::array<const char*, 2> NamesOf(Projection) { return {"perspective"
 constexpr std::array<const char*, 3> NamesOf(OrbitCenter) {
   return {"selection-then-pointer", "pointer", "view"};
 }
+constexpr std::array<const char*, 3> NamesOf(CheckForUpdates) { return {"ask", "no", "yes"}; }
+constexpr std::array<const char*, 2> NamesOf(UpdateChannel) { return {"stable", "preview"}; }
 constexpr std::array<const char*, 3> NamesOf(ScrollMeans) {
   return {"detect", "wheel", "trackpad"};
 }
@@ -69,6 +71,10 @@ void ForEachSetting(const Visit& visit) {
   visit({"controls", "zoom"}, "reverse", [](auto& s) -> auto& { return s.controls.reverse_zoom; });
   visit({"controls", "scrolling"}, "means",
         [](auto& s) -> auto& { return s.controls.scroll_means; });
+  visit({"updates"}, "check", [](auto& s) -> auto& { return s.updates.check; });
+  visit({"updates"}, "channel", [](auto& s) -> auto& { return s.updates.channel; });
+  visit({"updates"}, "download", [](auto& s) -> auto& { return s.updates.download; });
+  visit({"updates"}, "skip", [](auto& s) -> auto& { return s.updates.skipped_version; });
 }
 
 using ElementPath = std::initializer_list<const char*>;
@@ -78,6 +84,16 @@ bool Parse(std::string_view text, bool& value) {
     return false;
   }
   value = text == "true";
+  return true;
+}
+
+// The only text so far is the number of a version.
+bool Parse(std::string_view text, std::string& value) {
+  constexpr std::size_t kMaxLength = 20;
+  if (text.size() > kMaxLength || text.find_first_not_of("0123456789.") != std::string_view::npos) {
+    return false;
+  }
+  value = text;
   return true;
 }
 
@@ -126,6 +142,8 @@ bool Parse(std::string_view text, Enum& value) {
 }
 
 std::string ToText(bool value) { return value ? "true" : "false"; }
+
+std::string ToText(const std::string& value) { return value; }
 
 std::string ToText(int value) { return std::to_string(value); }
 
