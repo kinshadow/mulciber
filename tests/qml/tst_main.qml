@@ -454,7 +454,8 @@ TestCase {
         exportedSpy.target = exporter;
         exportedSpy.clear();
         verify(!window.windowActions["file.export"].enabled);
-        compare(exporter.nameFilters, ["OBJ files (*.obj)", "STL files (*.stl)"]);
+        compare(exporter.nameFilters, ["Binary glTF files (*.glb)", "glTF files (*.gltf)", "OBJ files (*.obj)", "PLY files (*.ply)", "STL files (*.stl)"]);
+        compare(model.nameFilters.filter(filter => filter.startsWith("PLY")).length, 1);
         model.addBox();
         model.addBox();
         verify(window.windowActions["file.export"].enabled);

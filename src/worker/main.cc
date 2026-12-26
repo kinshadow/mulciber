@@ -224,7 +224,8 @@ bool StaysInside(std::string_view name) {
 MulciberStatus ReadNeighbor(MulciberJob* job, MulciberString name,
                             void (*receive)(void* context, const void* data, std::uint64_t length),
                             void* context) {
-  constexpr std::uintmax_t kMaxSize = 64 << 20;
+  // The numbers of a glTF file can be as large as a model.
+  constexpr std::uintmax_t kMaxSize = std::uintmax_t{1} << 30;
   if (!StaysInside(ToView(name))) {
     return MULCIBER_CANNOT_READ;
   }

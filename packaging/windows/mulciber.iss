@@ -16,7 +16,7 @@
 #endif
 #define Id "io.github.kinshadow.mulciber"
 #define ModelId Id + ".model"
-#dim Extensions[3] {".3mf", ".stl", ".obj"}
+#dim Extensions[10] {".3mf", ".stl", ".obj", ".ply", ".gltf", ".glb", ".dae", ".fbx", ".3ds", ".off"}
 #define Program "{app}\bin\mulciber.exe"
 
 [Setup]
@@ -56,7 +56,7 @@ OutputBaseFilename=Mulciber-{#Version}-windows-x64
 [Tasks]
 Name: startmenu; Description: "Add Mulciber to the Start menu"
 Name: desktop; Description: "Put an icon on the desktop"; Flags: unchecked
-Name: openwith; Description: "Offer Mulciber under ""Open with"" for 3MF, STL and OBJ files. This doesn't change which program opens them"
+Name: openwith; Description: "Offer Mulciber under ""Open with"" for 3MF, STL, OBJ and other 3D files. This doesn't change which program opens them"
 
 [InstallDelete]
 ; What an earlier version had there and this one may not have. Only in a folder that has Mulciber.
@@ -98,7 +98,7 @@ Root: HKA; Subkey: "Software\Classes\{#Extensions[Number]}\OpenWithProgids"; Val
 Root: HKA; Subkey: "Software\Classes\{#Extensions[Number]}\OpenWithProgids"; ValueType: none; ValueName: "{#ModelId}"; Flags: deletevalue; Tasks: not openwith
 #endsub
 #define Number
-#for {Number = 0; Number < 3; Number++} OpenWith
+#for {Number = 0; Number < 10; Number++} OpenWith
 
 [Run]
 Filename: "{#Program}"; Description: "Start Mulciber"; Flags: nowait postinstall skipifsilent

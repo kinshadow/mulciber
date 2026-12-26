@@ -15,7 +15,7 @@ import time
 
 APP_ID = "io.github.kinshadow.mulciber"
 MODEL = APP_ID + ".model"
-EXTENSIONS = (".3mf", ".stl", ".obj")
+EXTENSIONS = (".3mf", ".stl", ".obj", ".ply", ".gltf", ".glb", ".dae", ".fbx", ".3ds", ".off")
 UNINSTALL_KEY = rf"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP_ID}_is1"
 TARGET = r"C:\mulciber installer é"
 

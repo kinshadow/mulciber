@@ -26,7 +26,7 @@ takes its files from the unpacked `.zip`, so that both packages always have the 
 
 1. License, then **for me only** (at first; no administrator rights) or **for everyone**
 2. Folder
-3. Choices: Start menu, desktop shortcut, "Open with" for 3MF, STL and OBJ
+3. Choices: Start menu, desktop shortcut, "Open with" for 3MF, STL, OBJ and the other formats of M3
 4. Install, then start
 
 - It never takes over a file type by itself. It adds Mulciber to "Open with", and Windows asks the

@@ -570,6 +570,9 @@ QStringList DocumentModel::nameFilters() const {
   QStringList all = {"*.3mf"};
   QStringList filters = {tr("3MF files (%1)").arg("*.3mf")};
   for (const PluginInfo& plugin : plugins_->plugins()) {
+    if (!plugin.imports) {
+      continue;
+    }
     for (const PluginInfo::Format& format : plugin.formats) {
       QStringList patterns;
       for (const std::string& extension : format.extensions) {

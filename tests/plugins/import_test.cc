@@ -46,10 +46,10 @@ std::string BinaryStl(const Mesh& mesh, std::string header = "made by a test") {
 }
 
 TEST_F(ImportTest, FindsPlugins) {
-  ASSERT_EQ(plugins_.plugins().size(), 3U);
-  EXPECT_EQ(plugins_.plugins()[2].name, "STL");
-  EXPECT_TRUE(plugins_.plugins()[2].Reads("stl"));
-  EXPECT_FALSE(plugins_.plugins()[2].Reads("obj"));
+  ASSERT_EQ(plugins_.plugins().size(), 6U);
+  EXPECT_EQ(plugins_.plugins().back().name, "STL");
+  EXPECT_TRUE(plugins_.plugins().back().Reads("stl"));
+  EXPECT_FALSE(plugins_.plugins().back().Reads("obj"));
 }
 
 TEST_F(ImportTest, LeavesOutPluginsForAnotherVersion) {

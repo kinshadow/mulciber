@@ -1,0 +1,15 @@
+{
+  "id": "io.github.kinshadow.gltf",
+  "name": "glTF export",
+  "version": "0.1.0",
+  "author": "Mulciber",
+  "license": "Apache-2.0",
+  "interface": "0.2",
+  "kind": "native",
+  "provides": ["exporter"],
+  "entry": "gltf",
+  "formats": [
+    { "name": "Binary glTF", "extensions": ["glb"] },
+    { "name": "glTF", "extensions": ["gltf"], "companions": ["bin"] }
+  ]
+}
