@@ -292,6 +292,20 @@ void UserSettings::setAppearance(int value) {
 
 void UserSettings::setShowCube(bool value) { Set(settings_.show_cube, value); }
 
+void UserSettings::setCheckForUpdates(bool value) {
+  Set(settings_.updates.check, value ? CheckForUpdates::kYes : CheckForUpdates::kNo);
+}
+
+void UserSettings::setOfferPreviews(bool value) {
+  Set(settings_.updates.channel, value ? UpdateChannel::kPreview : UpdateChannel::kStable);
+}
+
+void UserSettings::setDownloadUpdates(bool value) { Set(settings_.updates.download, value); }
+
+void UserSettings::SetSkippedVersion(const std::string& version) {
+  Set(settings_.updates.skipped_version, version);
+}
+
 void UserSettings::setShowFaults(bool value) { Set(settings_.show_faults, value); }
 
 void UserSettings::setViewStyle(int value) {

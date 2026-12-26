@@ -59,6 +59,7 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
     </action>
     <action id="view.isometric" /> <!-- No input -->
   </controls>
+  <updates check="yes" channel="preview" download="false" skip="0.2.0" />
   <slicer> <!-- Only if it isn't Bambu Studio in its usual place -->
     <path os="windows">C:\Program Files\Other Slicer\slicer.exe</path>
   </slicer>
@@ -80,7 +81,6 @@ These come with the features that need them:
   <plugins>
     <plugin id="io.github.example.foo" enabled="true" />
   </plugins>
-  <updates check="true" channel="stable" />
 ```
 
 - The Controls page changes inputs. They can also be changed in the file, while Mulciber is closed. The

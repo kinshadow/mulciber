@@ -74,6 +74,38 @@
         </xs:element>
         <xs:element name="controls" type="Controls" minOccurs="0"/>
         <!-- Programs to open models in, if not Bambu Studio. -->
+        <xs:element name="updates" minOccurs="0">
+          <xs:complexType>
+            <!-- Whether to look for a new version once a day. "ask" means not answered yet. -->
+            <xs:attribute name="check" default="ask">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="ask"/>
+                  <xs:enumeration value="no"/>
+                  <xs:enumeration value="yes"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="channel" default="preview">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="stable"/>
+                  <xs:enumeration value="preview"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+            <!-- Downloads without asking. Installing always asks. -->
+            <xs:attribute name="download" type="YesOrNo" default="false"/>
+            <!-- A version that isn't offered. -->
+            <xs:attribute name="skip" default="">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:pattern value="[0-9.]{0,20}"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
         <xs:element name="slicer" minOccurs="0">
           <xs:complexType>
             <xs:sequence>

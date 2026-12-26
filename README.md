@@ -33,7 +33,8 @@ If it is the same, choose **More info**, then **Run anyway**.
 
 ## What it sends
 
-Nothing. This version doesn't use the network.
+Nothing. Version 0.1.0 doesn't use the network. Later versions can look for updates, and ask before they
+do that for the first time.
 
 ## Problems and ideas
 

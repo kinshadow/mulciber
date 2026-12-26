@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -110,6 +110,15 @@ ApplicationWindow {
         } else {
             next();
         }
+    }
+
+    function restartToUpdate() {
+        askThen(() => {
+            if (Updates.restart(documentModel.fileUrl)) {
+                mayClose = true;
+                window.close();
+            }
+        });
     }
 
     function openAfterAsking(file: url) {
@@ -272,6 +281,7 @@ ApplicationWindow {
             "edit.redo": redoAction,
             "edit.settings": settingsAction,
             "edit.controls": customizeAction,
+            "help.check_for_updates": checkForUpdatesAction,
             "help.show_log": showLogAction,
             "help.about": aboutAction,
             "view.show_cube": showCubeAction,
@@ -532,6 +542,12 @@ ApplicationWindow {
         id: aboutDialog
 
         objectName: "aboutDialog"
+    }
+
+    UpdateNotesDialog {
+        id: updateNotesDialog
+
+        objectName: "updateNotesDialog"
     }
 
     ProfileProblemDialog {
@@ -798,6 +814,15 @@ ApplicationWindow {
         shortcut: window.firstShortcut("help.about")
         enabled: !window.hasOpenDialog
         onTriggered: aboutDialog.open()
+    }
+
+    Action {
+        id: checkForUpdatesAction
+
+        text: qsTr("Check for &Updates…")
+        shortcut: window.firstShortcut("help.check_for_updates")
+        enabled: !window.hasOpenDialog
+        onTriggered: Updates.check()
     }
 
     Action {
@@ -1375,6 +1400,10 @@ ApplicationWindow {
             title: qsTr("&Help")
 
             ActionItem {
+                action: checkForUpdatesAction
+                actionId: "help.check_for_updates"
+            }
+            ActionItem {
                 action: showLogAction
                 actionId: "help.show_log"
             }
@@ -1499,54 +1528,64 @@ ApplicationWindow {
         }
     }
 
-    footer: ToolBar {
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 12
-            anchors.rightMargin: 12
+    footer: Column {
+        UpdateBar {
+            objectName: "updateBar"
+            width: parent.width
+            onRestartRequested: window.restartToUpdate()
+            onNotesRequested: updateNotesDialog.open()
+        }
+        ToolBar {
+            width: parent.width
 
-            Label {
-                objectName: "statusText"
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                text: {
-                    if (benchmark.report !== "")
-                        return benchmark.report;
-                    if (window.benchmarkTriangles > 0)
-                        return qsTr("Measuring…");
-                    if (window.isSaving)
-                        return qsTr("Saving %1…").arg(documentModel.savingName);
-                    const plate = [documentModel.plateSize.width, documentModel.plateSize.height].map(size => (size / UserSettings.unitMillimeters).toLocaleString(Qt.locale(), "g", 6));
-                    return qsTr("Objects: %1 · Triangles: %2 · Plate: %3 × %4 %5").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0)).arg(plate[0]).arg(plate[1]).arg(UserSettings.unitName);
-                }
-            }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
 
-            // Useful when a problem appears on only one platform.
-            Label {
-                id: status
-
-                // Asked for here, because the window itself has no GraphicsInfo.
-                readonly property bool hasDriver: GraphicsInfo.api !== GraphicsInfo.Software
-                readonly property string api: {
-                    switch (GraphicsInfo.api) {
-                    case GraphicsInfo.Software:
-                        return qsTr("Software");
-                    case GraphicsInfo.OpenGL:
-                        return "OpenGL";
-                    case GraphicsInfo.Direct3D11:
-                        return "Direct3D 11";
-                    case GraphicsInfo.Direct3D12:
-                        return "Direct3D 12";
-                    case GraphicsInfo.Vulkan:
-                        return "Vulkan";
-                    case GraphicsInfo.Metal:
-                        return "Metal";
-                    default:
-                        return qsTr("Unknown");
+                Label {
+                    objectName: "statusText"
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: {
+                        if (benchmark.report !== "")
+                            return benchmark.report;
+                        if (window.benchmarkTriangles > 0)
+                            return qsTr("Measuring…");
+                        if (window.isSaving)
+                            return qsTr("Saving %1…").arg(documentModel.savingName);
+                        const plate = [documentModel.plateSize.width, documentModel.plateSize.height].map(size => (size / UserSettings.unitMillimeters).toLocaleString(Qt.locale(), "g", 6));
+                        return qsTr("Objects: %1 · Triangles: %2 · Plate: %3 × %4 %5").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0)).arg(plate[0]).arg(plate[1]).arg(UserSettings.unitName);
                     }
                 }
 
-                text: qsTr("Graphics: %1").arg(api)
+                // Useful when a problem appears on only one platform.
+                Label {
+                    id: status
+
+                    // Asked for here, because the window itself has no GraphicsInfo.
+                    readonly property bool hasDriver: GraphicsInfo.api !== GraphicsInfo.Software
+                    readonly property string api: {
+                        switch (GraphicsInfo.api) {
+                        case GraphicsInfo.Software:
+                            return qsTr("Software");
+                        case GraphicsInfo.OpenGL:
+                            return "OpenGL";
+                        case GraphicsInfo.Direct3D11:
+                            return "Direct3D 11";
+                        case GraphicsInfo.Direct3D12:
+                            return "Direct3D 12";
+                        case GraphicsInfo.Vulkan:
+                            return "Vulkan";
+                        case GraphicsInfo.Metal:
+                            return "Metal";
+                        default:
+                            return qsTr("Unknown");
+                        }
+                    }
+
+                    text: qsTr("Graphics: %1").arg(api)
+                }
             }
         }
     }

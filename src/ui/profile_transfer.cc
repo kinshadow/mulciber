@@ -69,6 +69,10 @@ constexpr std::array kSettings = {
     Word{"controls/zoom/speed", QT_TRANSLATE_NOOP("Settings", "Speed of zooming")},
     Word{"controls/zoom/reverse", QT_TRANSLATE_NOOP("Settings", "Reverse zooming")},
     Word{"controls/scrolling/means", QT_TRANSLATE_NOOP("Settings", "Scrolling means")},
+    Word{"updates/check", QT_TRANSLATE_NOOP("Settings", "Look for updates")},
+    Word{"updates/channel", QT_TRANSLATE_NOOP("Settings", "Versions")},
+    Word{"updates/download", QT_TRANSLATE_NOOP("Settings", "Download updates by itself")},
+    Word{"updates/skip", QT_TRANSLATE_NOOP("Settings", "Version to skip")},
     Word{"slicer/windows", QT_TRANSLATE_NOOP("Settings", "On Windows")},
     Word{"slicer/macos", QT_TRANSLATE_NOOP("Settings", "On macOS")},
     Word{"slicer/linux", QT_TRANSLATE_NOOP("Settings", "On Linux")},
@@ -94,6 +98,11 @@ constexpr std::array kValues = {
     Word{"view", QT_TRANSLATE_NOOP("Settings", "the middle of the view")},
     Word{"detect", QT_TRANSLATE_NOOP("Settings", "detected")},
     Word{"wheel", QT_TRANSLATE_NOOP("Settings", "mouse wheel")},
+    Word{"ask", QT_TRANSLATE_NOOP("Settings", "ask")},
+    Word{"no", QT_TRANSLATE_NOOP("Settings", "no")},
+    Word{"yes", QT_TRANSLATE_NOOP("Settings", "yes")},
+    Word{"stable", QT_TRANSLATE_NOOP("Settings", "finished versions only")},
+    Word{"preview", QT_TRANSLATE_NOOP("Settings", "previews too")},
     Word{"trackpad", QT_TRANSLATE_NOOP("Settings", "trackpad")},
 };
 

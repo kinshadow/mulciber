@@ -68,8 +68,19 @@ FetchContent_Declare(
   URL_HASH SHA256=ef3b16bf969698337a1107e2f1d16c7cf7c50d87b881ccf2721e02f1244fb116
   SOURCE_SUBDIR not-used)
 
+# Checks the signatures of updates.
+FetchContent_Declare(
+  monocypher
+  URL https://github.com/LoupVaillant/Monocypher/archive/refs/tags/4.0.3.tar.gz
+  URL_HASH SHA256=a7cbae546fbdc489bca632c3747e1ceb8ca3d4bd39e2706a0916f28ccd280e50)
+
 FetchContent_MakeAvailable(manifold meshoptimizer expat pugixml nlohmann_json fast_float miniz
-                           tinyobjloader)
+                           tinyobjloader monocypher)
+
+add_library(monocypher STATIC ${monocypher_SOURCE_DIR}/src/monocypher.c
+                              ${monocypher_SOURCE_DIR}/src/optional/monocypher-ed25519.c)
+target_include_directories(monocypher SYSTEM PUBLIC ${monocypher_SOURCE_DIR}/src
+                                                    ${monocypher_SOURCE_DIR}/src/optional)
 
 add_library(tinyobjloader STATIC ${tinyobjloader_SOURCE_DIR}/tiny_obj_loader.cc)
 target_include_directories(tinyobjloader SYSTEM PUBLIC ${tinyobjloader_SOURCE_DIR})

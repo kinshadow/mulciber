@@ -15,6 +15,7 @@
     </action>
     <action id="view.isometric" />
   </controls>
+  <updates check="no" channel="stable" download="true" skip="0.2.0" />
   <slicer>
     <path os="windows">C:\Programme\Slicer é\slicer.exe</path>
   </slicer>

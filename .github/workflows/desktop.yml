@@ -203,6 +203,10 @@ jobs:
           cd packages
           # Fails if a package is missing or changed.
           sha256sum --check --strict SHA256SUMS.txt
+          # What the app reads to update itself. It counts only once it is signed, which a person does
+          # with a key that isn't on GitHub.
+          python3 ../tools/sign_update.py describe . "../packaging/releases/$version.md"
           gh release create "v$version" --draft --prerelease --target "$GITHUB_SHA" \
             --title "Mulciber $version" --notes-file "../packaging/releases/$version.md" \
-            "Mulciber-$version-windows-x64.exe" "Mulciber-$version-windows-x64.zip" SHA256SUMS.txt
+            "Mulciber-$version-windows-x64.exe" "Mulciber-$version-windows-x64.zip" SHA256SUMS.txt \
+            update.json
