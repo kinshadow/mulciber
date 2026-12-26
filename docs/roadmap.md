@@ -66,8 +66,7 @@ unknown.
 
 - **Done:** updates from inside the app on Windows (UP1 to UP12), tested with a server and a key that are
   only for tests. The installer can replace the running app and start the new version.
-- **Needed before it does anything:** the owner makes the two keys, as in
-  [`distribution.md`](distribution.md#the-keys-for-updates), and the public ones go into the app.
+- **Done:** the owner made the two keys, and the app has the public ones.
 - **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
   can be from 0.2.0 to the version after it.
 

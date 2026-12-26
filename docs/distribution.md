@@ -112,7 +112,7 @@ macOS ask for.
   managers, and an empty file named `no-updates` beside `mulciber.exe`, for administrators. The settings
   window says so.
 - **Without a public key** in `src/update/public_keys.h`, the app can't check updates and shows the
-  download page instead. That is so until the owner has made the keys.
+  download page instead.
 - **Plugins** that the user installed aren't updated. The app says if an update no longer supports
   one.
 - Uses the system's proxy settings.
@@ -128,7 +128,7 @@ portable `.zip` and `SHA256SUMS.txt` are separate downloads.
    tools. Then merge.
 3. In the Actions tab, run the workflow `desktop` on `main` with **Make a draft release** ticked. It builds
    again, and makes a draft with the three files, `update.json` and the notes, marked as a preview.
-4. From the first version with a public key on: sign it, as below, and add `update.json.sig` to the draft.
+4. Sign it, as below, and add `update.json.sig` to the draft. Without that, nobody is offered it.
 5. Install from the draft, compare the checksum, and publish it. Only that makes the tag `v<version>`.
 
 ### The keys for updates
