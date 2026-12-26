@@ -253,6 +253,9 @@ tested only on the developer's computer.
 - PLY and glTF have one color for each vertex. Where colors meet at a vertex, it is there several times,
   in the same place. Importers join these again.
 - A triangle that painting divides gets the color of the largest area.
+- **On the command line:** `mulciber-cli convert <input> <output>` (IO6). Everything stays where it was in
+  the file, except in a new 3MF file, where it is in the middle of the plate. A file whose unit is
+  unknown and unlikely to be the millimeter is refused, unless `--unit` is given.
 - After the export, a notice says what the file doesn't have (IO5). The document doesn't change.
 
 ## Other formats

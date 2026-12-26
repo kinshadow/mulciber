@@ -19,6 +19,7 @@ src/
 ├── platform/        # memory, loading libraries, starting programs found on the system
 ├── plugins/         # finds plugins, runs workers, checks results
 ├── worker/          # the mulciber_worker program
+├── cli/             # the mulciber-cli program: converting files without a window
 ├── render/          # the viewport's drawing code
 ├── update/          # finds and downloads updates; the only user of Qt Network
 └── ui/              # QML, view models, tools
@@ -33,6 +34,7 @@ main → ui → render ──────────────┐
         ├──→ plugins → platform ─┴→ core
         └──→ update → platform
 worker → platform, sdk, core/geometry
+cli → plugins → core
 ```
 
 **Difference from the standard:** it says that `core/` uses only the standard library. Here it also

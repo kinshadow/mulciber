@@ -70,6 +70,7 @@ unknown.
 - **Done:** importing PLY, glTF, COLLADA, FBX, 3DS and OFF, and exporting PLY and glTF (IO1, IO4, IO5).
   About 180 sample files of Assimp were tried: all that hold surfaces open, except glTF with Draco
   compression and one `.glb` file of version 1.
+- **Done:** converting files on the command line (IO6).
 - **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
   can be from 0.2.0 to the version after it.
 

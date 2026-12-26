@@ -31,6 +31,17 @@ Get-FileHash .\Mulciber-0.1.0-windows-x64.exe
 
 If it is the same, choose **More info**, then **Run anyway**.
 
+## Converting files without a window
+
+`mulciber-cli` is in the same folder as the app. From versions after 0.1.0:
+
+```powershell
+.\mulciber-cli.exe convert model.dae model.stl
+```
+
+It reads every format that the app opens, and writes 3MF, STL, OBJ, PLY and glTF. `--unit in` tells the
+unit of a file that doesn't have one, and `--overwrite` replaces an existing file.
+
 ## What it sends
 
 Nothing. Version 0.1.0 doesn't use the network. Later versions can look for updates, and ask before they

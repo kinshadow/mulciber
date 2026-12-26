@@ -95,6 +95,7 @@ jobs:
             Linux)
               tar xzf build/release/Mulciber-*.tar.gz -C "$RUNNER_TEMP/package"
               xvfb-run -a "$RUNNER_TEMP"/package/*/bin/mulciber --self-check tests/data/box.stl
+              "$RUNNER_TEMP"/package/*/bin/mulciber-cli convert tests/data/box.stl "$RUNNER_TEMP/box.glb"
               ;;
             Windows)
               archive="$PWD/$(ls build/release/Mulciber-*.zip)"
@@ -102,6 +103,7 @@ jobs:
               # Windows has these here, but not on every computer.
               ls "$RUNNER_TEMP"/package/*/bin/{msvcp140,vcruntime140,vcruntime140_1}.dll
               "$RUNNER_TEMP"/package/*/bin/mulciber.exe --self-check tests/data/box.stl | cat
+              "$RUNNER_TEMP"/package/*/bin/mulciber-cli.exe convert tests/data/box.stl "$RUNNER_TEMP/box.glb"
               ;;
             macOS)
               hdiutil attach build/release/Mulciber-*.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
@@ -110,8 +112,11 @@ jobs:
               app="$RUNNER_TEMP/package/mulciber.app/Contents/MacOS/mulciber"
               lipo "$app" -verify_arch arm64 x86_64
               plutil -lint "$RUNNER_TEMP/package/mulciber.app/Contents/Info.plist"
-              lipo "$(dirname "$app")/mulciber_worker" -verify_arch arm64 x86_64
+              for program in mulciber_worker mulciber-cli; do
+                lipo "$(dirname "$app")/$program" -verify_arch arm64 x86_64
+              done
               "$app" --self-check tests/data/box.stl
+              "$(dirname "$app")/mulciber-cli" convert tests/data/box.stl "$RUNNER_TEMP/box.glb"
               ;;
           esac
           # Every license text (LI4).

@@ -63,6 +63,14 @@ set_target_properties(mulciber_worker PROPERTIES AUTOMOC OFF)
 target_link_libraries(mulciber_worker PRIVATE mulciber_platform mulciber_sdk Threads::Threads)
 set_project_warnings(mulciber_worker)
 
+# cli/: what can be done without a window. Doesn't need Qt's parts for windows.
+add_executable(mulciber_cli cli/convert.cc cli/main.cc)
+target_include_directories(mulciber_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(mulciber_cli PRIVATE mulciber_plugins)
+target_compile_definitions(mulciber_cli PRIVATE APP_VERSION="${PROJECT_VERSION}")
+set_project_warnings(mulciber_cli)
+add_dependencies(mulciber_cli mulciber_worker)
+
 # update/: gets new versions of the app. The only place that uses the network.
 add_core_library(mulciber_update update/manifest.cc update/update_fetcher.cc)
 target_link_libraries(
@@ -189,8 +197,14 @@ target_compile_definitions(mulciber_desktop PRIVATE APP_VERSION="${PROJECT_VERSI
 set_source_files_properties(
   main.cc PROPERTIES COMPILE_OPTIONS "$<TARGET_PROPERTY:mulciber_geometry,COMPILE_OPTIONS>")
 # Beside the app, where it looks for it.
-set_target_properties(mulciber_worker PROPERTIES RUNTIME_OUTPUT_DIRECTORY
-                                                 "$<TARGET_FILE_DIR:mulciber_desktop>")
+set_target_properties(mulciber_worker mulciber_cli PROPERTIES RUNTIME_OUTPUT_DIRECTORY
+                                                              "$<TARGET_FILE_DIR:mulciber_desktop>")
+set_target_properties(mulciber_cli PROPERTIES OUTPUT_NAME mulciber-cli)
+if(APPLE)
+  set_target_properties(mulciber_cli PROPERTIES INSTALL_RPATH "@executable_path/../Frameworks")
+elseif(UNIX)
+  set_target_properties(mulciber_cli PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+endif()
 add_dependencies(mulciber_desktop mulciber_worker)
 set_target_properties(
   mulciber_desktop
