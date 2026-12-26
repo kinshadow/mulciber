@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <initializer_list>
 #include <span>
+#include <utility>
 
 namespace mulciber {
 namespace {
@@ -13,6 +15,16 @@ struct DefaultInput {
   std::string_view input;
 };
 constexpr std::array kDefaults = {
+    DefaultInput{action::kNew, "Ctrl+N"},
+    DefaultInput{action::kOpen, "Ctrl+O"},
+    DefaultInput{action::kSave, "Ctrl+S"},
+    DefaultInput{action::kSaveAs, "Ctrl+Shift+S"},
+    DefaultInput{action::kQuit, "Ctrl+Q"},
+    DefaultInput{action::kUndo, "Ctrl+Z"},
+    // Systems differ, and no other action needs the other one.
+    DefaultInput{action::kRedo, "Ctrl+Shift+Z"},
+    DefaultInput{action::kRedo, "Ctrl+Y"},
+    DefaultInput{action::kSettings, "Ctrl+,"},
     DefaultInput{action::kOrbit, "Right+Drag"},
     DefaultInput{action::kOrbit, "Left+Drag"},
     DefaultInput{action::kOrbit, "TwoFingers"},
@@ -90,25 +102,121 @@ constexpr std::array kDefaults = {
     DefaultInput{action::kIsolate, "I"},
 };
 
-// Only in menus, until the user gives them inputs.
-constexpr std::array kWithoutDefaults = {
-    action::kShaded,      action::kEdges,         action::kWireframe,
-    action::kXray,        action::kMirrorX,       action::kMirrorY,
-    action::kMirrorZ,     action::kPlacePivot,    action::kSplit,
-    action::kSeparate,    action::kInsertBox,     action::kInsertCylinder,
-    action::kInsertCone,  action::kInsertPyramid, action::kInsertSphere,
-    action::kInsertWedge, action::kInsertPrism,   action::kInsertTetrahedron,
-    action::kInsertTorus, action::kInsertTube};
+// Those without a default are only in menus, until the user gives them inputs.
+constexpr std::array kActions = {
+    ActionInfo{action::kNew, ActionKind::kOnce},
+    ActionInfo{action::kOpen, ActionKind::kOnce},
+    ActionInfo{action::kAddFiles, ActionKind::kOnce},
+    ActionInfo{action::kSave, ActionKind::kOnce},
+    ActionInfo{action::kSaveAs, ActionKind::kOnce},
+    ActionInfo{action::kQuit, ActionKind::kOnce},
+    ActionInfo{action::kUndo, ActionKind::kOnce},
+    ActionInfo{action::kRedo, ActionKind::kOnce},
+    ActionInfo{action::kCut, ActionKind::kOnce},
+    ActionInfo{action::kCopy, ActionKind::kOnce},
+    ActionInfo{action::kPaste, ActionKind::kOnce},
+    ActionInfo{action::kDuplicate, ActionKind::kOnce},
+    ActionInfo{action::kDelete, ActionKind::kOnce},
+    ActionInfo{action::kRename, ActionKind::kOnce},
+    ActionInfo{action::kGroup, ActionKind::kOnce},
+    ActionInfo{action::kUngroup, ActionKind::kOnce},
+    ActionInfo{action::kSeparate, ActionKind::kOnce},
+    ActionInfo{action::kLock, ActionKind::kOnce},
+    ActionInfo{action::kUnlockAll, ActionKind::kOnce},
+    ActionInfo{action::kMoveUp, ActionKind::kOnce},
+    ActionInfo{action::kMoveDown, ActionKind::kOnce},
+    ActionInfo{action::kSettings, ActionKind::kOnce},
+    ActionInfo{action::kCustomizeControls, ActionKind::kOnce},
+    ActionInfo{action::kShowLog, ActionKind::kOnce},
+    ActionInfo{action::kSelect, ActionKind::kPoint},
+    ActionInfo{action::kToggleSelected, ActionKind::kPoint},
+    ActionInfo{action::kSelectBox, ActionKind::kBox},
+    ActionInfo{action::kSelectAll, ActionKind::kOnce},
+    ActionInfo{action::kClearSelection, ActionKind::kOnce},
+    ActionInfo{action::kOrbit, ActionKind::kMoveView},
+    ActionInfo{action::kPan, ActionKind::kMoveView},
+    ActionInfo{action::kZoom, ActionKind::kZoom},
+    ActionInfo{action::kOrbitLeft, ActionKind::kOnce},
+    ActionInfo{action::kOrbitRight, ActionKind::kOnce},
+    ActionInfo{action::kOrbitUp, ActionKind::kOnce},
+    ActionInfo{action::kOrbitDown, ActionKind::kOnce},
+    ActionInfo{action::kPanLeft, ActionKind::kOnce},
+    ActionInfo{action::kPanRight, ActionKind::kOnce},
+    ActionInfo{action::kPanUp, ActionKind::kOnce},
+    ActionInfo{action::kPanDown, ActionKind::kOnce},
+    ActionInfo{action::kZoomIn, ActionKind::kOnce},
+    ActionInfo{action::kZoomOut, ActionKind::kOnce},
+    ActionInfo{action::kZoomToFit, ActionKind::kOnce},
+    ActionInfo{action::kZoomToSelection, ActionKind::kOnce},
+    ActionInfo{action::kFront, ActionKind::kOnce},
+    ActionInfo{action::kBack, ActionKind::kOnce},
+    ActionInfo{action::kLeft, ActionKind::kOnce},
+    ActionInfo{action::kRight, ActionKind::kOnce},
+    ActionInfo{action::kTop, ActionKind::kOnce},
+    ActionInfo{action::kBottom, ActionKind::kOnce},
+    ActionInfo{action::kIsometric, ActionKind::kOnce},
+    ActionInfo{action::kSwitchProjection, ActionKind::kOnce},
+    ActionInfo{action::kShaded, ActionKind::kOnce},
+    ActionInfo{action::kEdges, ActionKind::kOnce},
+    ActionInfo{action::kWireframe, ActionKind::kOnce},
+    ActionInfo{action::kXray, ActionKind::kOnce},
+    ActionInfo{action::kShowFaults, ActionKind::kOnce},
+    ActionInfo{action::kHide, ActionKind::kOnce},
+    ActionInfo{action::kShowAll, ActionKind::kOnce},
+    ActionInfo{action::kIsolate, ActionKind::kOnce},
+    ActionInfo{action::kMoveTool, ActionKind::kOnce},
+    ActionInfo{action::kRotateTool, ActionKind::kOnce},
+    ActionInfo{action::kScaleTool, ActionKind::kOnce},
+    ActionInfo{action::kSwitchAxes, ActionKind::kOnce},
+    ActionInfo{action::kPlacePivot, ActionKind::kOnce},
+    ActionInfo{action::kWithoutSnapping, ActionKind::kWhileHeld},
+    ActionInfo{action::kSettle, ActionKind::kOnce},
+    ActionInfo{action::kLayFace, ActionKind::kOnce},
+    ActionInfo{action::kMirrorX, ActionKind::kOnce},
+    ActionInfo{action::kMirrorY, ActionKind::kOnce},
+    ActionInfo{action::kMirrorZ, ActionKind::kOnce},
+    ActionInfo{action::kNudgeLeft, ActionKind::kOnce},
+    ActionInfo{action::kNudgeRight, ActionKind::kOnce},
+    ActionInfo{action::kNudgeBack, ActionKind::kOnce},
+    ActionInfo{action::kNudgeFront, ActionKind::kOnce},
+    ActionInfo{action::kNudgeUp, ActionKind::kOnce},
+    ActionInfo{action::kNudgeDown, ActionKind::kOnce},
+    ActionInfo{action::kNudgeLeftSmall, ActionKind::kOnce},
+    ActionInfo{action::kNudgeRightSmall, ActionKind::kOnce},
+    ActionInfo{action::kNudgeBackSmall, ActionKind::kOnce},
+    ActionInfo{action::kNudgeFrontSmall, ActionKind::kOnce},
+    ActionInfo{action::kNudgeUpSmall, ActionKind::kOnce},
+    ActionInfo{action::kNudgeDownSmall, ActionKind::kOnce},
+    ActionInfo{action::kInsertBox, ActionKind::kOnce},
+    ActionInfo{action::kInsertCylinder, ActionKind::kOnce},
+    ActionInfo{action::kInsertCone, ActionKind::kOnce},
+    ActionInfo{action::kInsertPyramid, ActionKind::kOnce},
+    ActionInfo{action::kInsertSphere, ActionKind::kOnce},
+    ActionInfo{action::kInsertWedge, ActionKind::kOnce},
+    ActionInfo{action::kInsertPrism, ActionKind::kOnce},
+    ActionInfo{action::kInsertTetrahedron, ActionKind::kOnce},
+    ActionInfo{action::kInsertTorus, ActionKind::kOnce},
+    ActionInfo{action::kInsertTube, ActionKind::kOnce},
+    ActionInfo{action::kMerge, ActionKind::kOnce},
+    ActionInfo{action::kSubtract, ActionKind::kOnce},
+    ActionInfo{action::kIntersect, ActionKind::kOnce},
+    ActionInfo{action::kSplit, ActionKind::kOnce},
+};
 
 bool IsAction(std::string_view action) {
-  return std::ranges::find(kDefaults, action, &DefaultInput::action) != kDefaults.end() ||
-         std::ranges::find(kWithoutDefaults, action) != kWithoutDefaults.end();
+  return std::ranges::find(kActions, action, &ActionInfo::id) != kActions.end();
 }
 
 constexpr std::array<std::string_view, 3> kHeldKeys = {"Ctrl", "Shift", "Alt"};
 constexpr std::array<std::string_view, 5> kButtons = {"Left", "Right", "Middle", "Back", "Forward"};
 constexpr std::array<std::string_view, 3> kGestures = {"Wheel", "TwoFingers", "Pinch"};
-constexpr std::array<std::string_view, 2> kButtonUses = {"Click", "Drag"};
+constexpr std::array<std::pair<std::string_view, std::string_view>, 5> kOtherNames = {
+    {{"Del", "Delete"},
+     {"Esc", "Escape"},
+     {"Ins", "Insert"},
+     {"PageUp", "PgUp"},
+     {"PageDown", "PgDown"}}};
+constexpr std::array<std::string_view, 3> kButtonUses = {"Click", "DoubleClick", "Drag"};
 
 char ToLower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
 
@@ -190,8 +298,13 @@ std::optional<std::string> NormalizeInput(std::string_view text) {
   } else if (const std::string_view gesture = Find(kGestures, last); !gesture.empty()) {
     rest = gesture;
   } else {
-    // Keys are written like "Escape" and "A".
+    // Keys are written like "Escape" and "A". Some have two names, and only one is used here.
     rest = last;
+    for (const auto& [other, name] : kOtherNames) {
+      if (SameWord(last, other)) {
+        rest = name;
+      }
+    }
     if (rest[0] >= 'a' && rest[0] <= 'z') {
       rest[0] = static_cast<char>(rest[0] - 'a' + 'A');
     }
@@ -212,6 +325,130 @@ std::optional<std::string> NormalizeInput(std::string_view text) {
     }
   }
   return result + rest;
+}
+
+std::span<const ActionInfo> AllActions() { return kActions; }
+
+bool CanStart(std::string_view input, ActionKind kind) {
+  const bool is_held_key = std::ranges::find(kHeldKeys, input) != kHeldKeys.end();
+  const auto is = [input](std::string_view end) {
+    return input == end || (input.ends_with(end) && input.size() > end.size() &&
+                            input[input.size() - end.size() - 1] == '+');
+  };
+  const bool scrolls = is("Wheel") || is("TwoFingers");
+  switch (kind) {
+    case ActionKind::kWhileHeld:
+      return is_held_key;
+    case ActionKind::kZoom:
+      return is("Drag") || scrolls || is("Pinch");
+    case ActionKind::kMoveView:
+      return is("Drag") || scrolls;
+    case ActionKind::kBox:
+      return is("Drag");
+    case ActionKind::kPoint:
+      return is("Click");
+    case ActionKind::kOnce:
+      break;
+  }
+  return !is_held_key && !scrolls && !is("Drag") && !is("Pinch");
+}
+
+std::optional<Reserved> WhyReserved(std::string_view input, System system) {
+  using List = std::initializer_list<std::string_view>;
+  const auto is_one_of = [input](List list) {
+    return std::ranges::find(list, input) != list.end();
+  };
+  if (is_one_of({"Tab", "Shift+Tab", "Shift+Backtab", "Backtab"})) {
+    return Reserved::kForFocus;
+  }
+  if (system == System::kMacOs) {
+    // Ctrl is Command there.
+    if (is_one_of({"Ctrl+Tab", "Ctrl+Shift+Tab", "Ctrl+Space", "Ctrl+Alt+Space", "Ctrl+H",
+                   "Ctrl+Alt+H", "Ctrl+M", "Ctrl+Alt+Escape", "Ctrl+Shift+3", "Ctrl+Shift+4",
+                   "Ctrl+Shift+5", "Ctrl+Shift+Q", "Ctrl+Alt+D"})) {
+      return Reserved::kBySystem;
+    }
+    return std::nullopt;
+  }
+  if (is_one_of({"Alt+Tab", "Alt+Shift+Tab", "Alt+Shift+Backtab", "Alt+F4", "Alt+Space",
+                 "Alt+Escape", "Ctrl+Alt+Delete"})) {
+    return Reserved::kBySystem;
+  }
+  if (system == System::kWindows &&
+      is_one_of({"Ctrl+Escape", "Ctrl+Shift+Escape", "Ctrl+Alt+Tab", "Print", "Alt+Print"})) {
+    return Reserved::kBySystem;
+  }
+  if (system == System::kLinux && input.starts_with("Ctrl+Alt+F") && input.size() > 10) {
+    return Reserved::kBySystem;  // Changes to another screen.
+  }
+  constexpr std::string_view kAlt = "Alt+";
+  if (input.starts_with(kAlt) && input.size() == kAlt.size() + 1 && input.back() >= 'A' &&
+      input.back() <= 'Z') {
+    return Reserved::kForMenus;
+  }
+  return std::nullopt;
+}
+
+namespace {
+
+// Leaves out what is the same without it.
+CustomInputs Simplified(const CustomInputs& custom, std::string_view action) {
+  const std::vector<std::string> inputs = InputMap(custom).InputsFor(action);
+  CustomInputs without = custom;
+  without.erase(std::string(action));
+  return InputMap(without).InputsFor(action) == inputs && DefaultInputsFor(action) == inputs
+             ? without
+             : custom;
+}
+
+}  // namespace
+
+CustomInputs WithInput(const CustomInputs& custom, std::string_view action,
+                       const std::string& input) {
+  const InputMap map(custom);
+  std::vector<std::string> inputs = map.InputsFor(action);
+  if (std::ranges::find(inputs, input) != inputs.end()) {
+    return custom;
+  }
+  inputs.push_back(input);
+  std::ranges::sort(inputs);
+  CustomInputs result = custom;
+  result[std::string(action)] = std::move(inputs);
+  // An action that only has its defaults loses it by itself, and gets it back by itself.
+  if (const auto owner = map.ActionFor(input)) {
+    if (const auto found = result.find(*owner); found != result.end()) {
+      std::erase(found->second, input);
+      result = Simplified(result, *owner);
+    }
+  }
+  return Simplified(result, action);
+}
+
+CustomInputs WithoutInput(const CustomInputs& custom, std::string_view action,
+                          std::string_view input) {
+  std::vector<std::string> inputs = InputMap(custom).InputsFor(action);
+  std::erase(inputs, input);
+  CustomInputs result = custom;
+  result[std::string(action)] = std::move(inputs);
+  return Simplified(result, action);
+}
+
+CustomInputs WithDefaults(CustomInputs custom, std::span<const std::string_view> actions) {
+  for (const std::string_view action : actions) {
+    custom.erase(std::string(action));
+  }
+  return custom;
+}
+
+std::vector<std::string> DefaultInputsFor(std::string_view action) {
+  std::vector<std::string> result;
+  for (const DefaultInput& entry : kDefaults) {
+    if (entry.action == action) {
+      result.emplace_back(entry.input);
+    }
+  }
+  std::ranges::sort(result);
+  return result;
 }
 
 std::optional<std::string_view> InputMap::ActionFor(std::string_view input) const {

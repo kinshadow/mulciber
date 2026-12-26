@@ -117,7 +117,7 @@
         <xs:complexType>
           <xs:sequence>
             <!-- Any of Ctrl, Shift and Alt, then a key, Wheel, TwoFingers, Pinch, or a button (Left,
-                 Right, Middle, Back, Forward) with Click or Drag. Such as "Ctrl+Shift+Left+Drag".
+                 Right, Middle, Back, Forward) with Click, DoubleClick or Drag. Such as "Ctrl+Shift+Left+Drag".
                  Ctrl is Command on macOS. For "arrange.without_snapping", only Ctrl, Shift or Alt. -->
             <xs:element name="input" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
           </xs:sequence>

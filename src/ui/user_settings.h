@@ -85,6 +85,7 @@ class UserSettings : public QObject {
 
   const Settings& settings() const { return settings_; }
   const InputMap& input_map() const { return input_map_; }
+  void SetInputs(const CustomInputs& inputs);
 
   int appearance() const { return static_cast<int>(settings_.appearance); }
   void setAppearance(int value);

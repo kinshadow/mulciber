@@ -210,6 +210,41 @@ ApplicationWindow {
         }
     }
 
+    // What the window does itself. The first shortcut of each belongs to its Action, so that the menu
+    // bar of macOS can show it.
+    readonly property var windowActions: ({
+            "file.new": newAction,
+            "file.open": openAction,
+            "file.add": addFilesAction,
+            "file.save": saveAction,
+            "file.save_as": saveAsAction,
+            "file.quit": quitAction,
+            "edit.undo": undoAction,
+            "edit.redo": redoAction,
+            "edit.settings": settingsAction,
+            "edit.controls": customizeAction,
+            "help.show_log": showLogAction,
+            "view.show_faults": showFaultsAction
+        })
+
+    Instantiator {
+        model: Controls.windowActions
+
+        Shortcut {
+            required property string modelData
+
+            readonly property Action target: window.windowActions[modelData]
+
+            sequences: Controls.shortcuts[modelData].slice(1)
+            enabled: target.enabled
+            onActivated: target.trigger()
+        }
+    }
+
+    function firstShortcut(id: string): string {
+        return Controls.shortcuts[id][0] ?? "";
+    }
+
     FileDialog {
         id: openDialog
 
@@ -363,7 +398,7 @@ ApplicationWindow {
         id: newAction
 
         text: qsTr("&New")
-        shortcut: StandardKey.New
+        shortcut: window.firstShortcut("file.new")
         enabled: !window.hasOpenDialog && !window.isSaving
         onTriggered: window.askThen(() => documentModel.clear())
     }
@@ -372,7 +407,7 @@ ApplicationWindow {
         id: openAction
 
         text: qsTr("&Open…")
-        shortcut: StandardKey.Open
+        shortcut: window.firstShortcut("file.open")
         enabled: !window.hasOpenDialog && !window.isSaving
         onTriggered: openDialog.open()
     }
@@ -381,6 +416,7 @@ ApplicationWindow {
         id: addFilesAction
 
         text: qsTr("A&dd Files…")
+        shortcut: window.firstShortcut("file.add")
         enabled: openAction.enabled
         onTriggered: addFilesDialog.open()
     }
@@ -389,7 +425,7 @@ ApplicationWindow {
         id: saveAction
 
         text: qsTr("&Save")
-        shortcut: StandardKey.Save
+        shortcut: window.firstShortcut("file.save")
         enabled: !window.hasOpenDialog && !window.isSaving && documentModel.objectCount > 0
         onTriggered: window.save()
     }
@@ -398,8 +434,7 @@ ApplicationWindow {
         id: saveAsAction
 
         text: qsTr("Save &As…")
-        // StandardKey.SaveAs has no key on Windows.
-        shortcut: "Ctrl+Shift+S"
+        shortcut: window.firstShortcut("file.save_as")
         enabled: saveAction.enabled
         onTriggered: window.saveAs()
     }
@@ -408,8 +443,8 @@ ApplicationWindow {
         id: undoAction
 
         text: documentModel.undoName === "" ? qsTr("&Undo") : qsTr("&Undo %1").arg(documentModel.undoName)
-        shortcut: StandardKey.Undo
-        enabled: documentModel.undoName !== ""
+        shortcut: window.firstShortcut("edit.undo")
+        enabled: !window.hasOpenDialog && documentModel.undoName !== ""
         onTriggered: documentModel.undo()
     }
 
@@ -417,8 +452,8 @@ ApplicationWindow {
         id: redoAction
 
         text: documentModel.redoName === "" ? qsTr("&Redo") : qsTr("&Redo %1").arg(documentModel.redoName)
-        shortcut: StandardKey.Redo
-        enabled: documentModel.redoName !== ""
+        shortcut: window.firstShortcut("edit.redo")
+        enabled: !window.hasOpenDialog && documentModel.redoName !== ""
         onTriggered: documentModel.redo()
     }
 
@@ -426,10 +461,18 @@ ApplicationWindow {
         id: settingsAction
 
         text: qsTr("&Settings…")
-        // StandardKey.Preferences has no key on Windows.
-        shortcut: "Ctrl+,"
+        shortcut: window.firstShortcut("edit.settings")
         enabled: !window.hasOpenDialog
         onTriggered: settingsDialog.open()
+    }
+
+    Action {
+        id: customizeAction
+
+        text: qsTr("Customi&ze Controls…")
+        shortcut: window.firstShortcut("edit.controls")
+        enabled: settingsAction.enabled
+        onTriggered: settingsDialog.openControls()
     }
 
     Action {
@@ -541,8 +584,10 @@ ApplicationWindow {
         id: showFaultsAction
 
         text: qsTr("Show F&aults")
+        shortcut: window.firstShortcut("view.show_faults")
         checkable: true
         checked: UserSettings.showFaults
+        enabled: !window.hasOpenDialog
         onTriggered: UserSettings.showFaults = checked
     }
 
@@ -550,7 +595,8 @@ ApplicationWindow {
         id: showLogAction
 
         text: qsTr("Show &Log File")
-        enabled: AppLog.file.toString() !== ""
+        shortcut: window.firstShortcut("help.show_log")
+        enabled: !window.hasOpenDialog && AppLog.file.toString() !== ""
         onTriggered: Qt.openUrlExternally(AppLog.file)
     }
 
@@ -558,12 +604,11 @@ ApplicationWindow {
         id: quitAction
 
         text: qsTr("&Quit")
-        shortcut: StandardKey.Quit
+        shortcut: window.firstShortcut("file.quit")
         onTriggered: window.close()
     }
 
-    component ViewItem: MenuItem {
-        required property string actionId
+    component ViewItem: ActionItem {
         required property Viewport view
         // How many objects must be selected.
         property int selectionNeeded: 0
@@ -572,7 +617,7 @@ ApplicationWindow {
         onTriggered: view.trigger(actionId)
     }
 
-    component CombineMenu: Menu {
+    component CombineMenu: ActionMenu {
         title: qsTr("&Combine")
 
         ViewItem {
@@ -602,7 +647,7 @@ ApplicationWindow {
         }
     }
 
-    component InsertMenu: Menu {
+    component InsertMenu: ActionMenu {
         title: qsTr("&Insert")
 
         ViewItem {
@@ -658,39 +703,47 @@ ApplicationWindow {
     }
 
     menuBar: MenuBar {
-        Menu {
+        ActionMenu {
             title: qsTr("&File")
 
-            MenuItem {
+            ActionItem {
                 action: newAction
+                actionId: "file.new"
             }
-            MenuItem {
+            ActionItem {
                 action: openAction
+                actionId: "file.open"
             }
-            MenuItem {
+            ActionItem {
                 action: addFilesAction
+                actionId: "file.add"
             }
             MenuSeparator {}
-            MenuItem {
+            ActionItem {
                 action: saveAction
+                actionId: "file.save"
             }
-            MenuItem {
+            ActionItem {
                 action: saveAsAction
+                actionId: "file.save_as"
             }
             MenuSeparator {}
-            MenuItem {
+            ActionItem {
                 action: quitAction
+                actionId: "file.quit"
             }
         }
 
-        Menu {
+        ActionMenu {
             title: qsTr("&Edit")
 
-            MenuItem {
+            ActionItem {
                 action: undoAction
+                actionId: "edit.undo"
             }
-            MenuItem {
+            ActionItem {
                 action: redoAction
+                actionId: "edit.redo"
             }
             MenuSeparator {}
             ViewItem {
@@ -735,25 +788,33 @@ ApplicationWindow {
                 view: viewport
             }
             MenuSeparator {}
-            MenuItem {
+            ActionItem {
+                action: customizeAction
+                actionId: "edit.controls"
+            }
+            ActionItem {
                 action: settingsAction
+                actionId: "edit.settings"
             }
         }
 
         InsertMenu {}
         CombineMenu {}
 
-        Menu {
+        ActionMenu {
             title: qsTr("&Object")
 
-            MenuItem {
+            ActionItem {
                 action: moveAction
+                actionId: "arrange.move"
             }
-            MenuItem {
+            ActionItem {
                 action: rotateAction
+                actionId: "arrange.rotate"
             }
-            MenuItem {
+            ActionItem {
                 action: scaleAction
+                actionId: "arrange.scale"
             }
             MenuSeparator {}
             ViewItem {
@@ -794,6 +855,18 @@ ApplicationWindow {
                 selectionNeeded: 1
             }
             ViewItem {
+                text: qsTr("Move Up in the List")
+                actionId: "edit.move_up"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ViewItem {
+                text: qsTr("Move Down in the List")
+                actionId: "edit.move_down"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ViewItem {
                 text: qsTr("Loc&k")
                 actionId: "edit.lock"
                 view: viewport
@@ -806,8 +879,92 @@ ApplicationWindow {
                 enabled: view.visible && documentModel.hasLocked
             }
             MenuSeparator {}
-            MenuItem {
+            ActionMenu {
+                title: qsTr("Nudg&e")
+
+                ViewItem {
+                    text: qsTr("&Left")
+                    actionId: "arrange.nudge_left"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("&Right")
+                    actionId: "arrange.nudge_right"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("&Back")
+                    actionId: "arrange.nudge_back"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("&Front")
+                    actionId: "arrange.nudge_front"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("&Up")
+                    actionId: "arrange.nudge_up"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("&Down")
+                    actionId: "arrange.nudge_down"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                MenuSeparator {}
+                ViewItem {
+                    text: qsTr("Left a Little")
+                    actionId: "arrange.nudge_left_small"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("Right a Little")
+                    actionId: "arrange.nudge_right_small"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("Back a Little")
+                    actionId: "arrange.nudge_back_small"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("Front a Little")
+                    actionId: "arrange.nudge_front_small"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("Up a Little")
+                    actionId: "arrange.nudge_up_small"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("Down a Little")
+                    actionId: "arrange.nudge_down_small"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+            }
+            ViewItem {
+                text: qsTr("Place the P&oint to Turn Around")
+                actionId: "arrange.place_pivot"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ActionItem {
                 objectName: "objectAxesItem"
+                actionId: "arrange.switch_axes"
                 text: qsTr("Use the Object's &Axes")
                 checkable: true
                 checked: documentModel.usesObjectAxes
@@ -834,23 +991,82 @@ ApplicationWindow {
             }
         }
 
-        Menu {
+        ActionMenu {
             title: qsTr("&View")
 
-            MenuItem {
+            ActionItem {
                 action: zoomToFitAction
+                actionId: "view.zoom_to_fit"
             }
             ViewItem {
                 text: qsTr("Zoom to &Selection")
                 actionId: "view.zoom_to_selection"
                 view: viewport
             }
-            MenuItem {
+            ActionMenu {
+                title: qsTr("&Move the View")
+
+                ViewItem {
+                    text: qsTr("Zoom &In")
+                    actionId: "camera.zoom_in"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("Zoom &Out")
+                    actionId: "camera.zoom_out"
+                    view: viewport
+                }
+                MenuSeparator {}
+                ViewItem {
+                    text: qsTr("Orbit Left")
+                    actionId: "camera.orbit_left"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("Orbit Right")
+                    actionId: "camera.orbit_right"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("Orbit Up")
+                    actionId: "camera.orbit_up"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("Orbit Down")
+                    actionId: "camera.orbit_down"
+                    view: viewport
+                }
+                MenuSeparator {}
+                ViewItem {
+                    text: qsTr("Pan Left")
+                    actionId: "camera.pan_left"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("Pan Right")
+                    actionId: "camera.pan_right"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("Pan Up")
+                    actionId: "camera.pan_up"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("Pan Down")
+                    actionId: "camera.pan_down"
+                    view: viewport
+                }
+            }
+            ActionItem {
                 action: showFaultsAction
+                actionId: "view.show_faults"
             }
             MenuSeparator {}
-            MenuItem {
+            ActionItem {
                 objectName: "isolateItem"
+                actionId: "view.isolate"
                 text: qsTr("Show Only the Selectio&n")
                 checkable: true
                 checked: documentModel.isIsolated
@@ -870,21 +1086,26 @@ ApplicationWindow {
                 enabled: view.visible && (documentModel.hasHidden || documentModel.isIsolated)
             }
             MenuSeparator {}
-            MenuItem {
+            ActionItem {
                 action: shadedAction
+                actionId: "view.shaded"
             }
-            MenuItem {
+            ActionItem {
                 action: edgesAction
+                actionId: "view.edges"
             }
-            MenuItem {
+            ActionItem {
                 action: wireframeAction
+                actionId: "view.wireframe"
             }
-            MenuItem {
+            ActionItem {
                 action: xrayAction
+                actionId: "view.xray"
             }
             MenuSeparator {}
-            MenuItem {
+            ActionItem {
                 action: orthographicAction
+                actionId: "view.switch_projection"
             }
             MenuSeparator {}
             ViewItem {
@@ -924,11 +1145,12 @@ ApplicationWindow {
             }
         }
 
-        Menu {
+        ActionMenu {
             title: qsTr("&Help")
 
-            MenuItem {
+            ActionItem {
                 action: showLogAction
+                actionId: "help.show_log"
             }
         }
     }
@@ -937,13 +1159,15 @@ ApplicationWindow {
         RowLayout {
             anchors.fill: parent
 
-            ToolButton {
+            ActionButton {
                 action: openAction
+                actionId: "file.open"
                 text: qsTr("Open")
             }
-            ToolButton {
+            ActionButton {
                 objectName: "saveButton"
                 action: saveAction
+                actionId: "file.save"
             }
             ToolButton {
                 objectName: "insertButton"
@@ -972,21 +1196,25 @@ ApplicationWindow {
                 }
             }
             ToolSeparator {}
-            ToolButton {
+            ActionButton {
                 objectName: "moveButton"
                 action: moveAction
+                actionId: "arrange.move"
             }
-            ToolButton {
+            ActionButton {
                 objectName: "rotateButton"
                 action: rotateAction
+                actionId: "arrange.rotate"
             }
-            ToolButton {
+            ActionButton {
                 objectName: "scaleButton"
                 action: scaleAction
+                actionId: "arrange.scale"
             }
             ToolSeparator {}
-            ToolButton {
+            ActionButton {
                 action: zoomToFitAction
+                actionId: "view.zoom_to_fit"
             }
             ToolButton {
                 objectName: "viewStyleButton"
@@ -995,40 +1223,47 @@ ApplicationWindow {
                 down: pressed || styleMenu.visible
                 onClicked: styleMenu.popup(this, 0, height)
 
-                Menu {
+                ActionMenu {
                     id: styleMenu
 
                     objectName: "styleMenu"
 
-                    MenuItem {
+                    ActionItem {
                         action: shadedAction
+                        actionId: "view.shaded"
                     }
-                    MenuItem {
+                    ActionItem {
                         action: edgesAction
+                        actionId: "view.edges"
                     }
-                    MenuItem {
+                    ActionItem {
                         action: wireframeAction
+                        actionId: "view.wireframe"
                     }
-                    MenuItem {
+                    ActionItem {
                         action: xrayAction
+                        actionId: "view.xray"
                     }
                     MenuSeparator {}
-                    MenuItem {
+                    ActionItem {
                         action: orthographicAction
+                        actionId: "view.switch_projection"
                     }
                 }
             }
             Item {
                 Layout.fillWidth: true
             }
-            ToolButton {
+            ActionButton {
                 objectName: "undoButton"
                 action: undoAction
+                actionId: "edit.undo"
                 // The menu names the step. Here the width shouldn't change with it.
                 text: qsTr("Undo")
             }
-            ToolButton {
+            ActionButton {
                 action: redoAction
+                actionId: "edit.redo"
                 text: qsTr("Redo")
             }
         }
@@ -1098,6 +1333,11 @@ ApplicationWindow {
         document: documentModel
         solidTool: solidTool
         onRenameRequested: objectPanel.rename()
+        onWindowActionRequested: action => {
+            const target = window.windowActions[action];
+            if (target.enabled)
+                target.trigger();
+        }
         showFaults: UserSettings.showFaults
         selectionColor: systemPalette.highlight
         cutterColor: "#c000c0"

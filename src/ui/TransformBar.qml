@@ -171,7 +171,7 @@ Pane {
 
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
-                ToolTip.text: qsTr("Put each selected object on the plate")
+                ToolTip.text: Controls.withInput(qsTr("Put each selected object on the plate"), Controls.inputTexts["arrange.settle"])
             }
             Button {
                 objectName: "layFaceButton"
@@ -181,7 +181,7 @@ Pane {
 
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
-                ToolTip.text: qsTr("Choose a face that will lie on the plate")
+                ToolTip.text: Controls.withInput(qsTr("Choose a face that will lie on the plate"), Controls.inputTexts["arrange.lay_face"])
             }
         }
     }

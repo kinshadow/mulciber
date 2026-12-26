@@ -1,0 +1,420 @@
+#include "controls_model.h"
+
+#include <QCoreApplication>
+#include <QStringList>
+#include <QVariantMap>
+#include <algorithm>
+#include <array>
+#include <string>
+
+#include "controls.h"
+#include "core/input/input_map.h"
+#include "user_settings.h"
+
+namespace mulciber {
+namespace {
+
+struct ActionText {
+  std::string_view id;
+  const char* group;
+  const char* name;
+};
+
+constexpr const char* kFiles = QT_TRANSLATE_NOOP("Actions", "Files");
+constexpr const char* kEditing = QT_TRANSLATE_NOOP("Actions", "Editing");
+constexpr const char* kSelection = QT_TRANSLATE_NOOP("Actions", "Selection");
+constexpr const char* kCamera = QT_TRANSLATE_NOOP("Actions", "Camera");
+constexpr const char* kViews = QT_TRANSLATE_NOOP("Actions", "Views");
+constexpr const char* kArranging = QT_TRANSLATE_NOOP("Actions", "Move, rotate, scale");
+constexpr const char* kSolids = QT_TRANSLATE_NOOP("Actions", "Shapes and solids");
+
+// A test checks that none is missing.
+constexpr std::array kTexts = {
+    ActionText{action::kNew, kFiles, QT_TRANSLATE_NOOP("Actions", "New project")},
+    ActionText{action::kOpen, kFiles, QT_TRANSLATE_NOOP("Actions", "Open")},
+    ActionText{action::kAddFiles, kFiles, QT_TRANSLATE_NOOP("Actions", "Add files")},
+    ActionText{action::kSave, kFiles, QT_TRANSLATE_NOOP("Actions", "Save")},
+    ActionText{action::kSaveAs, kFiles, QT_TRANSLATE_NOOP("Actions", "Save as")},
+    ActionText{action::kQuit, kFiles, QT_TRANSLATE_NOOP("Actions", "Quit")},
+    ActionText{action::kUndo, kEditing, QT_TRANSLATE_NOOP("Actions", "Undo")},
+    ActionText{action::kRedo, kEditing, QT_TRANSLATE_NOOP("Actions", "Redo")},
+    ActionText{action::kCut, kEditing, QT_TRANSLATE_NOOP("Actions", "Cut")},
+    ActionText{action::kCopy, kEditing, QT_TRANSLATE_NOOP("Actions", "Copy")},
+    ActionText{action::kPaste, kEditing, QT_TRANSLATE_NOOP("Actions", "Paste")},
+    ActionText{action::kDuplicate, kEditing, QT_TRANSLATE_NOOP("Actions", "Duplicate")},
+    ActionText{action::kDelete, kEditing, QT_TRANSLATE_NOOP("Actions", "Delete")},
+    ActionText{action::kRename, kEditing, QT_TRANSLATE_NOOP("Actions", "Rename")},
+    ActionText{action::kGroup, kEditing, QT_TRANSLATE_NOOP("Actions", "Group")},
+    ActionText{action::kUngroup, kEditing, QT_TRANSLATE_NOOP("Actions", "Ungroup")},
+    ActionText{action::kSeparate, kEditing, QT_TRANSLATE_NOOP("Actions", "Separate the pieces")},
+    ActionText{action::kLock, kEditing, QT_TRANSLATE_NOOP("Actions", "Lock")},
+    ActionText{action::kUnlockAll, kEditing, QT_TRANSLATE_NOOP("Actions", "Unlock all")},
+    ActionText{action::kMoveUp, kEditing, QT_TRANSLATE_NOOP("Actions", "Move up in the list")},
+    ActionText{action::kMoveDown, kEditing, QT_TRANSLATE_NOOP("Actions", "Move down in the list")},
+    ActionText{action::kSettings, kEditing, QT_TRANSLATE_NOOP("Actions", "Settings")},
+    ActionText{action::kCustomizeControls, kEditing,
+               QT_TRANSLATE_NOOP("Actions", "Customize controls")},
+    ActionText{action::kShowLog, kEditing, QT_TRANSLATE_NOOP("Actions", "Show the log file")},
+    ActionText{action::kSelect, kSelection, QT_TRANSLATE_NOOP("Actions", "Select")},
+    ActionText{action::kToggleSelected, kSelection,
+               QT_TRANSLATE_NOOP("Actions", "Add to the selection or remove from it")},
+    ActionText{action::kSelectBox, kSelection, QT_TRANSLATE_NOOP("Actions", "Select with a box")},
+    ActionText{action::kSelectAll, kSelection, QT_TRANSLATE_NOOP("Actions", "Select all")},
+    ActionText{action::kClearSelection, kSelection,
+               QT_TRANSLATE_NOOP("Actions", "Clear the selection or cancel")},
+    ActionText{action::kOrbit, kCamera, QT_TRANSLATE_NOOP("Actions", "Orbit")},
+    ActionText{action::kPan, kCamera, QT_TRANSLATE_NOOP("Actions", "Pan")},
+    ActionText{action::kZoom, kCamera, QT_TRANSLATE_NOOP("Actions", "Zoom")},
+    ActionText{action::kOrbitLeft, kCamera, QT_TRANSLATE_NOOP("Actions", "Orbit left")},
+    ActionText{action::kOrbitRight, kCamera, QT_TRANSLATE_NOOP("Actions", "Orbit right")},
+    ActionText{action::kOrbitUp, kCamera, QT_TRANSLATE_NOOP("Actions", "Orbit up")},
+    ActionText{action::kOrbitDown, kCamera, QT_TRANSLATE_NOOP("Actions", "Orbit down")},
+    ActionText{action::kPanLeft, kCamera, QT_TRANSLATE_NOOP("Actions", "Pan left")},
+    ActionText{action::kPanRight, kCamera, QT_TRANSLATE_NOOP("Actions", "Pan right")},
+    ActionText{action::kPanUp, kCamera, QT_TRANSLATE_NOOP("Actions", "Pan up")},
+    ActionText{action::kPanDown, kCamera, QT_TRANSLATE_NOOP("Actions", "Pan down")},
+    ActionText{action::kZoomIn, kCamera, QT_TRANSLATE_NOOP("Actions", "Zoom in")},
+    ActionText{action::kZoomOut, kCamera, QT_TRANSLATE_NOOP("Actions", "Zoom out")},
+    ActionText{action::kZoomToFit, kCamera, QT_TRANSLATE_NOOP("Actions", "Zoom to fit")},
+    ActionText{action::kZoomToSelection, kCamera,
+               QT_TRANSLATE_NOOP("Actions", "Zoom to the selection")},
+    ActionText{action::kFront, kViews, QT_TRANSLATE_NOOP("Actions", "Front")},
+    ActionText{action::kBack, kViews, QT_TRANSLATE_NOOP("Actions", "Back")},
+    ActionText{action::kLeft, kViews, QT_TRANSLATE_NOOP("Actions", "Left")},
+    ActionText{action::kRight, kViews, QT_TRANSLATE_NOOP("Actions", "Right")},
+    ActionText{action::kTop, kViews, QT_TRANSLATE_NOOP("Actions", "Top")},
+    ActionText{action::kBottom, kViews, QT_TRANSLATE_NOOP("Actions", "Bottom")},
+    ActionText{action::kIsometric, kViews, QT_TRANSLATE_NOOP("Actions", "Isometric")},
+    ActionText{action::kSwitchProjection, kViews,
+               QT_TRANSLATE_NOOP("Actions", "Perspective or orthographic")},
+    ActionText{action::kShaded, kViews, QT_TRANSLATE_NOOP("Actions", "Shaded")},
+    ActionText{action::kEdges, kViews, QT_TRANSLATE_NOOP("Actions", "Shaded with edges")},
+    ActionText{action::kWireframe, kViews, QT_TRANSLATE_NOOP("Actions", "Wireframe")},
+    ActionText{action::kXray, kViews, QT_TRANSLATE_NOOP("Actions", "X-ray")},
+    ActionText{action::kShowFaults, kViews, QT_TRANSLATE_NOOP("Actions", "Show faults or not")},
+    ActionText{action::kHide, kViews, QT_TRANSLATE_NOOP("Actions", "Hide")},
+    ActionText{action::kShowAll, kViews, QT_TRANSLATE_NOOP("Actions", "Show everything")},
+    ActionText{action::kIsolate, kViews, QT_TRANSLATE_NOOP("Actions", "Show only the selection")},
+    ActionText{action::kMoveTool, kArranging, QT_TRANSLATE_NOOP("Actions", "Move")},
+    ActionText{action::kRotateTool, kArranging, QT_TRANSLATE_NOOP("Actions", "Rotate")},
+    ActionText{action::kScaleTool, kArranging, QT_TRANSLATE_NOOP("Actions", "Scale")},
+    ActionText{action::kSwitchAxes, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Plate's axes or the object's")},
+    ActionText{action::kPlacePivot, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Place the point to turn around")},
+    ActionText{action::kWithoutSnapping, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Without snapping while held")},
+    ActionText{action::kSettle, kArranging, QT_TRANSLATE_NOOP("Actions", "Settle on the plate")},
+    ActionText{action::kLayFace, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Lay a face on the plate")},
+    ActionText{action::kMirrorX, kArranging, QT_TRANSLATE_NOOP("Actions", "Mirror left to right")},
+    ActionText{action::kMirrorY, kArranging, QT_TRANSLATE_NOOP("Actions", "Mirror front to back")},
+    ActionText{action::kMirrorZ, kArranging, QT_TRANSLATE_NOOP("Actions", "Mirror top to bottom")},
+    ActionText{action::kNudgeLeft, kArranging, QT_TRANSLATE_NOOP("Actions", "Nudge left")},
+    ActionText{action::kNudgeRight, kArranging, QT_TRANSLATE_NOOP("Actions", "Nudge right")},
+    ActionText{action::kNudgeBack, kArranging, QT_TRANSLATE_NOOP("Actions", "Nudge back")},
+    ActionText{action::kNudgeFront, kArranging, QT_TRANSLATE_NOOP("Actions", "Nudge to the front")},
+    ActionText{action::kNudgeUp, kArranging, QT_TRANSLATE_NOOP("Actions", "Nudge up")},
+    ActionText{action::kNudgeDown, kArranging, QT_TRANSLATE_NOOP("Actions", "Nudge down")},
+    ActionText{action::kNudgeLeftSmall, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Nudge left a little")},
+    ActionText{action::kNudgeRightSmall, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Nudge right a little")},
+    ActionText{action::kNudgeBackSmall, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Nudge back a little")},
+    ActionText{action::kNudgeFrontSmall, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Nudge to the front a little")},
+    ActionText{action::kNudgeUpSmall, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Nudge up a little")},
+    ActionText{action::kNudgeDownSmall, kArranging,
+               QT_TRANSLATE_NOOP("Actions", "Nudge down a little")},
+    ActionText{action::kInsertBox, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a box")},
+    ActionText{action::kInsertCylinder, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a cylinder")},
+    ActionText{action::kInsertCone, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a cone")},
+    ActionText{action::kInsertPyramid, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a pyramid")},
+    ActionText{action::kInsertSphere, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a sphere")},
+    ActionText{action::kInsertWedge, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a wedge")},
+    ActionText{action::kInsertPrism, kSolids,
+               QT_TRANSLATE_NOOP("Actions", "Insert a hexagonal prism")},
+    ActionText{action::kInsertTetrahedron, kSolids,
+               QT_TRANSLATE_NOOP("Actions", "Insert a tetrahedron")},
+    ActionText{action::kInsertTorus, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a torus")},
+    ActionText{action::kInsertTube, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a tube")},
+    ActionText{action::kMerge, kSolids, QT_TRANSLATE_NOOP("Actions", "Merge")},
+    ActionText{action::kSubtract, kSolids, QT_TRANSLATE_NOOP("Actions", "Subtract")},
+    ActionText{action::kIntersect, kSolids, QT_TRANSLATE_NOOP("Actions", "Intersect")},
+    ActionText{action::kSplit, kSolids, QT_TRANSLATE_NOOP("Actions", "Split")},
+};
+
+QString Translated(const char* text) { return QCoreApplication::translate("Actions", text); }
+
+const ActionInfo* Find(const QString& action) {
+  const std::string id = action.toStdString();
+  const auto found = std::ranges::find(AllActions(), std::string_view(id), &ActionInfo::id);
+  return found != AllActions().end() ? &*found : nullptr;
+}
+
+QString NameOf(std::string_view id) {
+  const auto found = std::ranges::find(kTexts, id, &ActionText::id);
+  return found != kTexts.end() ? Translated(found->name)
+                               : QString::fromUtf8(id.data(), static_cast<qsizetype>(id.size()));
+}
+
+const CustomInputs& Custom() { return UserSettings::Instance().settings().controls.inputs; }
+
+const InputMap& Map() { return UserSettings::Instance().input_map(); }
+
+bool IsChanged(std::string_view id) { return Map().InputsFor(id) != DefaultInputsFor(id); }
+
+QVariantMap Choice(const std::string& input) {
+  return {{"input", QString::fromStdString(input)}, {"text", Controls::Describe(input)}};
+}
+
+// Without held keys.
+std::vector<std::string> CommonInputs() {
+  std::vector<std::string> result;
+  for (const char* const use : {"Click", "DoubleClick", "Drag"}) {
+    for (const char* const button : {"Left", "Right", "Middle", "Back", "Forward"}) {
+      result.push_back(std::string(button) + "+" + use);
+    }
+  }
+  result.insert(result.end(), {"Wheel", "TwoFingers", "Pinch", "Ctrl", "Shift", "Alt"});
+  for (char letter = 'A'; letter <= 'Z'; ++letter) {
+    result.emplace_back(1, letter);
+  }
+  for (char digit = '0'; digit <= '9'; ++digit) {
+    result.emplace_back(1, digit);
+  }
+  for (int i = 1; i <= 12; ++i) {
+    result.push_back("F" + std::to_string(i));
+  }
+  result.insert(result.end(),
+                {"Left",  "Right",  "Up",     "Down",      "PgUp",   "PgDown", "Home",
+                 "End",   "Insert", "Delete", "Backspace", "Return", "Enter",  "Escape",
+                 "Space", "+",      "-",      "=",         ",",      "."});
+  return result;
+}
+
+}  // namespace
+
+ControlsModel::ControlsModel(QObject* parent) : QAbstractListModel(parent), rows_(FindRows()) {
+  connect(&UserSettings::Instance(), &UserSettings::inputsChanged, this, &ControlsModel::Rebuild);
+}
+
+void ControlsModel::setSearch(const QString& search) {
+  if (search != search_) {
+    search_ = search;
+    emit searchChanged();
+    Rebuild();
+  }
+}
+
+void ControlsModel::setSearchedInput(const QString& input) {
+  if (input != searched_input_) {
+    searched_input_ = input;
+    emit searchChanged();
+    Rebuild();
+  }
+}
+
+bool ControlsModel::hasChanges() {
+  return std::ranges::any_of(AllActions(),
+                             [](const ActionInfo& action) { return IsChanged(action.id); });
+}
+
+int ControlsModel::rowCount(const QModelIndex& parent) const {
+  return parent.isValid() ? 0 : count();
+}
+
+QVariant ControlsModel::data(const QModelIndex& index, int role) const {
+  if (!checkIndex(index, CheckIndexOption::IndexIsValid)) {
+    return {};
+  }
+  const ActionText& row = kTexts[rows_[static_cast<std::size_t>(index.row())]];
+  switch (role) {
+    case kAction:
+      return QString::fromUtf8(row.id.data(), static_cast<qsizetype>(row.id.size()));
+    case Qt::DisplayRole:
+    case kName:
+      return Translated(row.name);
+    case kGroup:
+      return Translated(row.group);
+    case kInputs: {
+      QVariantList inputs;
+      for (const std::string& input : Map().InputsFor(row.id)) {
+        inputs.append(Choice(input));
+      }
+      return inputs;
+    }
+    case kIsChanged:
+      return IsChanged(row.id);
+    default:
+      return {};
+  }
+}
+
+QHash<int, QByteArray> ControlsModel::roleNames() const {
+  return {{kAction, "action"},
+          {kName, "name"},
+          {kGroup, "group"},
+          {kInputs, "inputs"},
+          {kIsChanged, "isChanged"}};
+}
+
+std::vector<std::size_t> ControlsModel::FindRows() const {
+  const QStringList words = search_.split(' ', Qt::SkipEmptyParts);
+  const std::string input = searched_input_.toStdString();
+  const auto owner = Map().ActionFor(input);
+  std::vector<std::size_t> result;
+  for (std::size_t i = 0; i < kTexts.size(); ++i) {
+    const ActionText& row = kTexts[i];
+    if (!input.empty() && owner != row.id) {
+      continue;
+    }
+    QString text = Translated(row.name) + '\n' + Translated(row.group);
+    if (!words.empty()) {
+      for (const std::string& other : Map().InputsFor(row.id)) {
+        text += '\n' + Controls::Describe(other);
+      }
+    }
+    if (std::ranges::all_of(words, [&text](const QString& word) {
+          return text.contains(word, Qt::CaseInsensitive);
+        })) {
+      result.push_back(i);
+    }
+  }
+  return result;
+}
+
+void ControlsModel::Rebuild() {
+  std::vector<std::size_t> rows = FindRows();
+  if (rows == rows_) {
+    // The list stays where it was scrolled to.
+    if (!rows_.empty()) {
+      emit dataChanged(index(0), index(count() - 1));
+    }
+  } else {
+    beginResetModel();
+    rows_ = std::move(rows);
+    endResetModel();
+    emit countChanged();
+  }
+  emit inputsChanged();
+}
+
+QString ControlsModel::nameOf(const QString& action) { return NameOf(action.toStdString()); }
+
+QString ControlsModel::textOf(const QString& input) {
+  return Controls::Describe(input.toStdString());
+}
+
+QString ControlsModel::ownerOf(const QString& input) {
+  const auto owner = Map().ActionFor(input.toStdString());
+  return owner ? QString::fromUtf8(owner->data(), static_cast<qsizetype>(owner->size()))
+               : QString();
+}
+
+QString ControlsModel::problemWith(const QString& action, const QString& input) {
+  const ActionInfo* const info = Find(action);
+  const std::string text = input.toStdString();
+  if (info == nullptr) {
+    return {};
+  }
+  if (!CanStart(text, info->kind)) {
+    switch (info->kind) {
+      case ActionKind::kOnce:
+        return tr("This needs a key, a click or a double click.");
+      case ActionKind::kMoveView:
+        return tr("This needs a drag, the wheel or two fingers.");
+      case ActionKind::kZoom:
+        return tr("This needs a drag, the wheel, two fingers or a pinch.");
+      case ActionKind::kBox:
+        return tr("This needs a drag.");
+      case ActionKind::kPoint:
+        return tr("This needs a click, since it matters where.");
+      case ActionKind::kWhileHeld:
+        return tr("This needs one of the keys that are held together with others.");
+    }
+  }
+  if (const auto reason = WhyReserved(text, Controls::CurrentSystem())) {
+    switch (*reason) {
+      case Reserved::kBySystem:
+        return tr("The system keeps this for itself.");
+      case Reserved::kForMenus:
+        return tr("This opens menus.");
+      case Reserved::kForFocus:
+        return tr("This goes from one field to the next.");
+    }
+  }
+  return {};
+}
+
+QVariantList ControlsModel::choicesFor(const QString& action) {
+  const ActionInfo* const info = Find(action);
+  QVariantList result;
+  if (info != nullptr) {
+    for (const std::string& input : CommonInputs()) {
+      if (CanStart(input, info->kind)) {
+        result.append(Choice(input));
+      }
+    }
+  }
+  return result;
+}
+
+bool ControlsModel::isWhileHeld(const QString& action) {
+  const ActionInfo* const info = Find(action);
+  return info != nullptr && info->kind == ActionKind::kWhileHeld;
+}
+
+void ControlsModel::add(const QString& action, const QString& input) {
+  if (Find(action) != nullptr && problemWith(action, input).isEmpty()) {
+    UserSettings::Instance().SetInputs(
+        WithInput(Custom(), action.toStdString(), input.toStdString()));
+  }
+}
+
+void ControlsModel::remove(const QString& action, const QString& input) {
+  if (Find(action) != nullptr) {
+    UserSettings::Instance().SetInputs(
+        WithoutInput(Custom(), action.toStdString(), input.toStdString()));
+  }
+}
+
+QString ControlsModel::Reset(std::span<const std::string_view> actions) {
+  UserSettings::Instance().SetInputs(WithDefaults(Custom(), actions));
+  QStringList kept;
+  for (const std::string_view action : actions) {
+    for (const std::string& input : DefaultInputsFor(action)) {
+      if (const auto owner = Map().ActionFor(input); owner && *owner != action) {
+        kept.append(tr("%1 stays with “%2”.").arg(Controls::Describe(input), NameOf(*owner)));
+      }
+    }
+  }
+  return kept.join(' ');
+}
+
+QString ControlsModel::reset(const QString& action) {
+  const ActionInfo* const info = Find(action);
+  return info != nullptr ? Reset({&info->id, 1}) : QString();
+}
+
+QString ControlsModel::resetGroup(const QString& group) {
+  std::vector<std::string_view> actions;
+  for (const ActionText& row : kTexts) {
+    if (Translated(row.group) == group) {
+      actions.push_back(row.id);
+    }
+  }
+  return Reset(actions);
+}
+
+void ControlsModel::resetAll() {
+  std::vector<std::string_view> actions;
+  for (const ActionInfo& action : AllActions()) {
+    actions.push_back(action.id);
+  }
+  Reset(actions);
+}
+
+}  // namespace mulciber

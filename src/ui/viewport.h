@@ -113,6 +113,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void pickingChanged();
   // The user wants to give the selected object another name, which is done elsewhere.
   void renameRequested();
+  // A click started an action that isn't for the viewport.
+  void windowActionRequested(const QString& action);
 
  protected:
   QQuickRhiItemRenderer* createRenderer() override;
@@ -120,6 +122,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void mousePressEvent(QMouseEvent* event) override;
   void mouseMoveEvent(QMouseEvent* event) override;
   void mouseReleaseEvent(QMouseEvent* event) override;
+  void mouseDoubleClickEvent(QMouseEvent* event) override;
   void mouseUngrabEvent() override;
   void wheelEvent(QWheelEvent* event) override;
   void hoverMoveEvent(QHoverEvent* event) override;
@@ -135,6 +138,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
     std::string_view drag_action;  // Empty if there is none.
     std::optional<Handle> handle;  // That was pressed.
     bool is_drag = false;
+    bool is_double_click = false;
   };
 
   // The numbers are used in QML.

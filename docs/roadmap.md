@@ -47,7 +47,9 @@ unknown.
   without an error, as one object.
 - **Done:** adding files to an open document, by dropping them or from the menu (DO12 to DO14). Dropping
   a user profile has to wait until profiles can be imported (DO15, CF13).
-- **Next:** the Controls page (CT1 to CT8, CT10).
+- **Done:** the Controls page: every action with its keys, clicks, drags and gestures, which can be
+  searched, changed and reset (CT1 to CT8, CT10). Menus and tooltips show them.
+- **Next:** recovery after a crash, and noticing changes to an open file (DO4, DO6).
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.

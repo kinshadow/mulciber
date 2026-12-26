@@ -1,15 +1,17 @@
 #include "controls.h"
 
 #include <QGuiApplication>
+#include <QKeySequence>
+#include <QOperatingSystemVersion>
 #include <algorithm>
+#include <array>
 #include <string>
+#include <vector>
 
 #include "core/input/input_map.h"
 #include "user_settings.h"
 
 namespace mulciber {
-namespace {
-
 std::string WithHeldKeys(Qt::KeyboardModifiers held, std::string_view input) {
   std::string result;
   if (held.testFlag(Qt::ControlModifier)) {
@@ -41,6 +43,26 @@ std::string ButtonName(Qt::MouseButton button) {
   }
 }
 
+namespace {
+
+// The window does these itself, also without a viewport.
+constexpr std::array kOfWindow = {action::kNew,      action::kOpen,
+                                  action::kAddFiles, action::kSave,
+                                  action::kSaveAs,   action::kQuit,
+                                  action::kUndo,     action::kRedo,
+                                  action::kSettings, action::kCustomizeControls,
+                                  action::kShowLog,  action::kShowFaults};
+
+bool IsOfWindow(std::string_view id) { return std::ranges::find(kOfWindow, id) != kOfWindow.end(); }
+
+QString ToQString(std::string_view text) {
+  return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+bool IsKey(std::string_view input) {
+  return CanStart(input, ActionKind::kOnce) && !input.ends_with("Click");
+}
+
 const InputMap& Map() { return UserSettings::Instance().input_map(); }
 
 }  // namespace
@@ -52,105 +74,136 @@ Controls::Controls(QObject* parent) : QObject(parent) {
 
 QStringList Controls::viewActions() {
   QStringList result;
-  for (const std::string_view id : {action::kOrbitLeft,
-                                    action::kOrbitRight,
-                                    action::kOrbitUp,
-                                    action::kOrbitDown,
-                                    action::kPanLeft,
-                                    action::kPanRight,
-                                    action::kPanUp,
-                                    action::kPanDown,
-                                    action::kZoomIn,
-                                    action::kZoomOut,
-                                    action::kZoomToFit,
-                                    action::kZoomToSelection,
-                                    action::kSelectAll,
-                                    action::kClearSelection,
-                                    action::kFront,
-                                    action::kBack,
-                                    action::kRight,
-                                    action::kLeft,
-                                    action::kTop,
-                                    action::kBottom,
-                                    action::kIsometric,
-                                    action::kSwitchProjection,
-                                    action::kShaded,
-                                    action::kEdges,
-                                    action::kWireframe,
-                                    action::kXray,
-                                    action::kMoveTool,
-                                    action::kRotateTool,
-                                    action::kScaleTool,
-                                    action::kSettle,
-                                    action::kMirrorX,
-                                    action::kMirrorY,
-                                    action::kMirrorZ,
-                                    action::kNudgeLeft,
-                                    action::kNudgeRight,
-                                    action::kNudgeBack,
-                                    action::kNudgeFront,
-                                    action::kNudgeUp,
-                                    action::kNudgeDown,
-                                    action::kNudgeLeftSmall,
-                                    action::kNudgeRightSmall,
-                                    action::kNudgeBackSmall,
-                                    action::kNudgeFrontSmall,
-                                    action::kNudgeUpSmall,
-                                    action::kNudgeDownSmall,
-                                    action::kDuplicate,
-                                    action::kDelete,
-                                    action::kLayFace,
-                                    action::kSwitchAxes,
-                                    action::kPlacePivot,
-                                    action::kCut,
-                                    action::kCopy,
-                                    action::kPaste,
-                                    action::kMerge,
-                                    action::kSubtract,
-                                    action::kIntersect,
-                                    action::kSplit,
-                                    action::kGroup,
-                                    action::kUngroup,
-                                    action::kSeparate,
-                                    action::kRename,
-                                    action::kMoveUp,
-                                    action::kMoveDown,
-                                    action::kLock,
-                                    action::kUnlockAll,
-                                    action::kHide,
-                                    action::kShowAll,
-                                    action::kIsolate,
-                                    action::kInsertBox,
-                                    action::kInsertCylinder,
-                                    action::kInsertCone,
-                                    action::kInsertPyramid,
-                                    action::kInsertSphere,
-                                    action::kInsertWedge,
-                                    action::kInsertPrism,
-                                    action::kInsertTetrahedron,
-                                    action::kInsertTorus,
-                                    action::kInsertTube}) {
-    result.append(QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size())));
+  for (const ActionInfo& action : AllActions()) {
+    if (action.kind == ActionKind::kOnce && !IsOfWindow(action.id)) {
+      result.append(ToQString(action.id));
+    }
+  }
+  return result;
+}
+
+QStringList Controls::windowActions() {
+  QStringList result;
+  for (const std::string_view id : kOfWindow) {
+    result.append(ToQString(id));
   }
   return result;
 }
 
 QVariantMap Controls::shortcuts() {
   QVariantMap result;
-  for (const QString& action : viewActions()) {
+  for (const ActionInfo& action : AllActions()) {
     QVariantList inputs;
-    for (const std::string& input : Map().InputsFor(action.toStdString())) {
-      inputs.append(QString::fromStdString(input));
+    if (action.kind == ActionKind::kOnce) {
+      for (const std::string& input : Map().InputsFor(action.id)) {
+        if (IsKey(input)) {
+          inputs.append(QString::fromStdString(input));
+        }
+      }
     }
-    result.insert(action, inputs);
+    result.insert(ToQString(action.id), inputs);
   }
   return result;
 }
 
+QVariantMap Controls::inputTexts() {
+  QVariantMap result;
+  for (const ActionInfo& action : AllActions()) {
+    const std::vector<std::string> inputs = Map().InputsFor(action.id);
+    // A key is the quickest to read.
+    const auto key = std::ranges::find_if(inputs, IsKey);
+    const auto shown = key != inputs.end() ? key : inputs.begin();
+    result.insert(ToQString(action.id), shown != inputs.end() ? Describe(*shown) : QString());
+  }
+  return result;
+}
+
+QString Controls::withInput(const QString& text, const QString& input) {
+  return input.isEmpty() ? text : tr("%1 (%2)").arg(text, input);
+}
+
+QString Controls::Describe(std::string_view input) {
+  struct Name {
+    std::string_view end;
+    QString name;
+  };
+  const std::array names = {
+      Name{"Left+Click", tr("click")},
+      Name{"Right+Click", tr("right click")},
+      Name{"Middle+Click", tr("middle click")},
+      Name{"Back+Click", tr("back button")},
+      Name{"Forward+Click", tr("forward button")},
+      Name{"Left+DoubleClick", tr("double click")},
+      Name{"Right+DoubleClick", tr("double right click")},
+      Name{"Middle+DoubleClick", tr("double middle click")},
+      Name{"Back+DoubleClick", tr("double back button")},
+      Name{"Forward+DoubleClick", tr("double forward button")},
+      Name{"Left+Drag", tr("left drag")},
+      Name{"Right+Drag", tr("right drag")},
+      Name{"Middle+Drag", tr("middle drag")},
+      Name{"Back+Drag", tr("drag with the back button")},
+      Name{"Forward+Drag", tr("drag with the forward button")},
+      Name{"Wheel", tr("wheel")},
+      Name{"TwoFingers", tr("two fingers")},
+      Name{"Pinch", tr("pinch")},
+  };
+  const auto as_keys = [](std::string_view keys) {
+    return QKeySequence(ToQString(keys), QKeySequence::PortableText)
+        .toString(QKeySequence::NativeText);
+  };
+  // Qt only knows held keys together with another one.
+  const auto held = [&as_keys](std::string_view keys) {
+    return as_keys(std::string(keys) + "A").chopped(1);
+  };
+  for (const Name& name : names) {
+    if (input == name.end) {
+      return name.name.at(0).toUpper() + name.name.mid(1);
+    }
+    if (input.ends_with(name.end) && input[input.size() - name.end.size() - 1] == '+') {
+      return held(input.substr(0, input.size() - name.end.size())) + name.name;
+    }
+  }
+  if (CanStart(input, ActionKind::kWhileHeld)) {
+    QString text = held(std::string(input) + "+");
+    if (text.endsWith('+')) {
+      text.chop(1);
+    }
+    return tr("Hold %1").arg(text);
+  }
+  const QString text = as_keys(input);
+  return text.isEmpty() ? ToQString(input) : text;
+}
+
+System Controls::CurrentSystem() {
+  switch (QOperatingSystemVersion::currentType()) {
+    case QOperatingSystemVersion::Windows:
+      return System::kWindows;
+    case QOperatingSystemVersion::MacOS:
+      return System::kMacOs;
+    default:
+      return System::kLinux;
+  }
+}
+
 QString Controls::clickAction() {
   const auto action = ActionForClick(Qt::LeftButton, QGuiApplication::keyboardModifiers());
-  return action ? QString::fromLatin1(action->data(), static_cast<qsizetype>(action->size()))
-                : QString();
+  // In the list, a click always selects something, whatever the user has changed.
+  return ToQString(action == action::kToggleSelected ? action::kToggleSelected : action::kSelect);
+}
+
+bool Controls::IsHandleButton(Qt::MouseButton button) {
+  const std::vector<std::string> clicks = Map().InputsFor(action::kSelect);
+  if (clicks.empty()) {
+    return button == Qt::LeftButton;
+  }
+  const std::string name = ButtonName(button) + "+Click";
+  return std::ranges::any_of(clicks,
+                             [&name](const std::string& click) { return click.ends_with(name); });
+}
+
+std::optional<std::string_view> Controls::ActionForDoubleClick(Qt::MouseButton button,
+                                                               Qt::KeyboardModifiers held) {
+  return Map().ActionFor(WithHeldKeys(held, ButtonName(button) + "+DoubleClick"));
 }
 
 std::optional<std::string_view> Controls::ActionForClick(Qt::MouseButton button,

@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+
 namespace mulciber {
 namespace {
 
@@ -36,15 +38,84 @@ TEST(InputMapTest, CustomInputsReplaceTheDefaults) {
   EXPECT_EQ(map.ActionFor("Z"), action::kZoomToSelection);
 }
 
-TEST(InputMapTest, EveryDefaultIsWrittenInTheUsualForm) {
+TEST(InputMapTest, EveryDefaultIsInTheUsualFormAndFitsItsAction) {
   const InputMap map;
-  for (const std::string_view action :
-       {action::kOrbit, action::kPan, action::kZoomIn, action::kZoomOut, action::kZoom,
-        action::kSelectBox, action::kToggleSelected, action::kPanLeft}) {
-    for (const std::string& input : map.InputsFor(action)) {
+  for (const ActionInfo& action : AllActions()) {
+    // No default is used twice.
+    EXPECT_EQ(map.InputsFor(action.id), DefaultInputsFor(action.id)) << action.id;
+    for (const std::string& input : DefaultInputsFor(action.id)) {
       EXPECT_EQ(NormalizeInput(input), input);
+      EXPECT_TRUE(CanStart(input, action.kind)) << input;
+      for (const System system : {System::kWindows, System::kMacOs, System::kLinux}) {
+        EXPECT_FALSE(WhyReserved(input, system).has_value()) << input;
+      }
     }
   }
+}
+
+TEST(InputMapTest, KnowsWhatCanStartAnAction) {
+  EXPECT_TRUE(CanStart("Ctrl+Left", ActionKind::kOnce));
+  EXPECT_TRUE(CanStart("Back+Click", ActionKind::kOnce));
+  EXPECT_TRUE(CanStart("Shift+Left+DoubleClick", ActionKind::kOnce));
+  EXPECT_TRUE(CanStart("+", ActionKind::kOnce));
+  EXPECT_FALSE(CanStart("Left+Drag", ActionKind::kOnce));
+  EXPECT_FALSE(CanStart("Ctrl+Wheel", ActionKind::kOnce));
+  EXPECT_FALSE(CanStart("Alt", ActionKind::kOnce));
+  EXPECT_TRUE(CanStart("Alt+TwoFingers", ActionKind::kMoveView));
+  EXPECT_FALSE(CanStart("Pinch", ActionKind::kMoveView));
+  EXPECT_TRUE(CanStart("Pinch", ActionKind::kZoom));
+  EXPECT_FALSE(CanStart("A", ActionKind::kZoom));
+  EXPECT_FALSE(CanStart("Wheel", ActionKind::kBox));
+  EXPECT_TRUE(CanStart("Alt+Left+Click", ActionKind::kPoint));
+  EXPECT_FALSE(CanStart("Left+DoubleClick", ActionKind::kPoint));
+  EXPECT_TRUE(CanStart("Shift", ActionKind::kWhileHeld));
+  EXPECT_FALSE(CanStart("Shift+A", ActionKind::kWhileHeld));
+}
+
+TEST(InputMapTest, KnowsWhatTheSystemKeepsForItself) {
+  EXPECT_EQ(WhyReserved("Alt+F4", System::kWindows), Reserved::kBySystem);
+  EXPECT_EQ(WhyReserved("Alt+F4", System::kMacOs), std::nullopt);
+  EXPECT_EQ(WhyReserved("Ctrl+Space", System::kMacOs), Reserved::kBySystem);
+  EXPECT_EQ(WhyReserved("Ctrl+Space", System::kWindows), std::nullopt);
+  EXPECT_EQ(WhyReserved("Ctrl+Alt+F2", System::kLinux), Reserved::kBySystem);
+  EXPECT_EQ(WhyReserved("Ctrl+Alt+F", System::kLinux), std::nullopt);
+  EXPECT_EQ(WhyReserved("Alt+F", System::kLinux), Reserved::kForMenus);
+  EXPECT_EQ(WhyReserved("Alt+F", System::kMacOs), std::nullopt);
+  EXPECT_EQ(WhyReserved("Tab", System::kMacOs), Reserved::kForFocus);
+}
+
+TEST(InputMapTest, AnInputIsTakenFromTheActionThatHasIt) {
+  // From one with defaults, which gets it back when it is free again.
+  CustomInputs custom = WithInput({}, action::kPan, "Right+Drag");
+  EXPECT_EQ(custom.size(), 1U);
+  EXPECT_EQ(InputMap(custom).ActionFor("Right+Drag"), action::kPan);
+  EXPECT_EQ(InputMap(custom).InputsFor(action::kPan).size(), 4U);
+  custom = WithoutInput(custom, action::kPan, "Right+Drag");
+  EXPECT_EQ(custom, CustomInputs());
+  EXPECT_EQ(InputMap(custom).ActionFor("Right+Drag"), action::kOrbit);
+
+  // From one that was changed too.
+  custom = WithInput({}, action::kXray, "Q");
+  custom = WithInput(custom, action::kEdges, "Q");
+  EXPECT_EQ(InputMap(custom).ActionFor("Q"), action::kEdges);
+  EXPECT_TRUE(InputMap(custom).InputsFor(action::kXray).empty());
+}
+
+TEST(InputMapTest, RemovingTheLastInputLeavesNone) {
+  const CustomInputs custom = WithoutInput({}, action::kFront, "1");
+  EXPECT_EQ(custom, (CustomInputs{{"view.front", {}}}));
+  EXPECT_EQ(WithInput(custom, action::kFront, "1"), CustomInputs());
+}
+
+TEST(InputMapTest, ResettingLeavesOtherActionsAsTheyAre) {
+  CustomInputs custom = WithInput({{"from.a.newer.version", {"F9"}}}, action::kPan, "1");
+  custom = WithoutInput(custom, action::kFront, "1");
+  const std::array actions = {action::kFront};
+  custom = WithDefaults(custom, actions);
+  EXPECT_FALSE(custom.contains(action::kFront));
+  EXPECT_TRUE(custom.contains("from.a.newer.version"));
+  // The user gave it to panning.
+  EXPECT_EQ(InputMap(custom).ActionFor("1"), action::kPan);
 }
 
 TEST(InputMapTest, UnderstandsInputsThatPeopleWrite) {
@@ -54,6 +125,8 @@ TEST(InputMapTest, UnderstandsInputsThatPeopleWrite) {
   EXPECT_EQ(NormalizeInput("alt+twofingers"), "Alt+TwoFingers");
   EXPECT_EQ(NormalizeInput("a"), "A");
   EXPECT_EQ(NormalizeInput("alt"), "Alt");
+  // Qt's name for it.
+  EXPECT_EQ(NormalizeInput("Shift+Del"), "Shift+Delete");
   EXPECT_EQ(NormalizeInput("Ctrl+Left"), "Ctrl+Left");
   for (const std::string_view wrong :
        {"", "  ", "Drag", "Ctrl+", "Ctrl+Alt", "Space+Left+Drag", "A+B", "++", "+A", "Ctrl+Drag",

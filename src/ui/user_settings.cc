@@ -186,6 +186,14 @@ void UserSettings::setUndoMemoryMib(int value) {
   }
 }
 
+void UserSettings::SetInputs(const CustomInputs& inputs) {
+  if (inputs != settings_.controls.inputs) {
+    input_map_ = InputMap(inputs);
+    Set(settings_.controls.inputs, inputs);
+    emit inputsChanged();
+  }
+}
+
 void UserSettings::setUnits(int value) {
   const auto units = static_cast<LengthUnit>(std::clamp(value, 0, 1));
   if (units != settings_.units) {

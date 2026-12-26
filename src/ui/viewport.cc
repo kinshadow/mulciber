@@ -385,7 +385,7 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
       .drag_action = Controls::ActionForDrag(event->button(), event->modifiers()).value_or(""),
       .handle = std::nullopt};
   // Handles are dragged with the button that selects, whatever keys are held.
-  if (Controls::ActionForClick(event->button(), Qt::NoModifier) == action::kSelect) {
+  if (Controls::IsHandleButton(event->button())) {
     press_->handle = HandleUnder(event->position());
   }
 }
@@ -443,6 +443,13 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   }
   SetSelectionBox({});
   anchor_position_.reset();
+}
+
+void Viewport::mouseDoubleClickEvent(QMouseEvent* event) {
+  // Comes after the second press.
+  if (press_ && press_->button == event->button()) {
+    press_->is_double_click = true;
+  }
 }
 
 void Viewport::mouseUngrabEvent() {
@@ -774,12 +781,27 @@ void Viewport::PickAt(const QPointF& position) {
 }
 
 void Viewport::Click(const Press& press) {
-  const auto action = Controls::ActionForClick(press.button, press.held_keys);
+  // A second click that means nothing special is like any other.
+  auto action = press.is_double_click
+                    ? Controls::ActionForDoubleClick(press.button, press.held_keys)
+                    : std::nullopt;
+  if (!action) {
+    action = Controls::ActionForClick(press.button, press.held_keys);
+  }
+  if (document_ && picking_ != Picking::kNone && Controls::IsHandleButton(press.button)) {
+    PickAt(press.start);
+    return;
+  }
   if (!document_ || !action) {
     return;
   }
-  if (picking_ != Picking::kNone && *action == action::kSelect) {
-    PickAt(press.start);
+  const QString id = QString::fromUtf8(action->data(), static_cast<qsizetype>(action->size()));
+  if (Controls::viewActions().contains(id)) {
+    trigger(id);
+    return;
+  }
+  if (Controls::windowActions().contains(id)) {
+    emit windowActionRequested(id);
     return;
   }
   if (IsCombining()) {

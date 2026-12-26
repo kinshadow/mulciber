@@ -9,11 +9,16 @@ Dialog {
     id: dialog
 
     anchors.centerIn: Overlay.overlay
-    width: 580
-    height: 440
+    width: 760
+    height: 560
     modal: true
     title: qsTr("Settings")
     standardButtons: Dialog.Close
+
+    function openControls() {
+        tabs.currentIndex = 2;
+        open();
+    }
 
     component SpeedRow: RowLayout {
         id: speedRow
@@ -59,6 +64,9 @@ Dialog {
 
             TabButton {
                 text: qsTr("General")
+            }
+            TabButton {
+                text: qsTr("Moving the View")
             }
             TabButton {
                 text: qsTr("Controls")
@@ -267,6 +275,8 @@ Dialog {
                     Layout.fillHeight: true
                 }
             }
+
+            ControlsPage {}
 
             ColumnLayout {
                 spacing: 12

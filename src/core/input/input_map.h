@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,6 +13,18 @@ namespace mulciber {
 
 // The fixed IDs of actions. They are written to the user's profile, so they must never change.
 namespace action {
+
+inline constexpr std::string_view kNew = "file.new";
+inline constexpr std::string_view kOpen = "file.open";
+inline constexpr std::string_view kAddFiles = "file.add";
+inline constexpr std::string_view kSave = "file.save";
+inline constexpr std::string_view kSaveAs = "file.save_as";
+inline constexpr std::string_view kQuit = "file.quit";
+inline constexpr std::string_view kUndo = "edit.undo";
+inline constexpr std::string_view kRedo = "edit.redo";
+inline constexpr std::string_view kSettings = "edit.settings";
+inline constexpr std::string_view kCustomizeControls = "edit.controls";
+inline constexpr std::string_view kShowLog = "help.show_log";
 
 inline constexpr std::string_view kOrbit = "camera.orbit";
 inline constexpr std::string_view kPan = "camera.pan";
@@ -41,6 +54,7 @@ inline constexpr std::string_view kShaded = "view.shaded";
 inline constexpr std::string_view kEdges = "view.edges";
 inline constexpr std::string_view kWireframe = "view.wireframe";
 inline constexpr std::string_view kXray = "view.xray";
+inline constexpr std::string_view kShowFaults = "view.show_faults";
 
 inline constexpr std::string_view kSelect = "select.click";
 inline constexpr std::string_view kToggleSelected = "select.toggle";
@@ -107,6 +121,24 @@ inline constexpr std::string_view kIsolate = "view.isolate";
 
 }  // namespace action
 
+// How an action is used, which decides what can start it.
+enum class ActionKind {
+  kOnce,       // Done once: by a key, a click or a double click.
+  kMoveView,   // Follows a drag, a wheel or fingers.
+  kZoom,       // The same, and pinching.
+  kBox,        // Only a drag.
+  kPoint,      // Needs a place in the view: a click.
+  kWhileHeld,  // For as long as Ctrl, Shift or Alt is held.
+};
+
+struct ActionInfo {
+  std::string_view id;
+  ActionKind kind;
+};
+
+// Every action there is, those that belong together beside each other.
+[[nodiscard]] std::span<const ActionInfo> AllActions();
+
 // The inputs that the user chose, by action. An action with an empty list has no input.
 using CustomInputs = std::map<std::string, std::vector<std::string>, std::less<>>;
 
@@ -114,9 +146,23 @@ using CustomInputs = std::map<std::string, std::vector<std::string>, std::less<>
 // uses. Nothing if it can't be an input. Names of keys aren't checked.
 [[nodiscard]] std::optional<std::string> NormalizeInput(std::string_view text);
 
+// True if an input, in that form, is of the right kind for an action.
+[[nodiscard]] bool CanStart(std::string_view input, ActionKind kind);
+
+enum class System { kWindows, kMacOs, kLinux };
+
+// Why an input can't be given to any action.
+enum class Reserved {
+  kBySystem,  // The system would act on it first.
+  kForMenus,  // It opens a menu of the window.
+  kForFocus,  // It goes to the next field.
+};
+[[nodiscard]] std::optional<Reserved> WhyReserved(std::string_view input, System system);
+
 // Which input starts which action. An input is text such as "Ctrl+Left", "Shift+Right+Drag",
-// "Left+Click", "Wheel", "Pinch" or "TwoFingers", with held keys in the order Ctrl, Shift, Alt. For
-// an action that lasts while a key is held, it is only that key, such as "Alt".
+// "Left+Click", "Left+DoubleClick", "Wheel", "Pinch" or "TwoFingers", with held keys in the order
+// Ctrl, Shift, Alt. For an action that lasts while a key is held, it is only that key, such as
+// "Alt".
 class InputMap {
  public:
   // The defaults in docs/ui.md, except for the actions in `custom`, which have only the inputs
@@ -133,6 +179,21 @@ class InputMap {
  private:
   std::map<std::string, std::string, std::less<>> actions_by_input_;
 };
+
+// Changes for the user. Each returns the new inputs. Those that are the same as the defaults are
+// left out, so that the profile only has what was changed.
+
+// Gives an action one more input, and takes it from the action that has it, if any.
+[[nodiscard]] CustomInputs WithInput(const CustomInputs& custom, std::string_view action,
+                                     const std::string& input);
+[[nodiscard]] CustomInputs WithoutInput(const CustomInputs& custom, std::string_view action,
+                                        std::string_view input);
+// Gives actions their defaults again. What the user gave to another action stays there.
+[[nodiscard]] CustomInputs WithDefaults(CustomInputs custom,
+                                        std::span<const std::string_view> actions);
+
+// The default inputs of an action.
+[[nodiscard]] std::vector<std::string> DefaultInputsFor(std::string_view action);
 
 }  // namespace mulciber
 

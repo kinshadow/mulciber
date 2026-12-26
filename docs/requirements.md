@@ -37,7 +37,7 @@ These come from the project template. Changes from it:
 |---|---|---|
 | U1 | Every platform must have the same screens, layout, wording and features. | Review of one QML source |
 | U2 | Must use one control style, set in `main.cc`, on every platform. | Review |
-| U3 | Must follow each platform's conventions where users expect them: standard shortcuts (until the user changes them), the menu bar's position, file dialogs, and where files are stored. | Use of `StandardKey`, `MenuBar`, `FileDialog`, `StandardPaths` |
+| U3 | Must follow each platform's conventions where users expect them: standard shortcuts (until the user changes them), the menu bar's position, file dialogs, and where files are stored. | Default controls; use of `MenuBar`, `FileDialog`, `StandardPaths` |
 | U4 | Must follow the system's light or dark setting, including the viewport's background and grid. | Release checklist |
 | U5 | Must be sharp and correctly laid out at 100%, 150% and 200% scaling, and when moved between screens with different scaling. | Release checklist |
 | U6 | Must be usable by keyboard alone, and every control must have a name for screen readers. Every viewport drag must have a number box or command that does the same. | Release checklist |
@@ -186,7 +186,7 @@ Details are in [`ui.md`](ui.md#customizing-controls).
 |---|---|---|---|
 | CT1 | Must have a Controls page in settings that lists every action with its current inputs, and can be searched by action or by pressing an input. | M2 | UI test |
 | CT2 | Must let the user change, add and remove the inputs of every action: keyboard shortcuts, mouse buttons and drags, the wheel, trackpad gestures, and held keys such as the one that turns snapping off. An action may have several, or none. | M2 | UI test; test that no action is missing from the list |
-| CT3 | Must show a conflict before accepting an input that is already used, name the other action, and offer to replace it or cancel. The same input may be used in different modes. | M2 | Tests |
+| CT3 | Must show a conflict before accepting an input that is already used, name the other action, and offer to replace it or cancel. The same input may be used in different modes, once there are some (M5). | M2 | Tests |
 | CT4 | Must refuse inputs that the operating system keeps for itself, where that can be known, and say why. | M2 | Tests on each platform |
 | CT5 | Must reset one action, one group, or everything to the defaults. | M2 | Tests |
 | CT6 | Must not allow the user to be locked out: every action stays in a menu or button, and the Controls page can always be reached and used with an unchanged mouse and keyboard. | M2 | Test with every input removed |

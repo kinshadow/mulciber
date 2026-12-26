@@ -11,6 +11,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Seen | Entry |
 |---|---|
 | Two fingers on a trackpad zoom instead of moving the view; pinching does nothing | [Trackpads on Windows](#trackpads-on-windows) |
+| A shortcut that the user pressed is stored as another key, such as `Shift+!` for Shift+1 | [Letting the user press a shortcut](#letting-the-user-press-a-shortcut) |
+| Menus don't show their shortcuts | [Shortcuts in menus](#shortcuts-in-menus) |
 | Dark mode can't be chosen in the app on some Linux systems | [Choosing light or dark](#choosing-light-or-dark) |
 | Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
@@ -23,6 +25,32 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
 
 ## Input
+
+### Letting the user press a shortcut
+
+Qt 6.8. Tested on Linux only so far.
+
+- **Seen:** Shift+1 arrives as "!", so it isn't recognized as the `Shift+1` in a list of shortcuts, and
+  conflicts are missed. "+" arrives with Shift on many keyboards. Existing shortcuts start while the
+  user wants to press a new one.
+- **Cause:** Qt reports the character that the key makes with Shift. Which one depends on the keyboard's
+  language. Shortcuts are looked for before a key press reaches an item.
+- **Fix:** with Shift, take the digit from the number of the key: the native virtual key on Windows, and
+  the native scan code on Linux. For other symbols, leave out Shift. Accept `ShortcutOverride` in the
+  item that catches keys. Let Tab and Escape pass, so that the keyboard can always leave, and offer
+  lists for those and for people who can't make a gesture.
+- **Code:** `src/ui/input_catcher.cc`, `tests/qml/tst_controls.qml`.
+
+### Shortcuts in menus
+
+Qt 6.8.
+
+- **Seen:** items of Qt Quick menus show no shortcut, although their `Action` has one.
+- **Cause:** the styles don't draw it. Only native menus, as on macOS, show it, and only the one that
+  belongs to the `Action`. A second `Shortcut` with the same keys makes both stop working.
+- **Fix:** our own menu item with a label at the right, and a menu that is as wide as its longest item,
+  since menus don't grow by themselves.
+- **Code:** `src/ui/ActionItem.qml`, `src/ui/ActionMenu.qml`.
 
 ### Trackpads on Windows
 

@@ -206,12 +206,14 @@ The side panel shows **Shells** (size, volume, faults) in place of objects, and 
 ## Shortcuts
 
 These are the defaults. All of them can be [changed](#customizing-controls). Ctrl is Command on
-macOS. Standard ones come from `StandardKey`.
+macOS.
 
 | Action | Keys |
 |---|---|
 | New, open, save, save as | Ctrl+N, O, S, Shift+S |
-| Undo, redo; cut, copy, paste | Standard |
+| Undo, redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
+| Cut, copy, paste | Ctrl+X, C, V |
+| Settings; quit | Ctrl+comma; Ctrl+Q |
 | Duplicate; delete | Ctrl+D; Delete |
 | Select all; clear the selection | Ctrl+A; Escape |
 | Group; ungroup | Ctrl+G; Ctrl+Shift+G |
@@ -258,42 +260,49 @@ With the defaults, no action needs a right click, a hover or a middle button.
 **Settings → Controls**, also in the Edit menu as "Customize Controls…":
 
 ```
-┌ Controls ────────────────────────────────────────────────────────────────┐
-│ Preset [Mulciber ▾] (changed)        [Load…] [Save…] [Reset everything]  │
-│ Search [ orbit              ]  or  [Press an input to find it]           │
+┌ Settings ────────────────────────────────────────────────────────────────┐
+│ General │ Moving the View │ Controls │ Profile                           │
+│ [ Search for an action or an input    ] [Find by Input…] [Reset All…]    │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ ▾ Camera                 Mouse             Trackpad          Keyboard    │
-│   Orbit                  Right drag    +   Two fingers   +   Ctrl+arrows │
-│   Pan                    Middle drag   +   Shift+two     +   Ctrl+Sh…    │
-│   Zoom                   Wheel         +   Pinch         +   + −         │
-│ ▸ Selection    ▸ Move, rotate, scale    ▸ Views    ▸ Files and editing   │
-│ ▸ Tools        ▸ Mesh editing mode      ▸ Plugins                        │
-├──────────────────────────────────────────────────────────────────────────┤
-│ Orbit around [Selection, then pointer ▾]                                 │
-│ Speed   Orbit ──●──   Pan ──●──   Zoom ──●──                             │
-│ Reverse [ ] Orbit left-right  [ ] Orbit up-down  [ ] Pan  [ ] Zoom       │
+│ Camera                                                     Reset Group   │
+│   Orbit          [Left drag ×] [Right drag ×] [Two fingers ×]    Add…    │
+│   Pan            [Middle drag ×] [Shift+right drag ×]    Reset   Add…    │
+│   Orbit left     [Ctrl+Left ×]                                   Add…    │
+│ Views                                                      Reset Group   │
+│   Wireframe      None                                            Add…    │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **To change an input,** choose it and press the new key, or do the new drag or gesture. The same
-  can be done with lists of keys and buttons, for people who can't make the gesture (U6).
-- **In a conflict,** the page says which action has the input now: "Middle drag is used by Pan."
+- **To add an input,** choose Add, and press the new key, or do the new drag or gesture in the box. The
+  same can be done with lists of keys and buttons, for people who can't make the gesture (U6), and for
+  Escape, which otherwise closes the window. **×** removes an input.
+- **In a conflict,** the page says which action has the input now: "Middle drag is used by “Pan”."
   **Replace** takes it from the other action, and **Cancel** changes nothing.
-- **Modes:** normal view and mesh editing mode are separate lists, so 1 to 4 can mean different
-  things. An input for both is marked "everywhere", and conflicts with either.
+- **Reset** gives an action, a group or everything the defaults. If the user gave one of them to
+  another action, it stays there, and the page says so. Resetting everything has no such exception.
 - **An action without an input** says "None", and stays in its menu.
+- What orbiting turns around, and the speeds and directions, are on the page Moving the View.
+- Menus and tooltips show the keys that are set now. The menu bar of macOS shows only those of
+  the File menu and similar ones.
+
+From M4 there are also presets, and sets that can be saved as files (CT9). Mesh editing mode (M5) gets
+its own list, so that 1 to 4 can mean different things there. An input for both is marked
+"everywhere", and conflicts with either.
 
 What can be used:
 
-| Input | Choices |
-|---|---|
-| Keyboard | Any key, with any of Ctrl, Shift and Alt (Command, Shift, Option and Control on macOS) |
-| Mouse | Click, double-click or drag with any button, including side buttons; the wheel. All with held keys |
-| Trackpad | Two-finger drag and pinch, with held keys. What else exists depends on the system |
-| Left drag on empty space | Can differ from left drag on an object |
+| Input | Choices | For |
+|---|---|---|
+| Keyboard | Any key, with any of Ctrl, Shift and Alt (Command, Shift and Option on macOS) | What is done once |
+| Mouse | Click or double-click with any button, including side buttons, also with held keys | What is done once. Selecting: only clicks |
+| | Drag with any button, and the wheel, also with held keys | Orbit, pan, zoom. Selecting with a box: only drags |
+| Trackpad | Two-finger drag and pinch, with held keys. What else exists depends on the system | Orbit, pan, zoom |
 
-Not changeable: Enter, Escape, Tab, and the arrow keys inside dialogs and text boxes, and shortcuts
-that the operating system keeps for itself. Escape and Enter can be changed for viewport actions.
+- Before a double click, the first click does what a click does.
+- Handles are dragged with the button that selects. If no click selects, it is the left one.
+- Not possible: Tab, since it goes from field to field; on Windows and Linux, Alt with a letter, since
+  it opens menus; and what the operating system keeps for itself, as far as that is known.
+- Enter, Escape, Tab and the arrow keys always keep their meaning inside dialogs and text boxes.
 
 Qt reports a trackpad as a wheel on Windows. There the app asks Windows itself, and also takes steps
 that no usual wheel makes for a trackpad. If that is wrong for a device, the setting **Scrolling

@@ -83,8 +83,8 @@ These come with the features that need them:
   <updates check="true" channel="stable" />
 ```
 
-- Until the Controls page can change inputs (M2), they can be changed in the file, while Mulciber is
-  closed. The IDs of actions are in `src/core/input/input_map.h`.
+- The Controls page changes inputs. They can also be changed in the file, while Mulciber is closed. The
+  IDs of actions are in `src/core/input/input_map.h`.
 - If an input is given to an action, it is taken from the action that has it by default. If two
   actions in the file have the same one, the first by ID gets it.
 - Only what was changed is written, so a new profile is nearly empty.

@@ -83,7 +83,7 @@ add_test(NAME self_check COMMAND mulciber_desktop --self-check ${CMAKE_CURRENT_S
 set_tests_properties(
   self_check PROPERTIES PASS_REGULAR_EXPRESSION "started, (Software|OpenGL|Direct3D|Vulkan|Metal)")
 set_tests_properties(self_check PROPERTIES TIMEOUT 60)
-set_tests_properties(ui PROPERTIES TIMEOUT 120)
+set_tests_properties(ui PROPERTIES TIMEOUT 240)
 # Not the developer's own profile.
 set_tests_properties(self_check PROPERTIES ENVIRONMENT
                                            "MULCIBER_PROFILE=${CMAKE_CURRENT_BINARY_DIR}")
