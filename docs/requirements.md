@@ -433,7 +433,7 @@ Details are in [`distribution.md`](distribution.md).
 | IN5 | Must offer to open 3MF, STL and OBJ files with Mulciber, and must never change which program opens them without asking. | M2 | Release checklist |
 | IN6 | Must uninstall completely. Must keep the profile and the user's plugins unless asked to remove them, and never remove a profile outside the standard folder. | M2 | Workflow: compare before and after |
 | IN7 | Must install and uninstall from the command line without questions. | M2 | Workflow |
-| IN8 | Must also offer a package that runs without installing. | M2 | Workflow |
+| IN8 | Must also offer a package that runs without installing. Every Windows release, previews included, must have both: an `.exe` installer and a portable `.zip`. | M2 | Workflow |
 | IN9 | Released packages must be signed, and notarized on macOS. Previews may be unsigned if the download page says so. | M8 | Release checklist |
 | IN10 | Must not add other software, advertising or background programs. | M2 | Review |
 

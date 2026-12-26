@@ -1,0 +1,280 @@
+#include "profile_transfer.h"
+
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QStringList>
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "controls.h"
+#include "controls_model.h"
+#include "user_settings.h"
+
+namespace mulciber {
+namespace {
+
+std::filesystem::path ToPath(const QUrl& file) {
+  return {QFileInfo(file.toLocalFile()).absoluteFilePath().toStdU16String()};
+}
+
+QString NameOf(ProfileSection section) {
+  switch (section) {
+    case ProfileSection::kGeneral:
+      return ProfileTransfer::tr("General: colors, lengths and undo");
+    case ProfileSection::kView:
+      return ProfileTransfer::tr("What the view shows");
+    case ProfileSection::kSnapping:
+      return ProfileTransfer::tr("Steps for moving and turning");
+    case ProfileSection::kMovement:
+      return ProfileTransfer::tr("Moving the view");
+    case ProfileSection::kInputs:
+      return ProfileTransfer::tr("Controls: keys, clicks and gestures");
+    case ProfileSection::kSlicer:
+      break;
+  }
+  return ProfileTransfer::tr("Program to open models in");
+}
+
+struct Word {
+  std::string_view id;
+  const char* text;
+};
+
+constexpr std::array kSettings = {
+    Word{"general/appearance", QT_TRANSLATE_NOOP("Settings", "Colors")},
+    Word{"general/units", QT_TRANSLATE_NOOP("Settings", "Lengths")},
+    Word{"undo/memoryMiB", QT_TRANSLATE_NOOP("Settings", "Memory for undo, in MB")},
+    Word{"view/showFaults", QT_TRANSLATE_NOOP("Settings", "Show faults")},
+    Word{"view/showCube", QT_TRANSLATE_NOOP("Settings", "Show the view cube")},
+    Word{"view/style", QT_TRANSLATE_NOOP("Settings", "View style")},
+    Word{"view/projection", QT_TRANSLATE_NOOP("Settings", "Projection")},
+    Word{"snapping/distance", QT_TRANSLATE_NOOP("Settings", "Step for moving, in mm")},
+    Word{"snapping/angle", QT_TRANSLATE_NOOP("Settings", "Step for turning, in degrees")},
+    Word{"controls/orbit/center", QT_TRANSLATE_NOOP("Settings", "Orbit around")},
+    Word{"controls/orbit/speed", QT_TRANSLATE_NOOP("Settings", "Speed of orbiting")},
+    Word{"controls/orbit/reverseHorizontal",
+         QT_TRANSLATE_NOOP("Settings", "Reverse orbiting left and right")},
+    Word{"controls/orbit/reverseVertical",
+         QT_TRANSLATE_NOOP("Settings", "Reverse orbiting up and down")},
+    Word{"controls/pan/speed", QT_TRANSLATE_NOOP("Settings", "Speed of panning")},
+    Word{"controls/pan/reverse", QT_TRANSLATE_NOOP("Settings", "Reverse panning")},
+    Word{"controls/zoom/speed", QT_TRANSLATE_NOOP("Settings", "Speed of zooming")},
+    Word{"controls/zoom/reverse", QT_TRANSLATE_NOOP("Settings", "Reverse zooming")},
+    Word{"controls/scrolling/means", QT_TRANSLATE_NOOP("Settings", "Scrolling means")},
+    Word{"slicer/windows", QT_TRANSLATE_NOOP("Settings", "On Windows")},
+    Word{"slicer/macos", QT_TRANSLATE_NOOP("Settings", "On macOS")},
+    Word{"slicer/linux", QT_TRANSLATE_NOOP("Settings", "On Linux")},
+};
+
+constexpr std::array kValues = {
+    Word{"true", QT_TRANSLATE_NOOP("Settings", "yes")},
+    Word{"false", QT_TRANSLATE_NOOP("Settings", "no")},
+    Word{"system", QT_TRANSLATE_NOOP("Settings", "same as the system")},
+    Word{"light", QT_TRANSLATE_NOOP("Settings", "light")},
+    Word{"dark", QT_TRANSLATE_NOOP("Settings", "dark")},
+    Word{"mm", QT_TRANSLATE_NOOP("Settings", "millimeters")},
+    Word{"in", QT_TRANSLATE_NOOP("Settings", "inches")},
+    Word{"shaded", QT_TRANSLATE_NOOP("Settings", "shaded")},
+    Word{"edges", QT_TRANSLATE_NOOP("Settings", "with edges")},
+    Word{"wireframe", QT_TRANSLATE_NOOP("Settings", "wireframe")},
+    Word{"xray", QT_TRANSLATE_NOOP("Settings", "X-ray")},
+    Word{"perspective", QT_TRANSLATE_NOOP("Settings", "perspective")},
+    Word{"orthographic", QT_TRANSLATE_NOOP("Settings", "orthographic")},
+    Word{"selection-then-pointer",
+         QT_TRANSLATE_NOOP("Settings", "the selection, or else the pointer")},
+    Word{"pointer", QT_TRANSLATE_NOOP("Settings", "the pointer")},
+    Word{"view", QT_TRANSLATE_NOOP("Settings", "the middle of the view")},
+    Word{"detect", QT_TRANSLATE_NOOP("Settings", "detected")},
+    Word{"wheel", QT_TRANSLATE_NOOP("Settings", "mouse wheel")},
+    Word{"trackpad", QT_TRANSLATE_NOOP("Settings", "trackpad")},
+};
+
+template <std::size_t kCount>
+QString InWords(const std::array<Word, kCount>& words, const std::string& id) {
+  const auto found = std::ranges::find(words, std::string_view(id), &Word::id);
+  if (found != words.end()) {
+    return QCoreApplication::translate("Settings", found->text);
+  }
+  // It may come from a stranger's file. Some characters would make it look like something else.
+  QString text = QString::fromStdString(id);
+  for (QChar& c : text) {
+    if (!c.isPrint() || c.category() == QChar::Other_Format) {
+      c = QChar::ReplacementCharacter;
+    }
+  }
+  return text;
+}
+
+QString InWords(const SettingChange& change) {
+  const auto values = [&change](const std::vector<std::string>& texts) {
+    QStringList result;
+    for (const std::string& text : texts) {
+      result.append(change.section == ProfileSection::kInputs ? Controls::Describe(text)
+                                                              : InWords(kValues, text));
+    }
+    if (result.empty()) {
+      return change.section == ProfileSection::kSlicer ? ProfileTransfer::tr("Bambu Studio")
+                                                       : ProfileTransfer::tr("nothing");
+    }
+    return result.join(", ");
+  };
+  const QString name = change.section == ProfileSection::kInputs ? NameOfAction(change.id)
+                                                                 : InWords(kSettings, change.id);
+  return ProfileTransfer::tr("%1: %2 → %3").arg(name, values(change.before), values(change.after));
+}
+
+const Settings& Current() { return UserSettings::Instance().settings(); }
+
+}  // namespace
+
+ProfileTransfer::ProfileTransfer(QObject* parent) : QObject(parent) {
+  // The file of the settings may change while the user looks at this.
+  connect(&UserSettings::Instance(), &UserSettings::changed, this, [this] {
+    if (mode_ != Nothing) {
+      emit sectionsChanged();
+    }
+  });
+  connect(this, &ProfileTransfer::sectionsChanged, this, &ProfileTransfer::chosenChanged);
+}
+
+bool ProfileTransfer::isProfile(const QUrl& file) {
+  return file.isLocalFile() &&
+         QFileInfo(file.toLocalFile()).suffix().compare("xml", Qt::CaseInsensitive) == 0;
+}
+
+void ProfileTransfer::Start(Mode mode, const ProfileSections& available,
+                            const ProfileSections& chosen) {
+  mode_ = mode;
+  available_ = available;
+  chosen_ = chosen;
+  emit sectionsChanged();
+}
+
+void ProfileTransfer::startExport() {
+  imported_.reset();
+  Start(Exporting, AllProfileSections(), AllProfileSections());
+}
+
+void ProfileTransfer::startReset() {
+  imported_.reset();
+  Start(Resetting, AllProfileSections(), {});
+}
+
+bool ProfileTransfer::startImport(const QUrl& file) {
+  const std::filesystem::path path = ToPath(file);
+  file_name_ = QFileInfo(file.toLocalFile()).fileName();
+  if (!file.isLocalFile()) {
+    emit failed(tr("Settings can only be imported from this computer."));
+    return false;
+  }
+  std::variant<ImportedProfile, ProfileError> read = ReadProfileToImport(path);
+  if (const auto* const error = std::get_if<ProfileError>(&read)) {
+    emit failed(
+        *error == ProfileError::kNotAProfile
+            ? tr("“%1” doesn't have settings of Mulciber, or it is damaged.").arg(file_name_)
+            : tr("“%1” can't be read. Check that you may open it.").arg(file_name_));
+    return false;
+  }
+  imported_ = std::get<ImportedProfile>(std::move(read));
+  if (imported_->sections.empty()) {
+    imported_.reset();
+    emit failed(tr("There are no settings in “%1”.").arg(file_name_));
+    return false;
+  }
+  resets_others_ = true;
+  // The path of a program needs its own yes (CF13).
+  ProfileSections chosen = imported_->sections;
+  chosen.erase(ProfileSection::kSlicer);
+  Start(Importing, imported_->sections, chosen);
+  return true;
+}
+
+void ProfileTransfer::setResetsOthers(bool value) {
+  if (value != resets_others_) {
+    resets_others_ = value;
+    emit sectionsChanged();
+  }
+}
+
+Settings ProfileTransfer::Target() const {
+  return mode_ == Importing && imported_ ? ImportInto(Current(), *imported_, resets_others_)
+                                         : Settings{};
+}
+
+QVariantList ProfileTransfer::sections() const {
+  const Settings target = Target();
+  QVariantList result;
+  for (const ProfileSection section : available_) {
+    QStringList changes;
+    QString warning;
+    if (mode_ != Exporting) {
+      for (const SettingChange& change :
+           Differences(Current(), WithSections(Current(), target, {section}))) {
+        changes.append(InWords(change));
+        if (section == ProfileSection::kSlicer && !change.after.empty()) {
+          warning =
+              tr("“Open in…” would start this program. Accept it only if you know it and trust "
+                 "where the file comes from.");
+        }
+      }
+    }
+    result.append(QVariantMap{{"id", static_cast<int>(section)},
+                              {"name", NameOf(section)},
+                              {"isChosen", chosen_.contains(section)},
+                              {"changes", changes},
+                              {"warning", warning}});
+  }
+  return result;
+}
+
+bool ProfileTransfer::canFinish() const {
+  if (mode_ == Exporting) {
+    return !chosen_.empty();
+  }
+  return mode_ != Nothing && WithSections(Current(), Target(), chosen_) != Current();
+}
+
+void ProfileTransfer::choose(int section, bool is_chosen) {
+  const auto value = static_cast<ProfileSection>(section);
+  if (!available_.contains(value)) {
+    return;
+  }
+  if (is_chosen) {
+    chosen_.insert(value);
+  } else {
+    chosen_.erase(value);
+  }
+  emit chosenChanged();
+}
+
+void ProfileTransfer::exportTo(const QUrl& file) const {
+  const QString name = QFileInfo(file.toLocalFile()).fileName();
+  const std::filesystem::path path = ToPath(file);
+  std::error_code error;
+  if (std::filesystem::equivalent(
+          path, std::filesystem::path(UserSettings::Instance().path().toStdU16String()), error)) {
+    emit failed(tr("“%1” is the settings file in use. Choose another name.").arg(name));
+  } else if (!file.isLocalFile() || !ExportProfile(path, Current(), chosen_)) {
+    emit failed(tr("“%1” can't be written. Check that the disk has space and that you may change "
+                   "the file.")
+                    .arg(name));
+  }
+}
+
+void ProfileTransfer::finish() {
+  if (mode_ == Importing || mode_ == Resetting) {
+    const Settings result = WithSections(Current(), Target(), chosen_);
+    mode_ = Nothing;
+    UserSettings::Instance().SetAll(result);
+  }
+}
+
+}  // namespace mulciber

@@ -1,0 +1,162 @@
+#include "plugins/worker_process.h"
+
+#include <QByteArray>
+#include <QString>
+
+#include "mulciber_plugin.h"
+#include "platform/process.h"
+
+namespace mulciber {
+namespace {
+
+using Kind = LoadError::Kind;
+
+}  // namespace
+
+std::string ToUtf8(const std::filesystem::path& path) {
+  const std::u8string text = path.u8string();
+  return {text.begin(), text.end()};
+}
+
+std::string ExtensionOf(const std::filesystem::path& path) {
+  const QString extension = QString::fromStdU16String(path.extension().u16string());
+  return extension.mid(1).toLower().toStdString();
+}
+
+std::uint64_t DefaultMemoryLimit() {
+  constexpr std::uint64_t kIfUnknown = std::uint64_t{4} << 30;
+  const std::uint64_t all = PhysicalMemory();
+  return all > 0 ? all / 2 : kIfUnknown;
+}
+
+WorkerProcess::WorkerProcess(const std::filesystem::path& program, const PluginInfo& plugin,
+                             LoadProgress& progress)
+    : plugin_(plugin), progress_(progress) {
+  process_.setProgram(QString::fromStdU16String(program.u16string()));
+}
+
+void WorkerProcess::Start(std::span<const std::string> fields) {
+  process_.start();
+  if (!process_.waitForStarted()) {
+    throw PluginFailure(Kind::kNoWorker);
+  }
+  QByteArray text;
+  for (const std::string& field : fields) {
+    text.append(field.data(), static_cast<qsizetype>(field.size())).append('\0');
+  }
+  const auto length = static_cast<std::uint64_t>(text.size());
+  process_.write(reinterpret_cast<const char*>(&length), sizeof(length));
+  process_.write(text);
+}
+
+void WorkerProcess::Send(MessageType type,
+                         std::initializer_list<std::span<const std::byte>> pieces) {
+  MessageHeader header{.type = type};
+  for (const auto& piece : pieces) {
+    header.length += piece.size();
+  }
+  Write(std::as_bytes(std::span(&header, 1)));
+  for (const auto& piece : pieces) {
+    Write(piece);
+  }
+}
+
+void WorkerProcess::Write(std::span<const std::byte> bytes) {
+  // QProcess keeps what the worker hasn't taken yet, so don't give it much at once.
+  constexpr std::size_t kStep = 4 << 20;
+  constexpr int kWaitMs = 50;
+  while (!bytes.empty()) {
+    const auto step = bytes.first(std::min(kStep, bytes.size()));
+    process_.write(reinterpret_cast<const char*>(step.data()), static_cast<qint64>(step.size()));
+    bytes = bytes.subspan(step.size());
+    while (process_.bytesToWrite() > static_cast<qint64>(kStep)) {
+      if (progress_.canceled) {
+        throw PluginFailure(Kind::kCanceled);
+      }
+      process_.readAllStandardError();
+      if (process_.state() == QProcess::NotRunning) {
+        ThrowEnd();
+      }
+      process_.waitForBytesWritten(kWaitMs);
+    }
+  }
+}
+
+void WorkerProcess::Read(std::span<std::byte> bytes) {
+  constexpr int kWaitMs = 50;
+  while (!bytes.empty()) {
+    if (progress_.canceled) {
+      throw PluginFailure(Kind::kCanceled);
+    }
+    const qint64 count =
+        process_.read(reinterpret_cast<char*>(bytes.data()), static_cast<qint64>(bytes.size()));
+    if (count > 0) {
+      bytes = bytes.subspan(static_cast<std::size_t>(count));
+      continue;
+    }
+    // Whatever the plugin prints would otherwise pile up.
+    process_.readAllStandardError();
+    if (process_.state() == QProcess::NotRunning && process_.bytesAvailable() == 0) {
+      ThrowEnd();
+    }
+    process_.waitForReadyRead(kWaitMs);
+  }
+}
+
+std::string WorkerProcess::ReadShortText(std::uint64_t length) {
+  constexpr std::uint64_t kMaxTextLength = 64 << 10;
+  if (length > kMaxTextLength) {
+    throw PluginFailure(Kind::kDamaged);
+  }
+  std::string text = ReadText(length);
+  std::ranges::replace_if(text, [](char c) { return static_cast<unsigned char>(c) < 0x20; }, ' ');
+  return text;
+}
+
+void WorkerProcess::ReadEnd(std::uint64_t length) {
+  if (length < sizeof(MulciberStatus)) {
+    throw PluginFailure(Kind::kDamaged);
+  }
+  const auto status = ReadItem<MulciberStatus>();
+  std::string message = ReadShortText(length - sizeof(status));
+  switch (status) {
+    case MULCIBER_OK:
+      return;
+    case MULCIBER_CANNOT_READ:
+      throw PluginFailure(Kind::kCannotOpen);
+    case MULCIBER_OUT_OF_MEMORY:
+      throw PluginFailure(Kind::kOutOfMemory);
+    case MULCIBER_CANCELED:
+      throw PluginFailure(Kind::kCanceled);
+    default:
+      throw PluginFailure(Kind::kImportFailed, std::move(message));
+  }
+}
+
+void WorkerProcess::ThrowEnd() const {
+  if (process_.exitStatus() == QProcess::NormalExit) {
+    switch (process_.exitCode()) {
+      case kExitTooMuchMemory:
+        throw PluginFailure(Kind::kOutOfMemory);
+      case kExitBadPlugin:
+        throw PluginFailure(Kind::kBadPlugin, plugin_.name);
+      default:
+        break;
+    }
+  }
+  throw PluginFailure(Kind::kPluginCrashed, plugin_.name);
+}
+
+void WorkerProcess::Stop() {
+  constexpr int kTimeToStopMs = 2'000;
+  if (process_.state() == QProcess::NotRunning) {
+    return;
+  }
+  process_.closeWriteChannel();
+  if (!process_.waitForFinished(kTimeToStopMs)) {
+    process_.kill();
+    process_.waitForFinished();
+  }
+}
+
+}  // namespace mulciber

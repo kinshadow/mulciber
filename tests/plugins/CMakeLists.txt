@@ -1,7 +1,7 @@
 add_mulciber_plugin(bad "${CMAKE_CURRENT_BINARY_DIR}/installed" bad_plugin.c)
 set_target_properties(bad_plugin PROPERTIES C_STANDARD 99)
 
-add_executable(mulciber_plugin_tests import_test.cc obj_test.cc)
+add_executable(mulciber_plugin_tests export_test.cc import_test.cc obj_test.cc)
 target_include_directories(mulciber_plugin_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_link_libraries(mulciber_plugin_tests PRIVATE mulciber_plugins GTest::gtest)
 target_compile_definitions(

@@ -16,10 +16,10 @@
 
 namespace mulciber_sdk {
 
-// Throw it to end an import. `what()` is shown to the user.
-class ImportError : public std::exception {
+// Throw it to end an import or export. `what()` is shown to the user.
+class PluginError : public std::exception {
  public:
-  explicit ImportError(MulciberStatus status, std::string message = {})
+  explicit PluginError(MulciberStatus status, std::string message = {})
       : status_(status), message_(std::move(message)) {}
   const char* what() const noexcept override { return message_.c_str(); }
   MulciberStatus status() const { return status_; }
@@ -30,6 +30,10 @@ class ImportError : public std::exception {
 };
 
 inline MulciberString ToString(std::string_view text) { return {text.data(), text.size()}; }
+inline std::string_view ToView(const MulciberString& text) {
+  return text.data != nullptr ? std::string_view(text.data, static_cast<std::size_t>(text.length))
+                              : std::string_view();
+}
 
 struct Part {
   std::string_view name;
@@ -39,7 +43,7 @@ struct Part {
   std::span<const std::uint8_t> corner_colors{};  // 12 for each triangle, or none.
 };
 
-// An import, with errors as exceptions.
+// An import or export, with errors as exceptions.
 class Job {
  public:
   Job(const MulciberHost& host, MulciberJob* job) : host_(host), job_(job) {}
@@ -82,11 +86,40 @@ class Job {
     Check(host_.add_part(job_, &plain));
   }
 
-  // Throws if the import was canceled.
+  // Throws if it was canceled.
   void ReportProgress(double fraction) const {
     if (host_.report_progress(job_, fraction) != 0) {
-      throw ImportError(MULCIBER_CANCELED);
+      throw PluginError(MULCIBER_CANCELED);
     }
+  }
+
+  // For exports.
+  std::string_view file_name() const { return ToView(host_.file_name(job_)); }
+  std::uint32_t object_count() const { return host_.object_count(job_); }
+  std::string_view ObjectName(std::uint32_t object) const {
+    return ToView(host_.object_name(job_, object));
+  }
+  std::uint32_t part_count() const { return host_.part_count(job_); }
+  // `object` gets the number of its object.
+  Part GetPart(std::uint32_t number, std::uint32_t& object) const {
+    MulciberPart plain{};
+    plain.struct_size = sizeof(MulciberPart);
+    Check(host_.get_part(job_, number, &plain));
+    object = plain.object;
+    const auto vertices = static_cast<std::size_t>(plain.vertex_count);
+    const auto triangles = static_cast<std::size_t>(plain.triangle_count);
+    return {.name = ToView(plain.name),
+            .positions = {plain.positions, vertices * 3},
+            .triangles = {plain.triangles, triangles * 3},
+            .color = plain.color,
+            .corner_colors = {plain.corner_colors,
+                              plain.corner_colors != nullptr ? triangles * 12 : 0}};
+  }
+  void Write(std::string_view data) const {
+    Check(host_.write_file(job_, data.data(), data.size()));
+  }
+  void WriteCompanion(std::string_view extension, std::string_view data) const {
+    Check(host_.write_companion(job_, ToString(extension), data.data(), data.size()));
   }
 
   void AddWarning(std::string_view text) const { host_.add_warning(job_, ToString(text)); }
@@ -94,7 +127,7 @@ class Job {
  private:
   static void Check(MulciberStatus status) {
     if (status != MULCIBER_OK) {
-      throw ImportError(status);
+      throw PluginError(status);
     }
   }
 
@@ -102,13 +135,13 @@ class Job {
   MulciberJob* job_;
 };
 
-// Calls `import` with a Job, and turns exceptions into errors, since none may leave a plugin.
-template <typename Import>
-MulciberStatus Guard(const MulciberHost& host, MulciberJob* job, const Import& import) noexcept {
+// Calls `run` with a Job, and turns exceptions into errors, since none may leave a plugin.
+template <typename Run>
+MulciberStatus Guard(const MulciberHost& host, MulciberJob* job, const Run& run) noexcept {
   try {
-    import(Job(host, job));
+    run(Job(host, job));
     return MULCIBER_OK;
-  } catch (const ImportError& error) {
+  } catch (const PluginError& error) {
     host.set_error(job, ToString(error.what()));
     return error.status();
   } catch (const std::bad_alloc&) {

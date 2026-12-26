@@ -10,6 +10,10 @@ Requirements: IN1–IN10 and UP1–UP12 in [`requirements.md`](requirements.md#i
 | macOS | `.dmg`: drag to Applications. One app for Intel and Apple silicon | | M8 |
 | Linux | AppImage: one file to download and run | `.tar.gz` | M8 |
 
+**Every Windows release has both packages,** previews included: `Mulciber-<version>-windows-x64.exe` to
+install, and `Mulciber-<version>-windows-x64.zip` to unpack and run from any folder. Both are made from
+the same build, and the workflow starts the app from each of them. A release without one of them fails.
+
 The `.dmg` and the AppImage are what users of those systems expect in place of an installer. The
 workflow makes all of them from M0, so that packaging faults show early.
 
@@ -59,7 +63,7 @@ the other candidate, but its ready-made releases require a fee from users with a
 
 ```
 GitHub release v1.3.0
-├── Mulciber-1.3.0-windows-x64.exe, .dmg, .AppImage, …
+├── Mulciber-1.3.0-windows-x64.exe and .zip, .dmg, .AppImage, …
 ├── update.json       # version, notes, and the name, size and SHA-256 of each package
 └── update.json.sig   # our signature
 ```

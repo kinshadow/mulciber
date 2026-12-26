@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -84,6 +84,8 @@ ApplicationWindow {
         if (initialFile.toString() !== "")
             documentModel.open(initialFile);
         OpenRequests.start();
+        if (benchmarkTriangles === 0)
+            recoverDialog.ask(documentModel.findRecoverable());
     }
 
     Connections {
@@ -162,6 +164,25 @@ ApplicationWindow {
         saveDialog.open();
     }
 
+    function chooseExport(selectionOnly: bool) {
+        exportDialog.selectionOnly = selectionOnly;
+        const suggested = exporter.suggestedUrl(selectionOnly);
+        if (suggested.toString() !== "")
+            exportDialog.selectedFile = suggested;
+        exportDialog.selectedNameFilter.index = exporter.lastFilter();
+        exportDialog.open();
+    }
+
+    // The slicer reads the file, so that has to be up to date.
+    function openInSlicer() {
+        if (Slicer.path === "")
+            showMessage(qsTr("Bambu Studio wasn't found"), qsTr("Install it, or choose it or another program in Settings, General."));
+        else if (documentModel.hasChanges || documentModel.fileName === "")
+            slicerDialog.open();
+        else if (!Slicer.open(documentModel.fileUrl))
+            showMessage(qsTr("%1 wasn't started").arg(Slicer.name), qsTr("“%1” can't be started. Choose the program again in Settings, General.").arg(Slicer.path));
+    }
+
     function showMessage(title: string, message: string) {
         // Something else may have failed just before.
         messageDialog.message = messageDialog.visible ? messageDialog.message + "\n\n" + message : message;
@@ -193,8 +214,33 @@ ApplicationWindow {
             window.afterSaving = null;
             window.showMessage(qsTr("The file wasn't saved"), message);
         }
+        onSaveConflict: conflictDialog.ask(true)
+        onRecoveryFailed: noticeBar.text = qsTr("Mulciber can't keep a copy of your unsaved work in case it stops. Is the disk full? Save often.")
         onSaveQuestion: notes => saveNotesDialog.ask(notes)
         onNotSeparated: message => window.showMessage(qsTr("Nothing was separated"), message)
+    }
+
+    Exporter {
+        id: exporter
+
+        objectName: "exporter"
+        document: documentModel
+        onReplaceQuestion: name => {
+            replaceDialog.name = name;
+            replaceDialog.open();
+        }
+        onExported: notice => noticeBar.text = notice
+        onFailed: message => window.showMessage(qsTr("Nothing was exported"), message)
+    }
+
+    // Not while something else is asked or done.
+    readonly property bool isFileOutdated: documentModel.wasChangedOutside && !hasOpenDialog && !isSaving && documentModel.loadingName === ""
+    onIsFileOutdatedChanged: {
+        Qt.callLater(askAboutFile);
+    }
+    function askAboutFile() {
+        if (isFileOutdated)
+            conflictDialog.ask(false);
     }
 
     // Every shortcut comes from the table of actions.
@@ -218,12 +264,16 @@ ApplicationWindow {
             "file.add": addFilesAction,
             "file.save": saveAction,
             "file.save_as": saveAsAction,
+            "file.export": exportAction,
+            "file.export_selection": exportSelectionAction,
+            "file.open_in_slicer": slicerAction,
             "file.quit": quitAction,
             "edit.undo": undoAction,
             "edit.redo": redoAction,
             "edit.settings": settingsAction,
             "edit.controls": customizeAction,
             "help.show_log": showLogAction,
+            "view.show_cube": showCubeAction,
             "view.show_faults": showFaultsAction
         })
 
@@ -278,6 +328,80 @@ ApplicationWindow {
         nameFilters: [qsTr("3MF files (*.3mf)")]
         onAccepted: documentModel.saveAs(selectedFile)
         onRejected: window.afterSaving = null
+    }
+
+    FileDialog {
+        id: exportDialog
+
+        property bool selectionOnly: false
+
+        title: selectionOnly ? qsTr("Export the selection") : qsTr("Export everything")
+        fileMode: FileDialog.SaveFile
+        nameFilters: exporter.nameFilters
+        defaultSuffix: selectedNameFilter.extensions[0] ?? ""
+        onAccepted: exporter.exportTo(selectedFile, selectionOnly)
+    }
+
+    Dialog {
+        id: replaceDialog
+
+        property string name
+
+        objectName: "replaceDialog"
+        anchors.centerIn: Overlay.overlay
+        width: 460
+        modal: true
+        title: qsTr("Replace “%1” too?").arg(name)
+        onAccepted: exporter.continueExport(true)
+        onRejected: exporter.continueExport(false)
+
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: qsTr("The colors go in this second file, which exists already.")
+        }
+
+        footer: DialogButtonBox {
+            Button {
+                text: qsTr("Replace")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+    }
+
+    Dialog {
+        id: slicerDialog
+
+        objectName: "slicerDialog"
+        anchors.centerIn: Overlay.overlay
+        width: 460
+        modal: true
+        title: qsTr("Save first?")
+        onAccepted: {
+            window.afterSaving = () => window.openInSlicer();
+            window.save();
+        }
+
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: qsTr("%1 opens the saved file, so it wouldn't have your latest changes.").arg(Slicer.name)
+        }
+
+        footer: DialogButtonBox {
+            Button {
+                text: qsTr("Save and Open")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
     }
 
     Dialog {
@@ -366,10 +490,41 @@ ApplicationWindow {
         onAddChosen: documentModel.add(files, spot)
     }
 
+    RecoverDialog {
+        id: recoverDialog
+
+        objectName: "recoverDialog"
+        onRecoverChosen: id => window.askThen(() => documentModel.recover(id))
+        onDeleteChosen: id => documentModel.deleteRecoverable(id)
+        onClosed: documentModel.leaveRecoverable()
+    }
+
+    FileConflictDialog {
+        id: conflictDialog
+
+        objectName: "conflictDialog"
+        name: documentModel.fileName
+        hasChanges: documentModel.hasChanges
+        // The user knows about this change now. After another one, this asks again.
+        onAboutToShow: documentModel.keepVersion()
+        onReloadChosen: documentModel.open(documentModel.fileUrl)
+        onReplaceChosen: documentModel.replaceFile()
+        onSaveAsChosen: window.saveAs()
+        onRejected: window.afterSaving = null
+    }
+
     SettingsDialog {
         id: settingsDialog
 
         objectName: "settingsDialog"
+        profileDialog: profileDialog
+    }
+
+    ProfileDialog {
+        id: profileDialog
+
+        objectName: "profileDialog"
+        onFailed: message => window.showMessage(qsTr("Settings"), message)
     }
 
     ProfileProblemDialog {
@@ -437,6 +592,33 @@ ApplicationWindow {
         shortcut: window.firstShortcut("file.save_as")
         enabled: saveAction.enabled
         onTriggered: window.saveAs()
+    }
+
+    Action {
+        id: exportAction
+
+        text: qsTr("&Export…")
+        shortcut: window.firstShortcut("file.export")
+        enabled: !window.hasOpenDialog && exporter.fileName === "" && documentModel.objectCount > 0
+        onTriggered: window.chooseExport(false)
+    }
+
+    Action {
+        id: exportSelectionAction
+
+        text: qsTr("Export Se&lection…")
+        shortcut: window.firstShortcut("file.export_selection")
+        enabled: exportAction.enabled && documentModel.selectedCount > 0
+        onTriggered: window.chooseExport(true)
+    }
+
+    Action {
+        id: slicerAction
+
+        text: qsTr("Open in %1").arg(Slicer.name)
+        shortcut: window.firstShortcut("file.open_in_slicer")
+        enabled: saveAction.enabled
+        onTriggered: window.openInSlicer()
     }
 
     Action {
@@ -578,6 +760,17 @@ ApplicationWindow {
         checked: UserSettings.orthographic
         enabled: window.viewportAvailable
         onTriggered: UserSettings.orthographic = checked
+    }
+
+    Action {
+        id: showCubeAction
+
+        text: qsTr("Show View &Cube")
+        shortcut: window.firstShortcut("view.show_cube")
+        checkable: true
+        checked: UserSettings.showCube
+        enabled: !window.hasOpenDialog
+        onTriggered: UserSettings.showCube = checked
     }
 
     Action {
@@ -726,6 +919,19 @@ ApplicationWindow {
             ActionItem {
                 action: saveAsAction
                 actionId: "file.save_as"
+            }
+            MenuSeparator {}
+            ActionItem {
+                action: exportAction
+                actionId: "file.export"
+            }
+            ActionItem {
+                action: exportSelectionAction
+                actionId: "file.export_selection"
+            }
+            ActionItem {
+                action: slicerAction
+                actionId: "file.open_in_slicer"
             }
             MenuSeparator {}
             ActionItem {
@@ -1060,6 +1266,10 @@ ApplicationWindow {
                 }
             }
             ActionItem {
+                action: showCubeAction
+                actionId: "view.show_cube"
+            }
+            ActionItem {
                 action: showFaultsAction
                 actionId: "view.show_faults"
             }
@@ -1367,6 +1577,24 @@ ApplicationWindow {
         }
     }
 
+    ViewCube {
+        objectName: "viewCube"
+        anchors.right: viewport.right
+        anchors.top: noticeBar.visible ? noticeBar.bottom : viewport.top
+        anchors.margins: 12
+        width: 110
+        height: 110
+        visible: window.viewportAvailable && UserSettings.showCube
+        view: viewport
+        faceColor: systemPalette.button
+        textColor: systemPalette.buttonText
+        highlightColor: systemPalette.highlight
+
+        Accessible.role: Accessible.Graphic
+        Accessible.name: qsTr("View cube")
+        Accessible.description: qsTr("Turns the view. The View menu has the same views.")
+    }
+
     TransformBar {
         id: transformBar
 
@@ -1433,31 +1661,21 @@ ApplicationWindow {
         }
     }
 
-    Pane {
+    ProgressPane {
         anchors.centerIn: viewport
         visible: documentModel.loadingName !== ""
-        width: 360
+        text: qsTr("Opening %1").arg(documentModel.loadingName)
+        progress: documentModel.loadingProgress
+        onCanceled: documentModel.cancelOpening()
+    }
 
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 12
-
-            Label {
-                Layout.fillWidth: true
-                elide: Text.ElideMiddle
-                text: qsTr("Opening %1").arg(documentModel.loadingName)
-            }
-            ProgressBar {
-                Layout.fillWidth: true
-                value: documentModel.loadingProgress
-                Accessible.name: qsTr("Progress")
-            }
-            Button {
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Cancel")
-                onClicked: documentModel.cancelOpening()
-            }
-        }
+    ProgressPane {
+        objectName: "exportPane"
+        anchors.centerIn: viewport
+        visible: exporter.fileName !== "" && documentModel.loadingName === ""
+        text: qsTr("Exporting %1").arg(exporter.fileName)
+        progress: exporter.progress
+        onCanceled: exporter.cancel()
     }
 
     Pane {
@@ -1504,6 +1722,8 @@ ApplicationWindow {
         // Those that are dragged over the window and can be opened.
         property list<url> files
 
+        // A user profile, if it is dropped alone.
+        property url settingsFile
         property int unknownCount: 0
         property bool hasProject: false
         // Where they would go.
@@ -1511,6 +1731,8 @@ ApplicationWindow {
 
         // What dropping will do.
         readonly property string description: {
+            if (settingsFile.toString() !== "")
+                return qsTr("Import settings from “%1”").arg(window.fileNameOf(settingsFile));
             if (files.length === 0)
                 return qsTr("Mulciber can't open this kind of file");
             const name = window.fileNameOf(files[0]);
@@ -1530,6 +1752,7 @@ ApplicationWindow {
         function offer(urls: list<url>) {
             files = urls.filter(url => documentModel.canOpen(url));
             unknownCount = urls.length - files.length;
+            settingsFile = urls.length === 1 && files.length === 0 && profileDialog.isProfile(urls[0]) ? urls[0] : "";
             hasProject = files.some(url => documentModel.isProject(url));
         }
 
@@ -1540,6 +1763,10 @@ ApplicationWindow {
         // Some systems tell only now what was dragged.
         function finish(urls: list<url>): bool {
             offer(urls);
+            if (settingsFile.toString() !== "") {
+                profileDialog.importFrom(settingsFile);
+                return true;
+            }
             if (files.length > 0)
                 window.bring(urls, spot);
             else

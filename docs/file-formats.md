@@ -44,7 +44,25 @@ again, so nothing in it can change by accident. New meshes go in files of their 
 extension.
 
 The original isn't kept open, since that would stop other programs from replacing it on Windows. Its
-size and time are compared when saving. If they differ, nothing is written (see DO6).
+size and time are compared when saving, and every two seconds while the app is active. If they differ,
+the user is asked which version to keep (DO6), and nothing is written before that.
+
+If the user keeps their own version, the parts that the app doesn't read come from the latest recovery
+copy, since the original is gone. Without such a copy, the app first says what is lost.
+
+### Recovery copies
+
+Each open document has a folder of its own in `recovery` in the app's local data folder (DO4):
+
+| File | Content |
+|---|---|
+| `1.3mf`, `2.3mf`, `3.3mf` | The copy, written as if saving to a new file, so nothing is lost. A new one is written beside the one before |
+| `copy.json` | Which of these is complete, the path of the document, and the size and time of its file |
+| `lock` | Held while the app runs. The system frees it after a crash, so others know whose copy is left |
+
+The first copy is written 10 seconds after a change. The next ones wait 20 times as long as writing
+took, at least 20 and at most 90 seconds, so that large projects don't keep the computer busy. The
+folder is removed when the document is closed. The copy is removed when it is saved.
 
 ### Data that Mulciber adds
 
@@ -219,14 +237,26 @@ theirs. A change to the filament list affects every plate.
 Each is saved from the oldest supported version and the newest. Projects from other people are
 tested only on the developer's computer.
 
+## Exporting
+
+- Every copy becomes an object of its own, where it is in the world, in millimeters and with z up. Of a
+  mirrored copy, the triangles are turned around, so that it isn't inside out.
+- Holes and other parts that aren't printed are left out, unless an object has nothing else.
+- **STL** gets everything as one mesh.
+- **OBJ** has objects as `o` and parts as `g`. Colors of whole triangles become materials in an MTL file
+  with the same name. Colors that blend inside triangles, or more than 1,000 of them, are written after
+  the positions of the vertices.
+- A triangle that painting divides gets the color of the largest area.
+- After the export, a notice says what the file doesn't have (IO5). The document doesn't change.
+
 ## Other formats
 
 **1.0** marks what IO1 requires. All are plugins, and all use the public interface (PL2).
 
 | Format | Extensions | Import | Export | Library | Notes |
 |---|---|---|---|---|---|
-| STL | `.stl` | 1.0, M1 | 1.0, M2 | Own | Binary and text. No unit or color; joins identical corners |
-| Wavefront OBJ | `.obj`, `.mtl` | 1.0, M1 | 1.0, M2 | tinyobjloader | Polygons, material and vertex colors. No unit. `o` lines give objects; groups that touch are one part |
+| STL | `.stl` | 1.0, M1 | 1.0, M2 | Own | Binary and text; writes binary. No unit, color or separate objects; joins identical corners |
+| Wavefront OBJ | `.obj`, `.mtl` | 1.0, M1 | 1.0, M2 | tinyobjloader; own for export | Polygons, material and vertex colors. No unit. `o` lines give objects; groups that touch are one part |
 | COLLADA | `.dae` | 1.0, M3 | No | Assimp | Reads the unit and which way is up. Files from Cryengine Converter, with textures and normal maps: M7, see [`game-assets.md`](game-assets.md) |
 | PLY | `.ply` | 1.0, M3 | 1.0, M3 | Assimp | Common for scans; vertex colors |
 | glTF 2.0 | `.gltf`, `.glb` | 1.0, M3 | 1.0, M3 | Assimp | Meters, Y-up |

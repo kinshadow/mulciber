@@ -10,8 +10,10 @@
 #include <QStringList>
 #include <QTimer>
 #include <QUrl>
+#include <QVariantList>
 #include <QtQmlIntegration>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <functional>
@@ -28,6 +30,7 @@
 #include "mesh_checker.h"
 #include "plugins/import_file.h"
 #include "plugins/plugin_list.h"
+#include "recovery_folder.h"
 
 namespace mulciber {
 
@@ -52,6 +55,8 @@ class DocumentModel : public QObject {
   // Where to save at first. Empty if nothing fits.
   Q_PROPERTY(QUrl suggestedUrl READ suggestedUrl NOTIFY changed)
   Q_PROPERTY(int plateCount READ plateCount NOTIFY changed)
+  // True if another program changed the open file, until open(), keepVersion() or replaceFile().
+  Q_PROPERTY(bool wasChangedOutside READ wasChangedOutside NOTIFY outsideChangeFound)
   // For choosing a file to open.
   Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
   // The largest side of the files that unitNeeded() was about, in their own units.
@@ -100,8 +105,14 @@ class DocumentModel : public QObject {
 
   // For all models that are created afterwards.
   static void UsePlugins(PluginListPtr plugins);
+  // Keeps recovery copies in this folder. The first is made `delay` after a change. Without this
+  // call, there are none.
+  static void UseRecovery(std::filesystem::path folder,
+                          std::chrono::milliseconds delay = std::chrono::seconds(10));
 
   const ScenePtr& scene() const { return document_.scene(); }
+  const PluginList& plugins() const { return *plugins_; }
+  const PluginListPtr& shared_plugins() const { return plugins_; }
   int objectCount() const;
   qint64 triangleCount() const;
   QSizeF plateSize() const { return {scene()->plate_width_mm, scene()->plate_depth_mm}; }
@@ -235,10 +246,28 @@ class DocumentModel : public QObject {
   // Save in the background, and emit saved() or saveFailed(). What is changed meanwhile isn't
   // saved, and still counts as a change. Do nothing while something is being saved. If that would
   // lose something, they first emit saveQuestion().
-  // save() needs a file. If another program changed the file, it fails instead of replacing it.
+  // save() needs a file. If another program changed the file, it emits saveConflict() instead.
   Q_INVOKABLE void save();
   // Replaces the file if it exists.
   Q_INVOKABLE void saveAs(const QUrl& file);
+  // Goes on with this version, although the file has another one. save() will ask.
+  Q_INVOKABLE void keepVersion();
+  // Answers saveConflict(): saves in place of what the other program wrote.
+  Q_INVOKABLE void replaceFile();
+  // Looks now whether another program changed the file. Otherwise that is done every few seconds
+  // while the app is active.
+  Q_INVOKABLE void checkFile();
+  bool wasChangedOutside() const { return was_changed_outside_; }
+
+  // The recovery copies that a crash left, newest first: a list of {id, name, time}. Keeps them
+  // from others until leaveRecoverable().
+  Q_INVOKABLE QVariantList findRecoverable();
+  // Opens a copy as open() does, but as the document that it was, with unsaved changes.
+  Q_INVOKABLE void recover(const QString& id);
+  Q_INVOKABLE void deleteRecoverable(const QString& id);
+  // The rest is found again at the next start.
+  Q_INVOKABLE void leaveRecoverable() { recoverable_.clear(); }
+
   // Answers saveQuestion().
   Q_INVOKABLE void continueSaving(bool save);
 
@@ -283,6 +312,10 @@ class DocumentModel : public QObject {
   void savingNameChanged();
   // Tells what saving would lose or change. Waits for continueSaving().
   void saveQuestion(const QStringList& notes);
+  void saveConflict();
+  void outsideChangeFound();
+  // Once, until it works again.
+  void recoveryFailed();
   void saved();
   void saveFailed(const QString& message);
   void loadingProgressChanged();
@@ -319,6 +352,9 @@ class DocumentModel : public QObject {
   void FinishImporting(double millimeters_per_unit);
   // `path` is empty for objects that have no 3MF file yet.
   void Show(Scene scene, const std::filesystem::path& path);
+  // Where the parts of the file are that aren't in the document. False if nowhere: another program
+  // changed the file, and there is no copy of it.
+  bool FindBase();
   void StartSaving(const std::filesystem::path& path);
   void SaveNow(const std::filesystem::path& path);
 
@@ -330,6 +366,13 @@ class DocumentModel : public QObject {
   };
   void FinishSaving(const std::filesystem::path& path, const ScenePtr& scene,
                     const SaveResult& result);
+
+  void FinishRecovering(std::unique_ptr<RecoveryFolder> folder, OpenResult result);
+  void ScheduleRecovery();
+  void WriteRecovery();
+  void FinishRecovery(const std::filesystem::path& file, const ScenePtr& scene, int state,
+                      const SaveResult& result, std::chrono::milliseconds duration);
+  void UseStamp(const std::optional<FileStamp>& found);
 
   Document document_;
   Selection selection_;
@@ -358,6 +401,31 @@ class DocumentModel : public QObject {
   std::filesystem::path source_path_;  // What the objects were imported from. May be empty.
   std::filesystem::path path_;         // Empty if there is no file yet.
   std::optional<FileStamp> stamp_;     // Of the file at path_, when it was read or written.
+  // What index_ is about: a file, and when it was read or written. Usually the one at path_, but a
+  // recovery copy after a crash, or when another program changed the file.
+  struct Base {
+    std::filesystem::path path;
+    FileStamp stamp;
+  };
+  Base base_;
+  bool is_unsaved_ = false;  // Whatever is in saved_scene_.
+  int state_number_ = 0;     // Changes when a file is opened or saved.
+  bool was_changed_outside_ = false;
+  bool is_checking_file_ = false;
+  // What was found last, and what the user knows about.
+  std::optional<FileStamp> found_stamp_;
+  std::optional<FileStamp> known_stamp_;
+  QTimer file_timer_;
+
+  std::unique_ptr<RecoveryFolder> recovery_;  // Null until it is needed.
+  std::vector<std::unique_ptr<RecoveryFolder>> recoverable_;
+  // The present recovery copy: what has it, and its index.
+  ScenePtr recovery_scene_;
+  ProjectIndexPtr recovery_index_;
+  bool is_writing_recovery_ = false;
+  bool has_recovery_failed_ = false;
+  QTimer recovery_timer_;
+  std::chrono::milliseconds recovery_delay_{0};
   // The scene that the file at path_ has. At first, the empty one.
   ScenePtr saved_scene_;
   // What hasChanges() last compared, and what it found.

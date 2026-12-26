@@ -1,4 +1,4 @@
-// Reads binary and text STL files.
+// Reads binary and text STL files, and writes binary ones.
 #include <fast_float/fast_float.h>
 
 #include <algorithm>
@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -18,8 +19,8 @@
 
 namespace {
 
-using mulciber_sdk::ImportError;
 using mulciber_sdk::Job;
+using mulciber_sdk::PluginError;
 
 using mulciber_plugins::Position;
 
@@ -43,7 +44,7 @@ class Joiner {
  public:
   void Add(const Position& position) {
     if (!std::ranges::all_of(position, [](float value) { return std::isfinite(value); })) {
-      throw ImportError(MULCIBER_DAMAGED, "It has a position that isn't a number.");
+      throw PluginError(MULCIBER_DAMAGED, "It has a position that isn't a number.");
     }
     corners_.push_back(positions_.NumberOf(position));
   }
@@ -68,7 +69,7 @@ void ImportBinary(const Job& job) {
   constexpr std::size_t kFacetsAtOnce = 20'000;
   std::array<char, kHeaderSize> header{};
   if (job.Read(0, header) < header.size()) {
-    throw ImportError(MULCIBER_DAMAGED, "It is too short.");
+    throw PluginError(MULCIBER_DAMAGED, "It is too short.");
   }
   const std::uint64_t declared = ReadCount(&header[80]);
   const std::uint64_t present = (job.file_size() - kHeaderSize) / kFacetSize;
@@ -84,7 +85,7 @@ void ImportBinary(const Job& job) {
         static_cast<std::size_t>(std::min<std::uint64_t>(count - done, kFacetsAtOnce));
     const std::span bytes = std::span(buffer).first(facets * kFacetSize);
     if (job.Read(kHeaderSize + done * kFacetSize, bytes) < bytes.size()) {
-      throw ImportError(MULCIBER_CANNOT_READ);
+      throw PluginError(MULCIBER_CANNOT_READ);
     }
     for (std::size_t i = 0; i < facets; ++i) {
       const char* corner = &bytes[i * kFacetSize + 12];
@@ -152,7 +153,7 @@ class Text {
     data_.erase(0, start_);
     start_ = 0;
     if (data_.size() > kMaxLength) {
-      throw ImportError(MULCIBER_DAMAGED);
+      throw PluginError(MULCIBER_DAMAGED);
     }
     const std::size_t old_size = data_.size();
     data_.resize(old_size + kStep);
@@ -183,7 +184,7 @@ float ParseNumber(std::string_view word) {
   float value = 0;
   const auto [end, error] = fast_float::from_chars(word.data(), word.data() + word.size(), value);
   if (error != std::errc() || end != word.data() + word.size()) {
-    throw ImportError(MULCIBER_DAMAGED, "It has a position that isn't a number.");
+    throw PluginError(MULCIBER_DAMAGED, "It has a position that isn't a number.");
   }
   return value;
 }
@@ -211,12 +212,12 @@ void ImportText(const Job& job) {
       solids.back().mesh.Add(position);
     } else if (IsWord(word, "endfacet") &&
                (solids.empty() || solids.back().mesh.corners().size() % 3 != 0)) {
-      throw ImportError(MULCIBER_DAMAGED, "It has a face that isn't a triangle.");
+      throw PluginError(MULCIBER_DAMAGED, "It has a face that isn't a triangle.");
     }
   }
   std::erase_if(solids, [](const Solid& solid) { return solid.mesh.corners().empty(); });
   if (!solids.empty() && solids.back().mesh.corners().size() % 3 != 0) {
-    throw ImportError(MULCIBER_DAMAGED, "It ends in the middle of a triangle.");
+    throw PluginError(MULCIBER_DAMAGED, "It ends in the middle of a triangle.");
   }
   for (const Solid& solid : solids) {
     // The name of a single one says less than that of the file. It is often that of the program.
@@ -266,13 +267,98 @@ MulciberStatus ImportFile(MulciberJob* plain_job) {
   });
 }
 
+void AppendCount(std::string& bytes, std::uint32_t value) {
+  for (int i = 0; i < 4; ++i) {
+    bytes.push_back(static_cast<char>(value >> (8 * i) & 0xFFU));
+  }
+}
+
+using Corners = std::array<Position, 3>;
+
+// Zero for a triangle without an area, as is usual.
+Position NormalOf(const Corners& corners) {
+  std::array<std::array<double, 3>, 2> sides{};
+  for (std::size_t i = 0; i < 2; ++i) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      sides[i][axis] = double{corners[i + 1][axis]} - corners[0][axis];
+    }
+  }
+  const auto& [a, b] = sides;
+  const std::array<double, 3> cross = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+                                       a[0] * b[1] - a[1] * b[0]};
+  const double length = std::hypot(cross[0], cross[1], cross[2]);
+  Position result{};
+  for (std::size_t axis = 0; length > 0 && axis < 3; ++axis) {
+    result[axis] = static_cast<float>(cross[axis] / length);
+  }
+  return result;
+}
+
+void ExportStl(const Job& job) {
+  std::uint64_t count = 0;
+  bool has_colors = false;
+  std::uint32_t object = 0;
+  for (std::uint32_t i = 0; i < job.part_count(); ++i) {
+    const mulciber_sdk::Part part = job.GetPart(i, object);
+    count += part.triangles.size() / 3;
+    has_colors = has_colors || part.color != nullptr || !part.corner_colors.empty();
+  }
+  if (count > std::numeric_limits<std::uint32_t>::max()) {
+    throw PluginError(MULCIBER_UNSUPPORTED, "STL files can't have so many triangles.");
+  }
+  // Must not begin with "solid", or some programs take it for text.
+  std::string bytes = "Binary STL from Mulciber, in millimeters";
+  bytes.resize(kHeaderSize - 4, ' ');
+  AppendCount(bytes, static_cast<std::uint32_t>(count));
+
+  constexpr std::size_t kPieceSize = 1 << 20;
+  std::uint64_t done = 0;
+  for (std::uint32_t i = 0; i < job.part_count(); ++i) {
+    const mulciber_sdk::Part part = job.GetPart(i, object);
+    for (std::size_t first = 0; first < part.triangles.size(); first += 3) {
+      Corners corners{};
+      for (std::size_t j = 0; j < 3; ++j) {
+        const std::size_t vertex = std::size_t{part.triangles[first + j]} * 3;
+        std::ranges::copy(part.positions.subspan(vertex, 3), corners[j].begin());
+      }
+      for (const Position& position : {NormalOf(corners), corners[0], corners[1], corners[2]}) {
+        for (const float value : position) {
+          AppendCount(bytes, std::bit_cast<std::uint32_t>(value));
+        }
+      }
+      bytes.append(2, '\0');
+      ++done;
+      if (bytes.size() >= kPieceSize) {
+        job.Write(bytes);
+        bytes.clear();
+        job.ReportProgress(static_cast<double>(done) / static_cast<double>(count));
+      }
+    }
+  }
+  job.Write(bytes);
+  if (has_colors) {
+    job.AddWarning("STL files can't hold colors.");
+  }
+  if (job.object_count() > 1) {
+    job.AddWarning("STL files can't tell objects apart, so all of them are one object there.");
+  }
+}
+
+MulciberStatus ExportFile(MulciberJob* job, MulciberString /*extension*/) {
+  return mulciber_sdk::Guard(*host, job, ExportStl);
+}
+
+constexpr MulciberExporter kExporter{.struct_size = sizeof(MulciberExporter),
+                                     .export_file = ExportFile};
+
 constexpr MulciberImporter kImporter{
     .struct_size = sizeof(MulciberImporter), .probe = Probe, .import_file = ImportFile};
 
 constexpr MulciberPlugin kPlugin{.struct_size = sizeof(MulciberPlugin),
                                  .interface_major = MULCIBER_INTERFACE_MAJOR,
                                  .interface_minor = MULCIBER_INTERFACE_MINOR,
-                                 .importer = &kImporter};
+                                 .importer = &kImporter,
+                                 .exporter = &kExporter};
 
 }  // namespace
 

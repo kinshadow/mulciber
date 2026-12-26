@@ -8,6 +8,8 @@ import QtQuick.Layouts
 Dialog {
     id: dialog
 
+    required property ProfileDialog profileDialog
+
     anchors.centerIn: Overlay.overlay
     width: 760
     height: 560
@@ -177,6 +179,10 @@ Dialog {
                     wrapMode: Text.Wrap
                     text: qsTr("For dragging. 0 allows any amount.")
                 }
+                SlicerRow {
+                    objectName: "slicerRow"
+                    Layout.fillWidth: true
+                }
                 Item {
                     Layout.fillHeight: true
                 }
@@ -316,6 +322,25 @@ Dialog {
                     Button {
                         text: qsTr("Copy Path")
                         onClicked: UserSettings.copyPath()
+                    }
+                }
+                RowLayout {
+                    Button {
+                        objectName: "exportSettingsButton"
+                        text: qsTr("Export…")
+                        onClicked: dialog.profileDialog.chooseExport()
+                        Accessible.name: qsTr("Export settings")
+                    }
+                    Button {
+                        text: qsTr("Import…")
+                        onClicked: dialog.profileDialog.chooseImport()
+                        Accessible.name: qsTr("Import settings")
+                    }
+                    Button {
+                        objectName: "resetSettingsButton"
+                        text: qsTr("Reset…")
+                        onClicked: dialog.profileDialog.chooseReset()
+                        Accessible.name: qsTr("Reset settings")
                     }
                 }
                 Label {

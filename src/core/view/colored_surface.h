@@ -1,6 +1,7 @@
 #ifndef MULCIBER_CORE_VIEW_COLORED_SURFACE_H_
 #define MULCIBER_CORE_VIEW_COLORED_SURFACE_H_
 
+#include <array>
 #include <span>
 #include <vector>
 
@@ -27,6 +28,15 @@ struct ColoredSurface {
 [[nodiscard]] ColoredSurface MakeColoredSurface(const Mesh& mesh, const SurfaceColors& colors,
                                                 std::span<const Color> filaments,
                                                 const Color& base);
+
+// The same for formats that can't divide a triangle: a color for each corner of each triangle.
+struct CornerColors {
+  std::vector<std::array<Color, 3>> triangles;
+  bool is_approximate =
+      false;  // Painting divides a triangle. It gets the color of the largest area.
+};
+[[nodiscard]] CornerColors MakeCornerColors(const Mesh& mesh, const SurfaceColors& colors,
+                                            std::span<const Color> filaments, const Color& base);
 
 }  // namespace mulciber
 

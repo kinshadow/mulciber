@@ -442,6 +442,226 @@ TestCase {
         verify(Qt.btoa(testFiles.read(copy)) !== Qt.btoa(testFiles.read(original)));
     }
 
+    SignalSpy {
+        id: exportedSpy
+        signalName: "exported"
+    }
+
+    function test_exports_everything_or_the_selection() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const exporter = findChild(window, "exporter");
+        exportedSpy.target = exporter;
+        exportedSpy.clear();
+        verify(!window.windowActions["file.export"].enabled);
+        compare(exporter.nameFilters, ["OBJ files (*.obj)", "STL files (*.stl)"]);
+        model.addBox();
+        model.addBox();
+        verify(window.windowActions["file.export"].enabled);
+        const file = testFiles.url("export é.stl");
+        exporter.exportTo(file, false);
+        compare(exporter.fileName, "export é.stl");
+        tryCompare(exportedSpy, "count", 1);
+        compare(exporter.fileName, "");
+        verify(findChild(window, "noticeBar").text.includes("“export é.stl” was exported."));
+        // The document is as it was.
+        verify(model.hasChanges);
+        compare(model.fileName, "");
+        compare(testFiles.read(file).byteLength, 84 + 2 * 12 * 50);
+
+        // The one that was added last is selected.
+        exporter.exportTo(file, true);
+        tryCompare(exportedSpy, "count", 2);
+        compare(testFiles.read(file).byteLength, 84 + 12 * 50);
+
+        exporter.exportTo(testFiles.url("export.xyz"), false);
+        const dialog = findChild(window, "messageDialog");
+        tryCompare(dialog, "opened", true);
+        verify(dialog.message.includes("export.xyz"));
+    }
+
+    function test_asks_before_an_export_replaces_a_second_file() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const exporter = findChild(window, "exporter");
+        const dialog = findChild(window, "replaceDialog");
+        exportedSpy.target = exporter;
+        exportedSpy.clear();
+        model.open(Qt.resolvedUrl("../data/painted_and_open.3mf"));
+        tryCompare(model, "fileName", "painted_and_open.3mf");
+        const colors = testFiles.url("colored.mtl");
+        testFiles.write(colors, "mine");
+        exporter.exportTo(testFiles.url("colored.obj"), false);
+        tryCompare(dialog, "opened", true);
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        compare(exporter.fileName, "");
+        compare(String(testFiles.read(colors)), "mine");
+
+        exporter.exportTo(testFiles.url("colored.obj"), false);
+        tryCompare(dialog, "opened", true);
+        dialog.accept();
+        tryCompare(exportedSpy, "count", 1);
+        verify(String(testFiles.read(colors)).includes("newmtl"));
+    }
+
+    function test_the_view_cube_turns_the_view() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const cube = findChild(window, "viewCube");
+        const view = findChild(window, "viewport") as Viewport;
+        if (!view.visible)
+            skip("no graphics driver");
+        view.trigger("view.front");
+        const middle = cube.width / 2;
+        // The right edge of the front, and then the corner above it.
+        mouseClick(cube, middle + 27, middle);
+        fuzzyCompare(view.azimuth, 45, 0.001);
+        mouseClick(cube, middle, middle - 27);
+        fuzzyCompare(view.azimuth, 45, 0.001);
+        view.trigger("view.front");
+        mouseClick(cube, middle, middle);
+        fuzzyCompare(view.azimuth, 0, 0.001);
+
+        mouseDrag(cube, middle, middle, -30, 0);
+        verify(view.azimuth > 30, "azimuth: " + view.azimuth);
+
+        // Beside the cube, the viewport gets the click.
+        view.document.addBox();
+        compare(view.document.selectedCount, 1);
+        mouseClick(cube, 2, 2);
+        compare(view.document.selectedCount, 0);
+
+        window.windowActions["view.show_cube"].trigger();
+        verify(!cube.visible);
+        window.windowActions["view.show_cube"].trigger();
+        verify(cube.visible);
+    }
+
+    function test_saves_before_opening_the_slicer() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        // It exists, but can't be started.
+        const program = testFiles.url("My Slicer.txt");
+        testFiles.write(program, "not a program");
+        Slicer.choose(program);
+        compare(Slicer.name, "My Slicer");
+        const action = window.windowActions["file.open_in_slicer"];
+        compare(action.text, "Open in My Slicer");
+        verify(!action.enabled);
+
+        watch(model);
+        model.addBox();
+        const file = testFiles.url("for the slicer.3mf");
+        model.saveAs(file);
+        tryCompare(savedSpy, "count", 1);
+        model.addBox();
+        action.trigger();
+        const dialog = findChild(window, "slicerDialog");
+        tryCompare(dialog, "opened", true);
+        dialog.accept();
+        tryCompare(savedSpy, "count", 2);
+        verify(!model.hasChanges);
+        const message = findChild(window, "messageDialog");
+        tryCompare(message, "opened", true);
+        verify(message.title.includes("My Slicer"));
+        Slicer.reset();
+        compare(Slicer.chosenPath, "");
+        compare(Slicer.name, "Bambu Studio");
+    }
+
+    function test_offers_to_load_what_another_program_saved() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const dialog = findChild(window, "conflictDialog");
+        const file = testFiles.url("shared.3mf");
+        const noticeChange = () => tryVerify(() => {
+                model.checkFile();
+                return dialog.opened;
+            });
+        testFiles.replace(file, Qt.resolvedUrl("../data/crossing.3mf"));
+        model.open(file);
+        tryCompare(model, "fileName", "shared.3mf");
+        const before = model.objectCount;
+        model.addBox();
+
+        testFiles.replace(file, Qt.resolvedUrl("../data/painted_and_open.3mf"));
+        noticeChange();
+        verify(findChild(dialog.footer, "saveCopyButton").visible);
+        mouseClick(findChild(dialog.footer, "keepButton"));
+        tryCompare(dialog, "visible", false);
+        compare(model.objectCount, before + 1);
+        verify(!model.wasChangedOutside);
+
+        testFiles.replace(file, Qt.resolvedUrl("../data/two_plates.3mf"));
+        noticeChange();
+        mouseClick(findChild(dialog.footer, "useOneButton"));
+        tryCompare(model, "plateCount", 2);
+        tryCompare(dialog, "visible", false);
+        verify(!model.hasChanges);
+    }
+
+    function test_asks_before_replacing_what_another_program_saved() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const dialog = findChild(window, "conflictDialog");
+        const file = testFiles.url("replaced.3mf");
+        watch(model);
+        model.addBox();
+        model.saveAs(file);
+        tryCompare(savedSpy, "count", 1);
+        model.addBox();
+        const other = Qt.resolvedUrl("../data/crossing.3mf");
+        testFiles.replace(file, other);
+
+        window.save();
+        tryCompare(dialog, "opened", true);
+        verify(dialog.isSaving);
+        mouseClick(findChild(dialog.footer, "keepButton"));
+        tryCompare(dialog, "visible", false);
+        verify(model.hasChanges);
+        verify(Qt.btoa(testFiles.read(file)) === Qt.btoa(testFiles.read(other)));
+
+        window.save();
+        tryCompare(dialog, "opened", true);
+        mouseClick(findChild(dialog.footer, "useOneButton"));
+        tryCompare(savedSpy, "count", 2);
+        verify(!model.hasChanges);
+        verify(!dialog.visible);
+        model.open(file);
+        tryCompare(model, "loadingName", "");
+        compare(model.objectCount, 2);
+    }
+
+    function test_offers_unsaved_work_after_a_crash() {
+        const file = testFiles.url("lost.3mf");
+        testFiles.leaveUnsaved(file, Qt.resolvedUrl("../data/two_plates.3mf"));
+        testFiles.leaveUnsaved(testFiles.url("unwanted.3mf"), Qt.resolvedUrl("../data/crossing.3mf"));
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const dialog = findChild(window, "recoverDialog");
+        tryCompare(dialog, "opened", true);
+        const list = findChild(dialog.contentItem, "recoverList");
+        tryCompare(list, "count", 2);
+        const rowOf = name => {
+            const row = dialog.copies.findIndex(copy => copy.name === name);
+            tryVerify(() => list.itemAtIndex(row) !== null);
+            return list.itemAtIndex(row);
+        };
+        waitForRendering(dialog.contentItem);
+        mouseClick(findChild(rowOf("unwanted.3mf"), "deleteCopyButton"));
+        tryCompare(list, "count", 1);
+        waitForRendering(dialog.contentItem);
+        mouseClick(findChild(rowOf("lost.3mf"), "recoverButton"));
+        tryCompare(model, "plateCount", 2);
+        tryCompare(dialog, "visible", false);
+        compare(model.fileUrl, file);
+        verify(model.hasChanges);
+        verify(window.title.includes("*"));
+        // Now it belongs to this window.
+        compare(model.findRecoverable().length, 0);
+        testFiles.stopRecovery();
+    }
+
     function test_says_what_saving_loses_and_can_be_canceled() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;
@@ -488,7 +708,9 @@ TestCase {
         testFiles.write(file, "from another program");
         model.addBox();
         model.save();
-        compare(saveFailedSpy.count, 1);
+        // Asks instead.
+        tryCompare(findChild(window, "conflictDialog"), "opened", true);
+        compare(savedSpy.count, 1);
         compare(String(testFiles.read(file)), "from another program");
         verify(model.hasChanges);
     }

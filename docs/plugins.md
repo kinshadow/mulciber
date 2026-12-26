@@ -38,6 +38,8 @@ mulciber (app)  ── request, cancel ─────────────�
   left behind after a crash. A file with a million triangles takes 0.1 s (STL) or 0.4 s (OBJ) in all.
 - Cancel asks first, and ends the worker after 2 seconds. The worker also ends if the app does.
 - A worker may use half of the computer's memory. It checks this itself, 50 times a second.
+- An exporter sends what it writes to the app, which puts it in place once all of it is there. After a
+  crash or cancel, an old file is as it was.
 - The app checks everything that comes back as if it were a file from a stranger.
 - Our own importers work the same way. There is no faster private route.
 - On macOS, only the worker needs permission to load libraries signed by others, so the app itself
@@ -60,7 +62,8 @@ A plugin exports one function:
 const MulciberPlugin* mulciber_plugin_init(const MulciberHost* host);
 ```
 
-[`sdk/mulciber_plugin.h`](../sdk/mulciber_plugin.h) is the reference. An importer has two functions:
+[`sdk/mulciber_plugin.h`](../sdk/mulciber_plugin.h) is the reference. An exporter has one function,
+`export_file`, which asks for the objects and writes the file. An importer has two functions:
 `probe`, which looks at the first bytes and says from 0 to 100 how sure it is, and `import_file`,
 which reads the file and builds the result. The host provides:
 
@@ -69,6 +72,7 @@ which reads the file and builds the result. The host provides:
 | Input | Read at any position; size; read a neighboring file such as `.mtl`, by relative name only | M1 |
 | Scene | Set the unit; add an object or a part; name them; set colors for parts and corners | M1 |
 | Job | Report progress, which also says if it was canceled; add a warning; set the error message | M1 |
+| Output | Name of the file; its objects and parts; write the file, and companions such as `.mtl` | M2 |
 | Scene | Set which way is up; copies of an object | M3 |
 | Settings | List them, and get their values | M3 |
 | Scene | Texture coordinates, normals for corners, materials with textures and normal maps | M6 |
@@ -150,7 +154,9 @@ python/foo/__init__.py       # or Python
 ```
 
 `entry` is the name of the library without its extension. `formats` fills the list in the Open
-window, and decides which files can be dropped.
+window, and decides which files can be dropped. `provides` can also have `exporter`. A format may have
+`companions`: extensions of other files that an export writes, with the same name. The app writes only
+those, and asks before it replaces one.
 
 - Installed for one user, in the folder that `StandardPaths` gives for app data. Included plugins
   are beside the app and can be disabled but not removed.

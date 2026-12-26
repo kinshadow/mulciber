@@ -35,6 +35,10 @@ constexpr std::array kTexts = {
     ActionText{action::kAddFiles, kFiles, QT_TRANSLATE_NOOP("Actions", "Add files")},
     ActionText{action::kSave, kFiles, QT_TRANSLATE_NOOP("Actions", "Save")},
     ActionText{action::kSaveAs, kFiles, QT_TRANSLATE_NOOP("Actions", "Save as")},
+    ActionText{action::kExport, kFiles, QT_TRANSLATE_NOOP("Actions", "Export everything")},
+    ActionText{action::kExportSelection, kFiles,
+               QT_TRANSLATE_NOOP("Actions", "Export the selection")},
+    ActionText{action::kOpenInSlicer, kFiles, QT_TRANSLATE_NOOP("Actions", "Open in the slicer")},
     ActionText{action::kQuit, kFiles, QT_TRANSLATE_NOOP("Actions", "Quit")},
     ActionText{action::kUndo, kEditing, QT_TRANSLATE_NOOP("Actions", "Undo")},
     ActionText{action::kRedo, kEditing, QT_TRANSLATE_NOOP("Actions", "Redo")},
@@ -91,6 +95,8 @@ constexpr std::array kTexts = {
     ActionText{action::kEdges, kViews, QT_TRANSLATE_NOOP("Actions", "Shaded with edges")},
     ActionText{action::kWireframe, kViews, QT_TRANSLATE_NOOP("Actions", "Wireframe")},
     ActionText{action::kXray, kViews, QT_TRANSLATE_NOOP("Actions", "X-ray")},
+    ActionText{action::kShowCube, kViews,
+               QT_TRANSLATE_NOOP("Actions", "Show the view cube or not")},
     ActionText{action::kShowFaults, kViews, QT_TRANSLATE_NOOP("Actions", "Show faults or not")},
     ActionText{action::kHide, kViews, QT_TRANSLATE_NOOP("Actions", "Hide")},
     ActionText{action::kShowAll, kViews, QT_TRANSLATE_NOOP("Actions", "Show everything")},
@@ -154,12 +160,6 @@ const ActionInfo* Find(const QString& action) {
   return found != AllActions().end() ? &*found : nullptr;
 }
 
-QString NameOf(std::string_view id) {
-  const auto found = std::ranges::find(kTexts, id, &ActionText::id);
-  return found != kTexts.end() ? Translated(found->name)
-                               : QString::fromUtf8(id.data(), static_cast<qsizetype>(id.size()));
-}
-
 const CustomInputs& Custom() { return UserSettings::Instance().settings().controls.inputs; }
 
 const InputMap& Map() { return UserSettings::Instance().input_map(); }
@@ -196,6 +196,12 @@ std::vector<std::string> CommonInputs() {
 }
 
 }  // namespace
+
+QString NameOfAction(std::string_view id) {
+  const auto found = std::ranges::find(kTexts, id, &ActionText::id);
+  return found != kTexts.end() ? Translated(found->name)
+                               : QString::fromUtf8(id.data(), static_cast<qsizetype>(id.size()));
+}
 
 ControlsModel::ControlsModel(QObject* parent) : QAbstractListModel(parent), rows_(FindRows()) {
   connect(&UserSettings::Instance(), &UserSettings::inputsChanged, this, &ControlsModel::Rebuild);
@@ -302,7 +308,7 @@ void ControlsModel::Rebuild() {
   emit inputsChanged();
 }
 
-QString ControlsModel::nameOf(const QString& action) { return NameOf(action.toStdString()); }
+QString ControlsModel::nameOf(const QString& action) { return NameOfAction(action.toStdString()); }
 
 QString ControlsModel::textOf(const QString& input) {
   return Controls::Describe(input.toStdString());
@@ -387,7 +393,7 @@ QString ControlsModel::Reset(std::span<const std::string_view> actions) {
   for (const std::string_view action : actions) {
     for (const std::string& input : DefaultInputsFor(action)) {
       if (const auto owner = Map().ActionFor(input); owner && *owner != action) {
-        kept.append(tr("%1 stays with “%2”.").arg(Controls::Describe(input), NameOf(*owner)));
+        kept.append(tr("%1 stays with “%2”.").arg(Controls::Describe(input), NameOfAction(*owner)));
       }
     }
   }

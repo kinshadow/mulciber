@@ -46,12 +46,22 @@ std::string ButtonName(Qt::MouseButton button) {
 namespace {
 
 // The window does these itself, also without a viewport.
-constexpr std::array kOfWindow = {action::kNew,      action::kOpen,
-                                  action::kAddFiles, action::kSave,
-                                  action::kSaveAs,   action::kQuit,
-                                  action::kUndo,     action::kRedo,
-                                  action::kSettings, action::kCustomizeControls,
-                                  action::kShowLog,  action::kShowFaults};
+constexpr std::array kOfWindow = {action::kNew,
+                                  action::kOpen,
+                                  action::kAddFiles,
+                                  action::kSave,
+                                  action::kSaveAs,
+                                  action::kExport,
+                                  action::kExportSelection,
+                                  action::kOpenInSlicer,
+                                  action::kQuit,
+                                  action::kUndo,
+                                  action::kRedo,
+                                  action::kSettings,
+                                  action::kCustomizeControls,
+                                  action::kShowLog,
+                                  action::kShowCube,
+                                  action::kShowFaults};
 
 bool IsOfWindow(std::string_view id) { return std::ranges::find(kOfWindow, id) != kOfWindow.end(); }
 

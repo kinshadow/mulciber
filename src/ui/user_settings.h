@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "core/input/input_map.h"
+#include "core/io/project_writer.h"
 #include "core/profile/profile.h"
 
 class QJSEngine;
@@ -30,6 +31,7 @@ class UserSettings : public QObject {
   Q_PROPERTY(double unitMillimeters READ unitMillimeters NOTIFY unitsChanged)
   // Enough decimals of that unit for a hundredth of a millimeter or so.
   Q_PROPERTY(int unitDecimals READ unitDecimals NOTIFY unitsChanged)
+  Q_PROPERTY(bool showCube READ showCube WRITE setShowCube NOTIFY changed)
   Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
   // A number from mulciber::ViewStyle.
   Q_PROPERTY(int viewStyle READ viewStyle WRITE setViewStyle NOTIFY changed)
@@ -85,7 +87,11 @@ class UserSettings : public QObject {
 
   const Settings& settings() const { return settings_; }
   const InputMap& input_map() const { return input_map_; }
+  // Changes everything that is different, as if the user had done it one by one.
+  void SetAll(const Settings& settings);
   void SetInputs(const CustomInputs& inputs);
+  // For this system. An empty one goes back to the default.
+  void SetSlicerPath(const QString& path);
 
   int appearance() const { return static_cast<int>(settings_.appearance); }
   void setAppearance(int value);
@@ -95,6 +101,8 @@ class UserSettings : public QObject {
   QString unitName() const;
   double unitMillimeters() const { return settings_.units == LengthUnit::kInches ? 25.4 : 1; }
   int unitDecimals() const { return settings_.units == LengthUnit::kInches ? 3 : 2; }
+  bool showCube() const { return settings_.show_cube; }
+  void setShowCube(bool value);
   bool showFaults() const { return settings_.show_faults; }
   void setShowFaults(bool value);
   int viewStyle() const { return static_cast<int>(settings_.view_style); }
@@ -135,6 +143,8 @@ class UserSettings : public QObject {
   QString problem() const;
   QString notice() const { return notice_; }
 
+  // Uses what another window or program changed in the file.
+  Q_INVOKABLE void checkFile();
   // Looks for the file again, such as after a drive was plugged in.
   Q_INVOKABLE void retry();
   // Goes on with the defaults and saves nothing.
@@ -157,6 +167,8 @@ class UserSettings : public QObject {
   void Set(Value& setting, const Value& value);
   // Uses what was read from the file.
   void Use(const Profile& profile);
+  // Makes these the settings in use, and tells everyone.
+  void Adopt(const Settings& settings);
   void ShowAppearance();
 
   Settings settings_;
@@ -164,11 +176,13 @@ class UserSettings : public QObject {
   InputMap input_map_;
   ProfilePlaces places_;
   std::optional<ProfileLocation> location_;  // Nothing before Open().
+  std::optional<FileStamp> stamp_;           // Of the file, when it was last read or written.
   bool saves_ = false;
   bool uses_own_palette_ = false;
   std::vector<ProfileNote> notes_;
   QString notice_;
   QTimer save_timer_;
+  QTimer file_timer_;
 };
 
 }  // namespace mulciber

@@ -20,7 +20,8 @@ target_link_libraries(mulciber_document PUBLIC mulciber_geometry)
 add_core_library(mulciber_input core/input/input_map.cc core/input/scrolling.cc)
 
 add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc
-                 core/view/handles.cc core/view/pick.cc core/view/picture.cc)
+                 core/view/handles.cc core/view/pick.cc core/view/picture.cc
+                 core/view/view_cube.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 
 add_core_library(mulciber_io core/io/bambu_settings.cc core/io/model_outline.cc
@@ -42,15 +43,16 @@ target_link_libraries(
 
 # platform/: the only place for code that differs between operating systems. No Qt.
 add_core_library(mulciber_platform platform/process.cc platform/scroll_message.cc
-                 platform/shared_library.cc)
+                 platform/shared_library.cc platform/slicer.cc)
 target_link_libraries(mulciber_platform PRIVATE ${CMAKE_DL_LIBS})
 
 # plugins/: finds plugins, and runs them in mulciber_worker.
-add_core_library(mulciber_plugins plugins/import_file.cc plugins/plugin_list.cc)
+add_core_library(mulciber_plugins plugins/export_file.cc plugins/import_file.cc
+                 plugins/plugin_list.cc plugins/worker_process.cc)
 target_link_libraries(
   mulciber_plugins
   PUBLIC mulciber_document mulciber_io Qt6::Core
-  PRIVATE mulciber_platform mulciber_sdk)
+  PRIVATE mulciber_platform mulciber_sdk mulciber_view)
 
 # worker/: the program that a plugin runs in. No Qt, so that it starts fast.
 find_package(Threads REQUIRED)
@@ -92,7 +94,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/NumberField.qml ui/PrimitivePanel.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/app_log.cc
@@ -103,6 +105,8 @@ set(UI_SOURCES
     ui/controls_model.h
     ui/document_model.cc
     ui/document_model.h
+    ui/exporter.cc
+    ui/exporter.h
     ui/fault_list_model.cc
     ui/fault_list_model.h
     ui/input_catcher.cc
@@ -115,12 +119,20 @@ set(UI_SOURCES
     ui/object_list_model.h
     ui/open_requests.cc
     ui/open_requests.h
+    ui/recovery_folder.cc
+    ui/recovery_folder.h
     ui/scroll_input.cc
     ui/scroll_input.h
+    ui/profile_transfer.cc
+    ui/profile_transfer.h
+    ui/slicer.cc
+    ui/slicer.h
     ui/solid_tool.cc
     ui/solid_tool.h
     ui/user_settings.cc
     ui/user_settings.h
+    ui/view_cube.cc
+    ui/view_cube.h
     ui/viewport.cc
     ui/viewport.h
     ui/viewport_benchmark.cc

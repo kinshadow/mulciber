@@ -1,6 +1,9 @@
 #ifndef MULCIBER_CORE_PROFILE_SETTINGS_H_
 #define MULCIBER_CORE_PROFILE_SETTINGS_H_
 
+#include <map>
+#include <string>
+
 #include "core/input/input_map.h"
 #include "core/input/scrolling.h"
 #include "core/view/view_style.h"
@@ -51,12 +54,16 @@ struct Settings {
   Appearance appearance = Appearance::kSystem;
   LengthUnit units = LengthUnit::kMillimeters;
   bool show_faults = true;
+  bool show_cube = true;
   ViewStyle view_style = ViewStyle::kShaded;
   Projection projection = Projection::kPerspective;
   int undo_memory_mib = 1024;  // From kMinimumUndoMemory to kMaximumUndoMemory.
   SnapStep snap_distance_mm{1};
   SnapStep snap_angle_degrees{15};
   ControlSettings controls;
+  // Programs to open models in, if not Bambu Studio. In UTF-8, by the name of the system:
+  // "windows", "macos" or "linux".
+  std::map<std::string, std::string> slicer_paths;
 
   friend bool operator==(const Settings&, const Settings&) = default;
 };

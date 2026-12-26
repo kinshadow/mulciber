@@ -17,6 +17,8 @@
 #include <utility>
 #include <variant>
 
+#include "platform/slicer.h"
+
 namespace mulciber {
 namespace {
 
@@ -58,6 +60,22 @@ UserSettings::UserSettings(QObject* parent) : QObject(parent) {
   save_timer_.setSingleShot(true);
   connect(&save_timer_, &QTimer::timeout, this, &UserSettings::Flush);
   connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, &UserSettings::Flush);
+
+  constexpr std::chrono::seconds kFileInterval{2};
+  file_timer_.setInterval(kFileInterval);
+  connect(&file_timer_, &QTimer::timeout, this, &UserSettings::checkFile);
+  if (const auto* const app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+    const auto follow = [this](Qt::ApplicationState state) {
+      if (state == Qt::ApplicationActive) {
+        checkFile();
+        file_timer_.start();
+      } else {
+        file_timer_.stop();
+      }
+    };
+    connect(app, &QGuiApplication::applicationStateChanged, this, follow);
+    follow(QGuiApplication::applicationState());
+  }
 }
 
 UserSettings& UserSettings::Instance() {
@@ -102,6 +120,7 @@ void UserSettings::retry() {
     } else {
       const auto& profile = std::get<Profile>(opened);
       saves_ = !profile.is_read_only;
+      stamp_ = FileStamp::Of(location_->path);
       Use(profile);
       if (profile.is_read_only && !profile.was_damaged) {
         notice_ =
@@ -123,11 +142,7 @@ void UserSettings::useDefaults() {
 }
 
 void UserSettings::Use(const Profile& profile) {
-  const bool inputs_differ = profile.settings.controls.inputs != settings_.controls.inputs;
-  const bool undo_differs = profile.settings.undo_memory_mib != settings_.undo_memory_mib;
-  const bool units_differ = profile.settings.units != settings_.units;
-  settings_ = profile.settings;
-  saved_ = settings_;
+  saved_ = profile.settings;
   notes_ = profile.notes;
   if (profile.was_damaged) {
     notice_ = profile.damaged_file
@@ -137,6 +152,14 @@ void UserSettings::Use(const Profile& profile) {
                   : tr("Your settings file is damaged and can't be replaced, so changes to "
                        "settings last until Mulciber closes.");
   }
+  Adopt(profile.settings);
+}
+
+void UserSettings::Adopt(const Settings& settings) {
+  const bool inputs_differ = settings.controls.inputs != settings_.controls.inputs;
+  const bool undo_differs = settings.undo_memory_mib != settings_.undo_memory_mib;
+  const bool units_differ = settings.units != settings_.units;
+  settings_ = settings;
   if (inputs_differ) {
     input_map_ = InputMap(settings_.controls.inputs);
     emit inputsChanged();
@@ -151,6 +174,38 @@ void UserSettings::Use(const Profile& profile) {
   emit changed();
 }
 
+void UserSettings::SetAll(const Settings& settings) {
+  if (settings != settings_) {
+    save_timer_.start();
+    Adopt(settings);
+  }
+}
+
+void UserSettings::checkFile() {
+  if (!location_ || location_->error) {
+    return;
+  }
+  const std::optional<FileStamp> stamp = FileStamp::Of(location_->path);
+  // If the file is gone, the next change writes it again.
+  if (!stamp || stamp == stamp_) {
+    return;
+  }
+  const std::variant<Profile, ProfileError> read = ReadProfile(location_->path);
+  const auto* const profile = std::get_if<Profile>(&read);
+  if (profile == nullptr) {
+    // Another program may be writing it just now, so look again.
+    return;
+  }
+  stamp_ = stamp;
+  const Settings merged = Merge(saved_, settings_, profile->settings);
+  saved_ = profile->settings;
+  notes_ = profile->notes;
+  if (merged != settings_) {
+    Adopt(merged);
+  }
+  emit stateChanged();
+}
+
 void UserSettings::Flush() {
   save_timer_.stop();
   if (!saves_ || !location_ || settings_ == saved_) {
@@ -159,6 +214,7 @@ void UserSettings::Flush() {
   const std::variant<Profile, ProfileError> result =
       SaveProfile(location_->path, saved_, settings_);
   if (const auto* profile = std::get_if<Profile>(&result)) {
+    stamp_ = FileStamp::Of(location_->path);
     Use(*profile);
   } else {
     // Tried again after the next change.
@@ -194,6 +250,17 @@ void UserSettings::SetInputs(const CustomInputs& inputs) {
   }
 }
 
+void UserSettings::SetSlicerPath(const QString& path) {
+  auto paths = settings_.slicer_paths;
+  const std::string system(SystemName());
+  if (path.isEmpty()) {
+    paths.erase(system);
+  } else {
+    paths[system] = path.toStdString();
+  }
+  Set(settings_.slicer_paths, paths);
+}
+
 void UserSettings::setUnits(int value) {
   const auto units = static_cast<LengthUnit>(std::clamp(value, 0, 1));
   if (units != settings_.units) {
@@ -222,6 +289,8 @@ void UserSettings::setAppearance(int value) {
     emit changed();
   }
 }
+
+void UserSettings::setShowCube(bool value) { Set(settings_.show_cube, value); }
 
 void UserSettings::setShowFaults(bool value) { Set(settings_.show_faults, value); }
 
@@ -336,6 +405,8 @@ QString UserSettings::problem() const {
       what =
           tr("There is no file yet, and it can't be made. Check that you may write to the "
              "folder.");
+      break;
+    case ProfileError::kNotAProfile:  // Opening it goes on with an earlier copy instead.
       break;
   }
   return tr("“%1” can't be used for your settings. %2\n\n%3.").arg(path(), what, pathReason());

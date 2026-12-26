@@ -1,4 +1,4 @@
-// Runs one import of one plugin, so that an error in it ends only this program. See
+// Runs one import or export of one plugin, so that an error in it ends only this program. See
 // plugins/worker_protocol.h.
 #include <algorithm>
 #include <array>
@@ -26,13 +26,27 @@
 #include "platform/shared_library.h"
 #include "plugins/worker_protocol.h"
 
-// Everything about the import that is running.
+// One part to export, as the app sent it.
+struct ReceivedPart {
+  mulciber::PartHeader header;
+  std::string name;
+  std::vector<float> positions;
+  std::vector<std::uint32_t> triangles;
+  std::vector<std::uint8_t> corner_colors;
+};
+
+// Everything about the import or export that is running.
 struct MulciberJob {
   std::ifstream file;
   std::filesystem::path path;
   std::uint64_t size = 0;
   std::string error;
   std::uint32_t object_count = 0;
+
+  // Only for an export.
+  std::string file_name;
+  std::vector<std::string> objects;
+  std::vector<ReceivedPart> parts;
 };
 
 namespace mulciber {
@@ -42,6 +56,7 @@ std::atomic_bool canceled = false;
 std::FILE* output = nullptr;
 
 struct Request {
+  bool is_export = false;
   std::filesystem::path library;
   std::filesystem::path file;
   std::string extension;
@@ -76,11 +91,51 @@ std::optional<Request> ReadRequest() {
     fields.push_back(rest.substr(0, end));
     rest.remove_prefix(end == std::string_view::npos ? rest.size() : end + 1);
   }
-  if (fields.size() != 5) {
+  if (fields.size() != 6) {
     return std::nullopt;
   }
-  return Request{ToPath(fields[0]), ToPath(fields[1]), std::string(fields[2]),
-                 ToNumber<int>(fields[3]), ToNumber<std::uint64_t>(fields[4])};
+  return Request{fields[0] == "export",    ToPath(fields[1]),
+                 ToPath(fields[2]),        std::string(fields[3]),
+                 ToNumber<int>(fields[4]), ToNumber<std::uint64_t>(fields[5])};
+}
+
+template <typename Item>
+bool ReadInput(std::span<Item> items) {
+  return items.empty() ||
+         std::fread(items.data(), sizeof(Item), items.size(), stdin) == items.size();
+}
+
+// The objects of an export. False if the app is gone.
+bool ReadObjects(MulciberJob& job) {
+  while (true) {
+    MessageHeader header;
+    if (!ReadInput(std::span(&header, 1))) {
+      return false;
+    }
+    if (header.type == MessageType::kDone) {
+      return true;
+    }
+    if (header.type == MessageType::kObject) {
+      std::string& name = job.objects.emplace_back(static_cast<std::size_t>(header.length), '\0');
+      if (!ReadInput(std::span(name))) {
+        return false;
+      }
+      continue;
+    }
+    ReceivedPart& part = job.parts.emplace_back();
+    if (!ReadInput(std::span(&part.header, 1))) {
+      return false;
+    }
+    const auto triangles = static_cast<std::size_t>(part.header.triangle_count);
+    part.name.resize(part.header.name_length);
+    part.positions.resize(static_cast<std::size_t>(part.header.vertex_count) * 3);
+    part.triangles.resize(triangles * 3);
+    part.corner_colors.resize(part.header.has_corner_colors != 0 ? triangles * 12 : 0);
+    if (!ReadInput(std::span(part.name)) || !ReadInput(std::span(part.positions)) ||
+        !ReadInput(std::span(part.triangles)) || !ReadInput(std::span(part.corner_colors))) {
+      return false;
+    }
+  }
 }
 
 // Ends this program at once, without waiting for other threads or for a plugin.
@@ -241,6 +296,54 @@ void AddWarning(MulciberJob* /*job*/, MulciberString text) {
 
 void SetError(MulciberJob* job, MulciberString text) { job->error = ToView(text); }
 
+MulciberString ToPlain(std::string_view text) { return {text.data(), text.size()}; }
+
+MulciberString FileName(MulciberJob* job) { return ToPlain(job->file_name); }
+
+std::uint32_t ObjectCount(MulciberJob* job) {
+  return static_cast<std::uint32_t>(job->objects.size());
+}
+
+MulciberString ObjectName(MulciberJob* job, std::uint32_t object) {
+  return object < job->objects.size() ? ToPlain(job->objects[object]) : MulciberString{};
+}
+
+std::uint32_t PartCount(MulciberJob* job) { return static_cast<std::uint32_t>(job->parts.size()); }
+
+MulciberStatus GetPart(MulciberJob* job, std::uint32_t number, MulciberPart* part) {
+  if (number >= job->parts.size() || part->struct_size < sizeof(MulciberPart)) {
+    return MULCIBER_FAILED;
+  }
+  const ReceivedPart& received = job->parts[number];
+  *part = {
+      .struct_size = part->struct_size,
+      .object = received.header.object,
+      .name = ToPlain(received.name),
+      .positions = received.positions.data(),
+      .vertex_count = received.header.vertex_count,
+      .triangles = received.triangles.data(),
+      .triangle_count = received.header.triangle_count,
+      .color = received.header.has_color != 0 ? received.header.color.data() : nullptr,
+      .corner_colors = received.corner_colors.empty() ? nullptr : received.corner_colors.data()};
+  return MULCIBER_OK;
+}
+
+std::span<const std::byte> BytesOf(const void* data, std::uint64_t length) {
+  return {static_cast<const std::byte*>(data), static_cast<std::size_t>(length)};
+}
+
+MulciberStatus WriteFile(MulciberJob* /*job*/, const void* data, std::uint64_t length) {
+  Send(MessageType::kWrite, {BytesOf(data, length)});
+  return MULCIBER_OK;
+}
+
+MulciberStatus WriteCompanion(MulciberJob* /*job*/, MulciberString extension, const void* data,
+                              std::uint64_t length) {
+  const std::string name(ToView(extension));
+  Send(MessageType::kCompanion, {BytesOf(name.c_str(), name.size() + 1), BytesOf(data, length)});
+  return MULCIBER_OK;
+}
+
 constexpr MulciberHost kHost{.struct_size = sizeof(MulciberHost),
                              .interface_major = MULCIBER_INTERFACE_MAJOR,
                              .interface_minor = MULCIBER_INTERFACE_MINOR,
@@ -252,20 +355,26 @@ constexpr MulciberHost kHost{.struct_size = sizeof(MulciberHost),
                              .add_part = AddPart,
                              .report_progress = ReportProgress,
                              .add_warning = AddWarning,
-                             .set_error = SetError};
+                             .set_error = SetError,
+                             .file_name = FileName,
+                             .object_count = ObjectCount,
+                             .object_name = ObjectName,
+                             .part_count = PartCount,
+                             .get_part = GetPart,
+                             .write_file = WriteFile,
+                             .write_companion = WriteCompanion};
 
 // Null if the plugin can't be used.
-const MulciberImporter* LoadImporter(const std::filesystem::path& library) {
+const MulciberPlugin* LoadPlugin(const std::filesystem::path& library) {
   const auto init =
       reinterpret_cast<MulciberPluginInit>(LoadFunction(library, "mulciber_plugin_init"));
   const MulciberPlugin* plugin = init != nullptr ? init(&kHost) : nullptr;
   if (plugin == nullptr || plugin->struct_size < sizeof(MulciberPlugin) ||
       plugin->interface_major != MULCIBER_INTERFACE_MAJOR ||
-      plugin->interface_minor != MULCIBER_INTERFACE_MINOR || plugin->importer == nullptr ||
-      plugin->importer->struct_size < sizeof(MulciberImporter)) {
+      plugin->interface_minor != MULCIBER_INTERFACE_MINOR) {
     return nullptr;
   }
-  return plugin->importer;
+  return plugin;
 }
 
 int Score(const MulciberImporter& importer, MulciberJob& job, std::string_view extension) {
@@ -296,20 +405,35 @@ int Run() {
     return EXIT_SUCCESS;
   };
   MulciberJob job;
-  job.path = request->file;
-  job.file.open(job.path, std::ios::binary);
-  std::error_code error;
-  job.size = std::filesystem::file_size(job.path, error);
-  if (!job.file || error) {
-    return finish(MULCIBER_CANNOT_READ, {});
+  if (request->is_export) {
+    const std::u8string name = request->file.u8string();
+    job.file_name.assign(name.begin(), name.end());
+    if (!ReadObjects(job)) {
+      return kExitCanceled;
+    }
+  } else {
+    job.path = request->file;
+    job.file.open(job.path, std::ios::binary);
+    std::error_code error;
+    job.size = std::filesystem::file_size(job.path, error);
+    if (!job.file || error) {
+      return finish(MULCIBER_CANNOT_READ, {});
+    }
   }
-  const MulciberImporter* importer = LoadImporter(request->library);
-  if (importer == nullptr) {
+  const MulciberPlugin* plugin = LoadPlugin(request->library);
+  const MulciberImporter* importer = plugin != nullptr ? plugin->importer : nullptr;
+  const MulciberExporter* exporter = plugin != nullptr ? plugin->exporter : nullptr;
+  if (request->is_export
+          ? exporter == nullptr || exporter->struct_size < sizeof(MulciberExporter)
+          : importer == nullptr || importer->struct_size < sizeof(MulciberImporter)) {
     return kExitBadPlugin;
   }
   // Not before the library is loaded. On Windows, that can wait forever while another thread reads
   // the input.
   std::thread(WatchInput).detach();
+  if (request->is_export) {
+    return finish(exporter->export_file(&job, ToPlain(request->extension)), job.error);
+  }
   const int score = Score(*importer, job, request->extension);
   if (score <= 0 || score < request->lowest_score) {
     Send(MessageType::kNotMine, {});

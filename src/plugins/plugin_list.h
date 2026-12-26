@@ -14,6 +14,8 @@ struct PluginInfo {
   struct Format {
     std::string name;                     // Such as "STL".
     std::vector<std::string> extensions;  // In lower case and without the dot.
+    // Extensions of files that an export may write beside the first.
+    std::vector<std::string> companions;
   };
 
   std::string id;
@@ -22,9 +24,13 @@ struct PluginInfo {
   std::string author;
   std::string license;
   std::vector<Format> formats;
+  bool imports = false;
+  bool exports = false;
   std::filesystem::path library;
 
   bool Reads(std::string_view extension) const;
+  // The format to write for this extension, or null.
+  const Format* FormatToWrite(std::string_view extension) const;
 };
 
 // Where to look for plugins, and the program that runs them.

@@ -332,7 +332,7 @@ void Viewport::trigger(const QString& action) {
     }
   }
   const Vec3d anchor = MiddleOfView();
-  const Vec3d orbit_anchor = AnchorFor(action::kOrbit, {width() / 2, height() / 2});
+  const Vec3d orbit_anchor = OrbitCenterNow();
   const double step = height() * kPanStep;
   const double turn = height() * kOrbitStep / kDegreesPerHeight;
   if (id == action::kZoomIn || id == action::kZoomOut) {
@@ -906,6 +906,21 @@ Vec3d Viewport::AnchorFor(std::string_view action, const QPointF& position) {
   return AnchorAt(position);
 }
 
+Vec3d Viewport::OrbitCenterNow() { return AnchorFor(action::kOrbit, {width() / 2, height() / 2}); }
+
+void Viewport::Orbit(double azimuth_change_degrees, double elevation_change_degrees,
+                     const Vec3d& center) {
+  anchor_position_.reset();
+  camera_.Orbit(azimuth_change_degrees, elevation_change_degrees, center);
+  CameraChanged();
+}
+
+void Viewport::TurnTo(const CubeSpot& spot, const Vec3d& center) {
+  anchor_position_.reset();
+  mulciber::TurnTo(camera_, spot, center);
+  CameraChanged();
+}
+
 Vec3d Viewport::MiddleOfView() const { return PointAt({width() / 2, height() / 2}); }
 
 void Viewport::MoveByPointer(std::string_view action, const QPointF& change, const Vec3d& anchor) {
@@ -950,6 +965,7 @@ void Viewport::Move(std::string_view action, const QPointF& distance, const Vec3
 void Viewport::CameraChanged() {
   update();
   emit azimuthChanged();
+  emit cameraChanged();
 }
 
 ViewportFrame Viewport::frame() const {

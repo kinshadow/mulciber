@@ -13,6 +13,7 @@
 
 #include "plugins/plugin_list.h"
 #include "ui/document_model.h"
+#include "ui/recovery_folder.h"
 #include "ui/user_settings.h"
 
 namespace mulciber {
@@ -36,6 +37,23 @@ class TestFiles : public QObject {
       qFatal("can't write a test file");
     }
   }
+
+  // Another program puts `source` in place of a file.
+  Q_INVOKABLE void replace(const QUrl& url, const QUrl& source) const { write(url, read(source)); }
+
+  // As after a crash: unsaved work on `file`, which now looks like `copy`.
+  Q_INVOKABLE void leaveUnsaved(const QUrl& file, const QUrl& copy) const {
+    const std::filesystem::path root = folder_.filePath("recovery").toStdU16String();
+    DocumentModel::UseRecovery(root);
+    const auto folder = RecoveryFolder::Create(root);
+    if (!folder) {
+      qFatal("can't make a recovery folder");
+    }
+    const std::filesystem::path path = folder->NextFile({});
+    write(QUrl::fromLocalFile(QString::fromStdU16String(path.u16string())), read(copy));
+    folder->SetCopy(path, {file.toLocalFile().toStdU16String(), {}, {}}, {});
+  }
+  Q_INVOKABLE void stopRecovery() const { DocumentModel::UseRecovery({}); }
 
   // Does what macOS does when a file is opened in the Finder.
   Q_INVOKABLE void openFromSystem(const QUrl& url) const {

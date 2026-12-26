@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="dark" units="in" />
-  <view showFaults="false" style="wireframe" projection="orthographic" />
+  <view showFaults="false" showCube="false" style="wireframe" projection="orthographic" />
   <undo memoryMiB="256" />
   <snapping distance="0.5" angle="0" />
   <controls>
@@ -15,4 +15,7 @@
     </action>
     <action id="view.isometric" />
   </controls>
+  <slicer>
+    <path os="windows">C:\Programme\Slicer é\slicer.exe</path>
+  </slicer>
 </mulciberProfile>

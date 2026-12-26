@@ -75,6 +75,7 @@ Settings AllChanged() {
   return {.appearance = Appearance::kDark,
           .units = LengthUnit::kInches,
           .show_faults = false,
+          .show_cube = false,
           .view_style = ViewStyle::kWireframe,
           .projection = Projection::kOrthographic,
           .undo_memory_mib = 256,
@@ -90,7 +91,8 @@ Settings AllChanged() {
                        .reverse_zoom = true,
                        .scroll_means = ScrollMeans::kTrackpad,
                        .inputs = {{"camera.pan", {"Alt+Left+Drag", "Middle+Drag"}},
-                                  {"view.isometric", {}}}}};
+                                  {"view.isometric", {}}}},
+          .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
 }
 
 TEST_F(ProfileTest, ANewProfileHasTheDefaults) {
@@ -294,6 +296,111 @@ TEST_F(ProfileTest, APlaceThatCannotBeUsedIsAnErrorAndNotAnotherPlace) {
   EXPECT_EQ(found.error, ProfileError::kRelativePath);
   EXPECT_FALSE(fs::exists(missing.parent_path()));
   EXPECT_EQ(std::get<ProfileError>(OpenProfile(missing)), ProfileError::kCannotWrite);
+}
+
+TEST_F(ProfileTest, AnExportedProfileGivesTheSameSettingsElsewhere) {
+  const fs::path file = folder() / "exported é.xml";
+  for (const Settings& exported : {AllChanged(), Settings{}}) {
+    const Settings other = exported == Settings{} ? AllChanged() : Settings{};
+    ASSERT_TRUE(ExportProfile(file, exported, AllProfileSections()));
+    const auto read = ReadProfileToImport(file);
+    const auto* imported = std::get_if<ImportedProfile>(&read);
+    ASSERT_NE(imported, nullptr);
+    EXPECT_EQ(imported->sections, AllProfileSections());
+    EXPECT_TRUE(imported->notes.empty());
+    EXPECT_EQ(ImportInto(other, *imported, true), exported);
+  }
+  // It can also be used as the profile itself.
+  ASSERT_TRUE(ExportProfile(path(), AllChanged(), AllProfileSections()));
+  EXPECT_EQ(MustOpen().settings, AllChanged());
+}
+
+TEST_F(ProfileTest, ExportsAndImportsOnlySomeSections) {
+  ASSERT_TRUE(
+      ExportProfile(path(), AllChanged(), {ProfileSection::kInputs, ProfileSection::kSnapping}));
+  const std::string text = Read(path());
+  EXPECT_NE(text.find("<snapping"), std::string::npos);
+  for (const char* left_out : {"<general", "<view", "<orbit", "<slicer"}) {
+    EXPECT_EQ(text.find(left_out), std::string::npos) << left_out;
+  }
+  const auto read = ReadProfileToImport(path());
+  const auto* imported = std::get_if<ImportedProfile>(&read);
+  ASSERT_NE(imported, nullptr);
+  EXPECT_EQ(imported->sections,
+            (ProfileSections{ProfileSection::kInputs, ProfileSection::kSnapping}));
+  Settings expected;
+  expected.controls.inputs = AllChanged().controls.inputs;
+  expected.snap_distance_mm = AllChanged().snap_distance_mm;
+  expected.snap_angle_degrees = AllChanged().snap_angle_degrees;
+  EXPECT_EQ(ImportInto({}, *imported, true), expected);
+}
+
+TEST_F(ProfileTest, ImportingCanLeaveAloneWhatTheFileDoesNotMention) {
+  WriteProfile(R"(<general appearance="light"/><controls>
+<action id="view.front"><input>F</input></action></controls>)");
+  const auto read = ReadProfileToImport(path());
+  const auto* imported = std::get_if<ImportedProfile>(&read);
+  ASSERT_NE(imported, nullptr);
+  Settings current;
+  current.units = LengthUnit::kInches;
+  current.show_cube = false;
+  current.controls.inputs = {{"view.top", {"F", "T"}}, {"view.back", {"B"}}};
+
+  const Settings added = ImportInto(current, *imported, false);
+  EXPECT_EQ(added.appearance, Appearance::kLight);
+  EXPECT_EQ(added.units, LengthUnit::kInches);
+  // The input went from one action to the other.
+  EXPECT_EQ(added.controls.inputs,
+            (CustomInputs{{"view.back", {"B"}}, {"view.front", {"F"}}, {"view.top", {"T"}}}));
+
+  const Settings replaced = ImportInto(current, *imported, true);
+  EXPECT_EQ(replaced.units, LengthUnit::kMillimeters);
+  EXPECT_EQ(replaced.controls.inputs, (CustomInputs{{"view.front", {"F"}}}));
+  // The file has nothing about the view.
+  EXPECT_FALSE(replaced.show_cube);
+}
+
+TEST_F(ProfileTest, ImportingRefusesOtherFilesAndLeavesThemAlone) {
+  for (const char* contents : {"", "<somethingElse/>", "<mulciberProfile", "solid box"}) {
+    Write(contents);
+    const auto read = ReadProfileToImport(path());
+    ASSERT_TRUE(std::holds_alternative<ProfileError>(read)) << contents;
+    EXPECT_EQ(std::get<ProfileError>(read), ProfileError::kNotAProfile);
+    EXPECT_EQ(Read(path()), contents);
+  }
+  EXPECT_EQ(std::get<ProfileError>(ReadProfileToImport(folder() / "missing.xml")),
+            ProfileError::kCannotRead);
+}
+
+TEST_F(ProfileTest, TellsWhatIsDifferent) {
+  EXPECT_TRUE(Differences(AllChanged(), AllChanged()).empty());
+  Settings changed;
+  changed.controls.zoom_speed = 2;
+  changed.controls.inputs = {{"view.front", {"2"}}};
+  changed.slicer_paths = {{"linux", "/bin/slicer"}};
+  // 2 was the default of another view, which loses it.
+  EXPECT_EQ(
+      Differences({}, changed),
+      (std::vector<SettingChange>{{ProfileSection::kMovement, "controls/zoom/speed", {"1"}, {"2"}},
+                                  {ProfileSection::kInputs, "view.front", {"1"}, {"2"}},
+                                  {ProfileSection::kInputs, "view.right", {"2"}, {}},
+                                  {ProfileSection::kSlicer, "slicer/linux", {}, {"/bin/slicer"}}}));
+}
+
+TEST_F(ProfileTest, MergingKeepsTheChangesOfBothSides) {
+  Settings base;
+  base.controls.inputs = {{"view.front", {"F"}}, {"view.top", {"T"}}};
+  Settings mine = base;
+  mine.appearance = Appearance::kDark;
+  mine.controls.inputs.erase("view.top");
+  Settings theirs = base;
+  theirs.appearance = Appearance::kLight;
+  theirs.show_faults = false;
+  theirs.controls.inputs["view.front"] = {"G"};
+  const Settings merged = Merge(base, mine, theirs);
+  EXPECT_EQ(merged.appearance, Appearance::kDark);
+  EXPECT_FALSE(merged.show_faults);
+  EXPECT_EQ(merged.controls.inputs, (CustomInputs{{"view.front", {"G"}}}));
 }
 
 #ifdef __linux__

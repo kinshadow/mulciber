@@ -8,22 +8,26 @@
 // has no versions, and numbers are in the computer's own order.
 //
 // The app writes one request to the worker's standard input: the length of the rest as
-// std::uint64_t, and then these texts, each ended by a zero: the plugin's library, the file, its
-// extension, the lowest answer of probe() to go on with, and the most memory to use in bytes. If
-// the input ends after that, the worker should stop.
+// std::uint64_t, and then these texts, each ended by a zero: "import" or "export", the plugin's
+// library, the file, its extension, the lowest answer of probe() to go on with, and the most memory
+// to use in bytes. For an export, the file is only its name without the extension, and the objects
+// follow as kObject and kPart messages, ended by kDone without contents. If the input ends after
+// that, the worker should stop.
 //
 // The worker answers on its standard output with messages, each a MessageHeader and its contents.
 
 namespace mulciber {
 
 enum class MessageType : std::uint32_t {
-  kNotMine,   // The plugin doesn't know this file. The last message.
-  kUnit,      // A double, in millimeters.
-  kObject,    // Its name.
-  kPart,      // A PartHeader, the name, positions, triangles, and the colors of corners.
-  kProgress,  // A double.
-  kWarning,   // Text.
-  kDone,      // A MulciberStatus as std::int32_t, and what went wrong. The last message.
+  kNotMine,    // The plugin doesn't know this file. The last message.
+  kUnit,       // A double, in millimeters.
+  kObject,     // Its name.
+  kPart,       // A PartHeader, the name, positions, triangles, and the colors of corners.
+  kProgress,   // A double.
+  kWarning,    // Text.
+  kWrite,      // Bytes for the end of the exported file.
+  kCompanion,  // Its extension, a zero, and bytes for the end of that file.
+  kDone,       // A MulciberStatus as std::int32_t, and what went wrong. The last message.
 };
 
 struct MessageHeader {

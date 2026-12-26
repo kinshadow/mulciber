@@ -203,6 +203,15 @@ The side panel shows **Shells** (size, volume, faults) in place of objects, and 
 - **Extract** and **Extrude** are in the Edit tab. Extrude shows an arrow on the selection: its end sets
   the distance, and turning it sets the direction. The panel has the same in numbers.
 
+## View cube
+
+- It is at the top right of the viewport, and shows which way the camera looks.
+- A click on a face, an edge or a corner turns the view there. What is seen stays in place and keeps its
+  size, unlike with the views in the menu, which also zoom to fit. From above and below, the side that
+  is nearest to the bottom goes there.
+- What a click would use is highlighted. Dragging the cube orbits.
+- **View → Show View Cube** hides it. The View menu has the same views for the keyboard.
+
 ## Shortcuts
 
 These are the defaults. All of them can be [changed](#customizing-controls). Ctrl is Command on
@@ -211,6 +220,8 @@ macOS.
 | Action | Keys |
 |---|---|
 | New, open, save, save as | Ctrl+N, O, S, Shift+S |
+| Export everything; the selection | Ctrl+E; Ctrl+Shift+E |
+| Open in Bambu Studio | Ctrl+P |
 | Undo, redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
 | Cut, copy, paste | Ctrl+X, C, V |
 | Settings; quit | Ctrl+comma; Ctrl+Q |
@@ -324,6 +335,9 @@ them.
 | Repairing | Step, progress, faults left and memory in a bar, with the work shown on the model. **Cancel**, and **Stop here** for scripts |
 | Out of memory for a repair | Which step, about how much it needs, the limit, and what else to try |
 | Saving loses something | A list of what and why, then Save or Cancel (BA7). Not shown when nothing is lost |
+| Unsaved work after a crash | At the next start, a list with name and time: **Recover** or **Delete** each, or **Ask Again Next Time**. What is recovered opens as unsaved changes of its file |
+| Another program changed the open file | **Load New Version** or **Keep This Version**, and **Save As** if there are unsaved changes (DO6). When saving: **Replace**, **Save As** or **Cancel** |
+| Importing or resetting settings | What would change, for each group, before anything does (CF13) |
 
 Notices that need no answer appear in a strip above the status bar, not in a dialog.
 
@@ -361,10 +375,19 @@ line of text that says what will happen:
 - **File → Open** and **File → Add Files…** do the same without dragging, and accept several files. Open
   replaces what is open. Add Files never does, so it doesn't ask.
 
+## Exporting and opening in a slicer
+
+- **File → Export** writes everything, and **Export Selection** only what is selected. The chosen type or
+  the extension decides the format. The window can be used meanwhile, with a bar for progress and Cancel.
+- **File → Open in Bambu Studio** starts it with the saved file. If there are changes, it asks to save
+  first. When Bambu Studio saves the file, Mulciber offers to load it (DO6).
+- Bambu Studio is looked for in its usual places. Another one, or another program, can be chosen in the
+  settings, separately for each operating system.
+
 ## Settings
 
 Units, snap steps, controls, appearance (system, light, dark), default plate size, memory
-for undo, memory limit for repairs (off at first), showing repairs on the model, recovery interval,
+for undo, memory limit for repairs (off at first), showing repairs on the model,
 path to the slicer, plugins, updates, and language.
 
 All of it is kept in the [user profile](user-profile.md). A **Profile** page shows which file is in

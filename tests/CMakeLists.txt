@@ -31,6 +31,8 @@ add_executable(
   core/picture_test.cc
   core/pieces_test.cc
   core/scrolling_test.cc
+  core/slicer_test.cc
+  core/view_cube_test.cc
   core/primitives_test.cc
   core/profile_test.cc
   core/project_reader_test.cc
@@ -41,6 +43,7 @@ target_link_libraries(
   PRIVATE mulciber_document
           mulciber_input
           mulciber_io
+          mulciber_platform
           mulciber_profile
           mulciber_view
           meshoptimizer
@@ -66,6 +69,15 @@ add_executable(mulciber_log_tests ui/app_log_test.cc)
 target_link_libraries(mulciber_log_tests PRIVATE mulciber_ui Qt6::Test GTest::gtest_main)
 set_project_warnings(mulciber_log_tests)
 add_test(NAME log COMMAND mulciber_log_tests)
+
+# Starts itself again, and ends that process.
+add_executable(mulciber_recovery_tests ui/recovery_test.cc)
+target_link_libraries(mulciber_recovery_tests PRIVATE mulciber_ui Qt6::Test GTest::gtest)
+target_compile_definitions(mulciber_recovery_tests
+                           PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+set_project_warnings(mulciber_recovery_tests)
+add_test(NAME recovery COMMAND mulciber_recovery_tests)
+set_tests_properties(recovery PROPERTIES TIMEOUT 120)
 
 # Runs every tests/qml/tst_*.qml in a real window.
 qt_add_executable(mulciber_ui_tests ui_test_main.cc)

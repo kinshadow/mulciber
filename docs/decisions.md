@@ -44,6 +44,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D38 | Baking paints inside triangles first, and then adds triangles to the mesh | Proposed | Smaller files with the same detail | Only adding triangles |
 | D39 | Print preview and design are two views of one arrangement | Proposed | Simple, and nothing can get out of step | An arrangement for each (roadmap, Q10) |
 | D40 | Design tools that need no history or constraints, before Python and STEP | Proposed | Most of what makers need to fit parts together, without becoming a CAD program | Leaving it to CAD programs |
+| D41 | How often recovery copies are written follows from how long that takes, and isn't a setting | Proposed | Keeps within two minutes without slowing down large projects | A fixed interval that the user sets |
 
 \* From memory; check before relying on it.
 

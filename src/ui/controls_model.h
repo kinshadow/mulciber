@@ -12,6 +12,9 @@
 
 namespace mulciber {
 
+// An action in words, such as "Zoom to fit".
+QString NameOfAction(std::string_view id);
+
 // Every action with its inputs, for changing them. Only those that fit the search are rows.
 class ControlsModel : public QAbstractListModel {
   Q_OBJECT

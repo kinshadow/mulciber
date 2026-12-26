@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -20,6 +21,7 @@ enum class ProfileError {
   kNotReachable,  // Such as an unplugged drive.
   kCannotRead,
   kCannotWrite,
+  kNotAProfile,  // Or a damaged one.
 };
 
 // Where a profile may be. The first that is given wins.
@@ -66,6 +68,60 @@ struct Profile {
 [[nodiscard]] std::variant<Profile, ProfileError> SaveProfile(const std::filesystem::path& path,
                                                               const Settings& before,
                                                               const Settings& after);
+
+// Reads a profile without changing any file.
+[[nodiscard]] std::variant<Profile, ProfileError> ReadProfile(const std::filesystem::path& path);
+
+// `theirs`, with the changes between `base` and `mine`.
+[[nodiscard]] Settings Merge(const Settings& base, const Settings& mine, const Settings& theirs);
+
+// Groups of settings that can be exported, imported and reset by themselves.
+enum class ProfileSection {
+  kGeneral,
+  kView,
+  kSnapping,
+  kMovement,  // Of the view.
+  kInputs,    // Which input starts which action.
+  kSlicer,
+};
+using ProfileSections = std::set<ProfileSection>;
+[[nodiscard]] const ProfileSections& AllProfileSections();
+
+// `base`, with these groups from `source`.
+[[nodiscard]] Settings WithSections(Settings base, const Settings& source,
+                                    const ProfileSections& sections);
+
+// Writes a profile with only these groups. Other than the profile in use, it has every setting of
+// them, except for inputs that are the default. False if that fails.
+[[nodiscard]] bool ExportProfile(const std::filesystem::path& path, const Settings& settings,
+                                 const ProfileSections& sections);
+
+struct ImportedProfile {
+  ProfileSections sections;  // That the file says something about.
+  std::vector<ProfileNote> notes;
+  std::string text;  // The file itself.
+};
+[[nodiscard]] std::variant<ImportedProfile, ProfileError> ReadProfileToImport(
+    const std::filesystem::path& path);
+
+// `current`, with everything that the file has. An input that it gives to an action is taken from
+// the action that has it. With `resets_others`, what the file doesn't have gets its default.
+[[nodiscard]] Settings ImportInto(const Settings& current, const ImportedProfile& imported,
+                                  bool resets_others);
+
+struct SettingChange {
+  ProfileSection section = ProfileSection::kGeneral;
+  std::string id;  // Such as "view/style", "slicer/windows", or the ID of an action.
+  // As in the file. Only inputs can be several, and they and paths can be none.
+  std::vector<std::string> before;
+  std::vector<std::string> after;
+
+  friend bool operator==(const SettingChange&, const SettingChange&) = default;
+};
+
+// What is different. For inputs, that is what they do, so also an action that loses its default to
+// another one is in it.
+[[nodiscard]] std::vector<SettingChange> Differences(const Settings& before, const Settings& after);
 
 }  // namespace mulciber
 

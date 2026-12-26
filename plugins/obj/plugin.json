@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "author": "Mulciber",
   "license": "Apache-2.0",
-  "interface": "0.1",
+  "interface": "0.2",
   "kind": "native",
-  "provides": ["importer"],
+  "provides": ["importer", "exporter"],
   "entry": "obj",
-  "formats": [{ "name": "OBJ", "extensions": ["obj"] }]
+  "formats": [{ "name": "OBJ", "extensions": ["obj"], "companions": ["mtl"] }]
 }

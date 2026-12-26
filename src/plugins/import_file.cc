@@ -1,8 +1,5 @@
 #include "plugins/import_file.h"
 
-#include <QByteArray>
-#include <QProcess>
-#include <QString>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -18,7 +15,7 @@
 #include <utility>
 
 #include "mulciber_plugin.h"
-#include "platform/process.h"
+#include "plugins/worker_process.h"
 #include "plugins/worker_protocol.h"
 
 namespace mulciber {
@@ -26,132 +23,11 @@ namespace {
 
 using Kind = LoadError::Kind;
 
-std::string ToUtf8(const std::filesystem::path& path) {
-  const std::u8string text = path.u8string();
-  return {text.begin(), text.end()};
-}
-
-// Thrown and caught only in this file, since it can arise deep in reading a message.
-class ImportFailure : public std::exception {
- public:
-  explicit ImportFailure(Kind kind, std::string detail = {}) : error_{kind, std::move(detail)} {}
-  const char* what() const noexcept override { return "import failed"; }
-  const LoadError& error() const { return error_; }
-
- private:
-  LoadError error_;
-};
-
-// A running mulciber_worker. Nothing that comes from it is trusted.
-class Worker {
- public:
-  Worker(const std::filesystem::path& program, const PluginInfo& plugin, LoadProgress& progress)
-      : plugin_(plugin), progress_(progress) {
-    process_.setProgram(QString::fromStdU16String(program.u16string()));
-  }
-  Worker(const Worker&) = delete;
-  Worker& operator=(const Worker&) = delete;
-  ~Worker() { Stop(); }
-
-  void Start(std::span<const std::string> fields) {
-    process_.start();
-    if (!process_.waitForStarted()) {
-      throw ImportFailure(Kind::kNoWorker);
-    }
-    QByteArray text;
-    for (const std::string& field : fields) {
-      text.append(field.data(), static_cast<qsizetype>(field.size())).append('\0');
-    }
-    const auto length = static_cast<std::uint64_t>(text.size());
-    process_.write(reinterpret_cast<const char*>(&length), sizeof(length));
-    process_.write(text);
-  }
-
-  void Read(std::span<std::byte> bytes) {
-    constexpr int kWaitMs = 50;
-    while (!bytes.empty()) {
-      if (progress_.canceled) {
-        throw ImportFailure(Kind::kCanceled);
-      }
-      const qint64 count =
-          process_.read(reinterpret_cast<char*>(bytes.data()), static_cast<qint64>(bytes.size()));
-      if (count > 0) {
-        bytes = bytes.subspan(static_cast<std::size_t>(count));
-        continue;
-      }
-      // Whatever the plugin prints would otherwise pile up.
-      process_.readAllStandardError();
-      if (process_.state() == QProcess::NotRunning && process_.bytesAvailable() == 0) {
-        ThrowEnd();
-      }
-      process_.waitForReadyRead(kWaitMs);
-    }
-  }
-
-  template <typename Item>
-  Item ReadItem() {
-    Item item{};
-    Read(std::as_writable_bytes(std::span(&item, 1)));
-    return item;
-  }
-
-  // Takes memory only as fast as data arrives, whatever `count` says.
-  template <typename Item, typename Container = std::vector<Item>>
-  Container ReadList(std::uint64_t count) {
-    constexpr std::uint64_t kStep = (4 << 20) / sizeof(Item);
-    Container result;
-    while (result.size() < count) {
-      const std::size_t start = result.size();
-      const std::uint64_t step = std::min(kStep, count - start);
-      if (start + step > result.capacity()) {
-        result.reserve(static_cast<std::size_t>(
-            std::min(count, std::max<std::uint64_t>(start + step, std::uint64_t{start} * 2))));
-      }
-      result.resize(start + static_cast<std::size_t>(step));
-      Read(std::as_writable_bytes(std::span(result).subspan(start)));
-    }
-    return result;
-  }
-
-  std::string ReadText(std::uint64_t length) { return ReadList<char, std::string>(length); }
-
- private:
-  [[noreturn]] void ThrowEnd() const {
-    if (process_.exitStatus() == QProcess::NormalExit) {
-      switch (process_.exitCode()) {
-        case kExitTooMuchMemory:
-          throw ImportFailure(Kind::kOutOfMemory);
-        case kExitBadPlugin:
-          throw ImportFailure(Kind::kBadPlugin, plugin_.name);
-        default:
-          break;
-      }
-    }
-    throw ImportFailure(Kind::kPluginCrashed, plugin_.name);
-  }
-
-  // Asks it to stop, and ends it if it doesn't.
-  void Stop() {
-    constexpr int kTimeToStopMs = 2'000;
-    if (process_.state() == QProcess::NotRunning) {
-      return;
-    }
-    process_.closeWriteChannel();
-    if (!process_.waitForFinished(kTimeToStopMs)) {
-      process_.kill();
-      process_.waitForFinished();
-    }
-  }
-
-  const PluginInfo& plugin_;
-  LoadProgress& progress_;
-  QProcess process_;
-};
-
 // Reads the answer of one plugin to one file.
 class Import {
  public:
-  Import(Worker& worker, LoadProgress& progress, std::string file_name, std::uint64_t memory_limit)
+  Import(WorkerProcess& worker, LoadProgress& progress, std::string file_name,
+         std::uint64_t memory_limit)
       : worker_(worker),
         progress_(progress),
         file_name_(std::move(file_name)),
@@ -165,7 +41,7 @@ class Import {
         received_ += kLengthOfOverhead;
       }
       if (header.length > memory_limit_ || received_ + header.length > memory_limit_) {
-        throw ImportFailure(Kind::kOutOfMemory);
+        throw PluginFailure(Kind::kOutOfMemory);
       }
       received_ += header.length;
       switch (header.type) {
@@ -190,7 +66,7 @@ class Import {
           ReadWarning(header.length);
           break;
         case MessageType::kDone:
-          ReadEnd(header.length);
+          worker_.ReadEnd(header.length);
           return Finish();
         default:
           Expect(false);
@@ -199,22 +75,13 @@ class Import {
   }
 
  private:
-  static constexpr std::uint64_t kMaxTextLength = 64 << 10;
   // About what an object or part takes besides its contents.
   static constexpr std::uint64_t kLengthOfOverhead = 1024;
 
   static void Expect(bool condition) {
     if (!condition) {
-      throw ImportFailure(Kind::kDamaged);
+      throw PluginFailure(Kind::kDamaged);
     }
-  }
-
-  // Control characters could change how a list looks.
-  std::string ReadShortText(std::uint64_t length) {
-    Expect(length <= kMaxTextLength);
-    std::string text = worker_.ReadText(length);
-    std::ranges::replace_if(text, [](char c) { return static_cast<unsigned char>(c) < 0x20; }, ' ');
-    return text;
   }
 
   void ReadUnit(std::uint64_t length) {
@@ -228,7 +95,7 @@ class Import {
     constexpr std::size_t kMaxObjects = 100'000;
     Expect(file_.scene.objects.size() < kMaxObjects);
     Object object;
-    object.name = ReadShortText(length);
+    object.name = worker_.ReadShortText(length);
     object.instances = {{}};
     file_.scene.objects.push_back(std::move(object));
   }
@@ -244,7 +111,7 @@ class Import {
                          header.triangle_count * sizeof(Triangle) +
                          corner_colors * sizeof(std::array<Color, 3>));
     Part part;
-    part.name = ReadShortText(header.name_length);
+    part.name = worker_.ReadShortText(header.name_length);
     auto vertices = worker_.ReadList<Vec3f>(header.vertex_count);
     auto triangles = worker_.ReadList<Triangle>(header.triangle_count);
     if (header.has_color != 0) {
@@ -274,27 +141,9 @@ class Import {
 
   void ReadWarning(std::uint64_t length) {
     constexpr std::size_t kMaxWarnings = 20;
-    std::string text = ReadShortText(length);
+    std::string text = worker_.ReadShortText(length);
     if (file_.warnings.size() < kMaxWarnings) {
       file_.warnings.push_back(std::move(text));
-    }
-  }
-
-  void ReadEnd(std::uint64_t length) {
-    Expect(length >= sizeof(MulciberStatus));
-    const auto status = worker_.ReadItem<MulciberStatus>();
-    std::string message = ReadShortText(length - sizeof(status));
-    switch (status) {
-      case MULCIBER_OK:
-        return;
-      case MULCIBER_CANNOT_READ:
-        throw ImportFailure(Kind::kCannotOpen);
-      case MULCIBER_OUT_OF_MEMORY:
-        throw ImportFailure(Kind::kOutOfMemory);
-      case MULCIBER_CANCELED:
-        throw ImportFailure(Kind::kCanceled);
-      default:
-        throw ImportFailure(Kind::kImportFailed, std::move(message));
     }
   }
 
@@ -302,7 +151,7 @@ class Import {
     std::vector<Object>& objects = file_.scene.objects;
     std::erase_if(objects, [](const Object& object) { return object.parts.empty(); });
     if (objects.empty()) {
-      throw ImportFailure(Kind::kNothingToShow);
+      throw PluginFailure(Kind::kNothingToShow);
     }
     for (Object& object : objects) {
       if (object.name.empty()) {
@@ -318,24 +167,13 @@ class Import {
     return std::move(file_);
   }
 
-  Worker& worker_;
+  WorkerProcess& worker_;
   LoadProgress& progress_;
   std::string file_name_;
   std::uint64_t memory_limit_;
   std::uint64_t received_ = 0;
   ImportedFile file_;
 };
-
-std::string ExtensionOf(const std::filesystem::path& path) {
-  const QString extension = QString::fromStdU16String(path.extension().u16string());
-  return extension.mid(1).toLower().toStdString();
-}
-
-std::uint64_t DefaultMemoryLimit() {
-  constexpr std::uint64_t kIfUnknown = std::uint64_t{4} << 30;
-  const std::uint64_t all = PhysicalMemory();
-  return all > 0 ? all / 2 : kIfUnknown;
-}
 
 ImportedFile Read(const PluginList& plugins, const std::filesystem::path& path,
                   LoadProgress& progress, std::uint64_t memory_limit) {
@@ -350,7 +188,7 @@ ImportedFile Read(const PluginList& plugins, const std::filesystem::path& path,
   }
   const std::size_t for_extension = tries.size();
   for (const PluginInfo& plugin : plugins.plugins()) {
-    if (!plugin.Reads(extension)) {
+    if (plugin.imports && !plugin.Reads(extension)) {
       tries.emplace_back(&plugin, kQuiteSure);
     }
   }
@@ -359,14 +197,14 @@ ImportedFile Read(const PluginList& plugins, const std::filesystem::path& path,
     tries.emplace_back(tries[i].first, 1);
   }
   for (const auto& [plugin, lowest_score] : tries) {
-    Worker worker(plugins.worker(), *plugin, progress);
-    worker.Start(std::array{ToUtf8(plugin->library), ToUtf8(path), extension,
+    WorkerProcess worker(plugins.worker(), *plugin, progress);
+    worker.Start(std::array{std::string("import"), ToUtf8(plugin->library), ToUtf8(path), extension,
                             std::to_string(lowest_score), std::to_string(memory_limit)});
     if (auto result = Import(worker, progress, ToUtf8(path.stem()), memory_limit).Run()) {
       return *std::move(result);
     }
   }
-  throw ImportFailure(Kind::kUnknownFormat);
+  throw PluginFailure(Kind::kUnknownFormat);
 }
 
 Bounds BoundsOf(const Scene& scene) { return scene.WorldBounds().value_or(Bounds{}); }
@@ -420,7 +258,7 @@ std::variant<ImportedFile, LoadError> ImportFile(const PluginList& plugins,
   try {
     return Read(plugins, path, progress,
                 options.memory_limit > 0 ? options.memory_limit : DefaultMemoryLimit());
-  } catch (const ImportFailure& failure) {
+  } catch (const PluginFailure& failure) {
     return failure.error();
   } catch (const std::bad_alloc&) {
     return LoadError{Kind::kOutOfMemory, {}};

@@ -12,6 +12,7 @@
 
 #include "core/view/camera.h"
 #include "core/view/handles.h"
+#include "core/view/view_cube.h"
 #include "document_model.h"
 #include "fault_list_model.h"
 #include "render/viewport_renderer.h"
@@ -75,6 +76,13 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   double azimuth() const { return camera_.azimuth_degrees; }
   void setAzimuth(double degrees);
 
+  // For the view cube.
+  const Camera& camera() const { return camera_; }
+  // What the camera turns around now if it isn't told by a pointer in the view.
+  Vec3d OrbitCenterNow();
+  void Orbit(double azimuth_change_degrees, double elevation_change_degrees, const Vec3d& center);
+  void TurnTo(const CubeSpot& spot, const Vec3d& center);
+
   // Moves the camera so that all objects are visible, or the plate if there are none.
   Q_INVOKABLE void zoomToFit();
   // The place in the world for something that is dropped here: what is under the pointer if that is
@@ -104,6 +112,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void documentChanged();
   void solidToolChanged();
   void azimuthChanged();
+  void cameraChanged();
   void colorsChanged();
   void showFaultsChanged();
   void selectionBoxChanged();

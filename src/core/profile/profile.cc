@@ -12,6 +12,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <locale>
+#include <map>
 #include <pugixml.hpp>
 #include <sstream>
 #include <string_view>
@@ -44,12 +45,13 @@ constexpr std::array<const char*, 3> NamesOf(ScrollMeans) {
 }
 
 // Calls `visit` with the element, the attribute, and a function that finds the value in Settings,
-// for everything except the inputs. This is the only list of them.
+// for everything except the inputs and the slicers. This is the only list of them.
 template <typename Visit>
 void ForEachSetting(const Visit& visit) {
   visit({"general"}, "appearance", [](auto& s) -> auto& { return s.appearance; });
   visit({"general"}, "units", [](auto& s) -> auto& { return s.units; });
   visit({"view"}, "showFaults", [](auto& s) -> auto& { return s.show_faults; });
+  visit({"view"}, "showCube", [](auto& s) -> auto& { return s.show_cube; });
   visit({"view"}, "style", [](auto& s) -> auto& { return s.view_style; });
   visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
   visit({"undo"}, "memoryMiB", [](auto& s) -> auto& { return s.undo_memory_mib; });
@@ -143,8 +145,10 @@ std::string ToText(Enum value) {
   return NamesOf(value)[static_cast<std::size_t>(value)];
 }
 
-Profile ReadSettings(const pugi::xml_document& document) {
+// What the document has, and otherwise what `defaults` has.
+Profile ReadSettings(const pugi::xml_document& document, const Settings& defaults = {}) {
   Profile result;
+  result.settings = defaults;
   const pugi::xml_node root = document.child(kRoot);
   ForEachSetting([&](ElementPath path, const char* name, const auto& find) {
     pugi::xml_node node = root;
@@ -161,6 +165,7 @@ Profile ReadSettings(const pugi::xml_document& document) {
   for (const pugi::xml_node action : root.child("controls").children("action")) {
     const std::string id = action.attribute("id").value();
     std::vector<std::string>& inputs = result.settings.controls.inputs[id];
+    inputs.clear();
     for (const pugi::xml_node input : action.children("input")) {
       if (auto normalized = NormalizeInput(input.text().get())) {
         inputs.push_back(*std::move(normalized));
@@ -171,6 +176,16 @@ Profile ReadSettings(const pugi::xml_document& document) {
     // Something was meant to be here, so this isn't the same as having no input.
     if (inputs.empty() && action.child("input")) {
       result.settings.controls.inputs.erase(id);
+      if (const auto old = defaults.controls.inputs.find(id);
+          old != defaults.controls.inputs.end()) {
+        result.settings.controls.inputs.insert(*old);
+      }
+    }
+  }
+  for (const pugi::xml_node path : root.child("slicer").children("path")) {
+    const std::string system = path.attribute("os").value();
+    if (const std::string text = path.text().get(); !system.empty() && !text.empty()) {
+      result.settings.slicer_paths.insert_or_assign(system, text);
     }
   }
   return result;
@@ -181,21 +196,24 @@ pugi::xml_node ChildOrNew(pugi::xml_node parent, const char* name) {
   return child ? child : parent.append_child(name);
 }
 
+void SetAttribute(pugi::xml_node node, ElementPath path, const char* name,
+                  const std::string& value) {
+  for (const char* element : path) {
+    node = ChildOrNew(node, element);
+  }
+  pugi::xml_attribute attribute = node.attribute(name);
+  if (!attribute) {
+    attribute = node.append_attribute(name);
+  }
+  attribute.set_value(value.c_str());
+}
+
 void WriteChanges(pugi::xml_document& document, const Settings& before, const Settings& after) {
   const pugi::xml_node root = document.child(kRoot);
   ForEachSetting([&](ElementPath path, const char* name, const auto& find) {
-    if (find(before) == find(after)) {
-      return;
+    if (find(before) != find(after)) {
+      SetAttribute(root, path, name, ToText(find(after)));
     }
-    pugi::xml_node node = root;
-    for (const char* element : path) {
-      node = ChildOrNew(node, element);
-    }
-    pugi::xml_attribute attribute = node.attribute(name);
-    if (!attribute) {
-      attribute = node.append_attribute(name);
-    }
-    attribute.set_value(ToText(find(after)).c_str());
   });
 
   const CustomInputs& old_inputs = before.controls.inputs;
@@ -224,6 +242,27 @@ void WriteChanges(pugi::xml_document& document, const Settings& before, const Se
       node.append_child("input").text().set(input.c_str());
     }
   }
+
+  const auto path_node = [&root](const std::string& system) {
+    return root.child("slicer").find_child_by_attribute("path", "os", system.c_str());
+  };
+  for (const auto& [system, path] : before.slicer_paths) {
+    if (!after.slicer_paths.contains(system)) {
+      root.child("slicer").remove_child(path_node(system));
+    }
+  }
+  for (const auto& [system, path] : after.slicer_paths) {
+    const auto old = before.slicer_paths.find(system);
+    if (old != before.slicer_paths.end() && old->second == path) {
+      continue;
+    }
+    pugi::xml_node node = path_node(system);
+    if (!node) {
+      node = ChildOrNew(root, "slicer").append_child("path");
+      node.append_attribute("os").set_value(system.c_str());
+    }
+    node.text().set(path.c_str());
+  }
 }
 
 fs::path WithSuffix(fs::path path, const std::string& suffix) {
@@ -233,7 +272,20 @@ fs::path WithSuffix(fs::path path, const std::string& suffix) {
 
 enum class ReadResult { kGood, kMissing, kDamaged, kCannotRead };
 
-ReadResult ReadFile(const fs::path& path, pugi::xml_document& document) {
+bool Parse(std::string_view text, pugi::xml_document& document) {
+  constexpr unsigned int kKeepEverything = pugi::parse_default | pugi::parse_comments |
+                                           pugi::parse_declaration | pugi::parse_pi |
+                                           pugi::parse_doctype;
+  const bool parsed = static_cast<bool>(
+      document.load_buffer(text.data(), text.size(), kKeepEverything, pugi::encoding_auto));
+  // A document type could define entities, or point at other files.
+  const bool has_doctype = std::ranges::any_of(document.children(), [](const pugi::xml_node& node) {
+    return node.type() == pugi::node_doctype;
+  });
+  return parsed && !has_doctype && document.child(kRoot);
+}
+
+ReadResult ReadText(const fs::path& path, std::string& text) {
   std::error_code error;
   if (!fs::exists(path, error)) {
     return error ? ReadResult::kCannotRead : ReadResult::kMissing;
@@ -246,20 +298,17 @@ ReadResult ReadFile(const fs::path& path, pugi::xml_document& document) {
     return ReadResult::kDamaged;
   }
   std::ifstream file(path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), {}};
+  text.assign(std::istreambuf_iterator<char>(file), {});
   if (!file.is_open() || file.bad() || text.size() != size) {
     return ReadResult::kCannotRead;
   }
-  constexpr unsigned int kKeepEverything = pugi::parse_default | pugi::parse_comments |
-                                           pugi::parse_declaration | pugi::parse_pi |
-                                           pugi::parse_doctype;
-  const bool parsed = static_cast<bool>(
-      document.load_buffer(text.data(), text.size(), kKeepEverything, pugi::encoding_auto));
-  // A document type could define entities, or point at other files.
-  const bool has_doctype = std::ranges::any_of(document.children(), [](const pugi::xml_node& node) {
-    return node.type() == pugi::node_doctype;
-  });
-  return parsed && !has_doctype && document.child(kRoot) ? ReadResult::kGood : ReadResult::kDamaged;
+  return ReadResult::kGood;
+}
+
+ReadResult ReadFile(const fs::path& path, pugi::xml_document& document) {
+  std::string text;
+  const ReadResult result = ReadText(path, text);
+  return result == ReadResult::kGood && !Parse(text, document) ? ReadResult::kDamaged : result;
 }
 
 void MakeEmpty(pugi::xml_document& document) {
@@ -346,6 +395,46 @@ void Load(const fs::path& path, bool copy_if_missing, Loaded& result) {
       result.profile.was_damaged ? !result.profile.damaged_file : !CanWrite(path);
 }
 
+struct SectionName {
+  ProfileSection section;
+  std::string_view name;  // In the "sections" attribute of an exported profile.
+};
+constexpr std::array kSections = {SectionName{ProfileSection::kGeneral, "general"},
+                                  SectionName{ProfileSection::kView, "view"},
+                                  SectionName{ProfileSection::kSnapping, "snapping"},
+                                  SectionName{ProfileSection::kMovement, "movement"},
+                                  SectionName{ProfileSection::kInputs, "inputs"},
+                                  SectionName{ProfileSection::kSlicer, "slicer"}};
+
+// Of a setting that is in an attribute.
+ProfileSection SectionOf(ElementPath path) {
+  const std::string_view first = *path.begin();
+  if (first == "view") {
+    return ProfileSection::kView;
+  }
+  if (first == "snapping") {
+    return ProfileSection::kSnapping;
+  }
+  return first == "controls" ? ProfileSection::kMovement : ProfileSection::kGeneral;
+}
+
+// Merges two maps by their keys.
+template <typename Map>
+Map MergeMaps(const Map& base, const Map& mine, Map theirs) {
+  for (const auto& [key, value] : base) {
+    if (!mine.contains(key)) {
+      theirs.erase(key);
+    }
+  }
+  for (const auto& [key, value] : mine) {
+    const auto old = base.find(key);
+    if (old == base.end() || old->second != value) {
+      theirs.insert_or_assign(key, value);
+    }
+  }
+  return theirs;
+}
+
 template <typename Function>
 std::variant<Profile, ProfileError> WithoutThrowing(ProfileError error, const Function& function) {
   try {
@@ -426,6 +515,191 @@ std::variant<Profile, ProfileError> SaveProfile(const fs::path& path, const Sett
     result.damaged_file = loaded.profile.damaged_file;
     return result;
   });
+}
+
+std::variant<Profile, ProfileError> ReadProfile(const fs::path& path) {
+  return WithoutThrowing(ProfileError::kCannotRead, [&]() -> std::variant<Profile, ProfileError> {
+    pugi::xml_document document;
+    switch (ReadFile(path, document)) {
+      case ReadResult::kGood:
+        return ReadSettings(document);
+      case ReadResult::kDamaged:
+        return ProfileError::kNotAProfile;
+      case ReadResult::kMissing:
+      case ReadResult::kCannotRead:
+        break;
+    }
+    return ProfileError::kCannotRead;
+  });
+}
+
+Settings Merge(const Settings& base, const Settings& mine, const Settings& theirs) {
+  Settings result = theirs;
+  ForEachSetting([&](ElementPath /*path*/, const char* /*name*/, const auto& find) {
+    if (find(mine) != find(base)) {
+      find(result) = find(mine);
+    }
+  });
+  result.controls.inputs =
+      MergeMaps(base.controls.inputs, mine.controls.inputs, theirs.controls.inputs);
+  result.slicer_paths = MergeMaps(base.slicer_paths, mine.slicer_paths, theirs.slicer_paths);
+  return result;
+}
+
+const ProfileSections& AllProfileSections() {
+  static const ProfileSections all = [] {
+    ProfileSections result;
+    for (const SectionName& section : kSections) {
+      result.insert(section.section);
+    }
+    return result;
+  }();
+  return all;
+}
+
+Settings WithSections(Settings base, const Settings& source, const ProfileSections& sections) {
+  ForEachSetting([&](ElementPath path, const char* /*name*/, const auto& find) {
+    if (sections.contains(SectionOf(path))) {
+      find(base) = find(source);
+    }
+  });
+  if (sections.contains(ProfileSection::kInputs)) {
+    base.controls.inputs = source.controls.inputs;
+  }
+  if (sections.contains(ProfileSection::kSlicer)) {
+    base.slicer_paths = source.slicer_paths;
+  }
+  return base;
+}
+
+bool ExportProfile(const fs::path& path, const Settings& settings,
+                   const ProfileSections& sections) {
+  try {
+    pugi::xml_document document;
+    MakeEmpty(document);
+    pugi::xml_node root = document.child(kRoot);
+    std::string names;
+    for (const SectionName& section : kSections) {
+      if (sections.contains(section.section)) {
+        names += (names.empty() ? "" : " ") + std::string(section.name);
+      }
+    }
+    root.append_attribute("sections").set_value(names.c_str());
+    ForEachSetting([&](ElementPath place, const char* name, const auto& find) {
+      if (sections.contains(SectionOf(place))) {
+        SetAttribute(root, place, name, ToText(find(settings)));
+      }
+    });
+    // The rest of it.
+    WriteChanges(document, {}, WithSections({}, settings, sections));
+    return WriteFile(path, document);
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+
+std::variant<ImportedProfile, ProfileError> ReadProfileToImport(const fs::path& path) {
+  try {
+    ImportedProfile result;
+    const ReadResult read = ReadText(path, result.text);
+    pugi::xml_document document;
+    if (read == ReadResult::kDamaged ||
+        (read == ReadResult::kGood && !Parse(result.text, document))) {
+      return ProfileError::kNotAProfile;
+    }
+    if (read != ReadResult::kGood) {
+      return ProfileError::kCannotRead;
+    }
+    const pugi::xml_node root = document.child(kRoot);
+    // An exported file says what it is about, since the defaults of inputs aren't in it.
+    std::istringstream names(root.attribute("sections").value());
+    for (std::string name; names >> name;) {
+      const auto found = std::ranges::find(kSections, std::string_view(name), &SectionName::name);
+      if (found != kSections.end()) {
+        result.sections.insert(found->section);
+      }
+    }
+    ForEachSetting([&](ElementPath place, const char* name, const auto& /*find*/) {
+      pugi::xml_node node = root;
+      for (const char* element : place) {
+        node = node.child(element);
+      }
+      if (node.attribute(name)) {
+        result.sections.insert(SectionOf(place));
+      }
+    });
+    if (root.child("controls").child("action")) {
+      result.sections.insert(ProfileSection::kInputs);
+    }
+    if (root.child("slicer").child("path")) {
+      result.sections.insert(ProfileSection::kSlicer);
+    }
+    result.notes = ReadSettings(document).notes;
+    return result;
+  } catch (const std::exception&) {
+    return ProfileError::kCannotRead;
+  }
+}
+
+Settings ImportInto(const Settings& current, const ImportedProfile& imported, bool resets_others) {
+  pugi::xml_document document;
+  if (!Parse(imported.text, document)) {
+    return current;
+  }
+  const Settings only_file = ReadSettings(document).settings;
+  if (resets_others) {
+    return WithSections(current, only_file, imported.sections);
+  }
+  Settings result = ReadSettings(document, current).settings;
+  const CustomInputs& given = only_file.controls.inputs;
+  for (auto& [id, inputs] : result.controls.inputs) {
+    if (!given.contains(id)) {
+      std::erase_if(inputs, [&given](const std::string& input) {
+        return std::ranges::any_of(given, [&input](const auto& action) {
+          return std::ranges::find(action.second, input) != action.second.end();
+        });
+      });
+    }
+  }
+  return result;
+}
+
+std::vector<SettingChange> Differences(const Settings& before, const Settings& after) {
+  std::vector<SettingChange> result;
+  ForEachSetting([&](ElementPath path, const char* name, const auto& find) {
+    if (find(before) != find(after)) {
+      std::string id;
+      for (const char* element : path) {
+        id += std::string(element) + "/";
+      }
+      result.push_back({SectionOf(path), id + name, {ToText(find(before))}, {ToText(find(after))}});
+    }
+  });
+  const InputMap old_map(before.controls.inputs);
+  const InputMap new_map(after.controls.inputs);
+  for (const ActionInfo& action : AllActions()) {
+    std::vector<std::string> old_inputs = old_map.InputsFor(action.id);
+    std::vector<std::string> new_inputs = new_map.InputsFor(action.id);
+    if (old_inputs != new_inputs) {
+      result.push_back({ProfileSection::kInputs, std::string(action.id), std::move(old_inputs),
+                        std::move(new_inputs)});
+    }
+  }
+  const auto path_for = [](const Settings& settings, const std::string& system) {
+    const auto found = settings.slicer_paths.find(system);
+    return found != settings.slicer_paths.end() ? std::vector{found->second}
+                                                : std::vector<std::string>();
+  };
+  std::map<std::string, std::string> systems = before.slicer_paths;
+  systems.insert(after.slicer_paths.begin(), after.slicer_paths.end());
+  for (const auto& [system, path] : systems) {
+    SettingChange change{ProfileSection::kSlicer, "slicer/" + system, path_for(before, system),
+                         path_for(after, system)};
+    if (change.before != change.after) {
+      result.push_back(std::move(change));
+    }
+  }
+  return result;
 }
 
 }  // namespace mulciber

@@ -39,19 +39,27 @@ std::optional<PluginInfo> ReadManifest(const std::filesystem::path& folder) {
       entry.find_first_of("/\\:.") != std::string::npos) {
     return std::nullopt;
   }
+  const QJsonArray provides = root.value(QLatin1StringView("provides")).toArray();
   PluginInfo info{.id = text("id"),
                   .name = text("name"),
                   .version = text("version"),
                   .author = text("author"),
                   .license = text("license"),
                   .formats = {},
+                  .imports = provides.contains(QLatin1StringView("importer")),
+                  .exports = provides.contains(QLatin1StringView("exporter")),
                   .library = folder / SharedLibraryName(entry)};
   for (const auto& value : root.value(QLatin1StringView("formats")).toArray()) {
     const QJsonObject object = value.toObject();
-    PluginInfo::Format format{object.value(QLatin1StringView("name")).toString().toStdString(), {}};
-    for (const auto& extension : object.value(QLatin1StringView("extensions")).toArray()) {
-      format.extensions.push_back(extension.toString().toLower().toStdString());
-    }
+    const auto extensions = [&object](const char* key) {
+      std::vector<std::string> result;
+      for (const auto& extension : object.value(QLatin1StringView(key)).toArray()) {
+        result.push_back(extension.toString().toLower().toStdString());
+      }
+      return result;
+    };
+    PluginInfo::Format format{object.value(QLatin1StringView("name")).toString().toStdString(),
+                              extensions("extensions"), extensions("companions")};
     info.formats.push_back(std::move(format));
   }
   return info;
@@ -60,9 +68,16 @@ std::optional<PluginInfo> ReadManifest(const std::filesystem::path& folder) {
 }  // namespace
 
 bool PluginInfo::Reads(std::string_view extension) const {
-  return std::ranges::any_of(formats, [extension](const Format& format) {
+  return imports && std::ranges::any_of(formats, [extension](const Format& format) {
+           return std::ranges::find(format.extensions, extension) != format.extensions.end();
+         });
+}
+
+const PluginInfo::Format* PluginInfo::FormatToWrite(std::string_view extension) const {
+  const auto found = std::ranges::find_if(formats, [extension](const Format& format) {
     return std::ranges::find(format.extensions, extension) != format.extensions.end();
   });
+  return exports && found != formats.end() ? &*found : nullptr;
 }
 
 PluginPlaces PluginPlaces::Standard() {

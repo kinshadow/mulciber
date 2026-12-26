@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 #define MULCIBER_INTERFACE_MAJOR 0
-#define MULCIBER_INTERFACE_MINOR 1
+#define MULCIBER_INTERFACE_MINOR 2
 
 #if defined(_WIN32)
 #define MULCIBER_EXPORT __declspec(dllexport)
@@ -46,13 +46,16 @@ typedef struct MulciberString {
   uint64_t length;
 } MulciberString;
 
-/* One import. Only valid until import_file() returns. */
+/* One import or export. Only valid until import_file() or export_file() returns. */
 typedef struct MulciberJob MulciberJob;
 
-/* A mesh to show. The host copies everything before add_part() returns. */
+/*
+ * A mesh. The host copies everything before add_part() returns. What get_part() gives stays valid
+ * until export_file() returns.
+ */
 typedef struct MulciberPart {
   uint32_t struct_size;
-  uint32_t object;        /* From add_object(). */
+  uint32_t object;        /* From add_object(), or counted from 0 in an export. */
   MulciberString name;    /* May be empty. */
   const float* positions; /* x, y and z of each vertex. z is up. */
   uint64_t vertex_count;
@@ -72,7 +75,7 @@ typedef struct MulciberHost {
   uint32_t interface_major;
   uint32_t interface_minor;
 
-  /* The size of the file in bytes. */
+  /* For importers. The size of the file in bytes. */
   uint64_t (*file_size)(MulciberJob* job);
   /* Returns how many bytes were read. Fewer than asked for only at the end, or after an error. */
   uint64_t (*read_file)(MulciberJob* job, uint64_t offset, void* buffer, uint64_t length);
@@ -90,12 +93,33 @@ typedef struct MulciberHost {
   MulciberStatus (*add_object)(MulciberJob* job, MulciberString name, uint32_t* number);
   MulciberStatus (*add_part)(MulciberJob* job, const MulciberPart* part);
 
-  /* `fraction` goes from 0 to 1. If it returns 1, clean up and return MULCIBER_CANCELED soon. */
+  /* For both. `fraction` goes from 0 to 1. If it returns 1, clean up and return MULCIBER_CANCELED
+   * soon. */
   int32_t (*report_progress)(MulciberJob* job, double fraction);
-  /* Something that the user should know about the file, although it was read. */
+  /*
+   * Something that the user should know about the file, although it was read or written, such as
+   * what the format can't hold.
+   */
   void (*add_warning)(MulciberJob* job, MulciberString text);
-  /* Why the import failed. Call it before returning something other than MULCIBER_OK. */
+  /* Why it failed. Call it before returning something other than MULCIBER_OK. */
   void (*set_error)(MulciberJob* job, MulciberString text);
+
+  /* For exporters, since 0.2. The name that the file will have, without folder and extension. */
+  MulciberString (*file_name)(MulciberJob* job);
+  uint32_t (*object_count)(MulciberJob* job);
+  MulciberString (*object_name)(MulciberJob* job, uint32_t object);
+  /* Parts are in the order of their objects, in millimeters, and where they are in the world. */
+  uint32_t (*part_count)(MulciberJob* job);
+  /* Set part->struct_size first. */
+  MulciberStatus (*get_part)(MulciberJob* job, uint32_t number, MulciberPart* part);
+  /* Adds to the end of the file. The file appears only if the export succeeds. */
+  MulciberStatus (*write_file)(MulciberJob* job, const void* data, uint64_t length);
+  /*
+   * The same for a second file with the same name and this extension, such as "mtl". Only those
+   * that plugin.json lists as companions of the format are accepted.
+   */
+  MulciberStatus (*write_companion)(MulciberJob* job, MulciberString extension, const void* data,
+                                    uint64_t length);
 } MulciberHost;
 
 typedef struct MulciberProbe {
@@ -113,11 +137,18 @@ typedef struct MulciberImporter {
   MulciberStatus (*import_file)(MulciberJob* job);
 } MulciberImporter;
 
+typedef struct MulciberExporter {
+  uint32_t struct_size;
+  /* `extension` is that of the file, in lower case and without the dot. */
+  MulciberStatus (*export_file)(MulciberJob* job, MulciberString extension);
+} MulciberExporter;
+
 typedef struct MulciberPlugin {
   uint32_t struct_size;
   uint32_t interface_major; /* MULCIBER_INTERFACE_MAJOR and _MINOR. */
   uint32_t interface_minor;
   const MulciberImporter* importer; /* NULL if it has none. */
+  const MulciberExporter* exporter; /* The same. */
 } MulciberPlugin;
 
 typedef const MulciberPlugin* (*MulciberPluginInit)(const MulciberHost* host);

@@ -1,4 +1,4 @@
-// Reads Wavefront OBJ files, and the colors in their MTL files.
+// Reads and writes Wavefront OBJ files, and the colors in their MTL files.
 #include <tiny_obj_loader.h>
 
 #include <algorithm>
@@ -10,7 +10,6 @@
 #include <limits>
 #include <map>
 #include <numeric>
-#include <set>
 #include <span>
 #include <sstream>
 #include <streambuf>
@@ -21,13 +20,14 @@
 
 #include "common/joined_positions.h"
 #include "mulciber_plugin.hpp"
+#include "obj/obj_export.h"
 #include "obj/polygon.h"
 
 namespace {
 
 using mulciber_plugins::Position;
-using mulciber_sdk::ImportError;
 using mulciber_sdk::Job;
+using mulciber_sdk::PluginError;
 
 using Rgba = std::array<std::uint8_t, 4>;
 
@@ -92,15 +92,23 @@ class Contents : public tinyobj::MaterialReader {
  public:
   explicit Contents(const Job& job) : job_(job) {}
 
-  // Called by the library for each file of materials.
+  // Called by the library for each file of materials. It divides names at spaces, until this
+  // returns true, so what was not found before may be the start of this name.
   bool operator()(const std::string& name, std::vector<tinyobj::material_t>* materials,
                   std::map<std::string, int>* numbers, std::string* warning,
                   std::string* error) override {
     std::string text;
-    if (!job_.ReadNeighbor(name, text)) {
-      missing_files_.insert(name);
+    bool is_found = job_.ReadNeighbor(name, text);
+    missing_file_ += (missing_file_.empty() ? "" : " ") + name;
+    for (std::size_t start = 0; !is_found && start != std::string::npos;) {
+      is_found = job_.ReadNeighbor(std::string_view(missing_file_).substr(start), text);
+      start = missing_file_.find(' ', start);
+      start = start == std::string::npos ? start : start + 1;
+    }
+    if (!is_found) {
       return false;
     }
+    missing_file_.clear();
     std::istringstream stream(text);
     tinyobj::LoadMtl(numbers, materials, &stream, warning, error);
     colors_.clear();
@@ -112,7 +120,7 @@ class Contents : public tinyobj::MaterialReader {
 
   void AddVertex(const Position& position, const Rgba* color) {
     if (!std::ranges::all_of(position, [](float value) { return std::isfinite(value); })) {
-      throw ImportError(MULCIBER_DAMAGED, "It has a position that isn't a number.");
+      throw PluginError(MULCIBER_DAMAGED, "It has a position that isn't a number.");
     }
     if (color != nullptr) {
       vertex_colors_.resize(vertices_.size());
@@ -175,7 +183,7 @@ class Contents : public tinyobj::MaterialReader {
     const auto count = static_cast<std::int64_t>(vertices_.size());
     const std::int64_t number = index > 0 ? std::int64_t{index} - 1 : count + index;
     if (index == 0 || number < 0 || number >= count) {
-      throw ImportError(MULCIBER_DAMAGED, "A face uses a vertex that isn't there.");
+      throw PluginError(MULCIBER_DAMAGED, "A face uses a vertex that isn't there.");
     }
     return static_cast<std::uint32_t>(number);
   }
@@ -198,7 +206,7 @@ class Contents : public tinyobj::MaterialReader {
   std::vector<std::uint32_t> vertices_;  // The number in positions_ of each `v` line.
   std::vector<Rgba> vertex_colors_;  // For the first vertices. Those without have an alpha of 0.
   std::vector<Rgba> colors_;         // Of materials.
-  std::set<std::string> missing_files_;
+  std::string missing_file_;         // Or several.
   std::vector<NamedObject> objects_;
   std::map<std::pair<std::size_t, std::string>, std::uint32_t> group_numbers_;
   bool has_objects_ = false;
@@ -306,9 +314,8 @@ void Contents::SendObject(const NamedObject& object, std::vector<std::uint32_t>&
 }
 
 void Contents::Send(bool has_lines_or_points) {
-  if (!missing_files_.empty()) {
-    job_.AddWarning("The colors are missing, since this file can't be read: " +
-                    *missing_files_.begin());
+  if (!missing_file_.empty()) {
+    job_.AddWarning("The colors are missing, since this file can't be read: " + missing_file_);
   }
   if (has_lines_or_points) {
     job_.AddWarning("Lines and points in the file were left out.");
@@ -375,13 +382,21 @@ int32_t Probe(const MulciberProbe* probe) {
 
 MulciberStatus ImportFile(MulciberJob* job) { return mulciber_sdk::Guard(*host, job, ImportObj); }
 
+MulciberStatus ExportFile(MulciberJob* job, MulciberString /*extension*/) {
+  return mulciber_sdk::Guard(*host, job, mulciber_plugins::ExportObj);
+}
+
+constexpr MulciberExporter kExporter{.struct_size = sizeof(MulciberExporter),
+                                     .export_file = ExportFile};
+
 constexpr MulciberImporter kImporter{
     .struct_size = sizeof(MulciberImporter), .probe = Probe, .import_file = ImportFile};
 
 constexpr MulciberPlugin kPlugin{.struct_size = sizeof(MulciberPlugin),
                                  .interface_major = MULCIBER_INTERFACE_MAJOR,
                                  .interface_minor = MULCIBER_INTERFACE_MINOR,
-                                 .importer = &kImporter};
+                                 .importer = &kImporter,
+                                 .exporter = &kExporter};
 
 }  // namespace
 

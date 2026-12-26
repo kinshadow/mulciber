@@ -4,6 +4,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 #include <chrono>
@@ -78,6 +79,10 @@ int main(int argc, char** argv) {
   // The self-check leaves no traces on the computer.
   if (!parser.isSet(self_check)) {
     mulciber::AppLog::Instance().Start();
+  }
+  if (!parser.isSet(self_check) && !parser.isSet(benchmark)) {
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    mulciber::DocumentModel::UseRecovery((data + "/recovery").toStdU16String());
   }
   mulciber::OpenRequests::Instance();
   mulciber::ScrollInput::Instance();

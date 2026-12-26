@@ -45,7 +45,7 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="system" units="mm" />
-  <view showFaults="true" style="shaded" projection="perspective" />
+  <view showFaults="true" showCube="true" style="shaded" projection="perspective" />
   <undo memoryMiB="1024" />
   <snapping distance="1" angle="15" />
   <controls>
@@ -59,6 +59,9 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
     </action>
     <action id="view.isometric" /> <!-- No input -->
   </controls>
+  <slicer> <!-- Only if it isn't Bambu Studio in its usual place -->
+    <path os="windows">C:\Program Files\Other Slicer\slicer.exe</path>
+  </slicer>
 </mulciberProfile>
 ```
 
@@ -74,9 +77,6 @@ These come with the features that need them:
       <step operation="fill_holes" version="1" method="curved" />
     </script>
   </repair>
-  <slicer>
-    <path os="windows">C:\Program Files\Bambu Studio\bambu-studio.exe</path>
-  </slicer>
   <plugins>
     <plugin id="io.github.example.foo" enabled="true" />
   </plugins>
@@ -112,17 +112,26 @@ These come with the features that need them:
 - If the file changed on disk since it was read, by another window or a sync service, only the
   settings changed here are applied to the new version. If both changed the same one, the latest
   wins.
-- From M2, changes made to the file by others are noticed and used without a restart.
+- Changes made to the file by others are noticed within seconds and used without a restart. What was
+  changed here and isn't saved yet is kept. A file that is only half written is left alone.
 - A read-only file works. The settings window says that changes last until the app closes.
 
 ## Sharing
 
-**Export** writes all of it, or chosen sections such as controls or repair scripts, in the same
-format. **Import** shows what will change, and adds to or replaces the current settings. There is
-one format, so sets of controls and repair scripts need no file types of their own.
+All of this is in **Settings → Profile**. There is one format, so sets of controls and repair scripts
+need no file types of their own.
 
-A profile from someone else can hold the path of a program, as the slicer. Importing never accepts
-such a path without asking (CF13).
+- **Export** writes all of it or chosen groups: general, what the view shows, steps, moving the view,
+  controls, and the slicer. The file names its groups in the attribute `sections`, and has their
+  settings even if they are the defaults. For controls, only what differs from the defaults is in it.
+- **Import** shows for each group what would change, and which entries aren't understood. Any profile can
+  be imported, so also a `profile.xml` from another computer. Dropping one on the window starts it.
+- What the file doesn't mention in a chosen group gets its default, or stays as it is; the user chooses.
+  An input that the file gives to an action is taken from the action that has it.
+- A profile from someone else can hold the path of a program, as the slicer. That group isn't chosen at
+  first, and has a warning (CF13).
+- **Reset** gives chosen groups their defaults, and shows what would change.
+- Elements that this version doesn't know aren't exported or imported. Copying the file keeps them.
 
 ## For developers
 

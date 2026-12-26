@@ -22,6 +22,11 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
 | The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
 | A file is lost or empty after a crash or power cut | [Replacing a file safely](#replacing-a-file-safely) |
+| Unsaved work of a running app is taken for that of a crashed one | [Finding what a crash left](#finding-what-a-crash-left) |
+| A dialog opens again at once, or Qt reports a binding loop, when a state opens it | [Dialogs opened by a state](#dialogs-opened-by-a-state) |
+| A dialog looks complete, but its list has more below | [A list that hides what matters](#a-list-that-hides-what-matters) |
+| Two names of a file look the same but aren't equal, only on macOS | [Names with accents on macOS](#names-with-accents-on-macos) |
+| A model loses its colors if the name of its file has a space | [OBJ materials with a space in the name](#obj-materials-with-a-space-in-the-name) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
 
 ## Input
@@ -146,6 +151,26 @@ module.
 - A signal must not have the name of a property in the base type. `left` broke a `TextField`.
 - Functions inside functions can't have type annotations.
 
+### A list that hides what matters
+
+- **Seen:** the list of settings to import ended exactly after a group. Nothing showed that more groups
+  were below, one of them with a warning.
+- **Cause:** Qt's scroll bars are only visible while something moves, and a `ListView` guesses its height
+  from the rows it has made so far.
+- **Fix:** for short lists, use a `Flickable` with a `Column` and a `Repeater`, and keep the scroll bar
+  visible (`ScrollBar.AlwaysOn`) while there is more than fits.
+- **Code:** `src/ui/ProfileDialog.qml`
+
+### Dialogs opened by a state
+
+- **Seen:** a dialog that opens when a QML property becomes true reports a binding loop, or opens again
+  while it closes.
+- **Cause:** opening it changes what the property depends on ("no other dialog is open") inside the
+  property's own change handler. The state is also still true at the moment the dialog closes.
+- **Fix:** open it with `Qt.callLater()`, check the state again there, and mark it as known when the
+  dialog opens, not when it is answered.
+- **Code:** `askAboutFile` in `src/ui/Main.qml`
+
 ## Compilers
 
 ### Errors that only one compiler reports
@@ -269,6 +294,38 @@ links first, or the link itself is replaced. Killing the app 30 times while it s
 
 On Windows, a file can't be replaced while it is open, not even by the program that has it open. Close
 the original before replacing it with its changed copy.
+
+### Finding what a crash left
+
+- **Problem:** at the start, tell the recovery copy of a crashed app from that of another window that is
+  still open. A process number alone isn't enough, since systems use them again.
+- **Fix:** one folder for each document, with a `QLockFile` held for as long as it is open. Set
+  `setStaleLockTime(0)`: otherwise Qt takes a lock of more than 30 seconds for abandoned. It still
+  notices when the process is gone.
+- Write the new copy beside the old one, and only then a small file that names it. A crash in between
+  leaves the old one.
+- Keep what the document needs from its original file, too. Another program may have replaced it by the
+  time of the crash.
+- **Test:** the test starts itself again as a second process and ends it with `QProcess::kill()`.
+- **Code:** `src/ui/recovery_folder.cc`, `tests/ui/recovery_test.cc`
+
+### Names with accents on macOS
+
+- **Seen:** a test that gives the name `projekt é.3mf` to another process gets a different name back,
+  only on macOS. Both look the same, and both open the file.
+- **Cause:** `QProcess` and `QFile::encodeName` write "é" as "e" with a separate accent there. Finder
+  often does so too. Comparing such texts fails.
+- **Fix:** compare files with `std::filesystem::equivalent`, not by name. Where text has to be
+  compared, use `QString::normalized(QString::NormalizationForm_C)` on both first.
+- **Code:** `tests/ui/recovery_test.cc`
+
+### OBJ materials with a space in the name
+
+- **Seen:** an OBJ file loses its colors if its MTL file is called something like `two boxes.mtl`.
+- **Cause:** tinyobjloader divides the `mtllib` line at spaces, and asks for each word as a file.
+  Programs that write such files, Blender among them, mean the whole line.
+- **Fix:** in our `MaterialReader`, put the words together again and try those names too.
+- **Code:** `plugins/obj/obj_plugin.cc`, `tests/plugins/export_test.cc`
 
 ### Archives from .NET programs
 

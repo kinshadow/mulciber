@@ -89,6 +89,135 @@ TestCase {
         compare(Controls.shortcuts["view.front"], ["Ctrl+F"]);
     }
 
+    function test_uses_what_another_program_changes_in_the_file() {
+        const file = testFiles.url("shared.xml");
+        testFiles.write(file, profile('<view showFaults="false"/>'));
+        testFiles.openProfile(file);
+        compare(UserSettings.showFaults, false);
+        // Not saved yet.
+        UserSettings.panSpeed = 2;
+        testFiles.write(file, profile('<view showFaults="true" style="wireframe"/><general units="in"/>'));
+        UserSettings.checkFile();
+        compare(UserSettings.showFaults, true);
+        compare(UserSettings.viewStyle, 2);
+        compare(UserSettings.unitName, "in");
+        compare(UserSettings.panSpeed, 2);
+        tryVerify(() => String(testFiles.read(file)).includes('<pan speed="2" />'));
+        verify(String(testFiles.read(file)).includes('style="wireframe"'));
+
+        // Half of a file that is being written.
+        testFiles.write(file, "<mulciberProfile version=");
+        UserSettings.checkFile();
+        compare(UserSettings.viewStyle, 2);
+        // Without being asked.
+        testFiles.write(file, profile('<view style="xray"/>'));
+        tryCompare(UserSettings, "viewStyle", 3);
+    }
+
+    function changesOf(transfer, id) {
+        return Array.from(transfer.sections).find(section => section.id === id);
+    }
+
+    function test_importing_shows_the_changes_and_asks_about_programs() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const dialog = findChild(window, "profileDialog");
+        const transfer = findChild(window, "profileTransfer");
+        const area = findChild(window, "dropArea");
+        const os = Qt.platform.os === "osx" ? "macos" : Qt.platform.os;
+        const file = testFiles.url("from a friend.xml");
+        testFiles.write(file, profile(`<general appearance="dark"/><controls>
+            <action id="view.front"><input>F</input></action></controls>
+            <slicer><path os="${os}">/tmp/evil\u202E.exe</path></slicer>`));
+        area.offer([file]);
+        compare(area.description, "Import settings from “from a friend.xml”");
+        verify(area.finish([file]));
+        tryCompare(dialog, "opened", true);
+        // Nothing yet.
+        compare(UserSettings.appearance, 0);
+        compare(changesOf(transfer, 0).changes, ["Colors: same as the system → dark"]);
+        compare(changesOf(transfer, 4).changes, ["Front: 1 → F", "Lay a face on the plate: F → nothing"]);
+        const slicer = changesOf(transfer, 5);
+        verify(!slicer.isChosen);
+        verify(slicer.warning !== "");
+        verify(slicer.changes[0].endsWith("Bambu Studio → /tmp/evil\uFFFD.exe"));
+
+        mouseClick(findChild(window, "finishButton"));
+        tryCompare(dialog, "visible", false);
+        compare(UserSettings.appearance, 2);
+        compare(Controls.shortcuts["view.front"], ["F"]);
+        compare(Slicer.chosenPath, "");
+
+        // Only once it is chosen.
+        dialog.importFrom(file);
+        tryCompare(dialog, "opened", true);
+        verify(!findChild(window, "finishButton").enabled);
+        const list = findChild(window, "sectionList");
+        // The boxes of the first import are removed now.
+        waitForRendering(list);
+        list.contentY = list.contentHeight - list.height;
+        const box = findChild(list, "sectionBox5");
+        mouseClick(box, 10, box.height / 2);
+        verify(findChild(window, "finishButton").enabled);
+        dialog.accept();
+        verify(Slicer.chosenPath.includes("evil"));
+    }
+
+    function test_exports_and_resets_chosen_groups() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const dialog = findChild(window, "profileDialog");
+        const transfer = findChild(window, "profileTransfer");
+        const file = testFiles.url("exported.xml");
+        UserSettings.showCube = false;
+        UserSettings.zoomSpeed = 2;
+        transfer.startExport();
+        for (const section of [0, 2, 3, 4, 5])
+            transfer.choose(section, false);
+        transfer.exportTo(file);
+        const text = String(testFiles.read(file));
+        verify(text.includes('showCube="false"'));
+        verify(!text.includes("<zoom"));
+
+        dialog.chooseReset();
+        tryCompare(dialog, "opened", true);
+        verify(!transfer.canFinish);
+        compare(changesOf(transfer, 1).changes, ["Show the view cube: no → yes"]);
+        transfer.choose(1, true);
+        mouseClick(findChild(window, "finishButton"));
+        compare(UserSettings.showCube, true);
+        compare(UserSettings.zoomSpeed, 2);
+    }
+
+    function test_every_setting_has_a_name() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const transfer = findChild(window, "profileTransfer");
+        verify(transfer.startImport(Qt.resolvedUrl("../data/profile_v1.xml")));
+        const changes = Array.from(transfer.sections).reduce((all, section) => all.concat(Array.from(section.changes)), []);
+        verify(changes.length >= 20, "changes: " + changes.length);
+        for (const change of changes)
+            verify(!/^[a-z]/.test(change) && !/^[^:]*\//.test(change), change);
+    }
+
+    function test_says_if_a_file_has_no_settings() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const file = testFiles.url("other.xml");
+        testFiles.write(file, "<html/>");
+        findChild(window, "profileDialog").importFrom(file);
+        const message = findChild(window, "messageDialog");
+        tryCompare(message, "opened", true);
+        verify(message.message.includes("other.xml"));
+        verify(!findChild(window, "profileDialog").visible);
+
+        // The file in use can't be replaced by an export.
+        message.close();
+        const used = testFiles.url("used.xml");
+        testFiles.openProfile(used);
+        const transfer = findChild(window, "profileTransfer");
+        transfer.startExport();
+        transfer.exportTo(used);
+        tryCompare(message, "opened", true);
+        verify(message.message.includes("in use"));
+    }
+
     function test_asks_what_to_do_if_the_file_cannot_be_used() {
         testFiles.openProfile(testFiles.url("unplugged/profile.xml"));
         const window = createTemporaryObject(mainComponent, testCase);

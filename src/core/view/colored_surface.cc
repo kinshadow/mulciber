@@ -1,9 +1,11 @@
 #include "core/view/colored_surface.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -156,17 +158,19 @@ class SurfaceBuilder {
   std::vector<std::uint32_t> next_;   // For each copy, another of the same vertex.
 };
 
-}  // namespace
+const Color& ColorOf(const Piece& piece, std::span<const Color> filaments, const Color& base) {
+  return piece.state > 0 && piece.state <= filaments.size() ? filaments[piece.state - 1] : base;
+}
 
-ColoredSurface MakeColoredSurface(const Mesh& mesh, const SurfaceColors& colors,
-                                  std::span<const Color> filaments, const Color& base) {
-  SurfaceBuilder builder(mesh);
+// Calls `add_triangle` with the number of a triangle and the colors of its corners, or
+// `add_pieces` with the number and the pieces if painting divides it.
+template <typename AddTriangle, typename AddPieces>
+void ForEachTriangle(const Mesh& mesh, const SurfaceColors& colors, const Color& base,
+                     std::span<const Color> filaments, const AddTriangle& add_triangle,
+                     const AddPieces& add_pieces) {
   auto corners = colors.corners.begin();
   auto painted = colors.painted.begin();
   std::vector<Piece> pieces;
-  const auto color_of = [&](std::size_t state) {
-    return state > 0 && state <= filaments.size() ? filaments[state - 1] : base;
-  };
   for (std::size_t i = 0; i < mesh.triangles().size(); ++i) {
     const Triangle& triangle = mesh.triangles()[i];
     std::array<Color, 3> triangle_colors = {base, base, base};
@@ -182,19 +186,61 @@ ColoredSurface MakeColoredSurface(const Mesh& mesh, const SurfaceColors& colors,
       pieces.clear();
       if (PaintReader(text).Read(positions, pieces)) {
         if (pieces.size() > 1) {
-          for (const Piece& piece : pieces) {
-            builder.Add(piece.corners, color_of(piece.state));
-          }
+          add_pieces(i, pieces);
           continue;
         }
         if (pieces.front().state > 0) {
-          triangle_colors.fill(color_of(pieces.front().state));
+          triangle_colors.fill(ColorOf(pieces.front(), filaments, base));
         }
       }
     }
-    builder.Add(triangle, triangle_colors);
+    add_triangle(i, triangle_colors);
   }
+}
+
+double AreaOf(const Corners& corners) {
+  const Vec3d a = ToDouble(corners[0]);
+  return Length(Cross(ToDouble(corners[1]) - a, ToDouble(corners[2]) - a)) / 2;
+}
+
+}  // namespace
+
+ColoredSurface MakeColoredSurface(const Mesh& mesh, const SurfaceColors& colors,
+                                  std::span<const Color> filaments, const Color& base) {
+  SurfaceBuilder builder(mesh);
+  ForEachTriangle(
+      mesh, colors, base, filaments,
+      [&](std::size_t i, const std::array<Color, 3>& triangle_colors) {
+        builder.Add(mesh.triangles()[i], triangle_colors);
+      },
+      [&](std::size_t /*triangle*/, const std::vector<Piece>& pieces) {
+        for (const Piece& piece : pieces) {
+          builder.Add(piece.corners, ColorOf(piece, filaments, base));
+        }
+      });
   return builder.Finish();
+}
+
+CornerColors MakeCornerColors(const Mesh& mesh, const SurfaceColors& colors,
+                              std::span<const Color> filaments, const Color& base) {
+  CornerColors result;
+  result.triangles.resize(mesh.triangles().size());
+  ForEachTriangle(
+      mesh, colors, base, filaments,
+      [&](std::size_t i, const std::array<Color, 3>& triangle_colors) {
+        result.triangles[i] = triangle_colors;
+      },
+      [&](std::size_t i, const std::vector<Piece>& pieces) {
+        std::map<std::size_t, double> areas;
+        for (const Piece& piece : pieces) {
+          areas[piece.state] += AreaOf(piece.corners);
+        }
+        const auto largest =
+            std::ranges::max_element(areas, {}, [](const auto& entry) { return entry.second; });
+        result.triangles[i].fill(ColorOf({{}, largest->first}, filaments, base));
+        result.is_approximate = result.is_approximate || areas.size() > 1;
+      });
+  return result;
 }
 
 }  // namespace mulciber

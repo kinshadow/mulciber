@@ -45,11 +45,18 @@ unknown.
 - **Done:** grouping, ungrouping and separating, and the object list with renaming, hiding, locking,
   reordering and isolating (SE2, SE4, SE5, VI12). A grouped project opened in Bambu Studio
   without an error, as one object.
-- **Done:** adding files to an open document, by dropping them or from the menu (DO12 to DO14). Dropping
-  a user profile has to wait until profiles can be imported (DO15, CF13).
+- **Done:** adding files to an open document, by dropping them or from the menu (DO12 to DO14).
 - **Done:** the Controls page: every action with its keys, clicks, drags and gestures, which can be
   searched, changed and reset (CT1 to CT8, CT10). Menus and tooltips show them.
-- **Next:** recovery after a crash, and noticing changes to an open file (DO4, DO6).
+- **Done:** recovering unsaved work after a crash, and asking when another program changes the open file
+  (DO4, DO6).
+- **Done:** exporting everything or the selection to STL and OBJ, and opening the project in Bambu Studio
+  or another program (IO5 without PLY and glTF, IO7).
+- **Done:** the view cube (VI11).
+- **Done:** exporting, importing and resetting all settings or groups of them, also by dropping a file,
+  and noticing changes to the settings file (CF10, CF12, CF13, DO15 for profiles).
+- **Next:** the installer. Every Windows release has both the `.exe` installer and the portable `.zip`
+  (IN1, IN8).
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.

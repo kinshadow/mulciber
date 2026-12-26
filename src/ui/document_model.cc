@@ -3,6 +3,8 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QFuture>
+#include <QGuiApplication>
+#include <QLocale>
 #include <QLoggingCategory>
 #include <QPromise>
 #include <QThreadPool>
@@ -32,6 +34,27 @@ Q_LOGGING_CATEGORY(lcDocument, "mulciber.document")
 PluginListPtr& SharedPlugins() {
   static PluginListPtr plugins = std::make_shared<const PluginList>();
   return plugins;
+}
+
+struct RecoveryPlace {
+  std::filesystem::path folder;  // Empty if there are no recovery copies.
+  std::chrono::milliseconds delay{0};
+};
+
+RecoveryPlace& SharedRecovery() {
+  static RecoveryPlace place;
+  return place;
+}
+
+// One after the other, since a file that is being read for a recovery copy can't be replaced on
+// Windows. The app waits for it when it quits.
+QThreadPool& SavingThread() {
+  static QThreadPool* const pool = [] {
+    auto* const result = new QThreadPool(QCoreApplication::instance());
+    result->setMaxThreadCount(1);
+    return result;
+  }();
+  return *pool;
 }
 
 QString ToQString(const std::optional<std::string_view>& text) {
@@ -240,6 +263,10 @@ std::variant<LoadedProject, ImportedFile, LoadError> ReadFile(const std::filesys
 
 void DocumentModel::UsePlugins(PluginListPtr plugins) { SharedPlugins() = std::move(plugins); }
 
+void DocumentModel::UseRecovery(std::filesystem::path folder, std::chrono::milliseconds delay) {
+  SharedRecovery() = {std::move(folder), delay};
+}
+
 DocumentModel::DocumentModel(QObject* parent)
     : QObject(parent), plugins_(SharedPlugins()), saved_scene_(scene()) {
   constexpr int kProgressIntervalMs = 100;
@@ -256,12 +283,37 @@ DocumentModel::DocumentModel(QObject* parent)
   };
   limit_undo();
   connect(&UserSettings::Instance(), &UserSettings::undoMemoryChanged, this, limit_undo);
+
+  recovery_delay_ = SharedRecovery().delay;
+  recovery_timer_.setSingleShot(true);
+  connect(&recovery_timer_, &QTimer::timeout, this, &DocumentModel::WriteRecovery);
+  connect(this, &DocumentModel::changed, this, &DocumentModel::ScheduleRecovery);
+
+  constexpr std::chrono::seconds kFileInterval{2};
+  file_timer_.setInterval(kFileInterval);
+  connect(&file_timer_, &QTimer::timeout, this, &DocumentModel::checkFile);
+  if (const auto* const app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+    const auto follow = [this](Qt::ApplicationState state) {
+      if (state == Qt::ApplicationActive) {
+        checkFile();
+        file_timer_.start();
+      } else {
+        file_timer_.stop();
+      }
+    };
+    connect(app, &QGuiApplication::applicationStateChanged, this, follow);
+    follow(QGuiApplication::applicationState());
+  }
 }
 
 DocumentModel::~DocumentModel() {
   // The thread that loads doesn't use this object, but should stop soon.
   if (progress_) {
     progress_->canceled = true;
+  }
+  // The user has saved, or didn't want to.
+  if (recovery_) {
+    recovery_->Remove();
   }
 }
 
@@ -452,6 +504,7 @@ void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult 
   const QString notice = NoticeFor(project);
   source_path_.clear();
   stamp_ = project.stamp;
+  base_ = {path, project.stamp};
   index_ = project.is_own_project ? nullptr : project.index;
   Show(std::move(project.scene), path);
   is_opened_ = true;
@@ -485,6 +538,7 @@ void DocumentModel::FinishImporting(double millimeters_per_unit) {
   }
   source_path_ = imported_path_;
   stamp_.reset();
+  base_ = {};
   index_.reset();
   Show(PlaceImported(file, millimeters_per_unit), {});
   is_opened_ = true;
@@ -498,6 +552,9 @@ void DocumentModel::Show(Scene scene, const std::filesystem::path& path) {
   }
   path_ = path;
   saved_scene_ = document_.scene();
+  is_unsaved_ = false;
+  ++state_number_;
+  UseStamp(stamp_);
   SceneChanged();
 }
 
@@ -554,6 +611,7 @@ void DocumentModel::clear() {
   imported_.reset();
   source_path_.clear();
   stamp_.reset();
+  base_ = {};
   index_.reset();
   Show({}, {});
 }
@@ -562,9 +620,12 @@ void DocumentModel::save() {
   if (path_.empty() || !saving_name_.isEmpty()) {
     return;
   }
-  if (FileStamp::Of(path_) != stamp_) {
-    emit saveFailed(Describe(SaveError::kOriginalChanged, fileName()));
-  } else if (hasChanges()) {
+  // If it is gone, nothing can be lost by writing it.
+  const auto now = FileStamp::Of(path_);
+  if (now && now != stamp_) {
+    found_stamp_ = now;
+    emit saveConflict();
+  } else if (hasChanges() || !now) {
     StartSaving(path_);
   } else {
     emit saved();
@@ -592,9 +653,17 @@ void DocumentModel::StartSaving(const std::filesystem::path& path) {
     emit saveFailed(tr("There are no objects to save."));
     return;
   }
-  if (hasChanges()) {
+  const bool has_base = FindBase();
+  if (hasChanges() || !has_base) {
     QStringList notes;
-    for (const SaveNote& note : NotesFor(*scene(), *saved_scene_, index_.get())) {
+    if (!has_base) {
+      notes.append(
+          tr("Another program changed or removed “%1”, so what only that file had can't be "
+             "kept: print settings, filaments and everything else from Bambu Studio.")
+              .arg(fileName()));
+    }
+    for (const SaveNote& note :
+         NotesFor(*scene(), *saved_scene_, has_base ? index_.get() : nullptr)) {
       notes.append(Describe(note));
     }
     if (!notes.isEmpty()) {
@@ -613,6 +682,243 @@ void DocumentModel::continueSaving(bool save) {
   }
 }
 
+bool DocumentModel::FindBase() {
+  if (!index_ || FileStamp::Of(base_.path) == base_.stamp) {
+    return true;
+  }
+  const auto stamp = recovery_ && recovery_index_ ? FileStamp::Of(recovery_->copy()) : std::nullopt;
+  if (!stamp) {
+    return false;
+  }
+  base_ = {recovery_->copy(), *stamp};
+  index_ = recovery_index_;
+  return true;
+}
+
+void DocumentModel::keepVersion() {
+  known_stamp_ = found_stamp_;
+  if (was_changed_outside_) {
+    was_changed_outside_ = false;
+    emit outsideChangeFound();
+  }
+}
+
+void DocumentModel::replaceFile() {
+  if (path_.empty() || !saving_name_.isEmpty()) {
+    return;
+  }
+  UseStamp(FileStamp::Of(path_));
+  is_unsaved_ = true;
+  emit changed();
+  StartSaving(path_);
+}
+
+void DocumentModel::UseStamp(const std::optional<FileStamp>& found) {
+  found_stamp_ = found;
+  keepVersion();
+}
+
+void DocumentModel::checkFile() {
+  if (path_.empty() || is_checking_file_ || !saving_name_.isEmpty()) {
+    return;
+  }
+  is_checking_file_ = true;
+  // A drive that is far away or asleep may take long to answer.
+  auto promise = std::make_shared<QPromise<std::optional<FileStamp>>>();
+  promise->future().then(
+      this, [this, path = path_, stamp = stamp_](const std::optional<FileStamp>& now) {
+        is_checking_file_ = false;
+        if (path != path_ || stamp != stamp_ || !saving_name_.isEmpty()) {
+          return;
+        }
+        // The other program may still be writing, so it has to be the same twice.
+        const bool is_settled = now == found_stamp_;
+        found_stamp_ = now;
+        if (now && now == stamp_) {
+          keepVersion();
+        } else if (now && is_settled && now != known_stamp_ && !was_changed_outside_) {
+          was_changed_outside_ = true;
+          emit outsideChangeFound();
+        }
+      });
+  promise->start();
+  QThreadPool::globalInstance()->start([promise, path = path_] {
+    promise->addResult(FileStamp::Of(path));
+    promise->finish();
+  });
+}
+
+QVariantList DocumentModel::findRecoverable() {
+  recoverable_ = SharedRecovery().folder.empty()
+                     ? std::vector<std::unique_ptr<RecoveryFolder>>()
+                     : RecoveryFolder::FindLeft(SharedRecovery().folder);
+  QVariantList result;
+  for (const auto& folder : recoverable_) {
+    const RecoverySource& source = folder->source();
+    const std::filesystem::path& named = source.path.empty() ? source.source_path : source.path;
+    result.append(
+        QVariantMap{{"id", folder->name()},
+                    {"name", named.empty() ? tr("Untitled") : ToQString(named.filename())},
+                    {"time", QLocale().toString(folder->TimeOfCopy(), QLocale::ShortFormat)}});
+  }
+  return result;
+}
+
+void DocumentModel::deleteRecoverable(const QString& id) {
+  std::erase_if(recoverable_, [&id](const std::unique_ptr<RecoveryFolder>& folder) {
+    if (folder->name() != id) {
+      return false;
+    }
+    folder->Remove();
+    return true;
+  });
+}
+
+void DocumentModel::recover(const QString& id) {
+  const auto found = std::ranges::find(recoverable_, id, &RecoveryFolder::name);
+  if (found == recoverable_.end() || !saving_name_.isEmpty()) {
+    return;
+  }
+  const std::shared_ptr<std::unique_ptr<RecoveryFolder>> folder =
+      std::make_shared<std::unique_ptr<RecoveryFolder>>(std::move(*found));
+  recoverable_.erase(found);
+  cancelOpening();
+  imported_.reset();
+  opening_timer_.invalidate();
+  const std::filesystem::path& path = (*folder)->source().path;
+  Read((*folder)->copy(), path.empty() ? tr("Untitled") : ToQString(path.filename()),
+       [this, folder](OpenResult result) {
+         FinishRecovering(std::move(*folder), std::move(result));
+       });
+}
+
+void DocumentModel::FinishRecovering(std::unique_ptr<RecoveryFolder> folder, OpenResult result) {
+  auto* const project = std::get_if<LoadedProject>(&result);
+  if (project == nullptr) {
+    const auto* const error = std::get_if<LoadError>(&result);
+    emit openFailed(Describe(error != nullptr ? *error : LoadError{}, tr("the recovery copy")));
+    return;
+  }
+  const RecoverySource source = folder->source();
+  source_path_ = source.source_path;
+  stamp_ = source.stamp;
+  Show(std::move(project->scene), source.path);
+  // From here on, this is the document that has the copy.
+  if (recovery_) {
+    recovery_->Remove();
+  }
+  recovery_ = std::move(folder);
+  base_ = {recovery_->copy(), project->stamp};
+  index_ = project->is_own_project ? nullptr : project->index;
+  recovery_index_ = index_;
+  recovery_scene_ = scene();
+  is_unsaved_ = true;
+  is_opened_ = true;
+  emit changed();
+  emit opened(tr("This is your unsaved work from before Mulciber stopped. Save it to keep it."));
+  checkFile();
+}
+
+void DocumentModel::ScheduleRecovery() {
+  if (SharedRecovery().folder.empty()) {
+    return;
+  }
+  if (!hasChanges()) {
+    recovery_timer_.stop();
+    if (recovery_) {
+      recovery_->Clear(base_.path);
+    }
+    recovery_scene_.reset();
+    recovery_index_.reset();
+    recovery_delay_ = SharedRecovery().delay;
+  } else if (scene() != recovery_scene_ && !recovery_timer_.isActive() && !is_writing_recovery_) {
+    recovery_timer_.start(recovery_delay_);
+  }
+}
+
+void DocumentModel::WriteRecovery() {
+  if (!hasChanges() || is_writing_recovery_ || scene()->objects.empty()) {
+    return;
+  }
+  if (!recovery_) {
+    recovery_ = RecoveryFolder::Create(SharedRecovery().folder);
+  }
+  is_writing_recovery_ = true;
+  const std::filesystem::path file =
+      recovery_ ? recovery_->NextFile(base_.path) : std::filesystem::path();
+  // Where the rest of the file may be. If another program changed it, the last copy has that.
+  std::vector<std::pair<ProjectIndexPtr, Base>> bases;
+  if (index_) {
+    bases.emplace_back(index_, base_);
+  }
+  if (recovery_ && recovery_index_) {
+    if (const auto stamp = FileStamp::Of(recovery_->copy())) {
+      bases.emplace_back(recovery_index_, Base{recovery_->copy(), *stamp});
+    }
+  }
+  using Result = std::pair<SaveResult, std::chrono::milliseconds>;
+  auto promise = std::make_shared<QPromise<Result>>();
+  promise->future().then(
+      this, [this, file, scene = scene(), state = state_number_](const Result& result) {
+        FinishRecovery(file, scene, state, result.first, result.second);
+      });
+  promise->start();
+  SavingThread().start([promise, file, scene = scene(), bases = std::move(bases),
+                        version = QCoreApplication::applicationVersion().toStdString()] {
+    const auto start = std::chrono::steady_clock::now();
+    SaveResult result{SaveError::kCannotWrite, std::nullopt, nullptr};
+    if (!file.empty()) {
+      result.error = SaveError::kOriginalChanged;
+      for (const auto& [index, base] : bases) {
+        auto updated = UpdateProject(*scene, *index, base.path, base.stamp, file);
+        const auto* const error = std::get_if<SaveError>(&updated);
+        result.error = error != nullptr ? std::optional(*error) : std::nullopt;
+        if (error == nullptr) {
+          result.index = std::get<ProjectIndexPtr>(std::move(updated));
+        }
+        if (result.error != SaveError::kOriginalChanged) {
+          break;
+        }
+      }
+      if (result.error == SaveError::kOriginalChanged) {
+        // Better without the print settings than not at all.
+        result.error = WriteProject(*scene, file, version);
+      }
+    }
+    const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - start);
+    promise->addResult(Result(std::move(result), duration));
+    promise->finish();
+  });
+}
+
+void DocumentModel::FinishRecovery(const std::filesystem::path& file, const ScenePtr& scene,
+                                   int state, const SaveResult& result,
+                                   std::chrono::milliseconds duration) {
+  is_writing_recovery_ = false;
+  // Large projects take longer, and should keep the computer busy only a small part of the time.
+  constexpr std::chrono::milliseconds kLongest = std::chrono::seconds(90);
+  recovery_delay_ = std::min(kLongest, std::max(SharedRecovery().delay * 2, duration * 20));
+  // Another file may have been opened since, or everything saved.
+  const bool is_wanted = hasChanges() && state == state_number_;
+  if (!is_wanted) {
+    std::error_code ignored;
+    std::filesystem::remove(file, ignored);
+  } else if (!result.error && recovery_ &&
+             recovery_->SetCopy(file, {path_, stamp_, source_path_}, base_.path)) {
+    recovery_scene_ = scene;
+    recovery_index_ = result.index;
+    has_recovery_failed_ = false;
+    qCInfo(lcDocument) << "wrote a recovery copy in" << duration.count() << "ms";
+  } else if (!has_recovery_failed_) {
+    has_recovery_failed_ = true;
+    qCWarning(lcDocument) << "can't write a recovery copy, error"
+                          << (result.error ? static_cast<int>(*result.error) : -1);
+    emit recoveryFailed();
+  }
+  ScheduleRecovery();
+}
+
 void DocumentModel::SaveNow(const std::filesystem::path& path) {
   saving_name_ = ToQString(path.filename());
   emit savingNameChanged();
@@ -622,27 +928,27 @@ void DocumentModel::SaveNow(const std::filesystem::path& path) {
     FinishSaving(path, scene, result);
   });
   promise->start();
-  QThreadPool::globalInstance()->start(
-      [promise, path, scene = scene(), index = index_, has_changes = hasChanges(), original = path_,
-       stamp = stamp_.value_or(FileStamp{}),
-       version = QCoreApplication::applicationVersion().toStdString()] {
-        SaveResult result{std::nullopt, std::nullopt, index};
-        if (!index) {
-          result.error = WriteProject(*scene, path, version);
-        } else if (!has_changes) {
-          result.error = CopyProject(original, stamp, path);
-        } else {
-          auto updated = UpdateProject(*scene, *index, original, stamp, path);
-          if (const auto* error = std::get_if<SaveError>(&updated)) {
-            result.error = *error;
-          } else {
-            result.index = std::get<ProjectIndexPtr>(std::move(updated));
-          }
-        }
-        result.stamp = FileStamp::Of(path);
-        promise->addResult(std::move(result));
-        promise->finish();
-      });
+  const ProjectIndexPtr index = FindBase() ? index_ : nullptr;
+  SavingThread().start([promise, path, scene = scene(), index, has_changes = hasChanges(),
+                        original = base_.path, stamp = base_.stamp,
+                        version = QCoreApplication::applicationVersion().toStdString()] {
+    SaveResult result{std::nullopt, std::nullopt, index};
+    if (!index) {
+      result.error = WriteProject(*scene, path, version);
+    } else if (!has_changes) {
+      result.error = CopyProject(original, stamp, path);
+    } else {
+      auto updated = UpdateProject(*scene, *index, original, stamp, path);
+      if (const auto* error = std::get_if<SaveError>(&updated)) {
+        result.error = *error;
+      } else {
+        result.index = std::get<ProjectIndexPtr>(std::move(updated));
+      }
+    }
+    result.stamp = FileStamp::Of(path);
+    promise->addResult(std::move(result));
+    promise->finish();
+  });
 }
 
 void DocumentModel::FinishSaving(const std::filesystem::path& path, const ScenePtr& scene,
@@ -658,8 +964,12 @@ void DocumentModel::FinishSaving(const std::filesystem::path& path, const SceneP
   }
   path_ = path;
   stamp_ = result.stamp;
+  base_ = {path, stamp_.value_or(FileStamp{})};
   index_ = result.index;
   saved_scene_ = scene;
+  is_unsaved_ = false;
+  ++state_number_;
+  UseStamp(stamp_);
   emit changed();
   emit saved();
 }
@@ -926,7 +1236,7 @@ bool DocumentModel::hasChanges() const {
     compared_ = {scene(), saved_scene_};
     are_same_ = SameWhenSaved(*scene(), *saved_scene_);
   }
-  return !are_same_;
+  return is_unsaved_ || !are_same_;
 }
 
 void DocumentModel::groupSelection() {

@@ -19,6 +19,9 @@ inline constexpr std::string_view kOpen = "file.open";
 inline constexpr std::string_view kAddFiles = "file.add";
 inline constexpr std::string_view kSave = "file.save";
 inline constexpr std::string_view kSaveAs = "file.save_as";
+inline constexpr std::string_view kExport = "file.export";
+inline constexpr std::string_view kExportSelection = "file.export_selection";
+inline constexpr std::string_view kOpenInSlicer = "file.open_in_slicer";
 inline constexpr std::string_view kQuit = "file.quit";
 inline constexpr std::string_view kUndo = "edit.undo";
 inline constexpr std::string_view kRedo = "edit.redo";
@@ -54,6 +57,7 @@ inline constexpr std::string_view kShaded = "view.shaded";
 inline constexpr std::string_view kEdges = "view.edges";
 inline constexpr std::string_view kWireframe = "view.wireframe";
 inline constexpr std::string_view kXray = "view.xray";
+inline constexpr std::string_view kShowCube = "view.show_cube";
 inline constexpr std::string_view kShowFaults = "view.show_faults";
 
 inline constexpr std::string_view kSelect = "select.click";

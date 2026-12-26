@@ -127,9 +127,33 @@ static int32_t probe(const MulciberProbe* file) {
   return file->head_length >= 4 && memcmp(file->head, "bad ", 4) == 0 ? 100 : 0;
 }
 
+/* What to do is the name of the first object. */
+static MulciberStatus export_file(MulciberJob* job, MulciberString extension) {
+  const MulciberString name = host->object_name(job, 0);
+  (void)extension;
+  host->write_file(job, "half", 4);
+  if (name.length == 5 && memcmp(name.data, "crash", 5) == 0) {
+    abort();
+  }
+  if (name.length == 4 && memcmp(name.data, "fail", 4) == 0) {
+    host->set_error(job, text("no luck"));
+    return MULCIBER_FAILED;
+  }
+  if (name.length == 9 && memcmp(name.data, "companion", 9) == 0) {
+    host->write_companion(job, text("txt"), "surprise", 8);
+  }
+  if (name.length == 4 && memcmp(name.data, "wait", 4) == 0) {
+    while (!host->report_progress(job, 0.5)) {
+    }
+    return MULCIBER_CANCELED;
+  }
+  return MULCIBER_OK;
+}
+
+static const MulciberExporter exporter = {sizeof(MulciberExporter), export_file};
 static const MulciberImporter importer = {sizeof(MulciberImporter), probe, import_file};
 static const MulciberPlugin plugin = {sizeof(MulciberPlugin), MULCIBER_INTERFACE_MAJOR,
-                                      MULCIBER_INTERFACE_MINOR, &importer};
+                                      MULCIBER_INTERFACE_MINOR, &importer, &exporter};
 
 const MulciberPlugin* mulciber_plugin_init(const MulciberHost* plugin_host) {
   host = plugin_host;
