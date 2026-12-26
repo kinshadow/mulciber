@@ -92,7 +92,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/AddDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/NumberField.qml ui/PrimitivePanel.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/app_log.cc

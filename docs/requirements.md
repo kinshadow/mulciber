@@ -7,7 +7,7 @@ first due; see [`roadmap.md`](roadmap.md).
 Numbers are never reused. Refer to them in reviews, commits and tests.
 
 - [Portability](#portability): P, U, G, F
-- [Features](#features): DO, VI, SE, TR, CT, PR, BO, ME, RE, AE, AR, MO, CO, IO, BA, PL,
+- [Features](#features): DO, VI, PV, SE, TR, DT, CT, PR, BO, ME, RE, AE, AR, MO, CO, IO, BA, PL,
   GA, BK, CF, IN, UP
 - [Quality](#quality): PE, RO, SC, LI
 
@@ -81,9 +81,9 @@ These come from the project template. Changes from it:
 | DO9 | Must accept dropped files of every type that the installed plugins can import, and 3MF. Everything that dropping does must also be possible from the menu (U6). | M1 | UI test |
 | DO10 | While files are dragged over the window, must highlight where they can be dropped and say what will happen, such as "Add to Plate 1". Must show that a type isn't supported before the drop where the system allows, and after it otherwise. | M1 | UI test; release checklist |
 | DO11 | When nothing is open, the window must invite the user to drop a file, beside the Open button. | M1 | UI test |
-| DO12 | A model other than 3MF that is dropped on an open document must be added to it as one undo step, on the plate under the pointer. | M2 | UI test |
-| DO13 | When a 3MF file is dropped on an open document, must ask whether to open it as a project or to add its objects to this one. | M2 | UI test |
-| DO14 | Must accept several files at once, arrange them without overlap, add them as one undo step, and list any that failed together at the end. One failure must not stop the others. | M2 | Tests |
+| DO12 | A model other than 3MF that is dropped on an open document must be added to it as one undo step, on the plate under the pointer, if the user chooses that (DO13). | M2 | UI test |
+| DO13 | When a model is dropped on an open document, must ask whether to open it in place of that, as the project or as a new one, or to add its objects. | M2 | UI test |
+| DO14 | Must accept several files at once, arrange them without overlap, keep the objects of each file as they are to each other, add them as one undo step, and list any that failed together at the end. One failure must not stop the others. | M2 | Tests |
 | DO15 | A dropped plugin or user profile must start the usual installation or import, with its warnings (PL7, CF13). It must never take effect from the drop alone. | M2; M3 for plugins | UI test |
 | DO16 | Should accept a dropped folder, and import the supported files directly inside it, asking first if there are more than 20. | M3 | Tests |
 
@@ -96,7 +96,7 @@ These come from the project template. Changes from it:
 | VI3 | Must draw shaded, shaded with edges, wireframe, and X-ray. | M1 | Image comparison |
 | VI4 | Must show a movable section plane with the cut filled in. | M3 | Image comparison |
 | VI5 | Must show the build plate with a grid and size, and mark objects that are outside it. | M1 | Tests |
-| VI6 | Must measure: size of the selection, volume, surface area, distance between two points, and angle between two faces. | M3 | Tests against known shapes |
+| VI6 | Must measure: size of the selection, volume, surface area, distance between two points, and angle between two faces. DT1 adds distances between objects. | M3 | Tests against known shapes |
 | VI7 | Must highlight surfaces steeper than a chosen overhang angle. | M4 | Tests |
 | VI8 | Should highlight walls thinner than a chosen thickness. | M6 | Tests |
 | VI9 | Should include presets for the controls that follow 3D Builder, Bambu Studio and Blender. | M4 | UI test |
@@ -104,6 +104,27 @@ These come from the project template. Changes from it:
 | VI11 | Must show a view cube that shows which way the camera faces. Clicking a face, edge or corner turns to that view, and dragging it orbits. It can be hidden. | M2 | UI test |
 | VI12 | Must isolate the selection: show it alone, then bring back exactly what was visible before. Isolating must not change the document. | M2 | Tests |
 | VI13 | Should offer flat or smooth shading. | M4 | Image comparison |
+
+## Plates and ground
+
+Two ways to look at the same document: **print preview** shows the plates, much like a slicer, and
+**design** shows an endless ground. Details are in [`ui.md`](ui.md#print-preview-and-design). Neither
+slices anything.
+
+| ID | Requirement | Due | Checked by |
+|---|---|---|---|
+| PV1 | Must switch between print preview and design at any time, from the View tab, the menu and a key. Switching must not change the document. | M3 | Tests; UI test |
+| PV2 | Must have a setting for the plate: width, depth and height, rectangular or round, and areas that can't be used. Must come with the sizes of common printers, and keep the user's own by name. | M3 | Tests |
+| PV3 | A new document must use the plate chosen as the default. A Bambu project must show the plate of its own printer. Showing it with another size must not change its print settings, and the app must say so. | M3 | Round-trip test |
+| PV4 | Must have settings for how plates are used: the margin at the edge, the gap between objects, and one plate or as many as needed. Must show how much of each plate is used, and mark what is outside, too high, or in an area that can't be used. | M3 | Tests |
+| PV5 | Must have settings for how plates are shown: grid and its step, size, name and number, outline of the height, and color. Each can be turned off. | M3 | Image comparison |
+| PV6 | Must arrange the selection or everything on the plates, as one undo step. If one plate isn't enough, must add plates and show each at its place, in the same rows and order as Bambu Studio. Must leave locked objects where they are, and name what fits on no plate. | M3 | Tests: no overlap, nothing outside; round-trip test with Bambu Studio |
+| PV7 | Design must show a ground that seems endless: a grid that fades with distance, with no edge, flicker or gaps, whose step follows the zoom or is fixed. | M3 | Image comparison, from close up to 1 km away |
+| PV8 | Design must mark the origin, and label the axes with their letters and with distances in the chosen unit. Labels must stay readable at every zoom, and not cover each other. | M3 | Image comparison, in millimeters and inches |
+| PV9 | Must have settings for the ground: grid, axes, labels and origin on or off, the step, and upright grids along the other axes. The origin may be the corner or the middle of the first plate, or a point that the user places. | M3 | UI test |
+| PV10 | Design must not hold objects to a plate: they may be anywhere, also below the ground. Print preview must then mark those that can't be printed there. | M3 | Tests |
+| PV11 | Positions must be measured from the plate's corner in print preview, and from the origin in design. The app must show which. | M3 | Tests |
+| PV12 | Should snap to the lines of the grid. | M3 | Tests |
 
 ## Selection and organizing
 
@@ -125,10 +146,36 @@ These come from the project template. Changes from it:
 | TR4 | Must snap to a chosen step for distance and angle, and allow turning that off with a held key. | M2 | Tests |
 | TR5 | Must mirror along any axis, with the result still a valid solid. | M2 | Tests |
 | TR6 | Must drop the selection onto the plate, and lay a chosen face on the plate. | M2 | Tests |
-| TR7 | Must copy, paste and duplicate. Should make rows and grids of copies, and align and distribute. | M2; M4 | Tests |
+| TR7 | Must copy, paste and duplicate. Should make rows and grids of copies. Aligning is in DT6. | M2; M4 | Tests |
 | TR8 | Must work in millimeters and show millimeters or inches. | M2 | Tests |
 | TR9 | Must rotate and scale around the middle of the selection, each object's own middle, or a point the user places. | M2 | Tests |
 | TR10 | Must move, rotate and scale along the plate's axes or the object's own, with a visible switch. At first: the plate's axes and the middle of the selection. | M2 | Tests |
+
+## Design tools
+
+Simple tools for exact work on whole objects. They need no sketches with constraints and no feature
+history. Details are in [`ui.md`](ui.md#design-tools).
+
+| ID | Requirement | Due | Checked by |
+|---|---|---|---|
+| DT1 | Must measure between two objects: the shortest distance, with a line where it is, and the distance along each axis. Must also measure between chosen corners, edges, faces, and the middles of round holes, and show the diameter of a round hole. | M3 | Tests against known shapes |
+| DT2 | Must let a measured distance be typed, which moves one of the two objects, and must show which one. | M4 | Tests |
+| DT3 | Must place objects directly against each other: click a face on each, and the first moves and turns until the faces touch. Should allow a gap, a shift, turning on the face, and the same side instead of the opposite one. | M4 | Tests: faces in one plane, exact gap |
+| DT4 | Must put objects side by side along an axis until they touch, by their real shape and not only by the box around it. | M4 | Tests on slanted and round shapes |
+| DT5 | Must align round holes, pins and cylinders by their axis. | M4 | Tests |
+| DT6 | Must align the sides or middles of several objects along an axis, and distribute them with equal gaps. | M4 | Tests |
+| DT7 | While dragging, must snap to corners, edges, faces and middles of other objects, show what it snaps to, and use the same held key as TR4 to turn that off. | M4 | UI test |
+| DT8 | Must make holes for screws, at a clicked place on a face: plain, countersunk or counterbored, for heat-set inserts or for nuts, by metric and inch sizes, with an allowance for printing. | M4 | Tests on size and solidity |
+| DT9 | Must move a flat face of a solid in or out along its direction, with the sides following. | M4 | Tests: volume, stays solid |
+| DT10 | Must make copies in a circle, and mirrored copies about a plane. Rows and grids are in TR7. | M4 | Tests |
+| DT11 | Must allow a work plane on any flat face or at any height and angle. The grid, new primitives and measured positions then follow it. | M4 | UI test |
+| DT12 | Must draw flat outlines on a work plane, of lines, arcs, circles and rectangles with exact sizes, and raise, cut or turn them into a solid. | M6 | Tests |
+| DT13 | Should round or bevel chosen edges by an exact size. | M6 | Tests: stays solid, exact size |
+| DT14 | Should grow or shrink a part by an exact distance, so that parts fit into each other. | M6 | Tests on distance |
+| DT15 | Must check whether parts fit: highlight where two objects overlap, and where they are closer than a chosen gap. | M4 | Tests |
+| DT16 | Should keep measurements in view as dimension lines that follow the objects, and save them in the file without other programs being disturbed. | M6 | Round-trip test |
+| DT17 | Should show the center of mass, and warn if an object would fall over on the plate. | M4 | Tests |
+| DT18 | Should make screw threads, inside and outside, by metric and inch sizes. | M6 | Tests; printed sample |
 
 ## Controls
 
@@ -173,6 +220,16 @@ Details are in [`ui.md`](ui.md#customizing-controls).
 | BO6 | Must carry colors and painting over from both inputs, following [`file-formats.md`](file-formats.md#painting). | M3 | Tests |
 | BO7 | Must split by a plane at any position and angle, keeping either side or both, with the cut closed. Should add pins and matching holes. | M2; M6 | Tests |
 | BO8 | Must run in the background, show progress, and be cancelable without changing the document. | M2 | Tests |
+
+Joining objects that lie directly against each other:
+
+| ID | Requirement | Due | Checked by |
+|---|---|---|---|
+| BO9 | Must join solids whose faces touch, or are within a chosen distance, into one solid, with no gap, thin sheet or wall left between them. | M4 | Property test: one shell, solid, expected volume |
+| BO10 | Where holes through both objects meet at the joined faces, must keep the passage open from one to the other. If the holes differ in size or are not quite in line, must show the step, and offer to line them up first (DT5). | M4 | Tests: passage open, for equal and different holes |
+| BO11 | Must join objects whose surfaces are not closed where their openings meet or nearly meet, into one object with one closed surface. Nothing may be left between them. If other openings remain, or two can't be joined, must say which, and offer to fill or repair them (AR3). | M4 | Tests: one shell, closed, no triangle inside |
+| BO12 | Must show which holes or openings belong together before joining, and allow changing that. Must name those that have no partner. | M4 | UI test |
+| BO13 | Must make openings fit that don't: align their edges by moving corners up to a chosen distance, add corners where one edge has fewer, and add triangles to bridge what is still apart or differs in shape. Must change nothing farther from the opening than that distance, and must show what is moved and added before it is applied. | M4 | Tests: different numbers of corners, a gap, a shift, a round opening on a square one; the rest unchanged |
 
 ## Mesh editing
 

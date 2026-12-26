@@ -841,10 +841,26 @@ Vec3d Viewport::PointAt(const QPointF& position) const {
   return camera_.AtTargetDepth(ray);
 }
 
-Vec3d Viewport::MiddleOnPlate() const {
-  const Ray ray = camera_.RayThrough(0.5, 0.5, AspectRatio());
+Vec3d Viewport::MiddleOnPlate() const { return OnPlateHeight(0.5, 0.5); }
+
+Vec3d Viewport::OnPlateHeight(double x, double y) const {
+  const Ray ray = camera_.RayThrough(x, y, AspectRatio());
   const double distance = ray.direction.z != 0 ? -ray.origin.z / ray.direction.z : -1;
   return distance > 0 ? ray.origin + ray.direction * distance : camera_.target;
+}
+
+QPointF Viewport::spotAt(const QPointF& position) const {
+  Vec3d spot = MiddleOnPlate();
+  if (document_ && contains(position) && width() > 0 && height() > 0) {
+    const Scene& scene = *document_->scene();
+    const Vec3d point = OnPlateHeight(position.x() / width(), position.y() / height());
+    const Vec3d from_corner = point - scene.PlateOrigin(NearestPlate(scene, point));
+    if (from_corner.x >= 0 && from_corner.x <= scene.plate_width_mm && from_corner.y >= 0 &&
+        from_corner.y <= scene.plate_depth_mm) {
+      spot = point;
+    }
+  }
+  return {spot.x, spot.y};
 }
 
 Vec3d Viewport::AnchorAt(const QPointF& position) {

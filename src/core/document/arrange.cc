@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
+#include <limits>
 #include <numbers>
 #include <ranges>
 #include <utility>
@@ -253,6 +255,26 @@ Scene Without(const Scene& scene, const Selection& selection) {
   return result;
 }
 
+namespace {
+
+bool UsesFilaments(const Object& object) {
+  return std::ranges::any_of(object.parts, [](const Part& part) {
+    return part.filament || (part.surface && !part.surface->painted.empty());
+  });
+}
+
+// They go by their number.
+void AddMissingFilaments(Scene& scene, const Scene& source) {
+  if (scene.filaments.size() < source.filaments.size()) {
+    scene.filaments.insert(
+        scene.filaments.end(),
+        source.filaments.begin() + static_cast<std::ptrdiff_t>(scene.filaments.size()),
+        source.filaments.end());
+  }
+}
+
+}  // namespace
+
 Added WithCopies(const Scene& target, const Scene& source, const Selection& selection,
                  const std::function<ObjectId()>& new_id) {
   constexpr double kGapMm = 5;
@@ -283,9 +305,7 @@ Added WithCopies(const Scene& target, const Scene& source, const Selection& sele
     if (copy.instances.empty()) {
       continue;
     }
-    has_filaments = has_filaments || std::ranges::any_of(copy.parts, [](const Part& part) {
-                      return part.filament || (part.surface && !part.surface->painted.empty());
-                    });
+    has_filaments = has_filaments || UsesFilaments(copy);
     copy.id = new_id();
     for (std::size_t i = 0; i < copy.instances.size(); ++i) {
       result.added.insert({copy.id, i});
@@ -295,11 +315,8 @@ Added WithCopies(const Scene& target, const Scene& source, const Selection& sele
   if (places.empty()) {
     return result;
   }
-  if (has_filaments && scene.filaments.size() < source.filaments.size()) {
-    scene.filaments.insert(
-        scene.filaments.end(),
-        source.filaments.begin() + static_cast<std::ptrdiff_t>(scene.filaments.size()),
-        source.filaments.end());
+  if (has_filaments) {
+    AddMissingFilaments(scene, source);
   }
 
   Bounds whole = places.front();
@@ -325,18 +342,24 @@ Added WithCopies(const Scene& target, const Scene& source, const Selection& sele
   return result;
 }
 
-Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target) {
+std::size_t NearestPlate(const Scene& scene, const Vec3d& point) {
   const Vec3d plate_size{scene.plate_width_mm, scene.plate_depth_mm, 0};
   std::size_t plate = 0;
   const auto distance_to = [&](std::size_t index) {
     const Vec3d middle = scene.PlateOrigin(index) + plate_size * 0.5;
-    return std::hypot(middle.x - target.x, middle.y - target.y);
+    return std::hypot(middle.x - point.x, middle.y - point.y);
   };
   for (std::size_t i = 1; i < scene.plates.size(); ++i) {
     if (distance_to(i) < distance_to(plate)) {
       plate = i;
     }
   }
+  return plate;
+}
+
+Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target) {
+  const Vec3d plate_size{scene.plate_width_mm, scene.plate_depth_mm, 0};
+  const std::size_t plate = NearestPlate(scene, target);
 
   // Everything from here on is about the middle of the new thing, from the corner of the plate.
   // Each box is where that can't be.
@@ -398,6 +421,85 @@ Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target
   }
   const Vec3d middle = bounds.center();
   return {plate, Matrix4::Translation(*best - Vec3d{middle.x, middle.y, bounds.minimum.z})};
+}
+
+Added WithModels(const Scene& scene, const std::vector<Model>& models,
+                 const std::function<ObjectId()>& new_id) {
+  constexpr double kGapMm = 5;
+  Added result{scene, {}};
+  for (const Model& model : models) {
+    if (std::ranges::any_of(model.scene.objects, UsesFilaments)) {
+      AddMissingFilaments(result.scene, model.scene);
+    }
+    std::vector<Bounds> boxes;
+    std::optional<Bounds> whole;
+    // What is on the first plate that has something. The other plates are beside that.
+    std::optional<Bounds> first_plate;
+    std::size_t first = model.scene.plates.size();
+    for (const Object& object : model.scene.objects) {
+      for (const Instance& instance : object.instances) {
+        const Bounds& box =
+            boxes.emplace_back(ExactBounds(object, model.scene.WorldTransform(instance)));
+        whole = whole ? whole->MergedWith(box) : box;
+        if (!first_plate || instance.plate < first) {
+          first = instance.plate;
+          first_plate = box;
+        } else if (instance.plate == first) {
+          first_plate = first_plate->MergedWith(box);
+        }
+      }
+    }
+    if (!whole || !first_plate) {
+      continue;
+    }
+    first_plate->minimum.z = whole->minimum.z;
+    const Instance place = FreePlace(result.scene, *first_plate, model.target);
+    Matrix4 move = Matrix4::Translation(result.scene.PlateOrigin(place.plate)) * place.transform;
+    // Something may still be in the way of the other plates.
+    double farthest = -std::numeric_limits<double>::infinity();
+    bool is_free = true;
+    for (const Object& object : result.scene.objects) {
+      for (const Instance& instance : object.instances) {
+        const Bounds other = result.scene.WorldBounds(object, instance);
+        farthest = std::max(farthest, other.maximum.x);
+        is_free = is_free && std::ranges::none_of(boxes, [&](const Bounds& box) {
+                    return Overlap(box.Transformed(move), other);
+                  });
+      }
+    }
+    if (!is_free) {
+      const double left = whole->Transformed(move).minimum.x;
+      move = Matrix4::Translation({farthest + kGapMm - left, 0, 0}) * move;
+    }
+
+    const Scene& target = result.scene;
+    const Vec3d plate_size{target.plate_width_mm, target.plate_depth_mm, 0};
+    std::vector<Object> objects;
+    std::size_t box = 0;
+    for (const Object& object : model.scene.objects) {
+      if (object.instances.empty()) {
+        continue;
+      }
+      Object& added = objects.emplace_back(object);
+      added.id = new_id();
+      for (std::size_t i = 0; i < added.instances.size(); ++i) {
+        Instance& instance = added.instances[i];
+        const Matrix4 world = move * model.scene.WorldTransform(instance);
+        const Vec3d middle = boxes[box++].Transformed(move).center();
+        const std::size_t nearest = NearestPlate(target, middle);
+        const Vec3d on_plate = middle - target.PlateOrigin(nearest);
+        const bool is_on_it = on_plate.x >= 0 && on_plate.x <= plate_size.x && on_plate.y >= 0 &&
+                              on_plate.y <= plate_size.y;
+        instance.plate = is_on_it ? nearest : place.plate;
+        instance.transform = Matrix4::Translation(target.PlateOrigin(instance.plate) * -1) * world;
+        result.added.insert({added.id, i});
+      }
+    }
+    result.scene.objects.insert(result.scene.objects.end(),
+                                std::make_move_iterator(objects.begin()),
+                                std::make_move_iterator(objects.end()));
+  }
+  return result;
 }
 
 }  // namespace mulciber

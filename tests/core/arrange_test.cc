@@ -313,5 +313,110 @@ TEST(FreePlaceTest, IsOnThePlateThatTheUserLooksAt) {
   ExpectNear(PlaceOf(scene, cube, target), target + Vec3d{0, 0, 10});
 }
 
+std::function<ObjectId()> IdsFrom(std::uint64_t first) {
+  return [next = first]() mutable { return ObjectId{next++}; };
+}
+
+// Two cubes of 10 mm, 30 mm apart, somewhere on the plate.
+Scene TwoCubes() {
+  Scene scene;
+  scene.objects = {MakeObject(ObjectId{}, MakeBox({10, 10, 10}), {20, 20, 8}),
+                   MakeObject(ObjectId{}, MakeBox({10, 10, 10}), {50, 20, 8})};
+  return scene;
+}
+
+TEST(WithModelsTest, KeepsTheObjectsOfOneBlockAsTheyAre) {
+  const Scene scene = MakeScene();
+  const Added result = WithModels(scene, {{TwoCubes(), {200, 200, 0}}}, IdsFrom(10));
+  ASSERT_EQ(result.scene.objects.size(), 4U);
+  EXPECT_EQ(result.added, (Selection{{ObjectId{10}, 0}, {ObjectId{11}, 0}}));
+  const Vec3d first = MustBound(result.scene, {{ObjectId{10}, 0}}).center();
+  const Vec3d second = MustBound(result.scene, {{ObjectId{11}, 0}}).center();
+  ExpectNear(second - first, {30, 0, 0});
+  ExpectNear((first + second) * 0.5, {200, 200, 5});
+}
+
+TEST(WithModelsTest, PutsModelsBesideEachOther) {
+  Scene scene;
+  scene.plates = {{}, {}};
+  const Vec3d target = scene.PlateOrigin(1) + Vec3d{60, 60, 0};
+  const Added result = WithModels(
+      scene, {{TwoCubes(), target}, {TwoCubes(), target}, {Scene(), target}}, IdsFrom(1));
+  ASSERT_EQ(result.added.size(), 4U);
+  std::vector<Bounds> all;
+  for (const InstanceId& id : result.added) {
+    const Bounds bounds = MustBound(result.scene, {id});
+    EXPECT_NEAR(bounds.minimum.z, 0, 1e-9);
+    EXPECT_LT(Length(bounds.center() - target), 60);
+    for (const Bounds& other : all) {
+      EXPECT_TRUE(bounds.minimum.x >= other.maximum.x || bounds.maximum.x <= other.minimum.x ||
+                  bounds.minimum.y >= other.maximum.y || bounds.maximum.y <= other.minimum.y);
+    }
+    all.push_back(bounds);
+  }
+  for (const Object& object : result.scene.objects) {
+    EXPECT_EQ(object.instances.at(0).plate, 1U);
+  }
+}
+
+// Two plates, with one cube on the first and two copies of another on the second. One of those is
+// above the other.
+Scene TwoPlates() {
+  Scene scene = TwoCubes();
+  scene.plates = {{}, {}};
+  scene.objects[1].instances = {{1, Matrix4::Translation({50, 20, 8})},
+                                {1, Matrix4::Translation({50, 20, 30})}};
+  return scene;
+}
+
+std::vector<Vec3d> MiddlesOf(const Scene& scene, std::size_t first_object) {
+  std::vector<Vec3d> result;
+  for (std::size_t i = first_object; i < scene.objects.size(); ++i) {
+    for (const Instance& instance : scene.objects[i].instances) {
+      result.push_back(scene.WorldBounds(scene.objects[i], instance).center());
+    }
+  }
+  return result;
+}
+
+TEST(WithModelsTest, KeepsSeveralPlatesAsTheyAreToEachOther) {
+  const Scene model = TwoPlates();
+  const std::vector<Vec3d> before = MiddlesOf(model, 0);
+  const auto expect_same = [&before](const std::vector<Vec3d>& after) {
+    ASSERT_EQ(after.size(), before.size());
+    for (std::size_t i = 1; i < before.size(); ++i) {
+      ExpectNear(after[i] - after[0], before[i] - before[0]);
+    }
+  };
+  Scene scene;
+  scene.plates = {{}, {}};
+  const Added added = WithModels(scene, {{model, {100, 100, 0}}}, IdsFrom(1));
+  expect_same(MiddlesOf(added.scene, 0));
+  // The first plate decides the place, and the others end up on those of the document.
+  ExpectNear(MiddlesOf(added.scene, 0).at(0), {100, 100, 5});
+  EXPECT_EQ(added.scene.objects.at(0).instances.at(0).plate, 0U);
+  EXPECT_EQ(added.scene.objects.at(1).instances.at(1).plate, 1U);
+
+  // Something is where the second plate would go.
+  scene.objects = {MakeObject(kFirst, MakeBox({250, 250, 5}), {128, 128, 0}, 1)};
+  const Scene moved = WithModels(scene, {{model, {100, 100, 0}}}, IdsFrom(10)).scene;
+  expect_same(MiddlesOf(moved, 1));
+  const double farthest = MustBound(scene, {{kFirst, 0}}).maximum.x;
+  EXPECT_NEAR(MiddlesOf(moved, 1).at(0).x, farthest + 5 + 5, 1e-6);
+}
+
+TEST(WithModelsTest, AddsOnlyTheFilamentsThatAreMissing) {
+  Scene scene;
+  scene.filaments = {{1, 0, 0, 255}};
+  Scene colored = TwoCubes();
+  colored.filaments = {{2, 0, 0, 255}, {3, 0, 0, 255}};
+  EXPECT_EQ(WithModels(scene, {{colored, {}}}, IdsFrom(1)).scene.filaments, scene.filaments);
+  colored.objects[0].parts[0].filament = 1;
+  const Scene result = WithModels(scene, {{colored, {}}}, IdsFrom(1)).scene;
+  ASSERT_EQ(result.filaments.size(), 2U);
+  EXPECT_EQ(result.filaments[0], scene.filaments[0]);
+  EXPECT_EQ(result.filaments[1], colored.filaments[1]);
+}
+
 }  // namespace
 }  // namespace mulciber

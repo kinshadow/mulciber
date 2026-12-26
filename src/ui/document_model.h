@@ -4,6 +4,7 @@
 #include <QElapsedTimer>
 #include <QList>
 #include <QObject>
+#include <QPointF>
 #include <QSizeF>
 #include <QString>
 #include <QStringList>
@@ -13,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -49,9 +51,10 @@ class DocumentModel : public QObject {
   Q_PROPERTY(QString displayName READ displayName NOTIFY changed)
   // Where to save at first. Empty if nothing fits.
   Q_PROPERTY(QUrl suggestedUrl READ suggestedUrl NOTIFY changed)
+  Q_PROPERTY(int plateCount READ plateCount NOTIFY changed)
   // For choosing a file to open.
   Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
-  // The largest side of the file that unitNeeded() was about, in its own units.
+  // The largest side of the files that unitNeeded() was about, in their own units.
   Q_PROPERTY(double unitlessSize READ unitlessSize NOTIFY unitNeeded)
   // True if closing the document would lose something.
   Q_PROPERTY(bool hasChanges READ hasChanges NOTIFY changed)
@@ -194,7 +197,7 @@ class DocumentModel : public QObject {
   QString displayName() const;
   QUrl suggestedUrl() const;
   QStringList nameFilters() const;
-  double unitlessSize() const { return imported_ ? imported_->LargestSide() : 0; }
+  double unitlessSize() const;
   // Undoing back to what was saved counts as no change.
   bool hasChanges() const;
   bool canSave() const { return !scene()->objects.empty(); }
@@ -209,11 +212,21 @@ class DocumentModel : public QObject {
   // If a file is already being opened, that is canceled. Does nothing while something is being
   // saved.
   Q_INVOKABLE void open(const QUrl& file);
+  // Adds the objects of files to what is open, near `spot`, which is a place in the world. Reads
+  // them in the background, and after a file that is being opened. Then it is one undo step, and
+  // emits added(). Those that can't be read are named in addingFailed().
+  Q_INVOKABLE void add(const QList<QUrl>& files, const QPointF& spot);
+  // By the extension, or by the contents.
+  Q_INVOKABLE bool isProject(const QUrl& file) const;
+  // The number of the plate nearest to a place in the world, counting from 1.
+  Q_INVOKABLE int plateNear(const QPointF& spot) const;
+  int plateCount() const { return static_cast<int>(scene()->plates.size()); }
+  // Also stops add(), so that nothing is added.
   Q_INVOKABLE void cancelOpening();
   // Writes to the log how long it took until the opened file was visible. Does nothing if the user
   // was asked something meanwhile.
   void LogShown();
-  // Answers unitNeeded(). With 0, the file isn't opened.
+  // Answers unitNeeded(). With 0, nothing is opened or added.
   Q_INVOKABLE void chooseUnit(double millimeters);
 
   // Starts again with nothing. Doesn't ask. Does nothing while something is being saved.
@@ -262,7 +275,10 @@ class DocumentModel : public QObject {
   void opened(const QString& notice);
   void openFailed(const QString& message);
   // The file doesn't say what its unit is, and millimeters are unlikely. Waits for chooseUnit().
-  void unitNeeded(const QString& name);
+  // The answer is for `count` files, of which `name` is the first.
+  void unitNeeded(const QString& name, int count);
+  void added(const QString& notice);
+  void addingFailed(const QString& message);
   void loadingNameChanged();
   void savingNameChanged();
   // Tells what saving would lose or change. Waits for continueSaving().
@@ -293,6 +309,12 @@ class DocumentModel : public QObject {
   std::optional<SelectedPrimitive> FindSelectedPrimitive() const;
   // One undo step for the selected primitive, unless nothing changed.
   void ChangePrimitive(const Primitive& primitive);
+  // Reads a file in the background, unless cancelOpening() or another call comes first.
+  void Read(const std::filesystem::path& path, const QString& name,
+            std::function<void(OpenResult)> finish);
+  // Goes on with adding_, unless something else is to be finished first.
+  void ContinueAdding();
+  void FinishAdding(double millimeters_per_unit);
   void FinishOpening(const std::filesystem::path& path, OpenResult result);
   void FinishImporting(double millimeters_per_unit);
   // `path` is empty for objects that have no 3MF file yet.
@@ -325,6 +347,14 @@ class DocumentModel : public QObject {
   // The file whose unit is asked for, and where it is.
   std::optional<ImportedFile> imported_;
   std::filesystem::path imported_path_;
+  struct AddedFile {
+    std::filesystem::path path;
+    Vec3d target;
+    std::optional<OpenResult> result;  // Nothing until it was read.
+    // The file if its unit has to be asked for, or null.
+    const ImportedFile* Unitless() const;
+  };
+  std::vector<AddedFile> adding_;
   std::filesystem::path source_path_;  // What the objects were imported from. May be empty.
   std::filesystem::path path_;         // Empty if there is no file yet.
   std::optional<FileStamp> stamp_;     // Of the file at path_, when it was read or written.

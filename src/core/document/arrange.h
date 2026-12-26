@@ -1,9 +1,11 @@
 #ifndef MULCIBER_CORE_DOCUMENT_ARRANGE_H_
 #define MULCIBER_CORE_DOCUMENT_ARRANGE_H_
 
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <optional>
+#include <vector>
 
 #include "core/document/document.h"
 
@@ -76,10 +78,24 @@ struct Added {
 [[nodiscard]] Added WithCopies(const Scene& target, const Scene& source, const Selection& selection,
                                const std::function<ObjectId()>& new_id);
 
+// The plate whose middle is nearest to a point of the world.
+[[nodiscard]] std::size_t NearestPlate(const Scene& scene, const Vec3d& point);
+
 // Where to put something new with these bounds: standing on the plate that is nearest to `target`,
 // and as near to that point of the world as possible without touching anything there. If the plate
 // is full, to the right of everything on it.
 [[nodiscard]] Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target);
+
+// What another file has.
+struct Model {
+  Scene scene;
+  Vec3d target;  // Where it should be, in the world.
+};
+// Adds all objects of the models. Those of one model stay as they are to each other, also if they
+// are on several plates. Each model goes to the free place that is nearest to its target, or to the
+// right of everything if there is none. Filaments go by their number, as in WithCopies().
+[[nodiscard]] Added WithModels(const Scene& scene, const std::vector<Model>& models,
+                               const std::function<ObjectId()>& new_id);
 
 }  // namespace mulciber
 

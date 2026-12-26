@@ -42,6 +42,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D36 | A new kind of plugin for browsing archives, whose window the app draws | Proposed | Keeps plugins without windows of their own, and suits other archives later | A separate program; letting plugins make windows |
 | D37 | Our own readers for `.p4k` files and their models, written from descriptions | Proposed | Cryengine Converter is GPL, and needs a second installation | Starting the user's own copy of Cryengine Converter |
 | D38 | Baking paints inside triangles first, and then adds triangles to the mesh | Proposed | Smaller files with the same detail | Only adding triangles |
+| D39 | Print preview and design are two views of one arrangement | Proposed | Simple, and nothing can get out of step | An arrangement for each (roadmap, Q10) |
+| D40 | Design tools that need no history or constraints, before Python and STEP | Proposed | Most of what makers need to fit parts together, without becoming a CAD program | Leaving it to CAD programs |
 
 \* From memory; check before relying on it.
 

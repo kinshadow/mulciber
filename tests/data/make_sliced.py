@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Writes sliced.3mf, a Bambu-like project with G-code that the UI tests change, beside this file."""
+"""Writes Bambu-like projects that the UI tests change, beside this file.
+
+sliced.3mf has G-code, and two_plates.3mf a second plate with nothing on it.
+"""
 
 import pathlib
 import zipfile
@@ -53,8 +56,18 @@ PARTS = {
     "Metadata/plate_1.gcode": "G28\n",
 }
 
-with zipfile.ZipFile(pathlib.Path(__file__).with_name("sliced.3mf"), "w",
-                     zipfile.ZIP_DEFLATED) as package:
-    for name, text in PARTS.items():
-        # A fixed date, so that the file only changes when its contents do.
-        package.writestr(zipfile.ZipInfo(name), text, zipfile.ZIP_DEFLATED)
+SETTINGS = "Metadata/model_settings.config"
+TWO_PLATES = PARTS | {SETTINGS: PARTS[SETTINGS].replace(
+    "</config>", '<plate><metadata key="plater_id" value="2"/></plate></config>')}
+
+
+def write(file_name, parts):
+    with zipfile.ZipFile(pathlib.Path(__file__).with_name(file_name), "w",
+                         zipfile.ZIP_DEFLATED) as package:
+        for name, text in parts.items():
+            # A fixed date, so that the file only changes when its contents do.
+            package.writestr(zipfile.ZipInfo(name), text, zipfile.ZIP_DEFLATED)
+
+
+write("sliced.3mf", PARTS)
+write("two_plates.3mf", TWO_PLATES)

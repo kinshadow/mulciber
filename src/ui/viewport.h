@@ -77,6 +77,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   // Moves the camera so that all objects are visible, or the plate if there are none.
   Q_INVOKABLE void zoomToFit();
+  // The place in the world for something that is dropped here: what is under the pointer if that is
+  // a plate, or else in the middle of the view.
+  Q_INVOKABLE QPointF spotAt(const QPointF& position) const;
 
   // Moves the camera to a row of `faults`, if it is in one place.
   Q_INVOKABLE void zoomToFault(const mulciber::FaultListModel* faults, int row);
@@ -166,7 +169,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void Nudge(double right, double back, double up, bool is_small);
 
   double AspectRatio() const;
-  // Where the middle of the view meets the height of the plates.
+  // Where something looks down at the height of the plates, or the target if it doesn't.
+  Vec3d OnPlateHeight(double x, double y) const;
+  // The same for the middle of the view.
   Vec3d MiddleOnPlate() const;
   // The point of the model at this place in the item, or the one at the depth of the target.
   Vec3d PointAt(const QPointF& position) const;

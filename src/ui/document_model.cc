@@ -213,9 +213,9 @@ bool Is3mf(const std::filesystem::path& path) {
 }
 
 // Runs on another thread.
-std::variant<LoadedProject, ImportedFile, LoadError> Read(const std::filesystem::path& path,
-                                                          const PluginList& plugins,
-                                                          LoadProgress& progress) {
+std::variant<LoadedProject, ImportedFile, LoadError> ReadFile(const std::filesystem::path& path,
+                                                              const PluginList& plugins,
+                                                              LoadProgress& progress) {
   const auto start = std::chrono::steady_clock::now();
   const auto widen = [](auto result) {
     return std::visit(
@@ -278,26 +278,137 @@ void DocumentModel::open(const QUrl& file) {
     emit openFailed(tr("Only files on this computer can be opened."));
     return;
   }
-  progress_ = std::make_shared<LoadProgress>();
-  loading_name_ = info.fileName();
-  progress_timer_.start();
   opening_timer_.start();
   is_opened_ = false;
+  const std::filesystem::path path = info.filesystemAbsoluteFilePath();
+  Read(path, info.fileName(),
+       [this, path](OpenResult result) { FinishOpening(path, std::move(result)); });
+}
+
+void DocumentModel::Read(const std::filesystem::path& path, const QString& name,
+                         std::function<void(OpenResult)> finish) {
+  progress_ = std::make_shared<LoadProgress>();
+  loading_name_ = name;
+  progress_timer_.start();
   emit loadingNameChanged();
 
-  const std::filesystem::path path = info.filesystemAbsoluteFilePath();
   auto promise = std::make_shared<QPromise<OpenResult>>();
-  promise->future().then(this, [this, progress = progress_, path](QFuture<OpenResult> future) {
-    // Another file may have been chosen since.
-    if (progress == progress_) {
-      FinishOpening(path, future.takeResult());
-    }
-  });
+  promise->future().then(
+      this, [this, progress = progress_, finish = std::move(finish)](QFuture<OpenResult> future) {
+        // Another file may have been chosen since.
+        if (progress != progress_) {
+          return;
+        }
+        progress_.reset();
+        progress_timer_.stop();
+        loading_name_.clear();
+        emit loadingNameChanged();
+        finish(future.takeResult());
+        ContinueAdding();
+      });
   promise->start();
   QThreadPool::globalInstance()->start([promise, progress = progress_, path, plugins = plugins_] {
-    promise->addResult(Read(path, *plugins, *progress));
+    promise->addResult(ReadFile(path, *plugins, *progress));
     promise->finish();
   });
+}
+
+const ImportedFile* DocumentModel::AddedFile::Unitless() const {
+  const auto* const imported = result ? std::get_if<ImportedFile>(&*result) : nullptr;
+  return imported != nullptr && imported->NeedsUnit() ? imported : nullptr;
+}
+
+void DocumentModel::add(const QList<QUrl>& files, const QPointF& spot) {
+  for (const QUrl& file : files) {
+    AddedFile& added = adding_.emplace_back();
+    added.path = QFileInfo(file.toLocalFile()).filesystemAbsoluteFilePath();
+    added.target = {spot.x(), spot.y(), 0};
+    if (!file.isLocalFile()) {
+      added.path = file.fileName().toStdWString();
+      added.result = LoadError{LoadError::Kind::kCannotOpen, {}};
+    }
+  }
+  ContinueAdding();
+}
+
+void DocumentModel::ContinueAdding() {
+  if (adding_.empty() || progress_ || imported_) {
+    return;
+  }
+  const auto next =
+      std::ranges::find_if(adding_, [](const AddedFile& file) { return !file.result.has_value(); });
+  if (next != adding_.end()) {
+    const auto index = static_cast<std::size_t>(next - adding_.begin());
+    const QString name = ToQString(next->path.filename());
+    Read(next->path,
+         adding_.size() == 1 ? name
+                             : tr("%1 (%2 of %3)").arg(name).arg(index + 1).arg(adding_.size()),
+         [this, index](OpenResult result) { adding_.at(index).result = std::move(result); });
+    return;
+  }
+  const auto unitless = std::ranges::find_if(adding_, &AddedFile::Unitless);
+  if (unitless != adding_.end()) {
+    emit unitNeeded(ToQString(unitless->path.filename()),
+                    static_cast<int>(std::ranges::count_if(adding_, &AddedFile::Unitless)));
+  } else {
+    FinishAdding(1);
+  }
+}
+
+double DocumentModel::unitlessSize() const {
+  double size = imported_ ? imported_->LargestSide() : 0;
+  for (const AddedFile& file : adding_) {
+    if (const ImportedFile* const unitless = file.Unitless(); !imported_ && unitless != nullptr) {
+      size = std::max(size, unitless->LargestSide());
+    }
+  }
+  return size;
+}
+
+void DocumentModel::FinishAdding(double millimeters_per_unit) {
+  std::vector<AddedFile> files = std::exchange(adding_, {});
+  std::vector<Model> models;
+  QStringList notices;
+  QStringList problems;
+  for (AddedFile& file : files) {
+    if (!file.result) {
+      continue;
+    }
+    if (const auto* error = std::get_if<LoadError>(&*file.result)) {
+      problems.append(Describe(*error, ToQString(file.path.filename())));
+    } else if (const auto* imported = std::get_if<ImportedFile>(&*file.result)) {
+      for (const std::string& warning : imported->warnings) {
+        notices.append(QString::fromStdString(warning));
+      }
+      const double unit =
+          imported->NeedsUnit() ? millimeters_per_unit : imported->millimeters_per_unit.value_or(1);
+      models.push_back({PlaceImported(*imported, unit), file.target});
+    } else {
+      auto& project = std::get<LoadedProject>(*file.result);
+      if (const QString notice = NoticeFor(project); !notice.isEmpty()) {
+        notices.append(notice);
+      }
+      models.push_back({std::move(project.scene), file.target});
+    }
+  }
+  if (!models.empty()) {
+    Added result = WithModels(*scene(), models, [this] { return document_.NewId(); });
+    Apply(models.size() == 1 ? tr("Add File") : tr("Add Files"), std::move(result.scene),
+          std::move(result.added));
+    notices.removeDuplicates();
+    emit added(notices.join('\n'));
+  }
+  if (!problems.isEmpty()) {
+    emit addingFailed(problems.join("\n\n"));
+  }
+}
+
+bool DocumentModel::isProject(const QUrl& file) const {
+  return file.isLocalFile() && Is3mf(QFileInfo(file.toLocalFile()).filesystemAbsoluteFilePath());
+}
+
+int DocumentModel::plateNear(const QPointF& spot) const {
+  return static_cast<int>(NearestPlate(*scene(), {spot.x(), spot.y(), 0})) + 1;
 }
 
 void DocumentModel::LogShown() {
@@ -310,6 +421,7 @@ void DocumentModel::LogShown() {
 }
 
 void DocumentModel::cancelOpening() {
+  adding_.clear();
   if (!progress_) {
     return;
   }
@@ -321,10 +433,6 @@ void DocumentModel::cancelOpening() {
 }
 
 void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult result) {
-  progress_.reset();
-  progress_timer_.stop();
-  loading_name_.clear();
-  emit loadingNameChanged();
   if (const auto* error = std::get_if<LoadError>(&result)) {
     emit openFailed(Describe(*error, ToQString(path.filename())));
     return;
@@ -334,7 +442,7 @@ void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult 
     imported_path_ = path;
     if (imported_->NeedsUnit()) {
       opening_timer_.invalidate();
-      emit unitNeeded(ToQString(path.filename()));
+      emit unitNeeded(ToQString(path.filename()), 1);
     } else {
       FinishImporting(imported_->millimeters_per_unit.value_or(1));
     }
@@ -357,6 +465,11 @@ void DocumentModel::chooseUnit(double millimeters) {
     } else {
       imported_.reset();
     }
+    ContinueAdding();
+  } else if (!imported_ && millimeters > 0) {
+    FinishAdding(millimeters);
+  } else if (!imported_) {
+    adding_.clear();
   }
 }
 

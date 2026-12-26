@@ -8,10 +8,10 @@ much time goes into it.
 | **M0** | Foundation | Template example replaced by an empty viewport; `core/` with mesh and undo; libraries building on all three platforms; license | The workflow passes on all three, and the app draws a box |
 | **M1** | Viewer | Opens 3MF, Bambu projects, STL and OBJ; views, checks with holes highlighted, object list; save without changes; plugin worker; user profile | It is the better way to look at a downloaded model. BA3 passes for the whole test set |
 | **M2** | Editor | Primitives, arranging, customizable controls, booleans, split, Bambu saving; recovery; Windows installer; **first public Windows preview** | "Open a project, cut a hole, print it" works from start to end |
-| **M3** | Formats and depth | Updates from inside the app; COLLADA, PLY, glTF, OFF, 3DS, FBX; export; plugin manager; section, measure, repair, holes, plates; the framework for mesh operations, with canceling, memory limit and live display | Someone else's native plugin can be installed |
-| **M4** | 3D Builder tools | Text, SVG, emboss, hollow, simplify, smooth, extrude down, coloring | Every "Must" in the comparison table is done |
+| **M3** | Formats and depth | Updates from inside the app; COLLADA, PLY, glTF, OFF, 3DS, FBX; export; plugin manager; section, measure, repair, holes; plates that can be configured and arranged, with print preview and design modes; the framework for mesh operations, with canceling, memory limit and live display | Someone else's native plugin can be installed |
+| **M4** | 3D Builder and design tools | First: placing objects against each other, aligning, snapping, screw holes, joining touching objects with their holes. Then: text, SVG, emboss, hollow, simplify, smooth, extrude down, coloring | Two halves of a case can be lined up, screwed together and checked for fit. Every "Must" in the comparison table is done |
 | **M5** | Mesh editing | Mesh editing mode: selection, shells, vertices, extracting, extruding in any direction, partial smoothing and simplifying; advanced repair and scripts | A scan with fragments, holes and crossing surfaces can be made printable without another program |
-| **M6** | Python and CAD | Python plugins, tool plugins, STEP, brush, textures | Both example plugins work on a clean computer |
+| **M6** | Python and CAD | Python plugins, tool plugins, STEP, brush, textures; flat outlines made into solids, rounded edges, exact offsets, threads | Both example plugins work on a clean computer |
 | **M7** | Game assets and baking | Plugins that import from Cryengine Converter with textures and normals, browse Star Citizen `.p4k` files, and bake textures and shading into painting | A textured game model can be found, repaired, baked and printed in color, using only Mulciber and Bambu Studio |
 | **M8** | 1.0 | Signed releases for Windows, macOS and Linux, all with updates; interface 1.0 fixed; user guide | The whole release checklist passes on all three |
 
@@ -45,7 +45,9 @@ unknown.
 - **Done:** grouping, ungrouping and separating, and the object list with renaming, hiding, locking,
   reordering and isolating (SE2, SE4, SE5, VI12). A grouped project opened in Bambu Studio
   without an error, as one object.
-- **Next:** adding files to an open document (DO12 to DO15), and the Controls page (CT1 to CT8, CT10).
+- **Done:** adding files to an open document, by dropping them or from the menu (DO12 to DO14). Dropping
+  a user profile has to wait until profiles can be imported (DO15, CF13).
+- **Next:** the Controls page (CT1 to CT8, CT10).
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.
@@ -67,6 +69,10 @@ Short experiments, before the code that depends on them:
 | S8 | M1 | Can a trackpad and a mouse wheel be told apart on all three platforms? | Rely on the "Scrolling means" setting |
 | S9 | M7 | Do real files from Cryengine Converter and a real `.p4k` match what [`game-assets.md`](game-assets.md) says? | Change the plan before building. Import only glTF |
 | S10 | M7 | How deep can painting split a triangle, and how many painted triangles stay usable in Bambu Studio? | Add triangles to the mesh instead, with a lower limit |
+| S11 | M3 | Can an endless grid with labels stay free of flicker from 1 mm to 1 km, on each graphics API? | Draw a large grid that moves with the view |
+| S12 | M4 | How well can flat faces, round holes and cylinders be recognized in meshes, also in rough ones? DT3, DT5, DT8 and BO10 need it | Let the user mark the edge of the hole |
+| S13 | M6 | Can edges of a mesh be rounded well enough without exact surfaces? | Offer bevels only, or only on primitives and STEP models |
+| S14 | M4 | Can openings of different shapes be bridged without surfaces that cross each other? BO13 needs it | Join only those that are alike, and fill the others with the repair tools |
 
 ### Results
 
@@ -132,7 +138,7 @@ the test set for BA3 and BA4 must include larger, painted projects.
 | Changes in Qt's `QRhi` | Medium | Medium | All of it in `src/render/`; fixed Qt version |
 | Repair of bad meshes is never finished | High | Medium | Fixed scope (RE1–RE3, AR1–AR19); say clearly when it fails; wrapping as the last resort |
 | Mesh operations grow into each other | Medium | Medium | MO1–MO8 checked by the workflow, not only by review |
-| Too much for a small project | High | High | Each milestone is useful alone. M4 to M7 can swap or shrink. M7 could also follow 1.0, since plugins can be released on their own |
+| Too much for a small project | High | High | Each milestone is useful alone. M4 to M7 can swap or shrink. M4 has two parts, which can be released one after the other. M7 could also follow 1.0, since plugins can be released on their own |
 | Python makes the package large | Certain | Low | Measure in M6; could be a separate download |
 | Fixing the plugin interface too early | Medium | Medium | Version 0 until M8; our own plugins use it from M1 |
 | A game update changes the `.p4k` or model format | High | Medium | A plugin can be updated without the app. Files from Cryengine Converter are the other way in |
@@ -149,4 +155,5 @@ the test set for BA3 and BA4 must include larger, painted projects.
 | Q5 | Are the performance targets right? | M1 | Measure, then fix them |
 | Q6 | How will Windows releases be signed? It costs money or needs an application | M2 | Preview without, with a note; decide before M8 |
 | Q8 | Which other slicers matter: OrcaSlicer, PrusaSlicer? | M3 | After 1.0, except to open and not lose data |
+| Q10 | Should design mode have its own arrangement, so that a model can be put together there while its parts lie flat on the plates? | M3 | One arrangement at first, as PV1 says. Bambu Studio keeps a second one for its assembly view, which could be used for this later |
 | Q9 | Do Star Citizen's terms allow reading its `.p4k` files and printing its models, and should the `p4k` plugin come with the app? | M7 | Read the terms first. Make it a separate download, so that the app itself doesn't depend on the answer |

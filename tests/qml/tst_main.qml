@@ -110,20 +110,205 @@ TestCase {
         const area = findChild(window, "dropArea");
         const project = Qt.resolvedUrl("../data/crossing.3mf");
         const notes = testFiles.url("notes.txt");
+        const stl = testFiles.url("klein é.stl");
         area.offer([notes]);
         verify(area.description.includes("can't open"));
-        area.offer([notes, testFiles.url("klein é.stl")]);
+        area.offer([stl]);
         compare(area.description, "Open “klein é.stl”");
+        area.offer([notes, stl]);
+        verify(area.description.startsWith("Open “klein é.stl”\n"));
+        verify(area.description.endsWith("1"));
+        area.offer([stl, stl]);
+        compare(area.description, "Add 2 files to the plate");
+        area.offer([stl, project]);
+        compare(area.description, "Open a project, or add 2 files");
 
         verify(!area.finish([notes]));
         const message = findChild(window, "messageDialog");
         tryCompare(message, "opened", true);
         message.close();
         verify(area.finish([project]));
-        tryVerify(() => model.objectCount > 0);
-        area.offer([project, project]);
-        verify(area.description.includes("in place of"));
-        verify(area.description.includes("one file"));
+        tryVerify(() => model.objectCount > 0 && model.fileName !== "");
+        area.offer([stl]);
+        compare(area.description, "Make a new project with “klein é.stl”, or add to the plate");
+        area.offer([project]);
+        compare(area.description, "Open “crossing.3mf”, or add its objects");
+    }
+
+    function test_the_drop_goes_to_the_plate_under_the_pointer() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const area = findChild(window, "dropArea");
+        model.open(Qt.resolvedUrl("../data/two_plates.3mf"));
+        tryVerify(() => model.fileName !== "");
+        compare(model.plateCount, 2);
+        // From above, so that both are in sight.
+        view.trigger("view.top");
+        for (let i = 0; i < 20; ++i)
+            mouseWheel(view, view.width / 2, view.height / 2, 0, -120);
+        waitForRendering(view);
+        area.offer([testFiles.url("a.stl")]);
+        // Somewhere in the view is each of the first two.
+        const plates = new Set();
+        for (let x = 5; x < view.width; x += 10) {
+            const place = view.mapToItem(area, x, view.height / 2);
+            area.pointAt(place.x, place.y);
+            plates.add(area.description);
+        }
+        verify(plates.has("Make a new project with “a.stl”, or add to plate 1"));
+        verify(plates.has("Make a new project with “a.stl”, or add to plate 2"));
+    }
+
+    // One that says it is 20 mm large.
+    function stl(): string {
+        return smallStl().replace(/0\.02/g, "20");
+    }
+
+    function test_several_files_are_added_as_one_step() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const files = ["a.stl", "missing.stl", "b.stl", "notes.txt", "c.stl"].map(name => testFiles.url(name));
+        testFiles.write(files[0], stl());
+        testFiles.write(files[2], stl());
+        testFiles.write(files[3], "hello");
+        testFiles.write(files[4], stl());
+        model.addBox();
+        verify(findChild(window, "dropArea").finish(files));
+        const dialog = findChild(window, "addDialog");
+        tryCompare(dialog, "opened", true);
+        verify(!dialog.isProject);
+        mouseClick(findChild(dialog, "addObjectsButton"));
+        // The others were added all the same.
+        const message = findChild(window, "messageDialog");
+        tryCompare(message, "opened", true);
+        verify(message.message.includes("missing.stl"));
+        verify(message.message.includes("notes.txt"));
+        verify(!message.message.includes("a.stl"));
+        compare(model.objectCount, 4);
+        compare(model.selectedCount, 3);
+        compare(model.undoName, "Add Files");
+        compare(model.fileName, "");
+        model.undo();
+        compare(model.objectCount, 1);
+    }
+
+    function test_asks_whether_models_make_a_new_project() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const area = findChild(window, "dropArea");
+        const files = ["one.stl", "two.stl"].map(name => testFiles.url(name));
+        testFiles.write(files[0], stl());
+        testFiles.write(files[1], stl());
+        const dialog = findChild(window, "addDialog");
+        const changes = findChild(window, "changesDialog");
+        model.addBox();
+        model.addBox();
+
+        area.finish([files[0]]);
+        tryCompare(dialog, "opened", true);
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        compare(model.objectCount, 2);
+
+        area.finish([files[0]]);
+        tryCompare(dialog, "opened", true);
+        mouseClick(findChild(dialog, "openProjectButton"));
+        tryCompare(changes, "opened", true);
+        changes.discarded();
+        tryCompare(model, "displayName", "one.stl");
+        compare(model.objectCount, 1);
+        verify(!model.hasChanges);
+        tryCompare(changes, "visible", false);
+
+        // Nothing would be lost, so there is no other question.
+        area.finish(files);
+        tryCompare(dialog, "opened", true);
+        mouseClick(findChild(dialog, "openProjectButton"));
+        tryCompare(model, "objectCount", 2);
+        compare(model.displayName, "");
+        compare(model.undoName, "Add Files");
+    }
+
+    function test_the_unit_is_asked_once_for_all_files() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const files = ["small 1.stl", "large.stl", "small 2.stl"].map(name => testFiles.url(name));
+        testFiles.write(files[0], smallStl());
+        testFiles.write(files[1], stl());
+        testFiles.write(files[2], smallStl());
+        const dialog = findChild(window, "unitDialog");
+        model.add(files, Qt.point(100, 100));
+        tryCompare(dialog, "opened", true);
+        compare(dialog.fileCount, 2);
+        compare(dialog.fileName, "small 1.stl");
+        dialog.reject();
+        compare(model.objectCount, 0);
+        tryCompare(dialog, "visible", false);
+
+        model.add(files, Qt.point(100, 100));
+        tryCompare(dialog, "opened", true);
+        dialog.accept();
+        compare(model.objectCount, 3);
+        // All of them are 20 mm wide now.
+        model.selectAll();
+        verify(model.selectionSize[0] < 80);
+        verify(model.selectionSize[2] > 19);
+    }
+
+    function test_asks_whether_to_open_a_project_or_add_its_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const area = findChild(window, "dropArea");
+        const project = Qt.resolvedUrl("../data/crossing.3mf");
+        const file = testFiles.url("beside.stl");
+        testFiles.write(file, stl());
+        model.addBox();
+        const dialog = findChild(window, "addDialog");
+
+        verify(area.finish([project]));
+        tryCompare(dialog, "opened", true);
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        compare(model.objectCount, 1);
+
+        area.finish([project]);
+        tryCompare(dialog, "opened", true);
+        mouseClick(findChild(dialog, "addObjectsButton"));
+        tryVerify(() => model.objectCount > 1);
+        compare(model.undoName, "Add File");
+        compare(model.fileName, "");
+        const added = model.objectCount - 1;
+
+        // As a project, the other file is added to it.
+        area.finish([file, project]);
+        tryCompare(dialog, "opened", true);
+        mouseClick(findChild(dialog, "openProjectButton"));
+        const changes = findChild(window, "changesDialog");
+        tryCompare(changes, "opened", true);
+        changes.discarded();
+        tryVerify(() => model.fileName === "crossing.3mf" && model.objectCount === added + 1);
+        compare(model.undoName, "Add File");
+        verify(model.hasChanges);
+    }
+
+    function test_canceling_adds_nothing() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const file = testFiles.url("stopped.stl");
+        testFiles.write(file, stl());
+        model.add([file, file], Qt.point(0, 0));
+        verify(model.loadingName.includes("1 of 2"));
+        model.cancelOpening();
+        compare(model.loadingName, "");
+        wait(200);
+        compare(model.objectCount, 0);
+        // Files that come while others are being read join them.
+        model.add([file], Qt.point(0, 0));
+        model.add([file], Qt.point(0, 0));
+        tryCompare(model, "objectCount", 2);
+        model.undo();
+        compare(model.objectCount, 0);
     }
 
     function test_objects_can_be_selected_with_the_keyboard() {

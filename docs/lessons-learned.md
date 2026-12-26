@@ -112,6 +112,8 @@ module.
 
 - A list property read in JavaScript is **live**: it changes under a test that saved it. Copy it with
   `Array.from(...)`.
+- Two `url` values are objects, so `a !== b` is true even for the same address. Compare
+  `a.toString()`.
 - `Object.fromEntries` doesn't exist in QML's JavaScript.
 - A signal must not have the name of a property in the base type. `left` broke a `TextField`.
 - Functions inside functions can't have type annotations.

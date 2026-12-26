@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -114,6 +114,41 @@ ApplicationWindow {
         askThen(() => documentModel.open(file));
     }
 
+    // True if a single file is opened, not added to something.
+    readonly property bool isEmpty: documentModel.objectCount === 0 && documentModel.loadingName === ""
+
+    // Opens or adds files, as fits what is open. Asks if it can be either.
+    function bring(files: list<url>, spot: point) {
+        const known = files.filter(file => documentModel.canOpen(file));
+        const project = files.find(file => documentModel.isProject(file));
+        if (isEmpty && known.length === 1) {
+            openWithOthers(known[0], files, spot);
+        } else if (project || documentModel.objectCount > 0) {
+            // With several models, none of them is the project.
+            addDialog.first = project ?? (known.length === 1 ? known[0] : "");
+            addDialog.files = Array.from(files);
+            addDialog.spot = spot;
+            addDialog.ask(fileNameOf(project ?? known[0] ?? files[0]), !!project, files.length);
+        } else {
+            documentModel.add(files, spot);
+        }
+    }
+
+    // Opens one of the files, and then adds the others to it.
+    function openWithOthers(file: url, files: list<url>, spot: point) {
+        // Two urls are never the same object.
+        const others = files.filter(other => other.toString() !== file.toString());
+        askThen(() => {
+            documentModel.open(file);
+            if (others.length > 0)
+                documentModel.add(others, spot);
+        });
+    }
+
+    function fileNameOf(file: url): string {
+        return decodeURIComponent(file.toString().split("/").pop());
+    }
+
     function save() {
         if (documentModel.fileName === "")
             saveAs();
@@ -128,8 +163,9 @@ ApplicationWindow {
     }
 
     function showMessage(title: string, message: string) {
+        // Something else may have failed just before.
+        messageDialog.message = messageDialog.visible ? messageDialog.message + "\n\n" + message : message;
         messageDialog.title = title;
-        messageDialog.message = message;
         messageDialog.open();
     }
 
@@ -137,7 +173,15 @@ ApplicationWindow {
         id: documentModel
 
         onOpened: notice => noticeBar.text = notice
-        onUnitNeeded: name => unitDialog.ask(name, unitlessSize)
+        onUnitNeeded: (name, count) => unitDialog.ask(name, count, unitlessSize)
+        onAdded: notice => {
+            // Nothing else is there.
+            if (selectedCount === objectCount)
+                viewport.zoomToFit();
+            if (notice !== "")
+                noticeBar.text = notice;
+        }
+        onAddingFailed: message => window.showMessage(qsTr("Not every file was added"), message)
         onOpenFailed: message => window.showMessage(qsTr("The file wasn't opened"), message)
         onSaved: {
             const next = window.afterSaving;
@@ -170,7 +214,25 @@ ApplicationWindow {
         id: openDialog
 
         nameFilters: documentModel.nameFilters
-        onAccepted: window.openAfterAsking(selectedFile)
+        fileMode: FileDialog.OpenFiles
+        onAccepted: {
+            if (selectedFiles.length === 1)
+                window.openAfterAsking(selectedFiles[0]);
+            else
+                window.askThen(() => {
+                    documentModel.clear();
+                    window.bring(selectedFiles, viewport.spotAt(Qt.point(-1, -1)));
+                });
+        }
+    }
+
+    FileDialog {
+        id: addFilesDialog
+
+        title: qsTr("Add Files")
+        nameFilters: documentModel.nameFilters
+        fileMode: FileDialog.OpenFiles
+        onAccepted: documentModel.add(selectedFiles, viewport.spotAt(Qt.point(-1, -1)))
     }
 
     FileDialog {
@@ -248,6 +310,27 @@ ApplicationWindow {
         onChosen: millimeters => documentModel.chooseUnit(millimeters)
     }
 
+    AddDialog {
+        id: addDialog
+
+        // What to open if something is opened, or empty for a new project with all files.
+        property url first
+        property list<url> files
+        property point spot
+
+        objectName: "addDialog"
+        onOpenChosen: {
+            if (first.toString() !== "")
+                window.openWithOthers(first, files, spot);
+            else
+                window.askThen(() => {
+                    documentModel.clear();
+                    documentModel.add(files, spot);
+                });
+        }
+        onAddChosen: documentModel.add(files, spot)
+    }
+
     SettingsDialog {
         id: settingsDialog
 
@@ -292,6 +375,14 @@ ApplicationWindow {
         shortcut: StandardKey.Open
         enabled: !window.hasOpenDialog && !window.isSaving
         onTriggered: openDialog.open()
+    }
+
+    Action {
+        id: addFilesAction
+
+        text: qsTr("A&dd Files…")
+        enabled: openAction.enabled
+        onTriggered: addFilesDialog.open()
     }
 
     Action {
@@ -575,6 +666,9 @@ ApplicationWindow {
             }
             MenuItem {
                 action: openAction
+            }
+            MenuItem {
+                action: addFilesAction
             }
             MenuSeparator {}
             MenuItem {
@@ -1170,24 +1264,44 @@ ApplicationWindow {
         // Those that are dragged over the window and can be opened.
         property list<url> files
 
+        property int unknownCount: 0
+        property bool hasProject: false
+        // Where they would go.
+        property point spot
+
         // What dropping will do.
         readonly property string description: {
             if (files.length === 0)
                 return qsTr("Mulciber can't open this kind of file");
-            const name = decodeURIComponent(files[0].toString().split("/").pop());
-            const open = documentModel.objectCount > 0 ? qsTr("Open “%1” in place of what is open now").arg(name) : qsTr("Open “%1”").arg(name);
-            return files.length > 1 ? qsTr("%1\nOnly one file can be opened at a time").arg(open) : open;
+            const name = window.fileNameOf(files[0]);
+            const what = files.length > 1 ? qsTr("%1 files").arg(files.length) : qsTr("“%1”").arg(name);
+            let text = "";
+            if (window.isEmpty && files.length === 1)
+                text = qsTr("Open “%1”").arg(name);
+            else if (hasProject)
+                text = files.length > 1 ? qsTr("Open a project, or add %1").arg(what) : qsTr("Open “%1”, or add its objects").arg(name);
+            else {
+                const plate = documentModel.plateCount > 1 ? qsTr("plate %1").arg(documentModel.plateNear(spot)) : qsTr("the plate");
+                text = documentModel.objectCount > 0 ? qsTr("Make a new project with %1, or add to %2").arg(what).arg(plate) : qsTr("Add %1 to %2").arg(what).arg(plate);
+            }
+            return unknownCount > 0 ? qsTr("%1\nFiles of another kind, which can't be opened: %2").arg(text).arg(unknownCount) : text;
         }
 
         function offer(urls: list<url>) {
             files = urls.filter(url => documentModel.canOpen(url));
+            unknownCount = urls.length - files.length;
+            hasProject = files.some(url => documentModel.isProject(url));
+        }
+
+        function pointAt(x: real, y: real) {
+            spot = viewport.spotAt(viewport.mapFromItem(dropArea, x, y));
         }
 
         // Some systems tell only now what was dragged.
         function finish(urls: list<url>): bool {
             offer(urls);
             if (files.length > 0)
-                window.openAfterAsking(files[0]);
+                window.bring(urls, spot);
             else
                 window.showMessage(qsTr("The file wasn't opened"), description + ".");
             return files.length > 0;
@@ -1196,8 +1310,13 @@ ApplicationWindow {
         objectName: "dropArea"
         anchors.fill: parent
         enabled: !window.hasOpenDialog && !window.isSaving
-        onEntered: drag => offer(drag.urls)
+        onEntered: drag => {
+            offer(drag.urls);
+            pointAt(drag.x, drag.y);
+        }
+        onPositionChanged: drag => pointAt(drag.x, drag.y)
         onDropped: drop => {
+            pointAt(drop.x, drop.y);
             if (finish(drop.urls))
                 drop.accept();
         }

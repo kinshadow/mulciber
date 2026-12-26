@@ -34,7 +34,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Object** | Move, rotate, scale; mirror, duplicate, grid of copies; align; settle, lay face down; group, ungroup, separate; move to plate |
 | **Edit** | Merge, subtract, intersect, split; emboss, extrude down, hollow; simplify, smooth; repair; **edit mesh** |
 | **Paint** | Filament list; color object, faces, fill, brush; clear |
-| **View** | Shaded, edges, wireframe, X-ray, section; measure; overhangs; holes and faults; standard views; perspective |
+| **View** | Shaded, edges, wireframe, X-ray, section; measure; overhangs; holes and faults; standard views; perspective; print preview or design |
 
 - Every command is in a menu as well, with its shortcut.
 - A command that can't be used now is dimmed, and its tooltip says why: "Select two or more solids."
@@ -117,6 +117,61 @@ place of the first selected object. Its parts are listed below it.
   Both can be undone. They aren't saved in the file, and don't count as unsaved changes.
 - **Show Only the Selection** hides everything else until it is chosen again. This isn't an undo
   step. What was hidden before stays hidden after it. New objects are shown.
+
+## Print preview and design
+
+Planned for M3 (PV1 to PV12). A switch at the top of the viewport and in the View tab chooses how the
+same document is shown.
+
+| | Print preview | Design |
+|---|---|---|
+| Ground | Plates with their grid, size, name and number | An endless grid that fades with distance |
+| Marked | Outside a plate, too high, areas that can't be used | The origin and the axes, with letters and distances |
+| Positions from | The front left corner of the plate | The origin |
+| New objects go | To a free place on a plate | Where the user looks, or on the work plane |
+| Own tools | Arrange, add plate, move to plate | Work plane, upright grids |
+
+- **Switching** changes nothing in the document, and isn't an undo step. The mode is remembered.
+- **Plate settings:** a list of printers with their sizes, and own ones by name. Also shape, height,
+  margin, gap, and one plate or as many as needed.
+- A Bambu project brings its plate with it. Another size is then only for looking, and a notice says
+  that the project's printer stays the same.
+- **Arrange** puts the selection or everything on plates. If they don't fit, it adds plates beside and
+  below the first ones, as Bambu Studio does. The status bar shows how full each plate is.
+- **Distances on the axes** use the chosen unit. Their steps are round numbers that follow the zoom,
+  such as 1, 5, 10 and 50 mm, or fractions and whole inches.
+
+## Design tools
+
+Planned for M3 (measuring), M4, and M6 (DT1 to DT18). They work like the other tools: choose, click,
+see the preview, apply.
+
+| Tool | How it works |
+|---|---|
+| **Measure** | Click two objects, or corners, edges, faces or holes. The line stays until the tool is closed. From M4, typing another number moves one of them |
+| **Place against** | Click a face on the object to move, then one on the other. The bar has gap, shift, angle and "same side" |
+| **Push together** | Moves the selection along an axis until it touches something |
+| **Align** | Buttons for left, middle, right and so on, equal gaps, and "by hole", which lines up round holes |
+| **Screw hole** | Click a face, and choose the size and kind. The bar says how large it will be with the allowance |
+| **Move face** | Drag the arrow on a flat face, or type how far |
+| **Copies** | Rows, grids, in a circle, or mirrored |
+| **Work plane** | Click a face to work on it. A bar shows that one is in use, with a button to go back to the ground |
+| **Check fit** | Shows overlaps, and gaps smaller than a chosen one |
+| **Outline** (M6) | Draw on the work plane, then raise, cut or turn it |
+| **Round edges**, **offset**, **thread** (M6) | Choose edges, a part or a hole, and type the size |
+
+**Join** is in the Combine menu, beside Merge (BO9 to BO13). It is for objects that lie directly
+against each other:
+
+- Holes that meet stay open, so that they are one passage through the result.
+- Openings of surfaces that aren't closed are made to fit, and joined into one closed object. Edges that
+  are close are aligned. Where they are apart or differ in shape, new triangles bridge them. The preview
+  colors what is moved and what is added.
+- If the result still isn't closed, the bar says how many openings are left, and offers to fill them.
+- The preview draws a line between holes or openings that belong together, and marks those without a
+  partner. Clicking two of them pairs them by hand.
+- **Largest gap** says how far apart they may be, and **Move at most** how far corners may move. With 0,
+  the original surfaces stay exactly as they are, and only new triangles are added.
 
 ## Mesh editing mode
 
@@ -271,23 +326,31 @@ line of text that says what will happen:
 | Dropped | On an empty window | On an open document |
 |---|---|---|
 | 3MF | Opens it | Asks: **Open as project**, **Add its objects**, or **Cancel** |
-| Another model format | Opens it as a new document | Adds it, on the plate under the pointer |
-| Several models | Adds all to a new document, side by side | Adds all, side by side, around the pointer |
-| Several files with a 3MF among them | Asks once, for all the 3MF files | Same |
+| Another model format | Opens it as a new document | Asks: **New project**, **Add its objects**, or **Cancel** |
+| Several models | Adds all to a new document, side by side | Asks the same, once for all |
+| Several files with a 3MF among them | Asks once: opens the first 3MF file and adds the others to it, or adds all | Same |
 | A folder | As several files, for those directly inside | Same |
 | Plugin, or user profile | Starts the usual installation or import, with its warnings | Same |
 | Anything else | Not accepted, with the reason | Same |
 
-- **Open as project** asks about unsaved changes first (DO3).
+- **Open as project** and **New project** ask about unsaved changes first (DO3).
+- Added files go to the plate under the pointer.
 - A question about units (IO3) is asked once for all files that need it.
 - If the pointer isn't over a plate, files go to the current plate. If several don't fit, they are
   placed beside it and marked as outside (VI5).
 - After adding, the new objects are selected.
-- Adding to an open document comes in M2 (DO12, DO13). Until then, one file is opened in place of what
-  is open, and the text says so.
+- The objects of one file stay as they are to each other. Only whole files are placed side by side.
+- Of a 3MF file with several plates, the first plate with something on it goes to the pointer, and the
+  others keep their distance to it. What ends up on no plate is marked as outside.
+- Filaments go by their number, as when pasting.
+- Files that are dropped while others are being read join them, in the same undo step. Cancel adds
+  none of them.
+- Files that can't be read are listed together at the end, and the others are added all the same.
+- Dropping a user profile comes with importing one (DO15, CF13).
 - Some systems don't say what is being dragged until it is dropped. Then the text says "Drop to
   open", and a file that isn't supported gets a message afterwards.
-- **File → Open** and **File → Add Files…** do the same without dragging, and accept several files.
+- **File → Open** and **File → Add Files…** do the same without dragging, and accept several files. Open
+  replaces what is open. Add Files never does, so it doesn't ask.
 
 ## Settings
 

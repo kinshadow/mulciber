@@ -36,7 +36,10 @@ Bambu Studio and back undamaged.
 
 - View models: orbit, section, wireframe, X-ray, measurements, print-related warnings
 - Create primitives and text; arrange, group, align and duplicate objects
-- Merge, subtract, intersect and split
+- Two views of a document: plates as in a slicer, and an endless ground for designing
+- Simple CAD tools: measure between objects, place them against each other, make screw holes, check
+  the fit
+- Merge, subtract, intersect and split; join touching objects with their holes
 - Change whole objects: simplify, smooth, hollow, emboss, extrude down, repair
 - Edit the mesh itself in a separate mode: shells, triangles, edges and vertices, with
   extracting, extruding and advanced repair
@@ -55,10 +58,10 @@ Bambu Studio and back undamaged.
 
 | Not doing | Why | Instead |
 |---|---|---|
-| Slicing, or making or previewing G-code | Bambu Studio does it well | "Open in Bambu Studio" |
+| Slicing, or making or previewing G-code. Print preview shows plates, not layers | Bambu Studio does it well | "Open in Bambu Studio" |
 | Controlling a printer | Same | Same |
 | Editing print settings and presets | Meaning changes with each slicer version | Kept unchanged |
-| Constraint sketches and a feature history (parametric CAD) | A different, much larger product | Primitives stay adjustable until they are combined |
+| Constraint sketches and a feature history (parametric CAD) | A different, much larger product | Primitives stay adjustable until they are combined. Simple outlines with exact sizes, and the design tools (DT) |
 | Sculpting with brushes, rigging, animation, rendering | Not needed for printing | Mesh editing mode for exact changes; Blender |
 | 3D mice, touchscreens, shadows (in 1.0) | Few users, or little help for printing | Planned for later |
 | Online model library, accounts, cloud storage | Principle 5 | Files |
@@ -110,5 +113,7 @@ Check the recalled rows against an installed copy before building them (roadmap,
 | **Instance** | One placed copy of an object. Copies share the mesh |
 | **Shell** | A connected surface. A part can have several, such as fragments or an inner cavity |
 | **Plate** | One print bed. A Bambu project can have several |
+| **Hole**, **opening** | A hole goes into or through a solid, as for a screw. An opening is a place where a surface isn't closed, which is a fault in a finished model. Repair tools call that a hole too, as other programs do |
+| **Print preview**, **design** | The two ways to show a document: on its plates, or on an endless ground |
 | **Package part** | One file inside the 3MF zip |
 | **Boolean** | Merge (union), subtract (difference) or intersect |

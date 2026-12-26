@@ -7,14 +7,17 @@ Dialog {
     id: dialog
 
     property string fileName
-    // The largest side, in the unit of the file.
+    property int fileCount: 1
+    // The largest side, in the unit of the files.
     property double size: 0
 
-    // 0 if the file shouldn't be opened.
+    // 0 if the files shouldn't be opened.
     signal chosen(millimeters: double)
 
-    function ask(name: string, largestSide: double) {
+    // For `count` files, of which `name` is the first.
+    function ask(name: string, count: int, largestSide: double) {
         fileName = name;
+        fileCount = count;
         size = largestSide;
         // The unit that gives something that fits on a printer.
         const fitting = [2, 4, 1, 0, 3].find(i => size * units[i].millimeters >= 1 && size * units[i].millimeters <= 300);
@@ -48,7 +51,7 @@ Dialog {
     anchors.centerIn: Overlay.overlay
     width: 460
     modal: true
-    title: qsTr("Which unit does this file use?")
+    title: fileCount > 1 ? qsTr("Which unit do these files use?") : qsTr("Which unit does this file use?")
     standardButtons: Dialog.Open | Dialog.Cancel
     onAccepted: chosen(units[unitBox.currentIndex].millimeters)
     onRejected: chosen(0)
@@ -60,7 +63,8 @@ Dialog {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("“%1” doesn't say, and in millimeters it would be unusually small or large.").arg(dialog.fileName)
+            textFormat: Text.PlainText
+            text: dialog.fileCount > 1 ? qsTr("“%1” and others don't say (%2 files), and in millimeters they would be unusually small or large.").arg(dialog.fileName).arg(dialog.fileCount) : qsTr("“%1” doesn't say, and in millimeters it would be unusually small or large.").arg(dialog.fileName)
         }
         ComboBox {
             id: unitBox
