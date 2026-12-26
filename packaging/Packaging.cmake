@@ -30,8 +30,16 @@ if(MSVC)
   include(InstallRequiredSystemLibraries)
 endif()
 
+# Qt needs none of these from Windows 10 on: that has the first one, and the others are for OpenGL
+# without a graphics driver and for Direct3D 12, which we don't choose.
+set(deploy_options)
+if(WIN32)
+  set(deploy_options DEPLOY_TOOL_OPTIONS --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw)
+endif()
+
 qt_generate_deploy_qml_app_script(TARGET mulciber_desktop OUTPUT_SCRIPT deploy_script
-                                  NO_COMPILER_RUNTIME NO_UNSUPPORTED_PLATFORM_ERROR)
+                                  NO_COMPILER_RUNTIME NO_UNSUPPORTED_PLATFORM_ERROR
+                                  ${deploy_options})
 install(SCRIPT ${deploy_script})
 
 if(UNIX AND NOT APPLE)

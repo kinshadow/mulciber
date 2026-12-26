@@ -127,12 +127,17 @@ jobs:
         if: runner.os == 'Windows'
         run: python -u packaging/windows/check_installer.py build/release/Mulciber-*.exe "$RUNNER_TEMP"/package/*
 
+      - name: Write the checksums for a release
+        if: runner.os == 'Windows'
+        run: (cd build/release && sha256sum Mulciber-*.exe Mulciber-*.zip | tee SHA256SUMS.txt)
+
       - uses: actions/upload-artifact@v7
         with:
           name: mulciber-${{ runner.os }}
           path: |
             ./build/release/Mulciber-*.exe
             ./build/release/Mulciber-*.zip
+            ./build/release/SHA256SUMS.txt
             ./build/release/Mulciber-*.dmg
             ./build/release/Mulciber-*.tar.gz
           if-no-files-found: error

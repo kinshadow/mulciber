@@ -543,7 +543,7 @@ TestCase {
         const dialog = findChild(window, "aboutDialog");
         tryCompare(dialog, "opened", true);
         compare(AboutInfo.licenses[0], "Mulciber");
-        for (const name of ["Qt", "LGPL-3.0", "Manifold", "JSON for Modern C++"])
+        for (const name of ["Qt", "Parts of Qt", "LGPL-3.0", "Manifold", "JSON for Modern C++"])
             verify(AboutInfo.licenses.includes(name), name);
         for (const name of AboutInfo.licenses)
             verify(AboutInfo.licenseText(name).length > 500, name);

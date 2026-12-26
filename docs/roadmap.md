@@ -56,9 +56,9 @@ unknown.
   and noticing changes to the settings file (CF10, CF12, CF13, DO15 for profiles).
 - **Done:** the Windows installer beside the portable `.zip`, both made and tried by the workflow (IN1 to
   IN8, IN10), and an About window with every license (LI4).
-- **Before the first public preview:** try the installer on a computer without developer tools; Q2 (the
-  name) and Q6 (signing); the public repository for releases. The texts of the parts inside Qt are only
-  linked so far.
+- **Before the first public preview:** make the public repository for releases, and follow the steps
+  in [`distribution.md`](distribution.md#two-repositories). Its front page, the notes for 0.1.0 and the
+  notices of the parts inside Qt are ready. It will not be signed (Q6).
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.
@@ -160,7 +160,7 @@ the test set for BA3 and BA4 must include larger, painted projects.
 
 | | Question | Needed by | Suggested |
 |---|---|---|---|
-| Q2 | Is "Mulciber" free to use as a name? | M2 | Search for trademarks and other software before anything is published |
+| Q2 | Is "Mulciber" free to use as a name? | M2 | Seems so. On 26 December 2026, a web search found no software or 3D printing product with the name, and it was free on PyPI and npm. The one trademark found is American, for car accessories (serial number 99492367). This was not a legal search: the registers of trademarks themselves were not searched |
 | Q3 | Which is the oldest Bambu Studio to support? BA1 says 1.9, which is a guess | M1 | Choose when making the test set |
 | Q4 | What exactly did 3D Builder do in the rows marked "Recalled"? | M4 | Look at an installed copy, if you still have one |
 | Q5 | Are the performance targets right? | M1 | Measure, then fix them |

@@ -10,5 +10,4 @@ of the same version of Qt.
 
 Source code of Qt: https://download.qt.io/official_releases/qt/
 
-Qt contains parts by others, under their own licenses. They are listed for each version at
-https://doc.qt.io/qt-6/licenses-used-in-qt.html
+Qt contains parts by others, under their own licenses. "Parts of Qt" in this list has them.

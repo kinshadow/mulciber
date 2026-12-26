@@ -115,6 +115,19 @@ To release: the private workflow builds the packages; they are downloaded, `upda
 signed offline, and both are uploaded to a draft in the public repository. The draft is tried, then
 published. The workflow needs no access to the public repository, so there is no token to lose.
 
+`packaging/releases/` holds the front page of the public repository and the notes for each version. To
+release a preview, as long as there is no updater:
+
+1. Set the version in `CMakeLists.txt`, and write `packaging/releases/<version>.md`.
+2. Merge, and download `mulciber-Windows` from the build of the pull request. It has the installer, the
+   `.zip` and `SHA256SUMS.txt`.
+3. Try both packages by hand, once on a computer without developer tools.
+4. In the public repository, update `README.md` from `packaging/releases/README.md` if it changed. Open
+   every link in it.
+5. Make a draft release `v<version>` there, marked as a preview, with the three files and the notes.
+   Download the installer from the draft and compare its checksum. Then publish.
+6. Tag the merged commit `v<version>` in the private repository.
+
 The address of the public repository is built into the app. Moving it later would cut off installed
 versions, so its name must be settled before the first version with updates (M3).
 
