@@ -15,8 +15,8 @@ struct PickHit {
 };
 
 // The nearest point of any object that the ray meets, from either side of a surface. Looks at every
-// triangle of the parts whose bounds it meets.
-std::optional<PickHit> Pick(const Scene& scene, const Ray& ray);
+// triangle of the parts whose bounds it meets, except those of the copies in `hidden`.
+std::optional<PickHit> Pick(const Scene& scene, const Ray& ray, const Selection& hidden = {});
 
 // A part of the view, measured as in Camera::RayThrough().
 struct ViewBox {
@@ -27,8 +27,9 @@ struct ViewBox {
 };
 
 // The copies that are seen completely inside `box`, or would be if nothing were in front of them.
+// Not those in `hidden`.
 Selection FindInside(const Scene& scene, const Camera& camera, double aspect_ratio,
-                     const ViewBox& box);
+                     const ViewBox& box, const Selection& hidden = {});
 
 }  // namespace mulciber
 

@@ -26,8 +26,10 @@ add_executable(
   core/mesh_check_test.cc
   core/mesh_edges_test.cc
   core/mesh_test.cc
+  core/organize_test.cc
   core/package_test.cc
   core/picture_test.cc
+  core/pieces_test.cc
   core/scrolling_test.cc
   core/primitives_test.cc
   core/profile_test.cc

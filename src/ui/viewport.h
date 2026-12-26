@@ -108,6 +108,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void proportionalChanged();
   void dragTextChanged();
   void pickingChanged();
+  // The user wants to give the selected object another name, which is done elsewhere.
+  void renameRequested();
 
  protected:
   QQuickRhiItemRenderer* createRenderer() override;

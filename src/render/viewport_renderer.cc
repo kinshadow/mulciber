@@ -648,6 +648,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     }
     for (const Object& object : scene.objects) {
       for (std::size_t i = 0; i < object.instances.size(); ++i) {
+        if (frame_.hidden.contains({object.id, i})) {
+          continue;
+        }
         const Matrix4 world = scene.WorldTransform(object.instances[i]);
         for (const Part& part : object.parts) {
           const Matrix4 transform = world * part.transform;

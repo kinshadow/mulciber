@@ -48,8 +48,8 @@ Document
 ├── package: the original 3MF, unchanged
 ├── plates[]: name, size, settings we keep but don't read
 └── objects[]
-    ├── name, group, visible, locked
-    ├── instances[]: plate, transform on the plate
+    ├── name
+    ├── instances[]: plate, transform on the plate, hidden, locked
     └── parts[]
         ├── name, role, filament, transform in the object
         ├── mesh ──▶ shared, never changes

@@ -17,6 +17,7 @@
 #include <string_view>
 #include <utility>
 
+#include "core/document/organize.h"
 #include "core/geometry/primitives.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_updater.h"
@@ -175,6 +176,9 @@ QString Describe(const SaveNote& note) {
       return DocumentModel::tr(
                  "“%1” is no longer linked to the other pieces of the object that Bambu Studio "
                  "cut it from.")
+          .arg(object);
+    case Kind::kObjectSettings:
+      return DocumentModel::tr("“%1” loses print settings of its own, because it is in a group.")
           .arg(object);
     case Kind::kNewFilaments:
       return DocumentModel::tr(
@@ -584,7 +588,9 @@ void DocumentModel::addTestSphere(int triangles) {
 void DocumentModel::SetSelection(Selection selection) {
   std::erase_if(selection, [this](const InstanceId& id) {
     const auto object = std::ranges::find(scene()->objects, id.object, &Object::id);
-    return object == scene()->objects.end() || id.index >= object->instances.size();
+    return object == scene()->objects.end() || id.index >= object->instances.size() ||
+           object->instances[id.index].is_hidden || object->instances[id.index].is_locked ||
+           isolated_out_.contains(id);
   });
   if (selection != selection_) {
     selection_ = std::move(selection);
@@ -598,6 +604,7 @@ void DocumentModel::SetSelection(Selection selection) {
     UpdateSelectionBounds();
     emit selectionChanged();
     emit primitiveChanged();
+    emit selectedShapesChanged();
   }
 }
 
@@ -659,11 +666,9 @@ void DocumentModel::setUsesObjectAxes(bool value) {
 }
 
 void DocumentModel::CommitChange(const QString& name, Scene scene) {
-  if (selection_.empty() || scene == *document_.scene()) {
-    return;
+  if (!selection_.empty()) {
+    Commit(name, std::move(scene));
   }
-  document_.Commit(name.toStdString(), std::move(scene));
-  SceneChanged();
 }
 
 void DocumentModel::TransformSelection(const Matrix4& change, const QString& name) {
@@ -779,25 +784,195 @@ void DocumentModel::ToggleSelected(const InstanceId& instance) {
   SetSelection(std::move(selection));
 }
 
-void DocumentModel::selectAll() {
-  Selection all;
-  for (const Object& object : scene()->objects) {
-    for (std::size_t i = 0; i < object.instances.size(); ++i) {
-      all.insert({object.id, i});
-    }
-  }
-  SetSelection(std::move(all));
-}
+void DocumentModel::selectAll() { SetSelection(AllCopies(*scene())); }
 
 void DocumentModel::clearSelection() { SetSelection({}); }
 
 void DocumentModel::SceneChanged() {
   checker_.Update(*scene());
+  if (isIsolated()) {
+    isolated_out_ = SameCopies(*isolated_scene_, isolated_out_, *scene());
+    isolated_scene_ = scene();
+    if (isolated_out_.size() == AllCopies(*scene()).size()) {
+      isolated_out_.clear();  // What was shown is gone.
+    }
+    if (!isIsolated()) {
+      emit isolationChanged();
+    }
+  }
   emit changed();
   // Takes out what no longer exists.
   SetSelection(selection_);
   UpdateSelectionBounds();
   emit primitiveChanged();
+  emit selectedShapesChanged();
+}
+
+bool DocumentModel::hasChanges() const {
+  if (compared_ != std::array{scene(), saved_scene_}) {
+    compared_ = {scene(), saved_scene_};
+    are_same_ = SameWhenSaved(*scene(), *saved_scene_);
+  }
+  return !are_same_;
+}
+
+void DocumentModel::groupSelection() {
+  if (auto result =
+          Grouped(*scene(), selection_order_, tr("Group").toStdString(), document_.NewId())) {
+    Apply(tr("Group"), std::move(result->scene), std::move(result->changed));
+  }
+}
+
+void DocumentModel::ungroupSelection() {
+  if (auto result = Ungrouped(*scene(), selection_, [this] { return document_.NewId(); })) {
+    Apply(tr("Ungroup"), std::move(result->scene), std::move(result->changed));
+  }
+}
+
+bool DocumentModel::canUngroup() const {
+  return std::ranges::any_of(scene()->objects, [this](const Object& object) {
+    return IsGroup(object) &&
+           std::ranges::find(selection_, object.id, &InstanceId::object) != selection_.end();
+  });
+}
+
+void DocumentModel::separateSelection() {
+  if (selection_.empty() || is_separating_) {
+    return;
+  }
+  is_separating_ = true;
+  using Pieces = std::shared_ptr<const PartPieces>;
+  auto promise = std::make_shared<QPromise<Pieces>>();
+  promise->future().then(
+      this, [this, old_scene = scene(), selection = selection_](const Pieces& pieces) {
+        is_separating_ = false;
+        if (scene() != old_scene) {
+          return;
+        }
+        std::size_t count = 0;
+        for (const auto& [part, found] : *pieces) {
+          count += found.size();
+        }
+        // Each is an object in the list, and drawn by itself.
+        constexpr std::size_t kMostPieces = 2000;
+        if (count > kMostPieces) {
+          emit notSeparated(
+              tr("There are %L1 pieces, which is too many. Nothing was changed.").arg(count));
+          return;
+        }
+        auto result = Separated(*scene(), selection, *pieces, [this] { return document_.NewId(); });
+        if (!result) {
+          emit notSeparated(tr("Everything that is selected is in one piece."));
+          return;
+        }
+        Apply(tr("Separate"), std::move(result->scene), std::move(result->changed));
+      });
+  promise->start();
+  QThreadPool::globalInstance()->start([promise, scene = scene(), selection = selection_] {
+    promise->addResult(std::make_shared<const PartPieces>(FindPieces(*scene, selection)));
+    promise->finish();
+  });
+}
+
+void DocumentModel::Commit(const QString& name, Scene scene) {
+  if (scene != *document_.scene()) {
+    document_.Commit(name.toStdString(), std::move(scene));
+    SceneChanged();
+  }
+}
+
+void DocumentModel::Rename(ObjectId object, std::optional<std::size_t> part, const QString& name) {
+  if (const QString trimmed = name.trimmed(); !trimmed.isEmpty()) {
+    Commit(tr("Rename"), Renamed(*scene(), object, part, trimmed.toStdString()));
+  }
+}
+
+void DocumentModel::MoveInList(ObjectId object, ObjectId target) {
+  Commit(tr("Change Order"), MovedInList(*scene(), object, target));
+}
+
+void DocumentModel::moveInList(int steps) {
+  if (selection_.empty() || selection_.begin()->object != selection_.rbegin()->object) {
+    return;
+  }
+  const std::vector<Object>& objects = scene()->objects;
+  const InstanceId& first = *selection_.begin();
+  const auto object = std::ranges::find(objects, first.object, &Object::id);
+  const std::size_t plate = object->instances.at(first.index).plate;
+  std::vector<ObjectId> on_plate;
+  for (const Object& other : objects) {
+    if (std::ranges::find(other.instances, plate, &Instance::plate) != other.instances.end()) {
+      on_plate.push_back(other.id);
+    }
+  }
+  const auto place = std::ranges::find(on_plate, first.object) - on_plate.begin();
+  const auto target = std::clamp<std::ptrdiff_t>(place + steps, 0, std::ssize(on_plate) - 1);
+  MoveInList(first.object, on_plate.at(static_cast<std::size_t>(target)));
+}
+
+void DocumentModel::SetHidden(const Selection& copies, bool is_hidden) {
+  Commit(is_hidden ? tr("Hide") : tr("Show"), WithHidden(*scene(), copies, is_hidden));
+}
+
+void DocumentModel::SetLocked(const Selection& copies, bool is_locked) {
+  Commit(is_locked ? tr("Lock") : tr("Unlock"), WithLocked(*scene(), copies, is_locked));
+}
+
+void DocumentModel::showAll() {
+  EndIsolation();
+  SetHidden(AllCopies(*scene()), false);
+}
+
+void DocumentModel::unlockAll() { SetLocked(AllCopies(*scene()), false); }
+
+bool DocumentModel::hasHidden() const {
+  return std::ranges::any_of(scene()->objects, [](const Object& object) {
+    return std::ranges::any_of(object.instances, &Instance::is_hidden);
+  });
+}
+
+bool DocumentModel::hasLocked() const {
+  return std::ranges::any_of(scene()->objects, [](const Object& object) {
+    return std::ranges::any_of(object.instances, &Instance::is_locked);
+  });
+}
+
+void DocumentModel::isolateSelection() {
+  if (isIsolated()) {
+    EndIsolation();
+    return;
+  }
+  if (selection_.empty()) {
+    return;
+  }
+  isolated_scene_ = scene();
+  isolated_out_ = AllCopies(*scene());
+  for (const InstanceId& id : selection_) {
+    isolated_out_.erase(id);
+  }
+  if (isIsolated()) {
+    emit isolationChanged();
+  }
+}
+
+void DocumentModel::EndIsolation() {
+  if (isIsolated()) {
+    isolated_out_.clear();
+    isolated_scene_.reset();
+    emit isolationChanged();
+  }
+}
+
+Selection DocumentModel::Hidden(const Scene& scene) const {
+  Selection result = isolated_out_;
+  for (const Object& object : scene.objects) {
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      if (object.instances[i].is_hidden) {
+        result.insert({object.id, i});
+      }
+    }
+  }
+  return result;
 }
 
 void DocumentModel::undo() {
@@ -845,7 +1020,8 @@ std::optional<DocumentModel::SelectedPrimitive> DocumentModel::FindSelectedPrimi
     return std::nullopt;
   }
   const Part& part = object->parts.front();
-  if (!part.primitive) {
+  // Changing one copy changes all.
+  if (!part.primitive || std::ranges::any_of(object->instances, &Instance::is_locked)) {
     return std::nullopt;
   }
   const Matrix4 transform = object->instances[first.index].transform * part.transform;

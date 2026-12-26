@@ -80,6 +80,7 @@ void ObjectListModel::setDocument(DocumentModel* document) {
   if (document_) {
     connect(document_, &DocumentModel::changed, this, &ObjectListModel::Rebuild);
     connect(document_, &DocumentModel::meshesChecked, this, &ObjectListModel::Rebuild);
+    connect(document_, &DocumentModel::isolationChanged, this, &ObjectListModel::Rebuild);
     connect(document_, &DocumentModel::selectionChanged, this, [this] {
       if (!rows_.empty()) {
         emit dataChanged(index(0), index(count() - 1), {kSelected});
@@ -113,14 +114,67 @@ QVariant ObjectListModel::data(const QModelIndex& index, int role) const {
       return row.instance.has_value();
     case kSelected:
       return row.instance && document_ && document_->selection().contains(*row.instance);
+    case kOwnName:
+      return row.own_name;
+    case kIsObject:
+      return row.instance && !row.part;
+    case kIsShown:
+      return row.is_shown;
+    case kIsLocked:
+      return row.is_locked;
     default:
       return {};
   }
 }
 
+const ObjectListModel::Row* ObjectListModel::RowAt(int row) const {
+  return row >= 0 && row < count() ? &rows_[static_cast<std::size_t>(row)] : nullptr;
+}
+
+void ObjectListModel::rename(int row, const QString& name) {
+  const Row* const found = RowAt(row);
+  if (found != nullptr && found->instance && document_) {
+    const InstanceId id = *found->instance;
+    document_->Rename(id.object, found->part, name);
+  }
+}
+
+void ObjectListModel::setShown(int row, bool is_shown) {
+  const Row* const found = RowAt(row);
+  if (found != nullptr && found->instance && document_) {
+    document_->SetHidden({*found->instance}, !is_shown);
+  }
+}
+
+void ObjectListModel::setLocked(int row, bool is_locked) {
+  const Row* const found = RowAt(row);
+  if (found != nullptr && found->instance && document_) {
+    document_->SetLocked({*found->instance}, is_locked);
+  }
+}
+
+void ObjectListModel::moveTo(int row, int target) {
+  const Row* const from = RowAt(row);
+  const Row* const to = RowAt(target);
+  if (from != nullptr && to != nullptr && from->instance && to->instance && document_) {
+    document_->MoveInList(from->instance->object, to->instance->object);
+  }
+}
+
+int ObjectListModel::firstSelected() const {
+  for (int i = 0; i < count(); ++i) {
+    if (data(index(i), kSelected).toBool()) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 QHash<int, QByteArray> ObjectListModel::roleNames() const {
   return {{kName, "name"},         {kDepth, "depth"},           {kDetail, "detail"},
-          {kIsFaulty, "isFaulty"}, {kSelectable, "selectable"}, {kSelected, "selected"}};
+          {kIsFaulty, "isFaulty"}, {kSelectable, "selectable"}, {kSelected, "selected"},
+          {kOwnName, "ownName"},   {kIsObject, "isObject"},     {kIsShown, "isShown"},
+          {kIsLocked, "isLocked"}};
 }
 
 void ObjectListModel::activate(int row, const QString& action) {
@@ -140,6 +194,7 @@ void ObjectListModel::Rebuild() {
   std::vector<Row> old = std::exchange(rows_, {});
   if (document_) {
     const Scene& scene = *document_->scene();
+    hidden_ = document_->Hidden(scene);
     for (std::size_t plate = 0; plate < scene.plates.size(); ++plate) {
       if (scene.plates.size() > 1) {
         const QString number = tr("Plate %1").arg(plate + 1);
@@ -185,6 +240,9 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
   row.name = QString::fromStdString(object.name);
   row.depth = depth;
   row.instance = id;
+  row.own_name = row.name;
+  row.is_shown = !hidden_.contains(id);
+  row.is_locked = object.instances[index].is_locked;
   if (row.name.isEmpty()) {
     row.name = tr("Unnamed");
   }
@@ -210,7 +268,11 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
                      .depth = depth + 1,
                      .detail = words.join(QStringLiteral(" · ")),
                      .is_faulty = is_faulty,
-                     .instance = id});
+                     .instance = id,
+                     .part = parts.size(),
+                     .own_name = name,
+                     .is_shown = row.is_shown,
+                     .is_locked = row.is_locked});
   }
   QStringList words = all.Words();
   if (document_->scene()->IsOutsidePlate(object, object.instances[index])) {

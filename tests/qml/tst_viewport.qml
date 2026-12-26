@@ -697,6 +697,99 @@ TestCase {
         verify(model.canSave);
     }
 
+    function test_groups_ungroups_and_separates() {
+        const [model, view] = boxAndView();
+        view.trigger("edit.duplicate");
+        model.selectAll();
+        verify(!model.canUngroup);
+        view.trigger("edit.group");
+        compare(model.objectCount, 1);
+        compare(model.undoName, "Group");
+        verify(model.canUngroup);
+        // Its pieces are its parts.
+        view.trigger("edit.separate");
+        tryCompare(model, "objectCount", 2);
+        compare(model.undoName, "Separate");
+        model.undo();
+        model.selectAll();
+        view.trigger("edit.ungroup");
+        compare(model.objectCount, 2);
+        compare(model.selectedCount, 2);
+
+        const spy = createTemporaryObject(spyComponent, testCase, {
+            target: model,
+            signalName: "notSeparated"
+        });
+        view.trigger("edit.separate");
+        tryCompare(spy, "count", 1);
+        compare(model.objectCount, 2);
+    }
+
+    function test_hidden_and_locked_objects_can_not_be_selected() {
+        const [model, view] = boxAndView();
+        view.zoomToFit();
+        view.trigger("edit.lock");
+        verify(model.hasLocked);
+        compare(model.selectedCount, 0);
+        model.selectAll();
+        mouseClick(view, 200, 150);
+        compare(model.selectedCount, 0);
+        view.trigger("edit.unlock_all");
+        mouseClick(view, 200, 150);
+        compare(model.selectedCount, 1);
+
+        view.trigger("view.hide");
+        verify(model.hasHidden);
+        compare(model.selectedCount, 0);
+        mouseClick(view, 200, 150);
+        compare(model.selectedCount, 0);
+        if (GraphicsInfo.api !== GraphicsInfo.Software) {
+            verify(waitForRendering(view));
+            compare(countObjectPixels(view), 0);
+        }
+        model.undo();
+        verify(!model.hasHidden);
+        model.redo();
+        view.trigger("view.show_all");
+        verify(!model.hasHidden);
+        mouseClick(view, 200, 150);
+        compare(model.selectedCount, 1);
+    }
+
+    function test_isolating_changes_nothing_and_shows_the_same_as_before() {
+        const [model, view] = boxAndView();
+        view.trigger("edit.duplicate");
+        view.trigger("edit.duplicate");
+        view.trigger("view.hide");
+        const step = model.undoName;
+        model.selectAll();
+        compare(model.selectedCount, 2);
+        model.clearSelection();
+        view.trigger("view.isolate");
+        verify(!model.isIsolated);
+        view.zoomToFit();
+        view.trigger("insert.box");
+        view.trigger("view.isolate");
+        verify(model.isIsolated);
+        model.selectAll();
+        compare(model.selectedCount, 1);
+        compare(model.undoName, "Add Box");
+        view.trigger("view.isolate");
+        verify(!model.isIsolated);
+        verify(model.hasHidden);
+        model.selectAll();
+        compare(model.selectedCount, 3);
+        // It ends when nothing is left of what it shows.
+        model.undo();
+        compare(model.undoName, step);
+        model.redo();
+        model.clearSelection();
+        view.trigger("insert.box");
+        view.trigger("view.isolate");
+        view.trigger("edit.delete");
+        verify(!model.isIsolated);
+    }
+
     function test_inserts_every_shape_and_changes_it_later() {
         const [model, view] = boxAndView();
         const names = ["box", "cylinder", "cone", "pyramid", "sphere", "wedge", "hexagonal_prism", "tetrahedron", "torus", "tube"];

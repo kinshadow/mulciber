@@ -1,5 +1,6 @@
-// Makes one edit to the first object of a 3MF file, and saves the result as the app would. For
-// trying this on many real projects, whose results can then be compared and opened in Bambu Studio.
+// Makes one edit to a 3MF file, mostly to its first object, and saves the result as the app would.
+// For trying this on many real projects, whose results can then be compared and opened in Bambu
+// Studio.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -13,6 +14,7 @@
 #include "core/document/arrange.h"
 #include "core/document/combine.h"
 #include "core/document/document.h"
+#include "core/document/organize.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_reader.h"
 #include "core/io/project_updater.h"
@@ -37,6 +39,19 @@ Scene Edited(const Scene& scene, std::string_view edit, std::uint64_t& next_id) 
   if (edit == "duplicate") {
     return WithCopies(scene, scene, {first}, new_id).scene;
   }
+  const Selection all = AllCopies(scene);
+  if (edit == "group") {
+    const auto result = Grouped(scene, {all.begin(), all.end()}, "Group", new_id());
+    return result ? result->scene : scene;
+  }
+  if (edit == "ungroup") {
+    const auto result = Ungrouped(scene, all, new_id);
+    return result ? result->scene : scene;
+  }
+  if (edit == "separate") {
+    const auto result = Separated(scene, all, FindPieces(scene, all), new_id);
+    return result ? result->scene : scene;
+  }
   if (edit == "cut") {
     SplitRequest request;
     request.objects = {first};
@@ -55,7 +70,8 @@ Scene Edited(const Scene& scene, std::string_view edit, std::uint64_t& next_id) 
 
 int Run(std::span<char*> arguments) {
   if (arguments.size() != 4) {
-    std::cerr << "Usage: edit_project input.3mf output.3mf move|mirror|delete|duplicate|cut|none\n";
+    std::cerr << "Usage: edit_project input.3mf output.3mf "
+                 "move|mirror|delete|duplicate|cut|group|ungroup|separate|none\n";
     return 2;
   }
   LoadProgress progress;

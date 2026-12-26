@@ -48,6 +48,7 @@ struct ViewportFrame {
   QColor crossing_color;
   ViewStyle style = ViewStyle::kShaded;
   Selection selection;
+  Selection hidden;                            // Not drawn.
   std::shared_ptr<const MeshReports> reports;  // Null if faults aren't to be shown.
   std::vector<FrameBox> boxes;
   std::vector<Outline> outlines;

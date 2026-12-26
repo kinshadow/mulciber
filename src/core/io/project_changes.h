@@ -20,6 +20,7 @@ struct SaveNote {
     kHeightSettings,  // Settings for certain heights and places, for the same reason.
     kText,            // Text or a drawing that Bambu Studio could edit is now a plain shape.
     kCutLink,         // Bambu Studio no longer knows that the object is part of a cut one.
+    kObjectSettings,  // Print settings of an object that is now part of a group.
     kNewFilaments,    // The file has no place for filaments from another one.
     kLeftOutParts,    // Such as holes, which only a Bambu Studio project can have.
     kFilaments,       // For the same reason, colors take their place.

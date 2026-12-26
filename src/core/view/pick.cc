@@ -76,12 +76,15 @@ std::optional<TriangleHit> NearestTriangle(const Ray& ray, const Mesh& mesh, dou
 
 }  // namespace
 
-std::optional<PickHit> Pick(const Scene& scene, const Ray& ray) {
+std::optional<PickHit> Pick(const Scene& scene, const Ray& ray, const Selection& hidden) {
   double nearest = std::numeric_limits<double>::infinity();
   InstanceId hit;
   Vec3d normal;
   for (const Object& object : scene.objects) {
     for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      if (hidden.contains({object.id, i})) {
+        continue;
+      }
       const Matrix4 world = scene.WorldTransform(object.instances[i]);
       for (const Part& part : object.parts) {
         const std::optional<Matrix4> part_from_world = (world * part.transform).Inverse();
@@ -113,7 +116,7 @@ std::optional<PickHit> Pick(const Scene& scene, const Ray& ray) {
 }
 
 Selection FindInside(const Scene& scene, const Camera& camera, double aspect_ratio,
-                     const ViewBox& box) {
+                     const ViewBox& box, const Selection& hidden) {
   const Matrix4 view = camera.ViewMatrix();
   const auto is_inside = [&](const Matrix4& view_from_part, const Mesh& mesh) {
     return std::ranges::all_of(mesh.vertices(), [&](const Vec3f& vertex) {
@@ -125,6 +128,9 @@ Selection FindInside(const Scene& scene, const Camera& camera, double aspect_rat
   Selection result;
   for (const Object& object : scene.objects) {
     for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      if (hidden.contains({object.id, i})) {
+        continue;
+      }
       const Matrix4 view_from_object = view * scene.WorldTransform(object.instances[i]);
       if (std::ranges::all_of(object.parts, [&](const Part& part) {
             return is_inside(view_from_object * part.transform, *part.mesh);

@@ -10,6 +10,8 @@
 #include <QTimer>
 #include <QUrl>
 #include <QtQmlIntegration>
+#include <array>
+#include <cstddef>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -53,8 +55,7 @@ class DocumentModel : public QObject {
   Q_PROPERTY(double unitlessSize READ unitlessSize NOTIFY unitNeeded)
   // True if closing the document would lose something.
   Q_PROPERTY(bool hasChanges READ hasChanges NOTIFY changed)
-  // False if there is nothing to save, or if saving would lose something. That is so after a change
-  // to another program's file, since only exact copies of those can be saved so far.
+  // False if there is nothing to save.
   Q_PROPERTY(bool canSave READ canSave NOTIFY changed)
   // The name of the file that is being saved, or empty.
   Q_PROPERTY(QString savingName READ savingName NOTIFY savingNameChanged)
@@ -80,6 +81,12 @@ class DocumentModel : public QObject {
   Q_PROPERTY(double primitiveWall READ primitiveWall NOTIFY primitiveChanged)
   // How smooth it is, or 0 if it isn't round.
   Q_PROPERTY(int primitiveSides READ primitiveSides NOTIFY primitiveChanged)
+  // True if a selected object can be taken apart into its parts.
+  Q_PROPERTY(bool canUngroup READ canUngroup NOTIFY selectedShapesChanged)
+  // True while only some objects are shown. See isolateSelection().
+  Q_PROPERTY(bool isIsolated READ isIsolated NOTIFY isolationChanged)
+  Q_PROPERTY(bool hasHidden READ hasHidden NOTIFY changed)
+  Q_PROPERTY(bool hasLocked READ hasLocked NOTIFY changed)
   // True if something was copied or cut.
   Q_PROPERTY(bool canPaste READ canPaste NOTIFY canPasteChanged)
   Q_PROPERTY(double loadingProgress READ loadingProgress NOTIFY loadingProgressChanged)
@@ -96,7 +103,7 @@ class DocumentModel : public QObject {
   qint64 triangleCount() const;
   QSizeF plateSize() const { return {scene()->plate_width_mm, scene()->plate_depth_mm}; }
 
-  // Copies that no longer exist are taken out. Not part of undo.
+  // Copies that no longer exist, or are hidden or locked, are taken out. Not part of undo.
   const Selection& selection() const { return selection_; }
   // The same, in the order in which they were selected.
   const std::vector<InstanceId>& selection_order() const { return selection_order_; }
@@ -133,6 +140,33 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void duplicateSelection();
   Q_INVOKABLE void deleteSelection();
 
+  // One object with the parts of all selected ones.
+  Q_INVOKABLE void groupSelection();
+  Q_INVOKABLE void ungroupSelection();
+  bool canUngroup() const;
+  // Makes an object of each disconnected piece. Works in the background, and emits notSeparated()
+  // if there is nothing to do. Does nothing if the document is changed meanwhile.
+  Q_INVOKABLE void separateSelection();
+  void Rename(ObjectId object, std::optional<std::size_t> part, const QString& name);
+  // Moves the selected object up or down among those on the same plate.
+  Q_INVOKABLE void moveInList(int steps);
+  void MoveInList(ObjectId object, ObjectId target);
+  void SetHidden(const Selection& copies, bool is_hidden);
+  void SetLocked(const Selection& copies, bool is_locked);
+  Q_INVOKABLE void hideSelection() { SetHidden(selection_, true); }
+  // Also ends isolateSelection().
+  Q_INVOKABLE void showAll();
+  Q_INVOKABLE void lockSelection() { SetLocked(selection_, true); }
+  Q_INVOKABLE void unlockAll();
+  bool hasHidden() const;
+  bool hasLocked() const;
+  // Shows only what is selected, or everything as before if that is already so. Doesn't change the
+  // document.
+  Q_INVOKABLE void isolateSelection();
+  bool isIsolated() const { return !isolated_out_.empty(); }
+  // The copies in `scene`, which is this one or made from it, that aren't to be shown.
+  Selection Hidden(const Scene& scene) const;
+
   // For a scene that is made from this one. Never used twice.
   ObjectId NewObjectId() { return document_.NewId(); }
   // Uses a scene that was made from this one, as one undo step, and selects `selection`.
@@ -162,7 +196,7 @@ class DocumentModel : public QObject {
   QStringList nameFilters() const;
   double unitlessSize() const { return imported_ ? imported_->LargestSide() : 0; }
   // Undoing back to what was saved counts as no change.
-  bool hasChanges() const { return scene() != saved_scene_; }
+  bool hasChanges() const;
   bool canSave() const { return !scene()->objects.empty(); }
   QString savingName() const { return saving_name_; }
   QString loadingName() const { return loading_name_; }
@@ -219,6 +253,9 @@ class DocumentModel : public QObject {
   void arrangeOptionsChanged();
   void canPasteChanged();
   void primitiveChanged();
+  void selectedShapesChanged();
+  void isolationChanged();
+  void notSeparated(const QString& message);
   // reports() has more in it. Some time after changed(), since checking is done in the background.
   void meshesChecked();
   // `notice` says what the user should know about the file. Often empty.
@@ -240,8 +277,11 @@ class DocumentModel : public QObject {
   void SceneChanged();
   void UpdateSelectionBounds();
   void AddCopies(const Scene& source, const Selection& selection, const QString& name);
-  // One undo step, unless nothing changed.
+  void EndIsolation();
+  // One undo step, unless nothing changed or nothing is selected.
   void CommitChange(const QString& name, Scene scene);
+  // The same, but whatever is selected.
+  void Commit(const QString& name, Scene scene);
   void Add(const QString& name, MeshPtr mesh, const std::optional<Primitive>& primitive,
            const Vec3d& target);
   struct SelectedPrimitive {
@@ -272,6 +312,9 @@ class DocumentModel : public QObject {
   Document document_;
   Selection selection_;
   std::vector<InstanceId> selection_order_;
+  Selection isolated_out_;   // What isolateSelection() hides.
+  ScenePtr isolated_scene_;  // The one that this is about.
+  bool is_separating_ = false;
   std::optional<Bounds> selection_bounds_;
   QList<double> selection_size_;
   ArrangeOptions options_;
@@ -287,6 +330,9 @@ class DocumentModel : public QObject {
   std::optional<FileStamp> stamp_;     // Of the file at path_, when it was read or written.
   // The scene that the file at path_ has. At first, the empty one.
   ScenePtr saved_scene_;
+  // What hasChanges() last compared, and what it found.
+  mutable std::array<ScenePtr, 2> compared_;
+  mutable bool are_same_ = true;
   // Of the file at path_ if saving has to keep things in it that aren't in the document. Null if
   // WriteProject() can write everything.
   ProjectIndexPtr index_;

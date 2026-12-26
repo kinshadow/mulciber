@@ -11,7 +11,7 @@ Pane {
     required property DocumentModel document
 
     // True while a number is being typed, so that keys belong to it.
-    readonly property bool hasKeyboard: primitivePanel.hasKeyboard
+    readonly property bool hasKeyboard: primitivePanel.hasKeyboard || objectList.renamedRow >= 0
 
     // The user is done with the keyboard here.
     signal escaped
@@ -20,6 +20,16 @@ Pane {
     signal faultChosen(int row)
 
     readonly property alias faults: faultModel
+
+    // Lets the user type another name for the selected object, or for the row with the keyboard.
+    function rename() {
+        const row = objectList.activeFocus && objectList.currentIndex >= 0 ? objectList.currentIndex : objectModel.firstSelected();
+        if (row >= 0) {
+            objectList.currentIndex = row;
+            objectList.positionViewAtIndex(row, ListView.Contain);
+            objectList.renamedRow = row;
+        }
+    }
 
     padding: 0
 
@@ -51,6 +61,13 @@ Pane {
         ListView {
             id: objectList
 
+            // The row whose name is being typed, or -1.
+            property int renamedRow: -1
+            // Where the row that is being dragged would go, or -1.
+            property int dropRow: -1
+
+            onCountChanged: renamedRow = -1
+
             objectName: "objectList"
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -80,17 +97,59 @@ Pane {
                 required property bool isFaulty
                 required property bool selectable
                 required property bool selected
+                required property string ownName
+                required property bool isObject
+                required property bool isShown
+                required property bool isLocked
 
+                readonly property color textColor: highlighted ? palette.highlightedText : palette.text
+                readonly property bool isRenamed: objectList.renamedRow === index
+                // What the pictures show, in words.
+                readonly property string state: [detail, isShown ? "" : qsTr("Hidden"), isLocked ? qsTr("Locked") : ""].filter(text => text !== "").join(" · ")
+
+                objectName: "objectRow" + index
                 width: ListView.view.width
                 leftPadding: 8 + 16 * depth
+                rightPadding: 4
                 highlighted: selected
                 enabled: selectable
-                Accessible.name: detail === "" ? name : qsTr("%1. %2").arg(name).arg(detail)
+                Accessible.name: state === "" ? name : qsTr("%1. %2").arg(name).arg(state)
                 Accessible.selected: selected
                 onClicked: {
                     ListView.view.currentIndex = index;
                     ListView.view.forceActiveFocus();
                     objectModel.activate(index, Controls.clickAction());
+                }
+                onDoubleClicked: objectList.renamedRow = index
+
+                DragHandler {
+                    enabled: row.isObject && !row.isRenamed
+                    target: null
+                    // Fingers scroll.
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    // Before the list starts to scroll.
+                    dragThreshold: 5
+                    onCentroidChanged: {
+                        if (active) {
+                            const place = row.mapToItem(objectList.contentItem, centroid.position);
+                            objectList.dropRow = objectList.indexAt(objectList.width / 2, place.y);
+                        }
+                    }
+                    onActiveChanged: {
+                        if (!active) {
+                            const target = objectList.dropRow;
+                            objectList.dropRow = -1;
+                            objectModel.moveTo(row.index, target);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 3
+                    visible: objectList.dropRow === row.index
+                    color: row.palette.highlight
                 }
 
                 // Shows where the keyboard is, which can be a row that isn't selected.
@@ -109,11 +168,39 @@ Pane {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 0
+                        opacity: row.isShown ? 1 : 0.5
 
+                        Loader {
+                            Layout.fillWidth: true
+                            active: row.isRenamed
+                            visible: active
+                            sourceComponent: TextField {
+                                objectName: "nameField"
+                                text: row.ownName
+                                Accessible.name: qsTr("Name")
+                                Component.onCompleted: {
+                                    forceActiveFocus();
+                                    selectAll();
+                                }
+                                onEditingFinished: {
+                                    if (row.isRenamed) {
+                                        objectList.renamedRow = -1;
+                                        objectList.forceActiveFocus();
+                                        objectModel.rename(row.index, text);
+                                    }
+                                }
+                                Keys.onEscapePressed: {
+                                    objectList.renamedRow = -1;
+                                    objectList.forceActiveFocus();
+                                }
+                            }
+                        }
                         Label {
                             Layout.fillWidth: true
+                            visible: !row.isRenamed
                             elide: Text.ElideRight
-                            color: row.highlighted ? row.palette.highlightedText : row.palette.text
+                            textFormat: Text.PlainText
+                            color: row.textColor
                             font.bold: !row.selectable
                             text: row.name
                         }
@@ -121,7 +208,7 @@ Pane {
                             Layout.fillWidth: true
                             visible: row.detail !== ""
                             wrapMode: Text.Wrap
-                            color: row.highlighted ? row.palette.highlightedText : row.palette.text
+                            color: row.textColor
                             opacity: 0.8
                             font.pixelSize: 11
                             text: row.detail
@@ -129,6 +216,29 @@ Pane {
                     }
                     Mark {
                         visible: row.isFaulty
+                    }
+                    RowButton {
+                        objectName: "lockButton"
+                        visible: row.isObject && (row.isLocked || row.hovered || row.selected)
+                        picture: RowButton.Lock
+                        isOn: row.isLocked
+                        color: row.textColor
+                        ToolTip.text: row.isLocked ? qsTr("Unlock") : qsTr("Lock, so that nothing changes it")
+                        onClicked: objectModel.setLocked(row.index, !row.isLocked)
+                    }
+                    RowButton {
+                        objectName: "eyeButton"
+                        visible: row.isObject
+                        picture: RowButton.Eye
+                        isOn: row.isShown
+                        color: row.textColor
+                        ToolTip.text: row.isShown ? qsTr("Hide") : qsTr("Show")
+                        onClicked: {
+                            if (!row.isShown && panel.document.isIsolated)
+                                panel.document.isolateSelection();
+                            else
+                                objectModel.setShown(row.index, !row.isShown);
+                        }
                     }
                 }
             }

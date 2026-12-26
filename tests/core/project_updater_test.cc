@@ -18,6 +18,7 @@
 
 #include "core/document/arrange.h"
 #include "core/document/combine.h"
+#include "core/document/organize.h"
 #include "core/geometry/primitives.h"
 #include "core/io/bambu_settings.h"
 #include "core/io/package.h"
@@ -233,6 +234,12 @@ std::vector<int> Places(const std::string& text) {
     }
   }
   return result;
+}
+
+// Fails the test if there is no result.
+Regrouped Required(std::optional<Regrouped> result) {
+  EXPECT_TRUE(result);
+  return std::move(result).value_or(Regrouped{});
 }
 
 class ProjectUpdaterTest : public testing::Test {
@@ -581,6 +588,35 @@ TEST_F(ProjectUpdaterTest, NewObjectsGetSettingsAndStayPrimitives) {
   Save();
   EXPECT_FALSE(after().contains("Metadata/mulciber.json"));
   EXPECT_EQ(after().at("_rels/.rels").find("mulciber"), std::string::npos);
+}
+
+TEST_F(ProjectUpdaterTest, AGroupOfItsObjectsReadsBackAsOneObject) {
+  Open(BambuParts());
+  const Bounds bounds = scene().WorldBounds().value_or(Bounds{});
+  auto grouped = Required(
+      Grouped(scene(), {{scene().objects[1].id, 0}, {scene().objects[2].id, 0}}, "both", NewId()));
+  scene() = std::move(grouped.scene);
+  const std::vector<SaveNote::Kind> notes = NoteKinds();
+  for (const SaveNote::Kind kind : {SaveNote::Kind::kObjectSettings,
+                                    SaveNote::Kind::kHeightSettings, SaveNote::Kind::kCutLink}) {
+    EXPECT_NE(std::ranges::find(notes, kind), notes.end());
+  }
+  Save();
+  ASSERT_EQ(saved().objects.size(), 2U);
+  EXPECT_EQ(saved().objects[1].name, "both");
+  ASSERT_EQ(saved().objects[1].parts.size(), 3U);
+  EXPECT_EQ(saved().objects[1].parts[2].name, "third");
+  EXPECT_NEAR(Length(saved().WorldBounds().value_or(Bounds{}).center() - bounds.center()), 0, 1e-6);
+  // The meshes are the same, so they aren't written again.
+  EXPECT_EQ(after().at("3D/Objects/object_3.model"), before().at("3D/Objects/object_3.model"));
+
+  auto ungrouped =
+      Required(Ungrouped(scene(), {{scene().objects[1].id, 0}}, [this] { return NewId(); }));
+  scene() = std::move(ungrouped.scene);
+  EXPECT_EQ(std::ranges::count(NoteKinds(), SaveNote::Kind::kObjectSettings), 0);
+  Save();
+  EXPECT_EQ(saved().objects.size(), 4U);
+  EXPECT_NEAR(Length(saved().WorldBounds().value_or(Bounds{}).center() - bounds.center()), 0, 1e-6);
 }
 
 TEST_F(ProjectUpdaterTest, FilamentsThatTheFileDoesNotHaveBecomeTheFirst) {

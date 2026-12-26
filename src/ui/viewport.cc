@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "controls.h"
+#include "core/document/organize.h"
 #include "core/view/pick.h"
 #include "scroll_input.h"
 #include "user_settings.h"
@@ -126,6 +127,10 @@ void Viewport::setDocument(DocumentModel* document) {
       UpdateHandleFrame();
     });
     connect(document_, &DocumentModel::meshesChecked, this, &QQuickItem::update);
+    connect(document_, &DocumentModel::isolationChanged, this, [this] {
+      anchor_position_.reset();
+      update();
+    });
     connect(document_, &DocumentModel::opened, this, [this] {
       SetPicking(Picking::kNone);
       zoomToFit();
@@ -218,7 +223,13 @@ void Viewport::setAzimuth(double degrees) {
 
 void Viewport::zoomToFit() {
   const ScenePtr scene = document_ ? document_->scene() : std::make_shared<const Scene>();
-  FitTo(scene->WorldBounds().value_or(scene->PlateBounds()));
+  Selection visible = AllCopies(*scene);
+  if (document_) {
+    for (const InstanceId& id : document_->Hidden(*scene)) {
+      visible.erase(id);
+    }
+  }
+  FitTo(scene->WorldBounds(visible).value_or(scene->PlateBounds()));
 }
 
 void Viewport::zoomToFault(const FaultListModel* faults, int row) {
@@ -251,6 +262,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kZoomToFit) {
     zoomToFit();
+    return;
+  }
+  if (id == action::kRename) {
+    emit renameRequested();
     return;
   }
   if (document_ && id == action::kZoomToSelection) {
@@ -423,7 +438,8 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
                                        {.left = selection_box_.left() / w,
                                         .top = selection_box_.top() / h,
                                         .right = selection_box_.right() / w,
-                                        .bottom = selection_box_.bottom() / h}));
+                                        .bottom = selection_box_.bottom() / h},
+                                       document_->Hidden(*document_->scene())));
   }
   SetSelectionBox({});
   anchor_position_.reset();
@@ -659,13 +675,23 @@ bool Viewport::Arrange(std::string_view action) {
     return entry.action == action || entry.small_action == action;
   });
   const bool is_nudge = nudge != kNudges.end();
-  const std::array<std::pair<std::string_view, std::function<void()>>, 9> simple = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 19> simple = {
       {{action::kSettle, [this] { document_->settleSelection(); }},
        {action::kDuplicate, [this] { document_->duplicateSelection(); }},
        {action::kDelete, [this] { document_->deleteSelection(); }},
        {action::kCut, [this] { document_->cutSelection(); }},
        {action::kCopy, [this] { document_->copySelection(); }},
        {action::kPaste, [this] { document_->paste(); }},
+       {action::kGroup, [this] { document_->groupSelection(); }},
+       {action::kUngroup, [this] { document_->ungroupSelection(); }},
+       {action::kSeparate, [this] { document_->separateSelection(); }},
+       {action::kMoveUp, [this] { document_->moveInList(-1); }},
+       {action::kMoveDown, [this] { document_->moveInList(1); }},
+       {action::kLock, [this] { document_->lockSelection(); }},
+       {action::kUnlockAll, [this] { document_->unlockAll(); }},
+       {action::kHide, [this] { document_->hideSelection(); }},
+       {action::kShowAll, [this] { document_->showAll(); }},
+       {action::kIsolate, [this] { document_->isolateSelection(); }},
        {action::kSwitchAxes,
         [this] { document_->setUsesObjectAxes(!document_->usesObjectAxes()); }},
        {action::kLayFace,
@@ -732,7 +758,8 @@ void Viewport::SetPicking(Picking picking) {
 
 void Viewport::PickAt(const QPointF& position) {
   const Ray ray = RayAt(position);
-  const std::optional<PickHit> hit = Pick(*document_->scene(), ray);
+  const std::optional<PickHit> hit =
+      Pick(*document_->scene(), ray, document_->Hidden(*document_->scene()));
   if (picking_ == Picking::kFace && hit) {
     SetPicking(Picking::kNone);
     document_->LayOnFace(hit->instance, hit->normal);
@@ -758,7 +785,8 @@ void Viewport::Click(const Press& press) {
   if (IsCombining()) {
     return;  // A stray click shouldn't end that.
   }
-  const std::optional<PickHit> hit = Pick(*document_->scene(), RayAt(press.start));
+  const std::optional<PickHit> hit =
+      Pick(*document_->scene(), RayAt(press.start), document_->Hidden(*document_->scene()));
   if (*action == action::kSelect) {
     document_->SetSelection(hit ? Selection{hit->instance} : Selection{});
   } else if (*action == action::kToggleSelected && hit) {
@@ -806,7 +834,7 @@ Ray Viewport::RayAt(const QPointF& position) const {
 Vec3d Viewport::PointAt(const QPointF& position) const {
   const Ray ray = RayAt(position);
   if (document_) {
-    if (const auto hit = Pick(*document_->scene(), ray)) {
+    if (const auto hit = Pick(*document_->scene(), ray, document_->Hidden(*document_->scene()))) {
       return hit->point;
     }
   }
@@ -917,6 +945,9 @@ ViewportFrame Viewport::frame() const {
   }
   if (IsCombining()) {
     AddCombining(result);
+  }
+  if (document_) {
+    result.hidden = document_->Hidden(*result.scene);
   }
   return result;
 }

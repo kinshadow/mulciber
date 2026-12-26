@@ -92,6 +92,18 @@ inline constexpr std::string_view kCopy = "edit.copy";
 inline constexpr std::string_view kPaste = "edit.paste";
 inline constexpr std::string_view kDuplicate = "edit.duplicate";
 inline constexpr std::string_view kDelete = "edit.delete";
+inline constexpr std::string_view kGroup = "edit.group";
+inline constexpr std::string_view kUngroup = "edit.ungroup";
+inline constexpr std::string_view kSeparate = "edit.separate";
+inline constexpr std::string_view kRename = "edit.rename";
+// In the list of objects.
+inline constexpr std::string_view kMoveUp = "edit.move_up";
+inline constexpr std::string_view kMoveDown = "edit.move_down";
+inline constexpr std::string_view kLock = "edit.lock";
+inline constexpr std::string_view kUnlockAll = "edit.unlock_all";
+inline constexpr std::string_view kHide = "view.hide";
+inline constexpr std::string_view kShowAll = "view.show_all";
+inline constexpr std::string_view kIsolate = "view.isolate";
 
 }  // namespace action
 

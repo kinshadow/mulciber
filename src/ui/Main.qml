@@ -150,6 +150,7 @@ ApplicationWindow {
             window.showMessage(qsTr("The file wasn't saved"), message);
         }
         onSaveQuestion: notes => saveNotesDialog.ask(notes)
+        onNotSeparated: message => window.showMessage(qsTr("Nothing was separated"), message)
     }
 
     // Every shortcut comes from the table of actions.
@@ -673,6 +674,44 @@ ApplicationWindow {
                 view: viewport
                 enabled: view.visible && documentModel.objectCount > 0
             }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("&Group")
+                actionId: "edit.group"
+                view: viewport
+                selectionNeeded: 2
+            }
+            ViewItem {
+                text: qsTr("&Ungroup")
+                actionId: "edit.ungroup"
+                view: viewport
+                enabled: view.visible && documentModel.canUngroup
+            }
+            ViewItem {
+                text: qsTr("Se&parate the Pieces")
+                actionId: "edit.separate"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ViewItem {
+                text: qsTr("Re&name…")
+                actionId: "edit.rename"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ViewItem {
+                text: qsTr("Loc&k")
+                actionId: "edit.lock"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ViewItem {
+                text: qsTr("Unl&ock All")
+                actionId: "edit.unlock_all"
+                view: viewport
+                enabled: view.visible && documentModel.hasLocked
+            }
+            MenuSeparator {}
             MenuItem {
                 objectName: "objectAxesItem"
                 text: qsTr("Use the Object's &Axes")
@@ -714,6 +753,27 @@ ApplicationWindow {
             }
             MenuItem {
                 action: showFaultsAction
+            }
+            MenuSeparator {}
+            MenuItem {
+                objectName: "isolateItem"
+                text: qsTr("Show Only the Selectio&n")
+                checkable: true
+                checked: documentModel.isIsolated
+                enabled: window.viewportAvailable && (documentModel.isIsolated || documentModel.selectedCount > 0)
+                onTriggered: viewport.trigger("view.isolate")
+            }
+            ViewItem {
+                text: qsTr("Hi&de")
+                actionId: "view.hide"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ViewItem {
+                text: qsTr("Show &Everything")
+                actionId: "view.show_all"
+                view: viewport
+                enabled: view.visible && (documentModel.hasHidden || documentModel.isIsolated)
             }
             MenuSeparator {}
             MenuItem {
@@ -943,6 +1003,7 @@ ApplicationWindow {
         visible: window.viewportAvailable
         document: documentModel
         solidTool: solidTool
+        onRenameRequested: objectPanel.rename()
         showFaults: UserSettings.showFaults
         selectionColor: systemPalette.highlight
         cutterColor: "#c000c0"
@@ -1016,7 +1077,7 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: 260
+        width: 280
         document: documentModel
         onEscaped: viewport.forceActiveFocus()
         onFaultChosen: row => viewport.zoomToFault(faults, row)

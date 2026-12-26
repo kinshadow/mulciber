@@ -566,4 +566,103 @@ TestCase {
         view.trigger("select.all");
         verify(!panel.visible);
     }
+
+    // Two boxes, of which the second is selected, and their list.
+    function twoBoxes() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        view.trigger("insert.box");
+        view.trigger("insert.cylinder");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        const list = findChild(window, "objectList") as ListView;
+        tryCompare(list, "count", 2);
+        waitForRendering(list);
+        return [window, view, list];
+    }
+
+    function namesIn(list) {
+        return [0, 1].map(row => list.itemAtIndex(row).name);
+    }
+
+    function test_objects_are_renamed_in_the_list() {
+        const [window, view, list] = twoBoxes();
+        keyClick(Qt.Key_F2);
+        let field = findChild(list.itemAtIndex(1), "nameField");
+        verify(field);
+        compare(field.text, "Cylinder");
+        // These keys are for typing now.
+        keyClick(Qt.Key_H);
+        keyClick(Qt.Key_Delete);
+        keyClick(Qt.Key_I);
+        keyClick(Qt.Key_Return);
+        compare(view.document.objectCount, 2);
+        compare(namesIn(list), ["Box", "hi"]);
+        compare(view.document.undoName, "Rename");
+
+        mouseDoubleClickSequence(list.itemAtIndex(0), 40, 10);
+        field = findChild(list.itemAtIndex(0), "nameField");
+        tryCompare(field, "activeFocus", true);
+        keyClick(Qt.Key_X);
+        keyClick(Qt.Key_Escape);
+        compare(namesIn(list), ["Box", "hi"]);
+        compare(list.renamedRow, -1);
+    }
+
+    function test_the_order_in_the_list_can_be_changed() {
+        const [window, view, list] = twoBoxes();
+        keyClick(Qt.Key_Up, Qt.AltModifier);
+        compare(namesIn(list), ["Cylinder", "Box"]);
+        compare(view.document.undoName, "Change Order");
+        keyClick(Qt.Key_Down, Qt.AltModifier);
+        compare(namesIn(list), ["Box", "Cylinder"]);
+        // At the end already.
+        keyClick(Qt.Key_Down, Qt.AltModifier);
+        compare(namesIn(list), ["Box", "Cylinder"]);
+
+        const row = list.itemAtIndex(0);
+        mousePress(row, 40, 10);
+        for (let y = 10; y <= row.height + 15; y += 5)
+            mouseMove(row, 40, y);
+        compare(list.dropRow, 1);
+        mouseRelease(row, 40, row.height + 15);
+        compare(namesIn(list), ["Cylinder", "Box"]);
+        compare(list.dropRow, -1);
+    }
+
+    function test_the_list_hides_and_locks() {
+        const [window, view, list] = twoBoxes();
+        const row = list.itemAtIndex(0);
+        mouseClick(findChild(row, "eyeButton"));
+        verify(view.document.hasHidden);
+        verify(!row.isShown);
+        mouseClick(row, 40, 10);
+        compare(view.document.selectedCount, 0);
+        mouseClick(findChild(row, "eyeButton"));
+        verify(!view.document.hasHidden);
+        mouseClick(row, 40, 10);
+        compare(view.document.selectedCount, 1);
+        mouseClick(findChild(row, "lockButton"));
+        verify(row.isLocked);
+        compare(view.document.selectedCount, 0);
+        verify(row.Accessible.name.includes("Locked"));
+        mouseClick(findChild(row, "lockButton"));
+        verify(!view.document.hasLocked);
+    }
+
+    function test_hiding_is_no_change_to_the_file() {
+        const [window, view, list] = twoBoxes();
+        const model = view.document;
+        watch(model);
+        model.saveAs(testFiles.url("hidden.3mf"));
+        tryCompare(savedSpy, "count", 1);
+        verify(!model.hasChanges);
+        view.trigger("view.hide");
+        verify(!model.hasChanges);
+        view.trigger("view.show_all");
+        view.trigger("edit.move_up");
+        model.selectAll();
+        view.trigger("edit.group");
+        verify(model.hasChanges);
+    }
 }

@@ -35,6 +35,8 @@ struct Part {
   // The settings that `mesh` was made from. Goes when the mesh is changed in another way.
   std::optional<Primitive> primitive = {};
   PartFileDataPtr file_data = nullptr;  // Null if it isn't from a project file.
+  // In a group, that of the object that the part came from, if the group has another one.
+  ObjectFileDataPtr former_object = nullptr;
 
   friend bool operator==(const Part&, const Part&) = default;
 };
@@ -44,6 +46,9 @@ struct Instance {
   std::size_t plate = 0;  // An index into Scene::plates.
   Matrix4 transform;      // From the object to the front left corner of its plate.
   InstanceFileDataPtr file_data = nullptr;
+  // Hidden and locked copies can't be selected, so nothing changes them. Not saved.
+  bool is_hidden = false;
+  bool is_locked = false;
 
   friend bool operator==(const Instance&, const Instance&) = default;
 };

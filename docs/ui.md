@@ -99,6 +99,25 @@ angles, and what to keep: both sides, the one the arrow points to, or the other.
 distance from the corner of the plate along the arrow, so for a level plane it is the height. Objects
 that the plane misses stay as they are.
 
+**Groups:** a group is one object with several parts, which all stay where they were. It takes the
+place of the first selected object. Its parts are listed below it.
+
+- Ungrouping makes an object of each part. Holes and modifiers go with every part that they touch.
+- Separating makes an object of each piece that touches no other. A cavity stays with the piece
+  around it. The pieces keep their painting. More than 2000 pieces are refused with a message.
+- In a Bambu project, an object loses its own print settings when it is grouped with others that
+  have some. The app says so before saving. Ungrouping brings them back.
+
+**The object list** shows plates, objects and the parts of groups.
+
+- F2 or a double click gives an object or a part another name. Enter keeps it, Escape doesn't.
+- Dragging moves an object up or down, as do Alt+Up and Alt+Down. In a Bambu project, this is also
+  the order in the file.
+- The eye hides an object, and the lock keeps it from being selected, so that nothing changes it.
+  Both can be undone. They aren't saved in the file, and don't count as unsaved changes.
+- **Show Only the Selection** hides everything else until it is chosen again. This isn't an undo
+  step. What was hidden before stays hidden after it. New objects are shown.
+
 ## Mesh editing mode
 
 What the mode does is in [`mesh-editing.md`](mesh-editing.md). Its tabs replace the normal ones, and
@@ -148,7 +167,10 @@ macOS. Standard ones come from `StandardKey`.
 | Front, right, top; the opposite | 1, 2, 3; Shift with the same |
 | Isometric | 4 |
 | Perspective or orthographic | 5 |
-| Isolate the selection, or show everything again | I |
+| Isolate the selection, or show the rest again | I |
+| Hide; show everything | H; Shift+H |
+| Lock; unlock everything | L; Shift+L |
+| Rename; move up or down in the object list | F2; Alt+Up, Alt+Down |
 | Switch between the plate's axes and the object's | X |
 | Nudge by the snap step, or 1 mm without one; by a tenth | Arrows, Page Up and Down; with Shift |
 | Turn snapping off while dragging | Hold Alt |

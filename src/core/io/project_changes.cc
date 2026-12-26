@@ -33,6 +33,21 @@ bool IsLinked(const std::string& cut) {
   return document.document_element().child("cut_id").attribute("id").as_ullong() != 0;
 }
 
+// True if an object has print settings that differ from those of the project.
+bool HasOwnSettings(const ObjectFileData& data) {
+  pugi::xml_document document;
+  document.load_buffer(data.settings.data(), data.settings.size());
+  return std::ranges::any_of(
+      document.document_element().children("metadata"), [](const pugi::xml_node& node) {
+        const std::string_view key = node.attribute("key").value();
+        return !key.empty() && key != "name" && key != "extruder" && key != "module";
+      });
+}
+
+bool HasHeightSettings(const ObjectFileData& data) {
+  return !data.layer_heights.empty() || !data.layer_ranges.empty() || !data.brim_ears.empty();
+}
+
 std::set<SaveNote> AllNotes(const Scene& scene, const ProjectIndex* index) {
   std::set<SaveNote> result;
   const bool has_settings = index != nullptr && index->has_settings;
@@ -40,7 +55,7 @@ std::set<SaveNote> AllNotes(const Scene& scene, const ProjectIndex* index) {
     const auto add = [&](Kind kind) { result.insert({kind, object.name, 0}); };
     if (object.file_data != nullptr && has_settings && !HasOriginalShape(object)) {
       const ObjectFileData& data = *object.file_data;
-      if (!data.layer_heights.empty() || !data.layer_ranges.empty() || !data.brim_ears.empty()) {
+      if (HasHeightSettings(data)) {
         add(Kind::kHeightSettings);
       }
       if (IsLinked(data.cut)) {
@@ -48,10 +63,23 @@ std::set<SaveNote> AllNotes(const Scene& scene, const ProjectIndex* index) {
       }
     }
     for (const Part& part : object.parts) {
+      if (part.former_object && has_settings) {
+        const auto add_part = [&](Kind kind) { result.insert({kind, part.name, 0}); };
+        if (HasOwnSettings(*part.former_object)) {
+          add_part(Kind::kObjectSettings);
+        }
+        if (HasHeightSettings(*part.former_object)) {
+          add_part(Kind::kHeightSettings);
+        }
+        if (IsLinked(part.former_object->cut)) {
+          add_part(Kind::kCutLink);
+        }
+      }
       if (IsReshaped(part) && HasPainting(*part.file_data)) {
         add(Kind::kPainting);
       }
-      if (IsReshaped(part) && has_settings && HasText(*part.file_data)) {
+      if (part.file_data && (IsReshaped(part) || part.file_data->is_piece) && has_settings &&
+          HasText(*part.file_data)) {
         add(Kind::kText);
       }
       if (has_settings) {
@@ -200,7 +228,8 @@ std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const Project
     for (std::size_t j = 0; j < object.instances.size(); ++j) {
       const Instance& instance = object.instances[j];
       if (const auto& match = matches.copies[i][j];
-          match && index.scene.objects[match->object].instances[match->index] == instance) {
+          match && index.scene.objects[match->object].instances[match->index].transform ==
+                       instance.transform) {
         plates.push_back(index.copies[match->object][match->index].plate);
         continue;
       }

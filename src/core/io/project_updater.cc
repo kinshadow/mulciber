@@ -637,7 +637,7 @@ void Updater::FillPart(pugi::xml_node node, const Part& part, const Key& key) co
   if (slot != nullptr && current != std::to_string(filament + 1)) {
     SetSetting(node, "extruder", std::to_string(filament + 1));
   }
-  if (!is_new && part.file_data->mesh == part.mesh) {
+  if (!is_new && part.file_data->mesh == part.mesh && !part.file_data->is_piece) {
     return;
   }
   // What was about the old mesh.

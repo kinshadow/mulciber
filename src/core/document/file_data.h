@@ -32,6 +32,7 @@ struct PartFileData {
   SurfaceColorsPtr surface;
   std::shared_ptr<const TriangleAttributes> attributes;  // Null if there are none.
   std::string settings;
+  bool is_piece = false;  // It was only a piece of the part in the file. The rest fits.
 };
 
 struct ObjectFileData {

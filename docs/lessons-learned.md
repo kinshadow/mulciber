@@ -17,6 +17,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Numbers with fractions don't compile on macOS, or are read wrongly in some languages | [Reading fractions](#reading-fractions) |
 | A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
+| The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
 | The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
 | A file is lost or empty after a crash or power cut | [Replacing a file safely](#replacing-a-file-safely) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
@@ -189,6 +190,18 @@ applies one edit to any file, and a list of which package parts changed, was eno
 
 A wrong constant made a search run forever instead of giving a wrong answer. Limit the number of steps
 in the test, and run measuring programs with `timeout`.
+
+## Data
+
+### Things known by their place in a list
+
+- **Seen:** with some copies of an object hidden for a while, deleting a visible one made a hidden
+  one appear.
+- **Cause:** the app remembered the numbers of the hidden copies. Deleting one gives those after it
+  other numbers.
+- **Fix:** keep the version of the list that the numbers are about, and find the same items in the new
+  one. That is cheap here, since old versions of the document never change. An ID for each item is
+  better if the design is still open. See `SameCopies()` in `src/core/document/organize.cc`.
 
 ## Packaging
 

@@ -42,7 +42,10 @@ unknown.
 - **Done:** saving changed Bambu projects. Only what changed is written again. The app first lists what
   is lost, and saving can be canceled (BA4, BA6 to BA8). A project with a
   duplicated, cut and moved object opened in Bambu Studio without an error (BA5).
-- **Next:** grouping and separating, and the object list (SE2, SE4, SE5).
+- **Done:** grouping, ungrouping and separating, and the object list with renaming, hiding, locking,
+  reordering and isolating (SE2, SE4, SE5, VI12). A grouped project opened in Bambu Studio
+  without an error, as one object.
+- **Next:** adding files to an open document (DO12 to DO15), and the Controls page (CT1 to CT8, CT10).
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.

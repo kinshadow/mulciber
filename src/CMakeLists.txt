@@ -9,11 +9,12 @@ endfunction()
 add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/crossings.cc
                  core/geometry/joined_vertices.cc core/geometry/mesh.cc
                  core/geometry/mesh_check.cc core/geometry/mesh_edges.cc
-                 core/geometry/primitives.cc core/geometry/solids.cc core/geometry/vector.cc)
+                 core/geometry/pieces.cc core/geometry/primitives.cc
+                 core/geometry/solids.cc core/geometry/vector.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold)
 
 add_core_library(mulciber_document core/document/arrange.cc core/document/combine.cc
-                 core/document/document.cc)
+                 core/document/document.cc core/document/organize.cc)
 target_link_libraries(mulciber_document PUBLIC mulciber_geometry)
 
 add_core_library(mulciber_input core/input/input_map.cc core/input/scrolling.cc)
@@ -91,7 +92,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/NumberField.qml ui/PrimitivePanel.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/app_log.cc

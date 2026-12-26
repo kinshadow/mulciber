@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QString>
 #include <QtQmlIntegration>
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -27,6 +28,10 @@ class ObjectListModel : public QAbstractListModel {
     kIsFaulty,    // True if something needs attention.
     kSelectable,  // False for plates.
     kSelected,
+    kOwnName,   // As it can be changed. Without the number of a copy, and maybe empty.
+    kIsObject,  // False for plates and parts.
+    kIsShown,   // Not while other objects are isolated either.
+    kIsLocked,
   };
 
   using QAbstractListModel::QAbstractListModel;
@@ -43,6 +48,15 @@ class ObjectListModel : public QAbstractListModel {
   // gives.
   Q_INVOKABLE void activate(int row, const QString& action);
 
+  // Each is one undo step, unless nothing changes. Rows that don't fit are ignored.
+  Q_INVOKABLE void rename(int row, const QString& name);
+  Q_INVOKABLE void setShown(int row, bool is_shown);
+  Q_INVOKABLE void setLocked(int row, bool is_locked);
+  // Moves the object of a row to where that of `target` is.
+  Q_INVOKABLE void moveTo(int row, int target);
+  // The row of the first selected object, or -1.
+  Q_INVOKABLE int firstSelected() const;
+
  signals:
   void documentChanged();
 
@@ -53,13 +67,19 @@ class ObjectListModel : public QAbstractListModel {
     QString detail;
     bool is_faulty = false;
     std::optional<InstanceId> instance;
+    std::optional<std::size_t> part;  // Its number, if the row is about one.
+    QString own_name;
+    bool is_shown = true;
+    bool is_locked = false;
   };
+  const Row* RowAt(int row) const;
 
   void Rebuild();
   void AddObject(const Object& object, std::size_t index);
 
   QPointer<DocumentModel> document_;
   std::vector<Row> rows_;
+  Selection hidden_;  // While rows_ is being made.
 };
 
 }  // namespace mulciber
