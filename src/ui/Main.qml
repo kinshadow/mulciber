@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -282,6 +282,7 @@ ApplicationWindow {
             "edit.redo": redoAction,
             "edit.settings": settingsAction,
             "edit.controls": customizeAction,
+            "edit.plugins": pluginsAction,
             "help.check_for_updates": checkForUpdatesAction,
             "help.show_log": showLogAction,
             "help.about": aboutAction,
@@ -531,6 +532,16 @@ ApplicationWindow {
 
         objectName: "settingsDialog"
         profileDialog: profileDialog
+        pluginDialog: pluginDialog
+    }
+
+    PluginDialog {
+        id: pluginDialog
+
+        objectName: "pluginDialog"
+        onFailed: message => window.showMessage(qsTr("Plugins"), message)
+        onInstalled: name => noticeBar.text = qsTr("“%1” is installed.").arg(name)
+        onTurnedOff: name => window.showMessage(qsTr("A plugin was turned off"), qsTr("“%1” crashed three times in a row, so it isn't used any more. You can turn it on again in Settings, Plugins.").arg(name))
     }
 
     ProfileDialog {
@@ -689,6 +700,15 @@ ApplicationWindow {
         shortcut: window.firstShortcut("edit.controls")
         enabled: settingsAction.enabled
         onTriggered: settingsDialog.openControls()
+    }
+
+    Action {
+        id: pluginsAction
+
+        text: qsTr("Plu&gins…")
+        shortcut: window.firstShortcut("edit.plugins")
+        enabled: settingsAction.enabled
+        onTriggered: settingsDialog.openPlugins()
     }
 
     Action {
@@ -1053,6 +1073,10 @@ ApplicationWindow {
             ActionItem {
                 action: customizeAction
                 actionId: "edit.controls"
+            }
+            ActionItem {
+                action: pluginsAction
+                actionId: "edit.plugins"
             }
             ActionItem {
                 action: settingsAction
@@ -1798,6 +1822,8 @@ ApplicationWindow {
 
         // A user profile, if it is dropped alone.
         property url settingsFile
+        // The same for a plugin.
+        property url pluginFile
         property int unknownCount: 0
         property bool hasProject: false
         // Where they would go.
@@ -1807,6 +1833,8 @@ ApplicationWindow {
         readonly property string description: {
             if (settingsFile.toString() !== "")
                 return qsTr("Import settings from “%1”").arg(window.fileNameOf(settingsFile));
+            if (pluginFile.toString() !== "")
+                return qsTr("Install the plugin “%1”").arg(window.fileNameOf(pluginFile));
             if (files.length === 0)
                 return qsTr("Mulciber can't open this kind of file");
             const name = window.fileNameOf(files[0]);
@@ -1827,6 +1855,7 @@ ApplicationWindow {
             files = urls.filter(url => documentModel.canOpen(url));
             unknownCount = urls.length - files.length;
             settingsFile = urls.length === 1 && files.length === 0 && profileDialog.isProfile(urls[0]) ? urls[0] : "";
+            pluginFile = urls.length === 1 && Plugins.isPackage(urls[0]) ? urls[0] : "";
             hasProject = files.some(url => documentModel.isProject(url));
         }
 
@@ -1839,6 +1868,10 @@ ApplicationWindow {
             offer(urls);
             if (settingsFile.toString() !== "") {
                 profileDialog.importFrom(settingsFile);
+                return true;
+            }
+            if (pluginFile.toString() !== "") {
+                Plugins.lookAt(pluginFile);
                 return true;
             }
             if (files.length > 0)

@@ -49,10 +49,10 @@ target_link_libraries(mulciber_platform PRIVATE ${CMAKE_DL_LIBS})
 
 # plugins/: finds plugins, and runs them in mulciber_worker.
 add_core_library(mulciber_plugins plugins/export_file.cc plugins/import_file.cc
-                 plugins/plugin_list.cc plugins/worker_process.cc)
+                 plugins/plugin_list.cc plugins/plugin_package.cc plugins/worker_process.cc)
 target_link_libraries(
   mulciber_plugins
-  PUBLIC mulciber_document mulciber_io Qt6::Core
+  PUBLIC mulciber_document mulciber_io mulciber_profile Qt6::Core
   PRIVATE mulciber_platform mulciber_sdk mulciber_view)
 
 # worker/: the program that a plugin runs in. No Qt, so that it starts fast.
@@ -66,7 +66,7 @@ set_project_warnings(mulciber_worker)
 # cli/: what can be done without a window. Doesn't need Qt's parts for windows.
 add_executable(mulciber_cli cli/convert.cc cli/main.cc)
 target_include_directories(mulciber_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(mulciber_cli PRIVATE mulciber_plugins)
+target_link_libraries(mulciber_cli PRIVATE mulciber_plugins mulciber_profile)
 target_compile_definitions(mulciber_cli PRIVATE APP_VERSION="${PROJECT_VERSION}")
 set_project_warnings(mulciber_cli)
 add_dependencies(mulciber_cli mulciber_worker)
@@ -110,7 +110,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/NumberField.qml ui/PrimitivePanel.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
@@ -137,6 +137,8 @@ set(UI_SOURCES
     ui/object_list_model.h
     ui/open_requests.cc
     ui/open_requests.h
+    ui/plugins.cc
+    ui/plugins.h
     ui/recovery_folder.cc
     ui/recovery_folder.h
     ui/scroll_input.cc

@@ -8,6 +8,16 @@
 
 namespace mulciber {
 
+std::string_view PluginSystem() {
+#if defined(_WIN32)
+  return "windows-x64";
+#elif defined(__APPLE__)
+  return "macos-universal";
+#else
+  return "linux-x64";
+#endif
+}
+
 #ifdef _WIN32
 
 std::string SharedLibraryName(std::string_view name) { return std::string(name) + ".dll"; }

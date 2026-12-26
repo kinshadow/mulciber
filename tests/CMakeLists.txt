@@ -109,9 +109,10 @@ target_compile_definitions(mulciber_ui_tests
                            PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
                                    TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
                                    WORKER_PATH="$<TARGET_FILE:mulciber_worker>"
-                                   PLUGIN_DIR="$<TARGET_FILE_DIR:stl_plugin>/..")
+                                   PLUGIN_DIR="$<TARGET_FILE_DIR:stl_plugin>/.."
+                                   BAD_PLUGIN_DIR="$<TARGET_FILE_DIR:bad_plugin>")
 add_dependencies(mulciber_ui_tests mulciber_worker assimp_plugin gltf_plugin obj_plugin ply_plugin
-                 stl_plugin)
+                 stl_plugin bad_plugin)
 # Windows shows none of its output, so it also goes to a file.
 add_test(NAME ui COMMAND mulciber_ui_tests -o -,txt -o ui_tests.txt,txt -o ui_tests.xml,junitxml)
 

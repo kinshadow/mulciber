@@ -32,7 +32,7 @@ chose it, with buttons to show the file and to copy its path.
 | Controls: only what differs from the defaults, and saved sets | Window size and position |
 | Repair scripts the user made; memory limit | Recovery copies, logs, caches |
 | Answers remembered for imports, and settings of plugins | The plugins themselves |
-| Which plugins are turned on or off | Passwords or keys. Mulciber has none |
+| Which plugins are turned off, and which opens or exports a format | Passwords or keys. Mulciber has none |
 | Update choices | When the last update check was |
 | Path to the slicer, one for each operating system | |
 
@@ -79,7 +79,8 @@ These come with the features that need them:
     </script>
   </repair>
   <plugins>
-    <plugin id="io.github.example.foo" enabled="true" />
+    <plugin id="io.github.example.foo" enabled="false" />
+    <open extension="ply" plugin="io.github.example.bar" />
   </plugins>
 ```
 
@@ -122,7 +123,7 @@ All of this is in **Settings → Profile**. There is one format, so sets of cont
 need no file types of their own.
 
 - **Export** writes all of it or chosen groups: general, what the view shows, steps, moving the view,
-  controls, and the slicer. The file names its groups in the attribute `sections`, and has their
+  controls, plugins, and the slicer. The file names its groups in the attribute `sections`, and has their
   settings even if they are the defaults. For controls, only what differs from the defaults is in it.
 - **Import** shows for each group what would change, and which entries aren't understood. Any profile can
   be imported, so also a `profile.xml` from another computer. Dropping one on the window starts it.

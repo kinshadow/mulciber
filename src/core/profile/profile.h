@@ -82,6 +82,7 @@ enum class ProfileSection {
   kSnapping,
   kMovement,  // Of the view.
   kInputs,    // Which input starts which action.
+  kPlugins,   // Which are on, and which opens what.
   kSlicer,
 };
 using ProfileSections = std::set<ProfileSection>;
@@ -111,8 +112,9 @@ struct ImportedProfile {
 
 struct SettingChange {
   ProfileSection section = ProfileSection::kGeneral;
-  std::string id;  // Such as "view/style", "slicer/windows", or the ID of an action.
-  // As in the file. Only inputs can be several, and they and paths can be none.
+  std::string id;  // Such as "view/style", "slicer/windows", "plugin/<ID>", "open/<extension>",
+                   // "export/<extension>", or the ID of an action.
+  // As in the file. Only inputs can be several. They, plugins and paths can be none.
   std::vector<std::string> before;
   std::vector<std::string> after;
 

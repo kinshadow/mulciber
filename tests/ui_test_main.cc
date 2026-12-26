@@ -13,9 +13,13 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <string>
 
+#include "core/io/package.h"
+#include "platform/shared_library.h"
 #include "plugins/plugin_list.h"
 #include "ui/document_model.h"
+#include "ui/plugins.h"
 #include "ui/recovery_folder.h"
 #include "ui/updates.h"
 #include "ui/user_settings.h"
@@ -41,6 +45,24 @@ class TestFiles : public QObject {
     if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size()) {
       qFatal("can't write a test file");
     }
+  }
+
+  // Writes a plugin that behaves badly, to install. See tests/plugins/bad_plugin.c.
+  Q_INVOKABLE void writePlugin(const QUrl& url, const QByteArray& manifest) const {
+    const std::string library = SharedLibraryName("bad");
+    const QByteArray contents =
+        read(QUrl::fromLocalFile(QString(BAD_PLUGIN_DIR "/") + QString::fromStdString(library)));
+    const auto failed = Package::Create(
+        url.toLocalFile().toStdU16String(),
+        {{"plugin.json", manifest.toStdString()},
+         {"bin/" + std::string(PluginSystem()) + "/" + library, contents.toStdString()}});
+    if (contents.isEmpty() || failed) {
+      qFatal("can't write a plugin");
+    }
+  }
+
+  std::filesystem::path path(const QString& name) const {
+    return folder_.filePath(name).toStdU16String();
   }
 
   // Another program puts `source` in place of a file.
@@ -148,8 +170,7 @@ class Setup : public QObject {
 
  public slots:
   void applicationAvailable() {
-    DocumentModel::UsePlugins(
-        std::make_shared<const PluginList>(PluginPlaces{WORKER_PATH, PLUGIN_DIR}));
+    Plugins::Instance().Use({WORKER_PATH, PLUGIN_DIR, files_.path("installed plugins")});
   }
   void qmlEngineAvailable(QQmlEngine* engine) {
     engine->rootContext()->setContextProperty("testFiles", &files_);

@@ -2,6 +2,7 @@
 // with windows can't write to the terminal that it was started from.
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QStandardPaths>
 #include <QString>
 #include <QStringList>
 #include <array>
@@ -12,8 +13,10 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <variant>
 
 #include "cli/convert.h"
+#include "core/profile/profile.h"
 #include "plugins/plugin_list.h"
 
 namespace {
@@ -38,6 +41,23 @@ std::optional<double> MillimetersOf(const QString& unit) {
     }
   }
   return std::nullopt;
+}
+
+// As in the app, so that what is turned off there isn't used here. The defaults if they can't be
+// read.
+mulciber::PluginSettings PluginSettingsOfUser() {
+  constexpr const char* kVariable = "MULCIBER_PROFILE";
+  mulciber::ProfilePlaces places;
+  if (qEnvironmentVariableIsSet(kVariable)) {
+    places.environment = qEnvironmentVariable(kVariable).toStdU16String();
+  }
+  const QString folder = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+  places.standard_folder =
+      std::filesystem::path(folder.toStdU16String()) / "io.github.kinshadow" / "mulciber";
+  const mulciber::ProfileLocation location = mulciber::FindProfile(places);
+  const auto profile = mulciber::ReadProfile(location.path);
+  const auto* const found = std::get_if<mulciber::Profile>(&profile);
+  return found != nullptr ? found->settings.plugins : mulciber::PluginSettings{};
 }
 
 int Run(const QCoreApplication& app) {
@@ -88,7 +108,7 @@ int Run(const QCoreApplication& app) {
 
   // Leaves no half-written file.
   std::signal(SIGINT, [](int) { progress.canceled = true; });
-  const mulciber::PluginList plugins(mulciber::PluginPlaces::Standard());
+  const mulciber::PluginList plugins(mulciber::PluginPlaces::Standard(), PluginSettingsOfUser());
   const mulciber::ConvertResult result = mulciber::Convert(plugins, options, progress);
   for (const std::string& warning : result.warnings) {
     std::cerr << "Note: " << warning << '\n';

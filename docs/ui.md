@@ -272,7 +272,7 @@ With the defaults, no action needs a right click, a hover or a middle button.
 
 ```
 ┌ Settings ────────────────────────────────────────────────────────────────┐
-│ General │ Moving the View │ Controls │ Profile                           │
+│ General │ Moving the View │ Controls │ Profile │ Updates │ Plugins       │
 │ [ Search for an action or an input    ] [Find by Input…] [Reset All…]    │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ Camera                                                     Reset Group   │
@@ -391,7 +391,9 @@ for undo, memory limit for repairs (off at first), showing repairs on the model,
 path to the slicer, plugins, updates, and language.
 
 All of it is kept in the [user profile](user-profile.md). A **Profile** page shows which file is in
-use and why, with Export, Import and Reset.
+use and why, with Export, Import and Reset. A **Plugins** page lists the [plugins](plugins.md) with name,
+version, author, license and formats, with a box to turn each off. Those that the user installed can be
+removed. **Install…** asks first, with a warning (PL7).
 
 ## Accessibility
 

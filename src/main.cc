@@ -10,7 +10,6 @@
 #include <QUrl>
 #include <chrono>
 #include <iostream>
-#include <memory>
 #include <optional>
 
 #include "platform/running_mark.h"
@@ -19,6 +18,7 @@
 #include "ui/document_model.h"
 #include "ui/main_thread_watch.h"
 #include "ui/open_requests.h"
+#include "ui/plugins.h"
 #include "ui/scroll_input.h"
 #include "ui/updates.h"
 #include "ui/user_settings.h"
@@ -91,10 +91,9 @@ int main(int argc, char** argv) {
   }
   mulciber::OpenRequests::Instance();
   mulciber::ScrollInput::Instance();
-  mulciber::DocumentModel::UsePlugins(
-      std::make_shared<const mulciber::PluginList>(mulciber::PluginPlaces::Standard()));
   mulciber::UserSettings::Instance().OpenAtStart(
       parser.isSet(profile) ? std::optional(parser.value(profile)) : std::nullopt);
+  mulciber::Plugins::Instance().Use(mulciber::PluginPlaces::Standard());
 
   if (!parser.isSet(self_check) && !parser.isSet(benchmark)) {
     mulciber::Updates::Instance().Use(mulciber::Updates::StandardSetup(

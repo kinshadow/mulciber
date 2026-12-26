@@ -283,11 +283,8 @@ class Receiver {
 };
 
 const PluginInfo* FindExporter(const PluginList& plugins, const std::string& extension) {
-  const auto found =
-      std::ranges::find_if(plugins.plugins(), [&extension](const PluginInfo& plugin) {
-        return plugin.FormatToWrite(extension) != nullptr;
-      });
-  return found != plugins.plugins().end() ? &*found : nullptr;
+  const auto found = plugins.Writers(extension);
+  return found.empty() ? nullptr : found.front();
 }
 
 ExportReport Export(const PluginList& plugins, const Scene& scene, const Selection& selection,
@@ -309,7 +306,7 @@ ExportReport Export(const PluginList& plugins, const Scene& scene, const Selecti
       report.left_out_parts = true;
     }
   }
-  WorkerProcess worker(plugins.worker(), *plugin, progress);
+  WorkerProcess worker(plugins, *plugin, progress);
   worker.Start(std::array{std::string("export"), ToUtf8(plugin->library),
                           ToUtf8(destination.stem()), extension, std::string("0"),
                           std::to_string(DefaultMemoryLimit())});

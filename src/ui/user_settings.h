@@ -98,6 +98,7 @@ class UserSettings : public QObject {
   void SetInputs(const CustomInputs& inputs);
   // For this system. An empty one goes back to the default.
   void SetSlicerPath(const QString& path);
+  void SetPlugins(const PluginSettings& plugins);
   // A version that shouldn't be offered any more.
   void SetSkippedVersion(const std::string& version);
 

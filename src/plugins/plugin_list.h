@@ -2,10 +2,14 @@
 #define MULCIBER_PLUGINS_PLUGIN_LIST_H_
 
 #include <filesystem>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "core/profile/settings.h"
 
 namespace mulciber {
 
@@ -26,35 +30,70 @@ struct PluginInfo {
   std::vector<Format> formats;
   bool imports = false;
   bool exports = false;
+  std::filesystem::path folder;
   std::filesystem::path library;
+  bool is_included = false;  // Comes with the app, so it can't be removed.
+  bool is_enabled = true;
+  // False if it needs another version of the interface.
+  bool fits = true;
 
   bool Reads(std::string_view extension) const;
   // The format to write for this extension, or null.
   const Format* FormatToWrite(std::string_view extension) const;
 };
 
+// What plugin.json in this folder says. Its text is made safe to show. Nothing if it can't be used
+// by any version of the app.
+std::optional<PluginInfo> ReadPluginInfo(const std::filesystem::path& folder, bool is_included);
+
 // Where to look for plugins, and the program that runs them.
 struct PluginPlaces {
   std::filesystem::path worker;
-  std::filesystem::path folder;  // Has a folder for each plugin.
+  std::filesystem::path included;  // Has a folder for each plugin.
+  // The same, for those that the user installed. Not made if it is missing, and may be empty.
+  std::filesystem::path installed = {};
 
-  // Beside the app. Needs a QCoreApplication.
+  // Beside the app, and in the user's data. Needs a QCoreApplication.
   static PluginPlaces Standard();
 };
 
-// The installed plugins, found without starting any. Never changes, so that threads can share it.
+// The plugins, found without starting any. Never changes, so that threads can share it.
 class PluginList {
  public:
+  // Called with the ID when a plugin crashed, or did what it was asked. By any thread.
+  using Observer = std::function<void(const std::string& id, bool crashed)>;
+
+  // A format that several plugins can open, or export.
+  struct Contest {
+    bool is_export = false;
+    std::string extension;
+    std::vector<const PluginInfo*> plugins;  // The one in use first.
+  };
+
   PluginList() = default;
-  // Leaves out what can't be read, or is for another version of the interface.
-  explicit PluginList(const PluginPlaces& places);
+  // Leaves out what can't be read.
+  explicit PluginList(const PluginPlaces& places, PluginSettings settings = {},
+                      Observer observer = {});
 
   const std::filesystem::path& worker() const { return worker_; }
+  // Those that can be used. Included ones come first, and then they are sorted by ID.
   const std::vector<PluginInfo>& plugins() const { return plugins_; }
+  // Also those that are turned off, or don't fit.
+  const std::vector<PluginInfo>& all() const { return all_; }
+
+  // Those for this extension, best first.
+  std::vector<const PluginInfo*> Readers(std::string_view extension) const;
+  std::vector<const PluginInfo*> Writers(std::string_view extension) const;
+  std::vector<Contest> Contests() const;
+
+  void Report(const std::string& id, bool crashed) const;
 
  private:
   std::filesystem::path worker_;
-  std::vector<PluginInfo> plugins_;  // Sorted by ID.
+  std::vector<PluginInfo> plugins_;
+  std::vector<PluginInfo> all_;
+  PluginSettings settings_;
+  Observer observer_;
 };
 
 using PluginListPtr = std::shared_ptr<const PluginList>;

@@ -1,6 +1,7 @@
 #ifndef MULCIBER_CORE_PROFILE_SETTINGS_H_
 #define MULCIBER_CORE_PROFILE_SETTINGS_H_
 
+#include <functional>
 #include <map>
 #include <string>
 
@@ -65,6 +66,16 @@ struct UpdateSettings {
   friend bool operator==(const UpdateSettings&, const UpdateSettings&) = default;
 };
 
+// By the ID of a plugin, or by a file name extension.
+struct PluginSettings {
+  std::map<std::string, bool, std::less<>> enabled = {};  // Those that aren't in it are.
+  // If several plugins can do it, which one does.
+  std::map<std::string, std::string, std::less<>> to_open = {};
+  std::map<std::string, std::string, std::less<>> to_export = {};
+
+  friend bool operator==(const PluginSettings&, const PluginSettings&) = default;
+};
+
 // Everything that the user can configure. The defaults are those of a new user.
 struct Settings {
   Appearance appearance = Appearance::kSystem;
@@ -78,6 +89,7 @@ struct Settings {
   SnapStep snap_angle_degrees{15};
   ControlSettings controls;
   UpdateSettings updates;
+  PluginSettings plugins;
   // Programs to open models in, if not Bambu Studio. In UTF-8, by the name of the system:
   // "windows", "macos" or "linux".
   std::map<std::string, std::string> slicer_paths;

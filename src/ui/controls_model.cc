@@ -60,6 +60,7 @@ constexpr std::array kTexts = {
     ActionText{action::kSettings, kEditing, QT_TRANSLATE_NOOP("Actions", "Settings")},
     ActionText{action::kCustomizeControls, kEditing,
                QT_TRANSLATE_NOOP("Actions", "Customize controls")},
+    ActionText{action::kPlugins, kEditing, QT_TRANSLATE_NOOP("Actions", "Plugins")},
     ActionText{action::kCheckForUpdates, kEditing,
                QT_TRANSLATE_NOOP("Actions", "Check for updates")},
     ActionText{action::kShowLog, kEditing, QT_TRANSLATE_NOOP("Actions", "Show the log file")},

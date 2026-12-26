@@ -31,11 +31,6 @@ namespace {
 // What it writes is for a report of a problem, so it names no files.
 Q_LOGGING_CATEGORY(lcDocument, "mulciber.document")
 
-PluginListPtr& SharedPlugins() {
-  static PluginListPtr plugins = std::make_shared<const PluginList>();
-  return plugins;
-}
-
 struct RecoveryPlace {
   std::filesystem::path folder;  // Empty if there are no recovery copies.
   std::chrono::milliseconds delay{0};
@@ -261,17 +256,15 @@ std::variant<LoadedProject, ImportedFile, LoadError> ReadFile(const std::filesys
 
 }  // namespace
 
-void DocumentModel::UsePlugins(PluginListPtr plugins) { SharedPlugins() = std::move(plugins); }
-
 void DocumentModel::UseRecovery(std::filesystem::path folder, std::chrono::milliseconds delay) {
   SharedRecovery() = {std::move(folder), delay};
 }
 
-DocumentModel::DocumentModel(QObject* parent)
-    : QObject(parent), plugins_(SharedPlugins()), saved_scene_(scene()) {
+DocumentModel::DocumentModel(QObject* parent) : QObject(parent), saved_scene_(scene()) {
   constexpr int kProgressIntervalMs = 100;
   progress_timer_.setInterval(kProgressIntervalMs);
   connect(&progress_timer_, &QTimer::timeout, this, &DocumentModel::loadingProgressChanged);
+  connect(&Plugins::Instance(), &Plugins::changed, this, &DocumentModel::pluginsChanged);
   connect(&checker_, &MeshChecker::checked, this, &DocumentModel::meshesChecked);
   const auto limit_undo = [this] {
     constexpr std::size_t kBytesPerMib = 1 << 20;
@@ -371,10 +364,11 @@ void DocumentModel::Read(const std::filesystem::path& path, const QString& name,
         ContinueAdding();
       });
   promise->start();
-  QThreadPool::globalInstance()->start([promise, progress = progress_, path, plugins = plugins_] {
-    promise->addResult(ReadFile(path, *plugins, *progress));
-    promise->finish();
-  });
+  QThreadPool::globalInstance()->start(
+      [promise, progress = progress_, path, plugins = shared_plugins()] {
+        promise->addResult(ReadFile(path, *plugins, *progress));
+        promise->finish();
+      });
 }
 
 const ImportedFile* DocumentModel::AddedFile::Unitless() const {
@@ -578,7 +572,7 @@ void DocumentModel::Show(Scene scene, const std::filesystem::path& path) {
 bool DocumentModel::canOpen(const QUrl& file) const {
   const QString extension = QFileInfo(file.toLocalFile()).suffix().toLower();
   return extension == "3mf" ||
-         std::ranges::any_of(plugins_->plugins(), [&extension](const PluginInfo& plugin) {
+         std::ranges::any_of(plugins().plugins(), [&extension](const PluginInfo& plugin) {
            return plugin.Reads(extension.toStdString());
          });
 }
@@ -586,7 +580,7 @@ bool DocumentModel::canOpen(const QUrl& file) const {
 QStringList DocumentModel::nameFilters() const {
   QStringList all = {"*.3mf"};
   QStringList filters = {tr("3MF files (%1)").arg("*.3mf")};
-  for (const PluginInfo& plugin : plugins_->plugins()) {
+  for (const PluginInfo& plugin : plugins().plugins()) {
     if (!plugin.imports) {
       continue;
     }
@@ -600,6 +594,9 @@ QStringList DocumentModel::nameFilters() const {
           tr("%1 files (%2)").arg(QString::fromStdString(format.name), patterns.join(' ')));
     }
   }
+  // Several plugins may open the same format.
+  all.removeDuplicates();
+  filters.removeDuplicates();
   filters.prepend(tr("3D models (%1)").arg(all.join(' ')));
   filters.append(tr("All files (*)"));
   return filters;

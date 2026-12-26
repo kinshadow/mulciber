@@ -37,6 +37,8 @@ QString NameOf(ProfileSection section) {
       return ProfileTransfer::tr("Moving the view");
     case ProfileSection::kInputs:
       return ProfileTransfer::tr("Controls: keys, clicks and gestures");
+    case ProfileSection::kPlugins:
+      return ProfileTransfer::tr("Plugins: which are on, and what they are used for");
     case ProfileSection::kSlicer:
       break;
   }
@@ -122,7 +124,30 @@ QString InWords(const std::array<Word, kCount>& words, const std::string& id) {
   return text;
 }
 
+// Such as "plugin/io.github.example.foo" or "open/ply".
+QString NameOfPluginSetting(const std::string& id) {
+  const std::size_t slash = id.find('/') + 1;
+  const std::string kind = id.substr(0, slash);
+  const QString rest = InWords(std::array<Word, 0>{}, id.substr(slash));
+  if (kind == "open/") {
+    return ProfileTransfer::tr("Plugin that opens .%1").arg(rest);
+  }
+  return kind == "export/" ? ProfileTransfer::tr("Plugin that exports .%1").arg(rest)
+                           : ProfileTransfer::tr("Use “%1”").arg(rest);
+}
+
 QString InWords(const SettingChange& change) {
+  if (change.section == ProfileSection::kPlugins) {
+    const auto value = [&change](const std::vector<std::string>& texts) {
+      if (!texts.empty()) {
+        return InWords(kValues, texts.front());
+      }
+      return change.id.starts_with("plugin/") ? InWords(kValues, "true")
+                                              : ProfileTransfer::tr("the first that fits");
+    };
+    return ProfileTransfer::tr("%1: %2 → %3")
+        .arg(NameOfPluginSetting(change.id), value(change.before), value(change.after));
+  }
   const auto values = [&change](const std::vector<std::string>& texts) {
     QStringList result;
     for (const std::string& text : texts) {

@@ -73,7 +73,6 @@
           </xs:complexType>
         </xs:element>
         <xs:element name="controls" type="Controls" minOccurs="0"/>
-        <!-- Programs to open models in, if not Bambu Studio. -->
         <xs:element name="updates" minOccurs="0">
           <xs:complexType>
             <!-- Whether to look for a new version once a day. "ask" means not answered yet. -->
@@ -106,6 +105,23 @@
             </xs:attribute>
           </xs:complexType>
         </xs:element>
+        <xs:element name="plugins" minOccurs="0">
+          <xs:complexType>
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+              <!-- Plugins that aren't here are on. -->
+              <xs:element name="plugin">
+                <xs:complexType>
+                  <xs:attribute name="id" type="Name" use="required"/>
+                  <xs:attribute name="enabled" type="YesOrNo" use="required"/>
+                </xs:complexType>
+              </xs:element>
+              <!-- If several plugins can open or export files with an extension, the ID of the one to use. -->
+              <xs:element name="open" type="PluginForFormat"/>
+              <xs:element name="export" type="PluginForFormat"/>
+            </xs:choice>
+          </xs:complexType>
+        </xs:element>
+        <!-- Programs to open models in, if not Bambu Studio. -->
         <xs:element name="slicer" minOccurs="0">
           <xs:complexType>
             <xs:sequence>
@@ -132,7 +148,7 @@
       </xs:all>
       <xs:attribute name="version" type="xs:positiveInteger" use="required"/>
       <!-- Only in exported files: the groups of settings in it, among general, view, snapping, movement,
-           inputs and slicer. -->
+           inputs, plugins and slicer. -->
       <xs:attribute name="sections" type="xs:NMTOKENS"/>
     </xs:complexType>
   </xs:element>
@@ -186,6 +202,18 @@
       </xs:element>
     </xs:sequence>
   </xs:complexType>
+
+  <xs:complexType name="PluginForFormat">
+    <!-- In lower case and without the dot. -->
+    <xs:attribute name="extension" type="Name" use="required"/>
+    <xs:attribute name="plugin" type="Name" use="required"/>
+  </xs:complexType>
+
+  <xs:simpleType name="Name">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="\S{1,200}"/>
+    </xs:restriction>
+  </xs:simpleType>
 
   <xs:complexType name="Movement">
     <xs:attribute name="speed" type="Speed" default="1"/>

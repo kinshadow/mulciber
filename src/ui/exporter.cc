@@ -25,7 +25,9 @@ std::vector<const PluginInfo::Format*> FormatsOf(const PluginList& plugins) {
   std::vector<const PluginInfo::Format*> result;
   for (const PluginInfo& plugin : plugins.plugins()) {
     for (const PluginInfo::Format& format : plugin.formats) {
-      if (plugin.exports && !format.extensions.empty()) {
+      // Not those of a plugin that another one is preferred to.
+      if (plugin.exports && !format.extensions.empty() &&
+          plugins.Writers(format.extensions.front()).front() == &plugin) {
         result.push_back(&format);
       }
     }
@@ -88,6 +90,8 @@ Exporter::Exporter(QObject* parent) : QObject(parent) {
   constexpr int kProgressIntervalMs = 100;
   progress_timer_.setInterval(kProgressIntervalMs);
   connect(&progress_timer_, &QTimer::timeout, this, &Exporter::progressChanged);
+  connect(&Plugins::Instance(), &Plugins::changed, this, &Exporter::nameFiltersChanged);
+  connect(this, &Exporter::documentChanged, this, &Exporter::nameFiltersChanged);
 }
 
 Exporter::~Exporter() {

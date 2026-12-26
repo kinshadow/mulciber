@@ -42,8 +42,8 @@ std::uint64_t DefaultMemoryLimit();
 // PluginFailure.
 class WorkerProcess {
  public:
-  WorkerProcess(const std::filesystem::path& program, const PluginInfo& plugin,
-                LoadProgress& progress);
+  // `plugin` is one of `plugins`.
+  WorkerProcess(const PluginList& plugins, const PluginInfo& plugin, LoadProgress& progress);
   WorkerProcess(const WorkerProcess&) = delete;
   WorkerProcess& operator=(const WorkerProcess&) = delete;
   ~WorkerProcess() { Stop(); }
@@ -90,6 +90,7 @@ class WorkerProcess {
   // Asks it to stop, and ends it if it doesn't.
   void Stop();
 
+  const PluginList& plugins_;
   const PluginInfo& plugin_;
   LoadProgress& progress_;
   QProcess process_;

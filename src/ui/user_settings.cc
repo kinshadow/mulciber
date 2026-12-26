@@ -261,6 +261,8 @@ void UserSettings::SetSlicerPath(const QString& path) {
   Set(settings_.slicer_paths, paths);
 }
 
+void UserSettings::SetPlugins(const PluginSettings& plugins) { Set(settings_.plugins, plugins); }
+
 void UserSettings::setUnits(int value) {
   const auto units = static_cast<LengthUnit>(std::clamp(value, 0, 1));
   if (units != settings_.units) {

@@ -9,6 +9,7 @@ Dialog {
     id: dialog
 
     required property ProfileDialog profileDialog
+    required property PluginDialog pluginDialog
 
     anchors.centerIn: Overlay.overlay
     width: 760
@@ -19,6 +20,11 @@ Dialog {
 
     function openControls() {
         tabs.currentIndex = 2;
+        open();
+    }
+
+    function openPlugins() {
+        tabs.currentIndex = 5;
         open();
     }
 
@@ -78,6 +84,9 @@ Dialog {
             }
             TabButton {
                 text: qsTr("Updates")
+            }
+            TabButton {
+                text: qsTr("Plugins")
             }
         }
 
@@ -408,6 +417,11 @@ Dialog {
                 Item {
                     Layout.fillHeight: true
                 }
+            }
+
+            PluginsPage {
+                objectName: "pluginsPage"
+                pluginDialog: dialog.pluginDialog
             }
         }
     }

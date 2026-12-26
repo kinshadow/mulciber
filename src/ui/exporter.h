@@ -22,7 +22,7 @@ class Exporter : public QObject {
   QML_ELEMENT
   Q_PROPERTY(mulciber::DocumentModel* document MEMBER document_ NOTIFY documentChanged REQUIRED)
   // For choosing a file.
-  Q_PROPERTY(QStringList nameFilters READ nameFilters NOTIFY documentChanged)
+  Q_PROPERTY(QStringList nameFilters READ nameFilters NOTIFY nameFiltersChanged)
   // The file that is being written, or empty.
   Q_PROPERTY(QString fileName READ fileName NOTIFY fileNameChanged)
   Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
@@ -50,6 +50,7 @@ class Exporter : public QObject {
   Q_INVOKABLE void cancel();
 
  signals:
+  void nameFiltersChanged();
   void documentChanged();
   void fileNameChanged();
   void progressChanged();
