@@ -368,6 +368,9 @@ Assimp 6.0.6.
   It adds a gray material where a file has none. It names COLLADA nodes by their id unless
   `AI_CONFIG_IMPORT_COLLADA_USE_COLLADA_NAMES` is set. Addresses such as `my%20model.bin` in glTF
   files reach the file system as they are, so decode them there.
+- With Visual C++, an app that sets `/utf-8` with `add_compile_options()` can't build Assimp: it looks only
+  in `CMAKE_CXX_FLAGS`, and otherwise adds `/source-charset:utf-8`, which is an error together (D8016).
+  Set it in `CMAKE_CXX_FLAGS`.
 - **Code:** `plugins/assimp/`, `tests/plugins/formats_test.cc`
 
 ### Archives from .NET programs

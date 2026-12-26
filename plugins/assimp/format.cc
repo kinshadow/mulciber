@@ -46,8 +46,13 @@ bool Is3ds(std::string_view head) {
 }  // namespace
 
 const Format* FormatFor(std::string_view extension) {
-  const auto* const found = std::ranges::find(kFormats, extension, &Format::extension);
-  return found != kFormats.end() ? found : nullptr;
+  // Iterators of arrays aren't pointers in every library.
+  for (const Format& format : kFormats) {
+    if (format.extension == extension) {
+      return &format;
+    }
+  }
+  return nullptr;
 }
 
 Guess GuessFormat(std::string_view head, std::string_view extension) {
