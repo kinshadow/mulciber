@@ -114,11 +114,11 @@ portable `.zip` and `SHA256SUMS.txt` are separate downloads.
    `README.md`.
 2. Try both packages from the build of that pull request by hand, once on a computer without developer
    tools. Then merge.
-3. Push the tag `v<version>`. The workflow builds again, and makes a draft release with the three files and
-   the notes, marked as a preview.
+3. In the Actions tab, run the workflow `desktop` on `main` with **Make a draft release** ticked. It builds
+   again, and makes a draft with the three files and the notes, marked as a preview.
 4. From M3 on: make and sign `update.json` offline, and add it and its signature to the draft. The key is
    never on GitHub (SC5).
-5. Install from the draft, compare the checksum, and publish it.
+5. Install from the draft, compare the checksum, and publish it. Only that makes the tag `v<version>`.
 
 The address of the repository is built into the app. Moving it later would cut off installed versions.
 

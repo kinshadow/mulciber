@@ -31,7 +31,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D25 | The app updates itself from GitHub releases, if the user agrees. This replaces the rule of never using the network | Owner; asking first proposed | Users stay current without looking for new versions | Manual downloads only |
 | D26 | Updates have our own signature, made with a key kept off GitHub | Proposed | A stolen GitHub account can't push software to every user | Trusting HTTPS and GitHub alone |
 | D27 | One public repository for source, issues and releases. Until the first preview, the source was private | Owner | Free builds, one place for everything, and people can see what they run | A private one, with a public one for releases |
-| D28 | Automatic builds run for pull requests only, on all three platforms | Owner | A merged change was already tested. A tag for a version is built too, for the release | Building every push to `main` as well |
+| D28 | Automatic builds run for pull requests only, on all three platforms | Owner | A merged change was already tested. Releases are built from `main`, started by hand | Building every push to `main` as well |
 | D29 | miniz for reading and writing packages | Proposed | One source file with nothing else to build, on all three platforms. Copies parts without unpacking them | libzip, which also needs zlib |
 | D30 | An undo step is the whole earlier scene | Proposed | Can't fail or drift, and is small because meshes are shared | A way to reverse each change |
 | D31 | Qt Quick Dialogs for choosing files | Owner | Each system's own file window. LGPL, and part of Qt Quick | Opening only by dropping files |

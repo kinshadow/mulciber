@@ -1,13 +1,16 @@
 # Builds, tests and packages the desktop app on every platform it supports.
 name: desktop
 
-# Not for each push to main, because a merged change was already tested. A tag for a version also
-# makes a draft release. Start it by hand from the Actions tab to check any other branch.
+# Not for each push to main, because a merged change was already tested. Start it by hand from the
+# Actions tab to check any other branch, or to make a draft release from main.
 on:
   pull_request:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      draft_release:
+        description: Make a draft release of this version (only from main)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -169,9 +172,9 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  # For a tag such as v0.1.0. A person tries the draft, and then publishes it.
+  # A person tries the draft, and then publishes it. Only that makes the tag, on this commit.
   draft:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.draft_release && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -191,10 +194,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version=$(sed -nE 's/^project\(mulciber_desktop VERSION ([0-9.]+) .*/\1/p' CMakeLists.txt)
+          test -n "$version"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version"; then
+            echo "Version $version was already released. Set a new one in CMakeLists.txt."
+            exit 1
+          fi
           cd packages
-          # Fails if a package is missing or changed, or if the tag isn't the version of the app.
+          # Fails if a package is missing or changed.
           sha256sum --check --strict SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --draft --prerelease --verify-tag \
+          gh release create "v$version" --draft --prerelease --target "$GITHUB_SHA" \
             --title "Mulciber $version" --notes-file "../packaging/releases/$version.md" \
             "Mulciber-$version-windows-x64.exe" "Mulciber-$version-windows-x64.zip" SHA256SUMS.txt
