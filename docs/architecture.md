@@ -23,7 +23,7 @@ src/
 ├── update/          # finds and downloads updates; the only user of Qt Network
 └── ui/              # QML, view models, tools
 sdk/                 # mulciber_plugin.h and .hpp, later the Python module and examples
-plugins/             # stl, obj, assimp, step
+plugins/             # stl, obj, assimp, step, cryengine, p4k, bake
 ```
 
 Each folder is a library target, so CMake enforces the direction:
@@ -105,6 +105,8 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 | Smooth (ME2, AE9) | Own; Taubin smoothing, which doesn't shrink the model |
 | Hollow (ME3) | Offset surface from a distance field, then subtract |
 | Extrude down (ME6) | Cut at the height, extrude the outline to the plate, merge |
+| Extrude (AE14) | Move the selection, and join its outline to the old surface with new triangles |
+| Baking (BK) | Sample the texture over each triangle, and split until each piece has one filament |
 | Text (ME4) | Qt gives the font's outlines, `core/` makes the solid. Outlines are saved, so the font isn't needed again (ME7) |
 | Picking, measuring, thin walls | Bounding volume tree for each mesh |
 
@@ -205,6 +207,8 @@ standard asks.
 | nlohmann/json* | | MIT | Bambu settings, plugin manifests, `update.json` | Header only |
 | tinyobjloader | 2.0.1 | MIT | `obj` plugin | In the plugin |
 | Assimp | 6.0.6 | BSD | `assimp` plugin | In the plugin |
+| Zstandard* | | BSD | `p4k` plugin | In the plugin |
+| An AES-128 reader, and one for BC1 to BC7 textures (to choose, M7) | | Must fit LI2 | `p4k` and `cryengine` plugins | In the plugin |
 | Open CASCADE | 8.0.2 | LGPL-2.1 with an exception | `step` plugin | Dynamically |
 | nanobind | 3.1.0 | BSD | Python module | In the module |
 | CPython*, NumPy* | | PSF, BSD | Python plugins | Included as files |

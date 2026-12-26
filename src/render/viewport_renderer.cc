@@ -613,8 +613,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     edge_items_.clear();
     overlay_items_.clear();
 
-    std::size_t slots_needed =
-        scene.plates.size() + frame_.selection.size() + handle_overlays_.size();
+    std::size_t slots_needed = scene.plates.size() + frame_.selection.size() +
+                               handle_overlays_.size() + outlines_.size() + frame_.boxes.size();
     for (const Object& object : scene.objects) {
       // The part, its edges, and its three kinds of faults.
       slots_needed += object.instances.size() * object.parts.size() * 5;
@@ -680,7 +680,15 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         }
       }
     }
+    for (const FrameBox& box : frame_.boxes) {
+      box_slots_.push_back(write(BoxTransform(box.bounds), box.color));
+    }
     std::ranges::stable_sort(see_through_items_, {}, &SeeThroughItem::depth);
+    for (std::size_t i = 0; i < outlines_.size(); ++i) {
+      if (outlines_[i].vertex_count > 0) {
+        overlay_items_.push_back({&outlines_[i], write(Matrix4(), frame_.outlines[i].color)});
+      }
+    }
     // Last, so that they are on top.
     for (const HandleOverlay& entry : handle_overlays_) {
       if (entry.lines.vertex_count > 0) {
@@ -706,8 +714,16 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     return frame_.edge_color;
   }
 
-  // They are few, and change with the camera.
+  // They are few, and handles change with the camera.
   void UpdateHandles(QRhiResourceUpdateBatch& updates) {
+    outlines_.clear();
+    for (const Outline& outline : frame_.outlines) {
+      std::vector<OverlayVertex> vertices;
+      for (const auto& [from, to] : outline.lines) {
+        AddLine(vertices, ToFloat(from), ToFloat(to));
+      }
+      outlines_.push_back(UploadOverlay(updates, vertices));
+    }
     handle_overlays_.clear();
     for (const Handle handle : {Handle::kPlate, Handle::kX, Handle::kY, Handle::kZ}) {
       std::vector<OverlayVertex> vertices;
@@ -762,6 +778,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::map<MeshPtr, GpuEdges> edges_;     // Only while they are shown.
   std::map<std::shared_ptr<const MeshReport>, Overlay> overlays_;
   std::vector<HandleOverlay> handle_overlays_;
+  std::vector<GpuOverlay> outlines_;  // For frame_.outlines.
   std::unique_ptr<QRhiBuffer> box_;
   std::unique_ptr<QRhiBuffer> grid_;
   quint32 grid_points_ = 0;

@@ -52,6 +52,7 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
     <orbit center="selection-then-pointer" speed="1.2" reverseVertical="false" />
     <pan speed="1" reverse="false" />
     <zoom speed="1" reverse="false" />
+    <scrolling means="detect" />
     <action id="camera.pan">
       <input>Middle+Drag</input>
       <input>Alt+Left+Drag</input>

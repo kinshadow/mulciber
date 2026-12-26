@@ -1,13 +1,14 @@
 # Requirements
 
 Mulciber runs on Windows, macOS and Linux from one source. "Must" is required for 1.0. "Should" is
-wanted, and may move to a later release if the roadmap says so. The milestone (M0–M7) is when it is
+wanted, and may move to a later release if the roadmap says so. The milestone (M0–M8) is when it is
 first due; see [`roadmap.md`](roadmap.md).
 
 Numbers are never reused. Refer to them in reviews, commits and tests.
 
 - [Portability](#portability): P, U, G, F
-- [Features](#features): DO, VI, SE, TR, CT, PR, BO, ME, RE, AE, AR, MO, CO, IO, BA, PL, CF, IN, UP
+- [Features](#features): DO, VI, SE, TR, CT, PR, BO, ME, RE, AE, AR, MO, CO, IO, BA, PL,
+  GA, BK, CF, IN, UP
 - [Quality](#quality): PE, RO, SC, LI
 
 # Portability
@@ -24,7 +25,7 @@ These come from the project template. Changes from it:
 
 | ID | Requirement | Checked by |
 |---|---|---|
-| P1 | Must run on Windows 10 22H2 and later (x64), macOS 13 and later (Apple silicon and Intel), and Ubuntu 24.04 (x64, X11 and Wayland). Release packages and the release checklist cover Windows from M2, and all three by 1.0 (M7). | Workflow builds; release checklist |
+| P1 | Must run on Windows 10 22H2 and later (x64), macOS 13 and later (Apple silicon and Intel), and Ubuntu 24.04 (x64, X11 and Wayland). Release packages and the release checklist cover Windows from M2, and all three by 1.0 (M8). | Workflow builds; release checklist |
 | P2 | Must build from one source with the same CMake presets on every platform, with no warnings in our code. | Workflow |
 | P3 | Operating-system code must stay in `src/platform/`, behind one interface with an implementation per platform. No `#ifdef` for a platform anywhere else. | Review |
 | P4 | Must install and run on a computer without Qt, Python or a compiler. | Workflow, with Qt hidden; release checklist |
@@ -217,6 +218,8 @@ Works on the triangles of one part. The normal tools above act on whole objects.
 | AE10 | Should remesh a selection or part to even triangles of a chosen size. | M5 | Tests |
 | AE11 | Must make each action one undo step, which still works after leaving the mode. | M5 | Property test |
 | AE12 | Must ask before a primitive or text becomes a plain mesh, and whether to change all copies of a shared mesh or only one. | M5 | UI test |
+| AE13 | Must extract selected vertices as a separate mesh, together with the triangles between them, to a new object or part in the same place, with the same colors. Must offer to leave the original in place, to include the triangles around the selection, and to make one mesh for each separate group. | M5 | Tests |
+| AE14 | Must extrude selected triangles, edges or vertices in any direction: along their normal, an axis, the line of view, an edge, or a direction set by handle or exact numbers. New sides must join the old surface, so that a closed mesh stays closed. | M5 | Tests: closed stays closed; volume and direction |
 
 ## Advanced repair
 
@@ -273,7 +276,7 @@ ME2, RE3) in the normal tools, which use the same modules.
 
 | ID | Requirement | Due | Checked by |
 |---|---|---|---|
-| IO1 | Must import the formats marked "1.0" in [`file-formats.md`](file-formats.md#other-formats). | M1–M6 | Sample files for each |
+| IO1 | Must import the formats marked "1.0" in [`file-formats.md`](file-formats.md#other-formats). | M1–M7 | Sample files for each |
 | IO2 | Must recognize a file by its contents as well as its extension. | M1 | Tests with wrong extensions |
 | IO3 | Must ask for the unit when a format has none and the size is unlikely, and remember the answer for that import. | M1 | Tests |
 | IO4 | Must turn models from Y-up formats so that they stand upright. | M3 | Tests |
@@ -309,11 +312,35 @@ Details are in [`plugins.md`](plugins.md).
 | PL2 | Every importer except 3MF must use the same interface that others get. | M1 | Review |
 | PL3 | Must run Python plugins with a Python that comes with Mulciber. | M6 | Workflow, with no Python installed |
 | PL4 | A plugin that crashes, hangs or uses too much memory must not harm the open document. | M1 | Tests with plugins that do each |
-| PL5 | Must support importers and exporters. Must support tools that change the selection, from M6. | M1; M6 | Tests |
+| PL5 | Must support importers and exporters. Must support tools that change the selection, from M6, and browsers of archives, from M7. | M1; M6; M7 | Tests |
 | PL6 | Must list plugins with name, version, author and license, and allow installing, disabling and removing them. | M3 | UI test |
 | PL7 | Must tell the user, before installing a plugin, that it can do anything the user can. | M3 | UI test |
-| PL8 | A plugin built for interface 1.x must work in every Mulciber that supports interface 1. | M7 | Workflow: run plugins built for older versions |
-| PL9 | Must come with documentation, a header, and a working example in C++ and in Python, all public although the app's source is private. | M7 | Workflow builds the examples |
+| PL8 | A plugin built for interface 1.x must work in every Mulciber that supports interface 1. | M8 | Workflow: run plugins built for older versions |
+| PL9 | Must come with documentation, a header, and a working example in C++ and in Python, all public although the app's source is private. | M8 | Workflow builds the examples |
+
+## Game assets and baking
+
+Details are in [`game-assets.md`](game-assets.md).
+
+| ID | Requirement | Due | Checked by |
+|---|---|---|---|
+| GA1 | Must import the COLLADA and glTF files that Cryengine Converter writes, with their normals, color textures and normal maps, at the right size and the right way up. | M7 | Sample files of the same layout; release checklist |
+| GA2 | Must read textures in DDS, including compressed ones and ones split into several files, as well as PNG, TGA and TIFF. | M7 | Tests |
+| GA3 | When a texture is outside the model's folder, must ask for a texture folder, remember it, and never read outside it. Must list missing textures and open the model without them. | M7 | Tests |
+| GA4 | Must browse a Star Citizen `.p4k` file: folders, a list that can be sorted, kinds of file, and search in all paths. | M7 | UI test with a made-up archive |
+| GA5 | Must preview models with their textures, and images, before anything is extracted. | M7 | Tests |
+| GA6 | Must add a chosen model to the plate with its textures, and extract chosen files to a folder. | M7 | Tests |
+| GA7 | Must never change a `.p4k` file, and must not unpack more than it shows. | M7 | Tests |
+| GA8 | Must list an archive with 1.5 million files within 10 seconds, and answer a search within 0.5 seconds. | M7 | Benchmark |
+| GA9 | Should open ships with their default equipment and paint schemes from the game's database. | After 1.0 | Tests |
+| BK1 | Must turn color textures into painting with the project's filaments, or with a chosen number of colors that suit the texture. | M7 | Tests |
+| BK2 | Must turn the shading of normals and normal maps into painting, under a light whose direction and strength can be set, alone or together with color. | M7 | Tests with a known slope |
+| BK3 | Must add triangles only where the painting needs them, down to a chosen smallest detail and up to a chosen number of triangles, and say how much was left out. | M7 | Tests |
+| BK4 | Must not move the surface when adding triangles, and must keep a closed mesh closed. | M7 | Property test |
+| BK5 | The result must open in Bambu Studio with the same painting. | M7 | Round-trip test; release checklist |
+| BK6 | Must show a preview, progress and the expected number of triangles, allow canceling, and be one undo step. | M7 | UI test |
+| BK7 | Should bake from one object onto another, such as from a textured original onto its repaired or wrapped copy. | M7 | Tests |
+| BK8 | Should mix two filaments in a fine pattern for shades in between. | M7 | Image comparison |
 
 ## User profile
 
@@ -342,7 +369,7 @@ Details are in [`distribution.md`](distribution.md).
 
 | ID | Requirement | Due | Checked by |
 |---|---|---|---|
-| IN1 | Must come with an installer on Windows, and with the usual equivalent elsewhere: a `.dmg` on macOS and an AppImage on Linux. | M2; M7 | Workflow |
+| IN1 | Must come with an installer on Windows, and with the usual equivalent elsewhere: a `.dmg` on macOS and an AppImage on Linux. | M2; M8 | Workflow |
 | IN2 | Must install for one user without administrator rights. Must offer to install for everyone. | M2 | Release checklist |
 | IN3 | Must include everything needed to run, without downloading anything (P4). | M2 | Workflow, offline |
 | IN4 | Must install over an older version, keeping the profile, plugins and earlier choices. | M2 | Test from each earlier release |
@@ -350,14 +377,14 @@ Details are in [`distribution.md`](distribution.md).
 | IN6 | Must uninstall completely. Must keep the profile and the user's plugins unless asked to remove them, and never remove a profile outside the standard folder. | M2 | Workflow: compare before and after |
 | IN7 | Must install and uninstall from the command line without questions. | M2 | Workflow |
 | IN8 | Must also offer a package that runs without installing. | M2 | Workflow |
-| IN9 | Released packages must be signed, and notarized on macOS. Previews may be unsigned if the download page says so. | M7 | Release checklist |
+| IN9 | Released packages must be signed, and notarized on macOS. Previews may be unsigned if the download page says so. | M8 | Release checklist |
 | IN10 | Must not add other software, advertising or background programs. | M2 | Review |
 
 ## Updating
 
 | ID | Requirement | Due | Checked by |
 |---|---|---|---|
-| UP1 | Must be able to check the public releases repository on GitHub for a newer version, download it and install it, from inside the app. | M3; M7 for macOS and Linux | Workflow with a test release |
+| UP1 | Must be able to check the public releases repository on GitHub for a newer version, download it and install it, from inside the app. | M3; M8 for macOS and Linux | Workflow with a test release |
 | UP2 | Must ask on first start whether to check, contact nothing before that, and allow a manual check at any time. | M3 | Test that records all requests |
 | UP3 | Must never install without the user agreeing to that update. | M3 | Tests |
 | UP4 | Must check a signature made with our own key, and the size and checksum, before running anything it downloaded. | M3 | Tests with changed files, a wrong key, and a cut-off download |
@@ -404,7 +431,7 @@ processor from about 2020, integrated graphics, 16 GB of memory and an SSD.
 |---|---|---|---|
 | SC1 | Must use the network only to check for and download updates, only after the user has agreed or asked, and must send nothing about the user, the computer or files. Plugins are separate programs and may use it. | M0 | Workflow check that only `src/update/` links Qt Network; test that records all requests |
 | SC2 | Must limit the unpacked size and number of package parts, and reject names that point outside the package. | M1 | Tests |
-| SC3 | Must not follow external entities in XML, or absolute or parent paths in materials and textures. | M1 | Tests |
+| SC3 | Must not follow external entities in XML, or absolute or parent paths in materials and textures. The one exception is a texture folder that the user has chosen for that model (GA3): paths may lead anywhere inside it. | M1 | Tests |
 | SC4 | Must never run anything found inside a model file, or load plugins from the folder a model is in. | M1 | Tests |
 | SC5 | Signing keys must never be in the repository or in the app. The key that signs updates must not be stored on GitHub at all. | M2 | Review |
 
@@ -419,6 +446,7 @@ Not legal advice. See [`architecture.md`](architecture.md#libraries) for each li
 | LI3 | LGPL libraries (Qt, and Open CASCADE in the STEP plugin) must be linked dynamically and be replaceable. | M0 | Package check |
 | LI4 | Must show the license of everything it includes, and packages must contain the texts. | M2 | Package check |
 | LI5 | No code may be copied or translated from Bambu Studio (AGPL-3.0). The format is described in our own words. | M0 | Review |
+| LI6 | No code may be copied or translated from Cryengine Converter (GPL-2.0), and it must not be included. Code or descriptions used from unp4k (MIT) must keep its notice. | M7 | Review |
 
 # Release checklist
 
@@ -437,6 +465,8 @@ packaged app:
   (BA5)
 - [ ] "Open in Bambu Studio" works, with and without it installed (IO7)
 - [ ] Installs, uses and removes a native and a Python plugin (PL6)
+- [ ] A model from Cryengine Converter, and one from a real `.p4k`, open with textures, and bake to a
+  project that Bambu Studio shows the same way (GA1, GA6, BK5)
 - [ ] Performance benchmarks pass on the reference computer
 - [ ] Installs for one user without administrator rights, and for everyone (IN2)
 - [ ] Updates from the previous release, from inside the app (UP1)

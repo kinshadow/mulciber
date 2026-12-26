@@ -16,6 +16,7 @@
 #include "ui/document_model.h"
 #include "ui/main_thread_watch.h"
 #include "ui/open_requests.h"
+#include "ui/scroll_input.h"
 #include "ui/user_settings.h"
 
 namespace {
@@ -79,6 +80,7 @@ int main(int argc, char** argv) {
     mulciber::AppLog::Instance().Start();
   }
   mulciber::OpenRequests::Instance();
+  mulciber::ScrollInput::Instance();
   mulciber::DocumentModel::UsePlugins(
       std::make_shared<const mulciber::PluginList>(mulciber::PluginPlaces::Standard()));
   mulciber::UserSettings::Instance().OpenAtStart(

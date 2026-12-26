@@ -1,0 +1,67 @@
+#ifndef MULCIBER_CORE_DOCUMENT_COMBINE_H_
+#define MULCIBER_CORE_DOCUMENT_COMBINE_H_
+
+#include <optional>
+#include <variant>
+#include <vector>
+
+#include "core/document/document.h"
+#include "core/geometry/solids.h"
+
+namespace mulciber {
+
+// Merging, subtracting, intersecting and splitting objects. All of them may take long, and can run
+// in any thread. What is cut loses its painting, and is no longer a primitive.
+
+struct CombineRequest {
+  BooleanOperation operation = BooleanOperation::kMerge;
+  InstanceId base;                 // Stays, with its name, its place and its colors.
+  std::vector<InstanceId> others;  // For kSubtract, what is taken away.
+  bool keeps_others = false;       // Not for kMerge.
+  ObjectId new_id{};               // For the result.
+};
+
+// The numbers are used in the user interface.
+enum class KeptSide { kBoth, kAbove, kBelow };
+
+struct SplitRequest {
+  Selection objects;
+  Vec3d point;  // Of the plane, in the world.
+  Vec3d normal{0, 0, 1};
+  KeptSide kept = KeptSide::kBoth;
+  std::vector<ObjectId> new_ids;  // Two for each of `objects`.
+};
+
+struct CombineError {
+  enum class Kind {
+    kNotSolid,
+    kNothingLeft,
+    kNoContact,  // So nothing would change.
+    kTooLarge,
+    kFailed,
+    kCanceled,
+  };
+  Kind kind = Kind::kFailed;
+  std::optional<ObjectId> object = {};  // For kNotSolid, which one it is about.
+};
+
+struct CombineResult {
+  Scene scene;
+  Selection changed;  // What came out of it.
+};
+
+// A merged object is one part in the color of the base. When subtracting or intersecting, each part
+// of the base is cut by itself. Negative parts count as holes, except those of the base, which stay
+// what they are. Modifiers and supports of the base stay, and when merging, also those of the
+// others.
+[[nodiscard]] std::variant<CombineResult, CombineError> CombineObjects(
+    const Scene& scene, const CombineRequest& request, SolidProgress& progress);
+
+// Cuts each part of the objects along a plane. Objects that it doesn't go through stay as they are.
+[[nodiscard]] std::variant<CombineResult, CombineError> SplitObjects(const Scene& scene,
+                                                                     const SplitRequest& request,
+                                                                     SolidProgress& progress);
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_CORE_DOCUMENT_COMBINE_H_

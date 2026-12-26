@@ -5,6 +5,7 @@
 #include <QQuickRhiItem>
 #include <QQuickWindow>
 #include <QString>
+#include <array>
 #include <map>
 #include <memory>
 #include <optional>
@@ -21,6 +22,18 @@ namespace mulciber {
 // The results of checking meshes. A mesh that isn't in it wasn't checked yet.
 using MeshReports = std::map<MeshPtr, std::shared_ptr<const MeshReport>>;
 
+// A box with thin lines, like the one around what is selected.
+struct FrameBox {
+  Bounds bounds;
+  QColor color;
+};
+
+// Lines in one color, on top of everything.
+struct Outline {
+  std::vector<std::array<Vec3d, 2>> lines;
+  QColor color;
+};
+
 // Everything needed to draw one picture.
 struct ViewportFrame {
   ScenePtr scene;  // Never null.
@@ -36,6 +49,8 @@ struct ViewportFrame {
   ViewStyle style = ViewStyle::kShaded;
   Selection selection;
   std::shared_ptr<const MeshReports> reports;  // Null if faults aren't to be shown.
+  std::vector<FrameBox> boxes;
+  std::vector<Outline> outlines;
   std::vector<HandleLine> handles;
   QColor x_axis_color;
   QColor y_axis_color;

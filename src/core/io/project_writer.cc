@@ -2,16 +2,19 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <locale>
 #include <new>
 #include <span>
 #include <sstream>
+#include <string>
 #include <system_error>
 #include <unordered_map>
 #include <utility>
 
 #include "core/io/package.h"
+#include "core/io/primitive_records.h"
 #include "core/io/replacement_file.h"
 
 namespace mulciber {
@@ -23,17 +26,17 @@ constexpr const char* kContentTypesName = "[Content_Types].xml";
 constexpr const char* kContentTypes =
     R"(<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+ <Default Extension="json" ContentType="application/json"/>
  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
  <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>
 </Types>
 )";
 
 constexpr const char* kRelationshipsName = "_rels/.rels";
-constexpr const char* kRelationships =
+constexpr const char* kRelationshipsStart =
     R"(<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
  <Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>
-</Relationships>
 )";
 
 constexpr const char* kModelName = "3D/3dmodel.model";
@@ -121,6 +124,9 @@ class ModelWriter {
     out_.precision(17);
   }
 
+  // What Write() came across.
+  const PrimitiveRecords& primitives() const { return primitives_; }
+
   std::string Write(const Scene& scene, std::string_view version) {
     out_ << R"(<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02")"
@@ -197,6 +203,9 @@ class ModelWriter {
     const ColorGroup colors(part);
     const int color_group = WriteColors(colors);
     const int number = StartObject(name, part.color ? color_group : 0);
+    if (part.primitive) {
+      primitives_[static_cast<std::uint32_t>(number)] = {HashOf(mesh), *part.primitive};
+    }
     out_ << "   <mesh>\n    <vertices>\n";
     const std::streamsize precision = out_.precision(9);
     for (const Vec3f& vertex : mesh.vertices()) {
@@ -241,6 +250,7 @@ class ModelWriter {
   }
 
   std::ostringstream out_;
+  PrimitiveRecords primitives_;
   int next_number_ = 1;
 };
 
@@ -279,9 +289,17 @@ bool CanWriteEverything(const Scene& scene) {
 std::optional<SaveError> WriteProject(const Scene& scene, const std::filesystem::path& destination,
                                       std::string_view version) {
   return WithoutThrowing([&]() -> std::optional<SaveError> {
-    const Package::NewParts parts = {{kContentTypesName, kContentTypes},
-                                     {kRelationshipsName, kRelationships},
-                                     {kModelName, ModelWriter().Write(scene, version)}};
+    ModelWriter writer;
+    std::string model = writer.Write(scene, version);
+    std::string relationships = kRelationshipsStart;
+    Package::NewParts parts = {{kContentTypesName, kContentTypes}};
+    if (!writer.primitives().empty()) {
+      relationships += " <Relationship Target=\"/" + std::string(kOwnDataName) +
+                       "\" Id=\"rel-2\" Type=\"" + std::string(kOwnDataRelationship) + "\"/>\n";
+      parts.emplace_back(kOwnDataName, ToJson(writer.primitives()));
+    }
+    parts.emplace_back(kRelationshipsName, relationships + "</Relationships>\n");
+    parts.emplace_back(kModelName, std::move(model));
     return Package::Create(destination, parts) ? std::optional(SaveError::kCannotWrite)
                                                : std::nullopt;
   });
@@ -311,7 +329,8 @@ std::optional<SaveError> CopyProject(const std::filesystem::path& original, cons
 bool IsOwnProject(std::string_view application, const std::vector<std::string>& part_names) {
   return application.starts_with(kApplication) &&
          std::ranges::all_of(part_names, [](const std::string& name) {
-           return name == kContentTypesName || name == kRelationshipsName || name == kModelName;
+           return name == kContentTypesName || name == kRelationshipsName || name == kModelName ||
+                  name == kOwnDataName;
          });
 }
 

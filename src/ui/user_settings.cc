@@ -255,6 +255,10 @@ void UserSettings::setReverseOrbitVertical(bool value) {
 
 void UserSettings::setReversePan(bool value) { Set(settings_.controls.reverse_pan, value); }
 
+void UserSettings::setScrollMeans(int means) {
+  Set(settings_.controls.scroll_means, static_cast<ScrollMeans>(std::clamp(means, 0, 2)));
+}
+
 void UserSettings::setReverseZoom(bool value) { Set(settings_.controls.reverse_zoom, value); }
 
 void UserSettings::ShowAppearance() {

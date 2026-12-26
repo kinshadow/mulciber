@@ -2,6 +2,7 @@
 #define MULCIBER_CORE_PROFILE_SETTINGS_H_
 
 #include "core/input/input_map.h"
+#include "core/input/scrolling.h"
 #include "core/view/view_style.h"
 
 namespace mulciber {
@@ -33,6 +34,7 @@ struct ControlSettings {
   bool reverse_orbit_vertical = false;
   bool reverse_pan = false;
   bool reverse_zoom = false;
+  ScrollMeans scroll_means = ScrollMeans::kDetect;
   CustomInputs inputs;
 
   friend bool operator==(const ControlSettings&, const ControlSettings&) = default;

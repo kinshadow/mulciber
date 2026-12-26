@@ -1,0 +1,256 @@
+# Lessons learned
+
+Problems that took real work to solve, and are likely to return in other projects. Look here first
+when something behaves strangely, and when starting a similar project.
+
+**What belongs here:** a cause that was hard to find, a difference between systems, or a trap in a
+tool or library, whose solution is useful outside this app. Plain bugs of our own don't, unless the
+way to prevent them does. Add an entry in the same change as the fix, and correct it if it turns out
+to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
+
+| Seen | Entry |
+|---|---|
+| Two fingers on a trackpad zoom instead of moving the view; pinching does nothing | [Trackpads on Windows](#trackpads-on-windows) |
+| Dark mode can't be chosen in the app on some Linux systems | [Choosing light or dark](#choosing-light-or-dark) |
+| Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
+| Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
+| Numbers with fractions don't compile on macOS, or are read wrongly in some languages | [Reading fractions](#reading-fractions) |
+| A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
+| UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
+| The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
+| A file is lost or empty after a crash or power cut | [Replacing a file safely](#replacing-a-file-safely) |
+| Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
+
+## Input
+
+### Trackpads on Windows
+
+Qt 6.8, Windows 11. Confirmed on a real computer.
+
+**Seen:** scrolling with two fingers zoomed like a wheel. Shift with two fingers did nothing.
+Pinching did nothing. On macOS and Linux, Qt tells the devices apart.
+
+**Cause:**
+
+- Qt reports a trackpad on Windows as a mouse wheel. `QWheelEvent::device()` doesn't help.
+- Windows sends pinching as `WM_MOUSEWHEEL` **with Ctrl**. It doesn't arrive as a gesture
+  event, so don't wait for a `QNativeGestureEvent`.
+
+**Fix,** in layers, because no single one is certain:
+
+1. Ask Windows while its message is being handled, in a `QAbstractNativeEventFilter`:
+
+   ```cpp
+   // message.message is WM_MOUSEWHEEL or WM_MOUSEHWHEEL.
+   INPUT_MESSAGE_SOURCE source{};
+   const bool is_trackpad =
+       GetCurrentInputMessageSource(&source) != 0 && source.deviceType == IMDT_TOUCHPAD;
+   const bool has_ctrl = (GET_KEYSTATE_WPARAM(message.wParam) & MK_CONTROL) != 0;
+   const bool holds_ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+   const bool is_pinch = has_ctrl && !holds_ctrl;
+   ```
+
+2. If Windows doesn't say, look at the size of the steps. A usual wheel moves in multiples of 120, and
+   a trackpad doesn't. Keep the answer for half a second, since single steps can happen to be 120. Do
+   this on Windows only: elsewhere Qt knows, and good wheels have fine steps too.
+3. **Make Ctrl with scrolling zoom,** for both devices. On some computers Ctrl seems to be held during
+   a pinch, so step 1 can't recognize it. This is what finally made pinching work, and it is what most
+   programs do anyway.
+4. Give the user a setting (detect, mouse wheel, trackpad).
+
+**For next time:** start with step 3, which needs no system code. Log what was detected, with the step
+size and held keys, so that a user can send the answer instead of describing it.
+
+**Code:** `src/platform/scroll_message.cc`, `src/core/input/scrolling.cc`, `src/ui/scroll_input.cc`
+
+### Which way the pan keys go
+
+**Seen:** the arrow keys seemed reversed to the user.
+
+**Cause:** "right" can move the view or the model, which are opposites. Dragging moves the model with
+the pointer, but keys are expected to move the *view*.
+
+**Fix:** keys move the view, dragging moves the model. Plain arrows pan while nothing is selected, so
+that nobody has to know a key combination.
+
+### Handles that lie on each other
+
+**Seen:** a test that drags an arrow passed on Linux and failed on a Mac.
+
+**Cause:** seen from the front, a ring lay exactly on the arrow. Both were equally near the pointer,
+so rounding, which differs between processors and compilers, chose one.
+
+**Fix:** put the handles in order of importance, and let a later one win only if it is clearly nearer
+(0.5 points). In general, never let "the smallest distance" decide between things that can be equal.
+
+**Code:** `HandleAt` in `src/core/view/handles.cc`
+
+## Qt and QML
+
+### Choosing light or dark
+
+**Seen:** asking Qt for the dark color scheme did nothing on Linux without a desktop theme.
+
+**Cause:** Qt passes the wish to the platform's theme, and there was none.
+
+**Fix:** check whether the scheme changed, and otherwise set our own `QPalette`. Set text colors for
+the active, inactive and disabled groups separately, or disabled buttons look enabled.
+
+**Code:** `src/ui/user_settings.cc`
+
+### qmllint and types from private modules
+
+**Seen:** `qmllint` didn't know the base of a type made from `QQuickRhiItem`.
+
+**Fix:** declare the base with a small `QML_FOREIGN` struct, and add `DEPENDENCIES QtQuick` to the QML
+module.
+
+**Code:** `RhiItemForeign` in `src/ui/viewport.h`
+
+### Small QML surprises
+
+- A list property read in JavaScript is **live**: it changes under a test that saved it. Copy it with
+  `Array.from(...)`.
+- `Object.fromEntries` doesn't exist in QML's JavaScript.
+- A signal must not have the name of a property in the base type. `left` broke a `TextField`.
+- Functions inside functions can't have type annotations.
+
+## Compilers
+
+### Errors that only one compiler reports
+
+**Seen:** code that built on Linux failed on macOS or Windows, minutes later and at a cost.
+
+| Compiler | What it refuses or changes |
+|---|---|
+| Apple Clang | An unused lambda capture |
+| Apple Clang | Removed a `malloc` that nobody read, so a test that fills the memory ran forever. Keep the pointer in a `void* volatile` |
+| MSVC | `const auto*` for an iterator of `std::array`. It isn't a pointer there |
+| MSVC | `near`, `far` and `interface` as names. Windows headers define them |
+| MSVC | Text in the source that isn't ASCII, without `/utf-8` |
+| GCC | Struct members left out of `{.a = 1}`. Give every member a default value |
+| All, differently | Order of evaluation and rounding |
+
+**Fix:** before every push, check the sources with Clang on Linux as well as GCC (`-fsyntax-only` is
+enough). It catches most of what Apple Clang does. Let the workflow go on after an error
+(`cmake --build … -- -k 0`), so that one run shows them all.
+
+### Reading fractions
+
+**Cause:** `std::from_chars` for `float` and `double` is missing from Apple's library for the older
+macOS versions that we support. `strtod` and streams follow the user's language, where the decimal
+sign may be a comma.
+
+**Fix:** fast_float for reading. Choose the oldest macOS version on the first day
+(`CMAKE_OSX_DEPLOYMENT_TARGET`), so that the compiler reports such things. `std::jthread` and
+`std::stop_token` have the same problem.
+
+### clang-tidy and C++20 modules
+
+CMake adds flags for finding modules, which clang-tidy doesn't understand. If there are no modules:
+`set(CMAKE_CXX_SCAN_FOR_MODULES OFF)`.
+
+## Tests
+
+### Unreliable UI tests
+
+**Seen:** tests passed on a fast computer and failed on a build server.
+
+**Fix:** wait for the thing itself, never for a time or a fixed number of frames.
+
+| Before | Wait for |
+|---|---|
+| Looking at a row of a list | `tryVerify(() => list.itemAtIndex(1) !== null)` |
+| Pressing keys | `tryVerify(() => window.activeFocusItem !== null)` |
+| Comparing pictures | `waitForRendering(item)`, but only after a change. It fails if nothing is drawn |
+
+`keyClick` only reaches the test's own window, not a second one or a system dialog.
+
+### Test output on Windows
+
+A Windows program with a window has no console, so the output of Qt Quick Test is lost. Write it to a
+file too, and print that at the end of the workflow, also after a failure:
+`-o -,txt -o ui_tests.txt,txt`.
+
+### Proving that a test works
+
+A test for a fixed bug counts only after it has failed without the fix. The one for overlapping handles
+failed in 19 places without it, and in none with it.
+
+### Loops that never end
+
+A wrong constant made a search run forever instead of giving a wrong answer. Limit the number of steps
+in the test, and run measuring programs with `timeout`.
+
+## Packaging
+
+### Packages that miss a part
+
+**Seen:** the app started on the developer's computer but not from its package, because a QML module
+was missing.
+
+**Cause:** Qt looks for the QML modules in use when configuring, and not again when a QML file starts
+to import another.
+
+**Fix:** make that step depend on the QML files (`rescan_changed_qml_files` in `src/CMakeLists.txt`),
+and let the workflow start the *package* with Qt hidden, using a command such as `--self-check` that
+opens a real file. That also finds missing plugins and helper programs.
+
+### Programs and libraries in a macOS app
+
+Only programs should be beside the app in `Contents/MacOS`, since signing is expected to reject other
+files there. So plugins with a manifest go in `Contents/Resources`. We haven't signed an app yet.
+
+### The ending of plugin files
+
+CMake gives a `MODULE` library the ending `.so` on macOS too. Set `SUFFIX` to
+`${CMAKE_SHARED_LIBRARY_SUFFIX}`. A generator expression doesn't work there.
+
+## Files
+
+### Replacing a file safely
+
+Write to a new file beside the old one, flush it to the disk (`fsync`, or `FlushFileBuffers` on
+Windows), then rename it over the old one. Without flushing, a power cut can leave neither. Follow
+links first, or the link itself is replaced. Killing the app 30 times while it saved lost nothing.
+
+**Code:** `src/core/io/replacement_file.cc`
+
+### Long names in zip files
+
+miniz cuts off long names in `mz_zip_archive_file_stat`. Ask for the name separately with
+`mz_zip_reader_get_filename`.
+
+### Files for Bambu Studio
+
+- Version 2.8.2 says "invalid config" for every 3MF file without print settings. It is harmless, and
+  gone from the source of 2.8.3. Look into the other program before searching for a fault in the file.
+- Extra files in the package, such as our own `Metadata/mulciber.json`, are ignored.
+
+## Plugins and helper programs
+
+### Keeping crashes out of the app
+
+Reading a stranger's file in a separate program costs almost nothing: 0.12 s for a million triangles
+through a pipe. A crash, a hang or a memory leak then ends only that program.
+
+- Empty the program's error output while waiting for its results, or it can fill up and block.
+- Test it with a plugin that crashes, hangs, fills the memory and returns nonsense on purpose.
+
+## Working
+
+### Builds that are paid for
+
+Builds on macOS and Windows cost minutes in a private repository.
+
+- Build pull requests only, not `main` as well, and put `[skip ci]` in changes to documents alone.
+- `cancel-in-progress` stops the older build at each push. That saves money, but several small pushes
+  in a row never finish one. Collect fixes, then push.
+- One user with a real computer finds what no build server can: trackpads, graphics cards, and other
+  programs opening our files. Give them a package early, and a log that they can send.
+
+### Try the risky part first
+
+Small experiments before the code that depends on them ([roadmap](roadmap.md#try-these-first)) answered
+the largest questions early: drawing 5 million triangles, and rewriting another program's
+files. Write down the question, the result, and what to do if it fails.

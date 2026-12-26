@@ -15,6 +15,7 @@
 #include "document_model.h"
 #include "fault_list_model.h"
 #include "render/viewport_renderer.h"
+#include "solid_tool.h"
 
 namespace mulciber {
 
@@ -31,11 +32,16 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QML_ELEMENT
   Q_PROPERTY(mulciber::DocumentModel* document READ document WRITE setDocument NOTIFY
                  documentChanged REQUIRED)
+  // Shows its result, and the handles of its plane. May be null.
+  Q_PROPERTY(
+      mulciber::SolidTool* solidTool READ solidTool WRITE setSolidTool NOTIFY solidToolChanged)
   Q_PROPERTY(double azimuth READ azimuth WRITE setAzimuth NOTIFY azimuthChanged)
   Q_PROPERTY(QColor backgroundColor MEMBER background_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor gridColor MEMBER grid_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor objectColor MEMBER object_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor selectionColor MEMBER selection_color_ NOTIFY colorsChanged)
+  // Of what cuts the selected object.
+  Q_PROPERTY(QColor cutterColor MEMBER cutter_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor edgeColor MEMBER edge_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor holeColor MEMBER hole_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor crowdedEdgeColor MEMBER crowded_edge_color_ NOTIFY colorsChanged)
@@ -61,6 +67,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   DocumentModel* document() const { return document_; }
   void setDocument(DocumentModel* document);
+
+  SolidTool* solidTool() const { return solid_tool_; }
+  void setSolidTool(SolidTool* tool);
 
   // Which side the camera is on, in degrees around the vertical axis.
   double azimuth() const { return camera_.azimuth_degrees; }
@@ -90,6 +99,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
  signals:
   void documentChanged();
+  void solidToolChanged();
   void azimuthChanged();
   void colorsChanged();
   void showFaultsChanged();
@@ -131,7 +141,13 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   ViewSize Size() const;
   // What the tool changes each selected object in. There must be a document.
   Frames ToolFrames() const;
-  // Of the selection. Empty if nothing is selected.
+  // Whether the selection is being merged, cut or split.
+  bool IsCombining() const { return solid_tool_ && solid_tool_->is_active(); }
+  // Whether the handles are those of a plane.
+  bool HasPlane() const;
+  void AddCombining(ViewportFrame& frame) const;
+  void MovePlane(const HandleDrag& moved);
+  // Of the selection, or of the plane. Empty if there is neither.
   std::vector<HandleLine> Handles() const;
   std::optional<Handle> HandleUnder(const QPointF& position) const;
   void SetHovered(std::optional<Handle> handle);
@@ -148,6 +164,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void Nudge(double right, double back, double up, bool is_small);
 
   double AspectRatio() const;
+  // Where the middle of the view meets the height of the plates.
+  Vec3d MiddleOnPlate() const;
   // The point of the model at this place in the item, or the one at the depth of the target.
   Vec3d PointAt(const QPointF& position) const;
   // PointAt(), remembered while the pointer stays there, since looking for it takes time.
@@ -171,6 +189,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void SettingsChanged();
 
   QPointer<DocumentModel> document_;
+  QPointer<SolidTool> solid_tool_;
   Camera camera_;
   std::optional<Press> press_;
   QRectF selection_box_;
@@ -181,6 +200,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QColor grid_color_ = Qt::gray;
   QColor object_color_ = Qt::lightGray;
   QColor selection_color_ = Qt::blue;
+  QColor cutter_color_ = Qt::darkRed;
   QColor edge_color_ = Qt::black;
   QColor hole_color_ = Qt::red;
   QColor crowded_edge_color_ = Qt::magenta;
@@ -197,6 +217,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   std::optional<Matrix4> handle_frame_;  // Where the handles are. Nothing if there are none.
   std::optional<HandleDrag> handle_drag_;
   Frames drag_frames_;  // Of what is being dragged.
+  Matrix4 drag_plane_;  // Where the plane was, if that is what is being dragged.
   ScenePtr preview_;    // Shown in place of the document while a handle is dragged. May be null.
   QString drag_text_;
 };

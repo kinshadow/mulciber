@@ -10,9 +10,10 @@ much time goes into it.
 | **M2** | Editor | Primitives, arranging, customizable controls, booleans, split, Bambu saving; recovery; Windows installer; **first public Windows preview** | "Open a project, cut a hole, print it" works from start to end |
 | **M3** | Formats and depth | Updates from inside the app; COLLADA, PLY, glTF, OFF, 3DS, FBX; export; plugin manager; section, measure, repair, holes, plates; the framework for mesh operations, with canceling, memory limit and live display | Someone else's native plugin can be installed |
 | **M4** | 3D Builder tools | Text, SVG, emboss, hollow, simplify, smooth, extrude down, coloring | Every "Must" in the comparison table is done |
-| **M5** | Mesh editing | Mesh editing mode: selection, shells, vertices, partial smoothing and simplifying; advanced repair and scripts | A scan with fragments, holes and crossing surfaces can be made printable without another program |
+| **M5** | Mesh editing | Mesh editing mode: selection, shells, vertices, extracting, extruding in any direction, partial smoothing and simplifying; advanced repair and scripts | A scan with fragments, holes and crossing surfaces can be made printable without another program |
 | **M6** | Python and CAD | Python plugins, tool plugins, STEP, brush, textures | Both example plugins work on a clean computer |
-| **M7** | 1.0 | Signed releases for Windows, macOS and Linux, all with updates; interface 1.0 fixed; user guide | The whole release checklist passes on all three |
+| **M7** | Game assets and baking | Plugins that import from Cryengine Converter with textures and normals, browse Star Citizen `.p4k` files, and bake textures and shading into painting | A textured game model can be found, repaired, baked and printed in color, using only Mulciber and Bambu Studio |
+| **M8** | 1.0 | Signed releases for Windows, macOS and Linux, all with updates; interface 1.0 fixed; user guide | The whole release checklist passes on all three |
 
 M1 and M2 come first because keeping Bambu projects whole is the main promise and the largest
 unknown.
@@ -33,9 +34,15 @@ unknown.
   distance and angle, and a held key that turns them off; proportions locked or not; mirroring,
   settling on the plate, laying a face on it; cut, copy, paste, duplicate and delete; millimeters or
   inches; a choice of pivot and of axes. That is all of TR1 to TR10 that M2 needs.
-- **Next:** primitives, booleans, and saving changed Bambu projects.
-- **To confirm:** mirroring is saved as a mirrored transform, and the mesh stays as it is. Check that
-  Bambu Studio shows and slices such an object correctly (TR5).
+- **Done:** the ten primitives, whose size and smoothness stay changeable, also in saved files (PR1 to
+  PR4).
+- **Done:** merging, subtracting, intersecting, and splitting along a plane, with the result shown
+  before it is applied (BO1 to BO4, BO7, BO8). BO5 is half done: an object that isn't a solid is
+  refused by name, but the offer to repair it has to wait for RE3 in M3.
+- **Next:** saving changed Bambu projects.
+- **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
+  config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
+  longer counts that as invalid.
 - **Until BA4 is done,** a project from another program can be changed but not saved.
 
 ## Try these first
@@ -52,8 +59,14 @@ Short experiments, before the code that depends on them:
 | S6 | M3 | Can crossing surfaces inside one shell be resolved exactly, or only by wrapping? | Offer wrapping for those, and say that detail is lost |
 | S7 | M3 | How close are the memory estimates for Manifold and wrapping to what is measured? | Larger margin, or run those steps in the worker |
 | S8 | M1 | Can a trackpad and a mouse wheel be told apart on all three platforms? | Rely on the "Scrolling means" setting |
+| S9 | M7 | Do real files from Cryengine Converter and a real `.p4k` match what [`game-assets.md`](game-assets.md) says? | Change the plan before building. Import only glTF |
+| S10 | M7 | How deep can painting split a triangle, and how many painted triangles stay usable in Bambu Studio? | Add triangles to the mesh instead, with a lower limit |
 
 ### Results
+
+**S8: yes, but not with Qt alone.** On macOS and Linux, Qt says which device it was. On Windows it
+reports a trackpad as a wheel (seen on a real one), so the app reads the message from Windows. On that
+computer, two fingers, Shift with two fingers, and pinching then all worked.
 
 **S1: yes.** On a Windows computer with Intel integrated graphics, a sphere of 4,999,696 triangles
 turned at 95.5 frames per second at 2,200 × 1,334 pixels, and the slowest 1% of frames took 14.3 ms.
@@ -113,9 +126,11 @@ the test set for BA3 and BA4 must include larger, painted projects.
 | Changes in Qt's `QRhi` | Medium | Medium | All of it in `src/render/`; fixed Qt version |
 | Repair of bad meshes is never finished | High | Medium | Fixed scope (RE1–RE3, AR1–AR19); say clearly when it fails; wrapping as the last resort |
 | Mesh operations grow into each other | Medium | Medium | MO1–MO8 checked by the workflow, not only by review |
-| Too much for a small project | High | High | Each milestone is useful alone. M4, M5 and M6 can swap or shrink |
+| Too much for a small project | High | High | Each milestone is useful alone. M4 to M7 can swap or shrink. M7 could also follow 1.0, since plugins can be released on their own |
 | Python makes the package large | Certain | Low | Measure in M6; could be a separate download |
-| Fixing the plugin interface too early | Medium | Medium | Version 0 until M7; our own plugins use it from M1 |
+| Fixing the plugin interface too early | Medium | Medium | Version 0 until M8; our own plugins use it from M1 |
+| A game update changes the `.p4k` or model format | High | Medium | A plugin can be updated without the app. Files from Cryengine Converter are the other way in |
+| Baking makes more triangles than Bambu Studio can handle | Medium | Medium | A limit, and painting inside triangles first (BK3). S10 finds a good limit |
 | The key that signs updates is lost or stolen | Low | High | Keep it offline with a backup. Build a second public key into the app, for replacing the first |
 
 ## Open questions
@@ -126,5 +141,6 @@ the test set for BA3 and BA4 must include larger, painted projects.
 | Q3 | Which is the oldest Bambu Studio to support? BA1 says 1.9, which is a guess | M1 | Choose when making the test set |
 | Q4 | What exactly did 3D Builder do in the rows marked "Recalled"? | M4 | Look at an installed copy, if you still have one |
 | Q5 | Are the performance targets right? | M1 | Measure, then fix them |
-| Q6 | How will Windows releases be signed? It costs money or needs an application | M2 | Preview without, with a note; decide before M7 |
+| Q6 | How will Windows releases be signed? It costs money or needs an application | M2 | Preview without, with a note; decide before M8 |
 | Q8 | Which other slicers matter: OrcaSlicer, PrusaSlicer? | M3 | After 1.0, except to open and not lose data |
+| Q9 | Do Star Citizen's terms allow reading its `.p4k` files and printing its models, and should the `p4k` plugin come with the app? | M7 | Read the terms first. Make it a separate download, so that the app itself doesn't depend on the answer |

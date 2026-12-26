@@ -164,6 +164,7 @@ std::vector<HandleLine> MakeHandles(ArrangeTool tool, const Camera& camera, cons
 std::optional<Handle> HandleAt(std::span<const HandleLine> lines, const Camera& camera,
                                const ViewSize& size, double x, double y) {
   constexpr double kReach = 7;
+  constexpr double kClearlyNearer = 0.5;
   const Matrix4 view = camera.ViewMatrix();
   const auto seen = [&](const Vec3d& point) -> std::optional<Point> {
     const auto place = camera.Seen(view.TransformPoint(point), size.aspect_ratio());
@@ -178,7 +179,9 @@ std::optional<Handle> HandleAt(std::span<const HandleLine> lines, const Camera& 
     if (!from || !to) {
       continue;
     }
-    if (const double distance = DistanceToLine({x, y}, *from, *to); distance < nearest) {
+    // Otherwise rounding would choose between handles that lie on each other.
+    const double margin = result && result != line.handle ? kClearlyNearer : 0;
+    if (const double distance = DistanceToLine({x, y}, *from, *to); distance < nearest - margin) {
       nearest = distance;
       result = line.handle;
     }

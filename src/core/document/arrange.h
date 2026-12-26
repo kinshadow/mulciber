@@ -76,6 +76,11 @@ struct Added {
 [[nodiscard]] Added WithCopies(const Scene& target, const Scene& source, const Selection& selection,
                                const std::function<ObjectId()>& new_id);
 
+// Where to put something new with these bounds: standing on the plate that is nearest to `target`,
+// and as near to that point of the world as possible without touching anything there. If the plate
+// is full, to the right of everything on it.
+[[nodiscard]] Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target);
+
 }  // namespace mulciber
 
 #endif  // MULCIBER_CORE_DOCUMENT_ARRANGE_H_

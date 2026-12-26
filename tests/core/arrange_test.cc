@@ -260,5 +260,58 @@ TEST(ArrangeTest, TurningOverAnUprightObjectIsExact) {
   EXPECT_EQ(MustBound(over, {{kFirst, 0}}), MustBound(scene, {{kFirst, 0}}));
 }
 
+Vec3d PlaceOf(const Scene& scene, const Bounds& bounds, const Vec3d& target) {
+  const Instance place = FreePlace(scene, bounds, target);
+  return bounds.Transformed(scene.WorldTransform(place)).center();
+}
+
+TEST(FreePlaceTest, IsWhereTheUserLooksIfThatIsFree) {
+  const Bounds cube{{-10, -10, -3}, {10, 10, 17}};
+  ExpectNear(PlaceOf({}, cube, {100, 60, 0}), {100, 60, 10});
+  // On the plate, even if the user looks past its edge.
+  ExpectNear(PlaceOf({}, cube, {-500, 250, 0}), {10, 246, 10});
+}
+
+TEST(FreePlaceTest, IsBesideWhatIsThere) {
+  const Bounds cube{{-10, -10, 0}, {10, 10, 20}};
+  Scene scene;
+  std::vector<Bounds> placed;
+  for (std::uint64_t i = 0; i < 12; ++i) {
+    const Instance place = FreePlace(scene, cube, {128, 128, 0});
+    const Bounds bounds = cube.Transformed(place.transform);
+    for (const Bounds& other : placed) {
+      EXPECT_TRUE(bounds.minimum.x >= other.maximum.x + 5 - 1e-9 ||
+                  bounds.maximum.x <= other.minimum.x - 5 + 1e-9 ||
+                  bounds.minimum.y >= other.maximum.y + 5 - 1e-9 ||
+                  bounds.maximum.y <= other.minimum.y - 5 + 1e-9);
+    }
+    // They stay together.
+    EXPECT_LT(Length(bounds.center() - Vec3d{128, 128, 10}), 80);
+    placed.push_back(bounds);
+    Part part;
+    part.mesh = MakeBox({20, 20, 20});
+    scene.objects.push_back({ObjectId{i + 1}, "", {part}, {place}});
+  }
+  EXPECT_NEAR(placed.at(1).center().x, 153, 1e-9);
+}
+
+TEST(FreePlaceTest, IsBesideEverythingIfThePlateIsFull) {
+  Scene scene;
+  Part part;
+  part.mesh = MakeBox({250, 250, 5});
+  scene.objects.push_back({ObjectId{1}, "", {part}, {{0, Matrix4::Translation({128, 128, 0})}}});
+  const Bounds cube{{-10, -10, 0}, {10, 10, 20}};
+  ExpectNear(PlaceOf(scene, cube, {100, 100, 0}), {128 + 125 + 5 + 10, 100, 10});
+}
+
+TEST(FreePlaceTest, IsOnThePlateThatTheUserLooksAt) {
+  Scene scene;
+  scene.plates = {{}, {}};
+  const Vec3d target = scene.PlateOrigin(1) + Vec3d{30, 40, 0};
+  const Bounds cube{{-10, -10, 0}, {10, 10, 20}};
+  EXPECT_EQ(FreePlace(scene, cube, target).plate, 1U);
+  ExpectNear(PlaceOf(scene, cube, target), target + Vec3d{0, 0, 10});
+}
+
 }  // namespace
 }  // namespace mulciber

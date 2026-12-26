@@ -98,6 +98,20 @@
       </xs:element>
       <xs:element name="pan" type="Movement" minOccurs="0"/>
       <xs:element name="zoom" type="Movement" minOccurs="0"/>
+      <!-- For systems that report a trackpad as a wheel. -->
+      <xs:element name="scrolling" minOccurs="0">
+        <xs:complexType>
+          <xs:attribute name="means" default="detect">
+            <xs:simpleType>
+              <xs:restriction base="xs:string">
+                <xs:enumeration value="detect"/>
+                <xs:enumeration value="wheel"/>
+                <xs:enumeration value="trackpad"/>
+              </xs:restriction>
+            </xs:simpleType>
+          </xs:attribute>
+        </xs:complexType>
+      </xs:element>
       <!-- The inputs of an action, in place of its defaults. Without any, it has none. -->
       <xs:element name="action" minOccurs="0" maxOccurs="unbounded">
         <xs:complexType>

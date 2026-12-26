@@ -35,6 +35,32 @@ QString ToQString(const std::optional<std::string_view>& text) {
   return text ? QString::fromUtf8(text->data(), static_cast<qsizetype>(text->size())) : QString();
 }
 
+QString NameOf(PrimitiveShape shape) {
+  switch (shape) {
+    case PrimitiveShape::kBox:
+      return DocumentModel::tr("Box");
+    case PrimitiveShape::kCylinder:
+      return DocumentModel::tr("Cylinder");
+    case PrimitiveShape::kCone:
+      return DocumentModel::tr("Cone");
+    case PrimitiveShape::kPyramid:
+      return DocumentModel::tr("Pyramid");
+    case PrimitiveShape::kSphere:
+      return DocumentModel::tr("Sphere");
+    case PrimitiveShape::kWedge:
+      return DocumentModel::tr("Wedge");
+    case PrimitiveShape::kPrism:
+      return DocumentModel::tr("Hexagonal Prism");
+    case PrimitiveShape::kTetrahedron:
+      return DocumentModel::tr("Tetrahedron");
+    case PrimitiveShape::kTorus:
+      return DocumentModel::tr("Torus");
+    case PrimitiveShape::kTube:
+      return DocumentModel::tr("Tube");
+  }
+  return {};
+}
+
 // Says what happened, to which file, and what to do next (RO3).
 QString Describe(const LoadError& error, const QString& name) {
   using Kind = LoadError::Kind;
@@ -467,14 +493,16 @@ QString DocumentModel::undoName() const { return ToQString(document_.undo_name()
 
 QString DocumentModel::redoName() const { return ToQString(document_.redo_name()); }
 
-void DocumentModel::addBox() { Add(tr("Box"), MakeBox({20, 20, 20})); }
+void DocumentModel::addBox() {
+  AddPrimitive(PrimitiveShape::kBox, {scene()->plate_width_mm / 2, scene()->plate_depth_mm / 2, 0});
+}
 
 void DocumentModel::addTestSphere(int triangles) {
   // MakeSphere gives 2 * segments * (rings - 1) triangles. Twice as many segments as rings makes
   // them roughly square.
   const auto rings =
       std::max<std::size_t>(3, static_cast<std::size_t>(std::lround(std::sqrt(triangles / 4.0))));
-  Add(tr("Test Sphere"), MakeSphere(80, rings * 2, rings + 1));
+  Add(tr("Test Sphere"), MakeSphere(80, rings * 2, rings + 1), std::nullopt, {});
 }
 
 void DocumentModel::SetSelection(Selection selection) {
@@ -484,8 +512,16 @@ void DocumentModel::SetSelection(Selection selection) {
   });
   if (selection != selection_) {
     selection_ = std::move(selection);
+    std::erase_if(selection_order_,
+                  [this](const InstanceId& id) { return !selection_.contains(id); });
+    for (const InstanceId& id : selection_) {
+      if (std::ranges::find(selection_order_, id) == selection_order_.end()) {
+        selection_order_.push_back(id);
+      }
+    }
     UpdateSelectionBounds();
     emit selectionChanged();
+    emit primitiveChanged();
   }
 }
 
@@ -614,6 +650,12 @@ void DocumentModel::LayOnFace(const InstanceId& instance, const Vec3d& normal) {
   }
 }
 
+void DocumentModel::Apply(const QString& name, Scene scene, Selection selection) {
+  document_.Commit(name.toStdString(), std::move(scene));
+  SceneChanged();
+  SetSelection(std::move(selection));
+}
+
 void DocumentModel::copySelection() {
   if (selection_.empty()) {
     return;
@@ -679,6 +721,7 @@ void DocumentModel::SceneChanged() {
   // Takes out what no longer exists.
   SetSelection(selection_);
   UpdateSelectionBounds();
+  emit primitiveChanged();
 }
 
 void DocumentModel::undo() {
@@ -693,26 +736,117 @@ void DocumentModel::redo() {
   }
 }
 
-void DocumentModel::Add(const QString& name, MeshPtr mesh) {
-  constexpr double kGapMm = 5;
+void DocumentModel::Add(const QString& name, MeshPtr mesh,
+                        const std::optional<Primitive>& primitive, const Vec3d& target) {
   Scene scene = *document_.scene();
-  Vec3d position{scene.plate_width_mm / 2, scene.plate_depth_mm / 2, 0};
-  if (const auto bounds = scene.WorldBounds()) {
-    position.x = bounds->maximum.x + kGapMm - mesh->bounds().minimum.x;
-  }
+  const Instance place = FreePlace(scene, mesh->bounds(), target);
   const std::string object_name = name.toStdString();
   Part part;
   part.name = object_name;
   part.mesh = std::move(mesh);
+  part.primitive = primitive;
   const ObjectId id = document_.NewId();
-  scene.objects.push_back({id,
-                           object_name,
-                           {std::move(part)},
-                           {{.plate = 0, .transform = Matrix4::Translation(position)}}});
+  scene.objects.push_back({id, object_name, {std::move(part)}, {place}});
   //: The name of an undo step. %1 is what was added, such as "Box".
   document_.Commit(tr("Add %1").arg(name).toStdString(), std::move(scene));
   SceneChanged();
   SetSelection({{id, 0}});
+}
+
+void DocumentModel::AddPrimitive(PrimitiveShape shape, const Vec3d& target) {
+  const Primitive primitive = DefaultPrimitive(shape);
+  Add(NameOf(shape), MakePrimitive(primitive), primitive, target);
+}
+
+std::optional<DocumentModel::SelectedPrimitive> DocumentModel::FindSelectedPrimitive() const {
+  if (selection_.empty() || selection_.begin()->object != selection_.rbegin()->object) {
+    return std::nullopt;
+  }
+  const InstanceId& first = *selection_.begin();
+  const auto object = std::ranges::find(scene()->objects, first.object, &Object::id);
+  if (object == scene()->objects.end() || first.index >= object->instances.size() ||
+      object->parts.size() != 1) {
+    return std::nullopt;
+  }
+  const Part& part = object->parts.front();
+  if (!part.primitive) {
+    return std::nullopt;
+  }
+  const Matrix4 transform = object->instances[first.index].transform * part.transform;
+  return SelectedPrimitive{
+      first.object,
+      *part.primitive,
+      {Length(transform.TransformVector({1, 0, 0})), Length(transform.TransformVector({0, 1, 0})),
+       Length(transform.TransformVector({0, 0, 1}))}};
+}
+
+int DocumentModel::primitiveShape() const {
+  const auto selected = FindSelectedPrimitive();
+  return selected ? static_cast<int>(selected->primitive.shape) : -1;
+}
+
+QList<double> DocumentModel::primitiveSize() const {
+  const auto selected = FindSelectedPrimitive();
+  if (!selected) {
+    return {};
+  }
+  const Vec3d& size = selected->primitive.size;
+  const Vec3d& scale = selected->scale;
+  return {size.x * scale.x, size.y * scale.y, size.z * scale.z};
+}
+
+double DocumentModel::primitiveWall() const {
+  const auto selected = FindSelectedPrimitive();
+  return selected ? selected->primitive.wall * selected->scale.x : 0;
+}
+
+int DocumentModel::primitiveSides() const {
+  const auto selected = FindSelectedPrimitive();
+  return selected ? selected->primitive.sides : 0;
+}
+
+void DocumentModel::setPrimitiveSize(int axis, double millimeters) {
+  auto selected = FindSelectedPrimitive();
+  if (!selected || axis < 0 || axis > 2) {
+    return;
+  }
+  Vec3d& size = selected->primitive.size;
+  if (axis == 0) {
+    size.x = millimeters / selected->scale.x;
+  } else if (axis == 1) {
+    size.y = millimeters / selected->scale.y;
+  } else {
+    size.z = millimeters / selected->scale.z;
+  }
+  ChangePrimitive(selected->primitive);
+}
+
+void DocumentModel::setPrimitiveWall(double millimeters) {
+  if (auto selected = FindSelectedPrimitive()) {
+    selected->primitive.wall = millimeters / selected->scale.x;
+    ChangePrimitive(selected->primitive);
+  }
+}
+
+void DocumentModel::setPrimitiveSides(int sides) {
+  if (auto selected = FindSelectedPrimitive()) {
+    selected->primitive.sides = sides;
+    ChangePrimitive(selected->primitive);
+  }
+}
+
+void DocumentModel::ChangePrimitive(const Primitive& primitive) {
+  const Primitive corrected = Corrected(primitive);
+  const auto selected = FindSelectedPrimitive();
+  if (!selected || corrected == selected->primitive || !IsValid(corrected)) {
+    return;
+  }
+  Scene scene = *document_.scene();
+  Part& part = std::ranges::find(scene.objects, selected->object, &Object::id)->parts.front();
+  part.primitive = corrected;
+  part.mesh = MakePrimitive(corrected);
+  //: The name of an undo step. %1 is a shape, such as "Box".
+  CommitChange(tr("Change %1").arg(NameOf(corrected.shape)), std::move(scene));
 }
 
 }  // namespace mulciber

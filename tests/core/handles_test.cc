@@ -73,6 +73,34 @@ TEST(HandlesTest, FindsTheHandleUnderThePointer) {
                    .has_value());
 }
 
+// Seen from the front, the ring around X lies on the arrow along Z.
+TEST(HandlesTest, OfTwoInOnePlaceTheFirstIsFound) {
+  Camera camera = MakeCamera();
+  camera.target = kPivot;
+  camera.azimuth_degrees = 0;
+  camera.elevation_degrees = 0;
+  const double length = HandleLength(camera, kPivot, kSize);
+  std::vector<HandleLine> lines =
+      MakeHandles(ArrangeTool::kMove, camera, Matrix4::Translation(kPivot), length);
+  std::erase_if(lines, [](const HandleLine& line) { return line.handle != Handle::kZ; });
+  for (const HandleLine& line :
+       MakeHandles(ArrangeTool::kRotate, camera, Matrix4::Translation(kPivot), length)) {
+    if (line.handle == Handle::kX) {
+      lines.push_back(line);
+    }
+  }
+  // Above that is the ring's letter.
+  for (int i = 1; i < 60; ++i) {
+    const ViewPoint place = Seen(camera, kPivot + Vec3d{0, 0, length * i / 100});
+    for (const double beside : {-5.0, 0.0, 0.3, 5.0}) {
+      EXPECT_EQ(
+          HandleAt(lines, camera, kSize, place.x * kSize.width + beside, place.y * kSize.height),
+          Handle::kZ)
+          << i << " " << beside;
+    }
+  }
+}
+
 TEST(HandlesTest, WhatIsMovedStaysUnderThePointer) {
   for (const Projection projection : {Projection::kPerspective, Projection::kOrthographic}) {
     Camera camera = MakeCamera();

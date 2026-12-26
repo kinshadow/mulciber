@@ -193,6 +193,22 @@ Dialog {
                         Accessible.name: qsTr("Orbit around")
                     }
                 }
+                RowLayout {
+                    spacing: 12
+
+                    Label {
+                        text: qsTr("Scrolling means")
+                    }
+                    ComboBox {
+                        objectName: "scrollMeansBox"
+                        Layout.preferredWidth: 300
+                        // In the order of ScrollMeans in core/input/scrolling.h.
+                        model: [qsTr("Detect"), qsTr("Mouse wheel: zoom"), qsTr("Trackpad: orbit, Shift to pan")]
+                        currentIndex: UserSettings.scrollMeans
+                        onActivated: index => UserSettings.scrollMeans = index
+                        Accessible.name: qsTr("Scrolling means")
+                    }
+                }
                 Label {
                     Layout.topMargin: 8
                     font.bold: true

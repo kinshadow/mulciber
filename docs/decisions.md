@@ -38,6 +38,10 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D32 | fast_float for reading fractions | Proposed | Apple's `std::from_chars` can't read them on the oldest macOS we support. Header only | `strtod`, which depends on the language |
 | D33 | Workers send results through a pipe, and native ones end after one request | Proposed | Simple, leaves nothing behind after a crash, and fast enough: 0.1 s for a million triangles | Shared memory; keeping workers waiting |
 | D34 | In OBJ files, groups that touch become one part | Proposed | Groups often divide one closed surface, and alone each would be reported as open | One part for each group |
+| D35 | A milestone for game assets and baking, between M6 and 1.0, which becomes M8 | Owner | Textured game models should be printable in color by 1.0 | After 1.0, as separate plugins |
+| D36 | A new kind of plugin for browsing archives, whose window the app draws | Proposed | Keeps plugins without windows of their own, and suits other archives later | A separate program; letting plugins make windows |
+| D37 | Our own readers for `.p4k` files and their models, written from descriptions | Proposed | Cryengine Converter is GPL, and needs a second installation | Starting the user's own copy of Cryengine Converter |
+| D38 | Baking paints inside triangles first, and then adds triangles to the mesh | Proposed | Smaller files with the same detail | Only adding triangles |
 
 \* From memory; check before relying on it.
 

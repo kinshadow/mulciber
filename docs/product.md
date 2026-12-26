@@ -38,13 +38,15 @@ Bambu Studio and back undamaged.
 - Create primitives and text; arrange, group, align and duplicate objects
 - Merge, subtract, intersect and split
 - Change whole objects: simplify, smooth, hollow, emboss, extrude down, repair
-- Edit the mesh itself in a separate mode: shells, triangles, edges and vertices, with advanced
-  repair
+- Edit the mesh itself in a separate mode: shells, triangles, edges and vertices, with
+  extracting, extruding and advanced repair
 - Color objects and faces, linked to filaments in a Bambu project
 - Open and save 3MF, including Bambu Studio projects with several plates
 - Import STL, OBJ, COLLADA, PLY, glTF, OFF, 3DS, FBX and STEP through plugins; export STL, OBJ, PLY
   and glTF
 - Native plugins through a C interface, and Python plugins
+- Textured game models: import from Cryengine Converter, browse Star Citizen `.p4k` files, and bake
+  textures and shading into painting
 - One portable profile file for all of the user's settings
 - An installer, and updates from inside the app
 - A Windows release, then macOS and Linux

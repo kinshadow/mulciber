@@ -75,12 +75,29 @@ bottom has numbers. Every drag and every number is one undo step, and Escape can
 stays available after another file is opened, but not in other programs. Filaments go by number, as
 in Bambu Studio, so a pasted object can get another color.
 
-**Booleans:** the first object selected is the one that is kept and cut. The others are the cutters,
-outlined differently and listed by name in the bar, with a Swap button (BO3). A choice of "keep the
-cutters" leaves them in place. In a Bambu project, "keep as negative part" does the subtraction in
-the slicer instead, so that it can still be moved.
+**Primitives** are inserted where the user looks, in the nearest free place on the plate. While one
+is selected, the side panel shows its size, wall and smoothness, which can be changed at any time.
+The size is the real one, also after scaling. A number that would give no solid is replaced with the
+nearest one that does.
 
-**Split:** a plane with handles. The bar has height, two angles, and keep top, bottom or both.
+**Booleans** are in the Combine menu, also in the toolbar. The first object selected is the one that is
+kept and cut. The others are the cutters, outlined differently and listed by name in the bar, with a
+Swap button (BO3). A choice of "keep the cutters" leaves them in place. The view shows the result.
+Apply makes it one undo step; Cancel, Escape, or any other change to the document or the selection
+drops it. If there is no result, the bar says why. In a Bambu project (later), "keep as negative
+part" does the subtraction in the slicer instead, so that it can still be moved.
+
+- The result has the name, the place and the color of the first object. When merging, it is one part.
+  When cutting, each part is cut by itself and keeps its color. Parts that nothing touches stay as
+  they are.
+- Of an object with several copies, only the selected copy changes.
+- An object that is not a solid is refused by name. The offer to repair it comes with repairing (BO5).
+- What is cut loses its painting, and the bar says so before (until BO6).
+
+**Split:** a plane with an arrow to move it and two rings to turn it. The bar has its position, two
+angles, and what to keep: both sides, the one the arrow points to, or the other. The position is the
+distance from the corner of the plate along the arrow, so for a level plane it is the height. Objects
+that the plane misses stay as they are.
 
 ## Mesh editing mode
 
@@ -109,6 +126,8 @@ The side panel shows **Shells** (size, volume, faults) in place of objects, and 
   operation's own description, so all look alike.
 - Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop
   do the same for selections.
+- **Extract** and **Extrude** are in the Edit tab. Extrude shows an arrow on the selection: its end sets
+  the distance, and turning it sets the direction. The panel has the same in numbers.
 
 ## Shortcuts
 
@@ -147,10 +166,13 @@ Alt with a drag moves the window on some Linux desktops. Those users can choose 
 | Viewport | Mouse | Trackpad | Keyboard |
 |---|---|---|---|
 | Orbit | Right drag, or left drag on empty space | Two-finger drag | Ctrl+arrows |
-| Pan | Middle drag, or Shift+right drag | Shift+two fingers | Ctrl+Shift+arrows |
-| Zoom | Wheel | Pinch | +, − |
+| Pan | Middle drag, or Shift+right drag | Shift+two fingers | Arrows while nothing is selected; Ctrl+Shift+arrows always |
+| Zoom | Wheel, also with Ctrl | Pinch, or Ctrl+two fingers | +, − |
 | Select; add | Click; Ctrl+click | Same | In the object list |
 | Box select | Shift+left drag | Same | |
+
+The pan keys move the view, so the model goes the other way. The keys that move the selection pan when
+nothing is selected, and while merging, cutting or splitting is being set up.
 
 With the defaults, no action needs a right click, a hover or a middle button.
 
@@ -196,8 +218,10 @@ What can be used:
 Not changeable: Enter, Escape, Tab, and the arrow keys inside dialogs and text boxes, and shortcuts
 that the operating system keeps for itself. Escape and Enter can be changed for viewport actions.
 
-Some systems report a trackpad as a wheel. A setting **Scrolling means** (detect, mouse wheel,
-trackpad) covers those.
+Qt reports a trackpad as a wheel on Windows. There the app asks Windows itself, and also takes steps
+that no usual wheel makes for a trackpad. If that is wrong for a device, the setting **Scrolling
+means** (detect, mouse wheel, trackpad) decides. Windows turns pinching into scrolling with Ctrl, so
+that zooms too. The log says what was detected.
 
 Later than 1.0: 3D mice such as SpaceMouse, and touchscreens. The table of actions leaves room for
 them.

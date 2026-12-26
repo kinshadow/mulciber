@@ -17,6 +17,7 @@
 
 #include "core/io/model_parser.h"
 #include "core/io/package.h"
+#include "core/io/primitive_records.h"
 
 namespace mulciber {
 namespace {
@@ -209,6 +210,7 @@ class Loader {
   std::map<std::pair<std::string, std::uint32_t>, Geometry> geometries_;
   std::size_t shape_count_ = 0;
   BambuSettings bambu_;
+  PrimitiveRecords primitives_;
 };
 
 std::string Loader::RootPartName() {
@@ -369,6 +371,11 @@ Object Loader::MakeObject(std::uint32_t id, const std::string& name,
     Part part{
         std::move(shape.name), PartRole::kNormal, std::move(shape.geometry.mesh),   shape.transform,
         std::nullopt,          shape.color,       std::move(shape.geometry.surface)};
+    const auto primitive = primitives_.find(shape.object_id);
+    if (primitive != primitives_.end() && part.surface == nullptr &&
+        HashOf(*part.mesh) == primitive->second.mesh_hash) {
+      part.primitive = primitive->second.primitive;
+    }
     if (has_settings) {
       part.filament = settings->second.filament;
       const auto part_settings = settings->second.parts.find(shape.object_id);
@@ -427,6 +434,9 @@ LoadedProject Loader::Load() {
     if (const auto text = package_.Read(kProjectSettings)) {
       ApplyProjectSettings(*text, result.scene);
     }
+  }
+  if (const auto text = package_.Read(kOwnDataName)) {
+    primitives_ = ParsePrimitiveRecords(*text);
   }
   Scene& scene = result.scene;
   if (!bambu_.plates.empty()) {

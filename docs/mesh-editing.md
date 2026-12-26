@@ -53,6 +53,8 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 |---|---|---|---|
 | `extract_shells` | Moves shells to a new object, or a new part of the same object | Shells | AE4 |
 | `extract_faces` | Same for any triangles, with a choice to close both sides | Triangles | AE5 |
+| `extract_vertices` | Same for vertices, with the triangles between them | Vertices | AE13 |
+| `extrude` | Pulls out or pushes in, in any direction, with new sides | Triangles, edges, vertices | AE14 |
 | `move_vertices` | Moves, rotates or scales vertices by handles or numbers, with optional soft falloff | Any | AE6 |
 | `align_vertices` | Flattens to a plane, or lines up on an axis | Any | AE7 |
 | `merge_vertices` | Joins vertices, at their middle or within a distance | Vertices | AE7 |
@@ -74,6 +76,32 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 **Edges of a partial edit:** `simplify`, `smooth` and `remesh` must leave the outline of the
 selection where it is, so the changed area still joins the rest. Smooth can fade its strength near
 the outline.
+
+**Extracting vertices:** a mesh is made of triangles, so a triangle goes along if all three of its
+corners are selected. Another choice takes every triangle that touches the selection. If no triangle
+qualifies, the app says so and offers that choice. The original can lose what was extracted, or keep
+it. Separate groups can become one mesh or one each. All three extracting modules use one shared piece
+in `geometry`, since modules can't call each other.
+
+**Extruding:** the distance and direction are set by dragging an arrow, or in numbers.
+
+| Direction | Meaning |
+|---|---|
+| Normal | The average of the selection, or each point along its own |
+| Axis | X, Y or Z, of the plate or of the object |
+| View | Straight towards or away from the camera |
+| Edge | Along an edge that is clicked |
+| Free | Any: turn the arrow, or type its X, Y and Z |
+
+| Selected | Result |
+|---|---|
+| Triangles | The area moves, and new sides join its outline to the old surface. A flat area with nothing behind it can keep its original as well, which makes a closed solid |
+| Edges, or a chain of vertices | A strip of new triangles. Only open edges can join it without a fault, and the app says so |
+| Vertices with whole triangles between them | As for triangles |
+| One vertex alone | A small face of a chosen size is made around it first, then pulled out |
+
+Pulling can push a surface through another. That counts as a fault as usual, and
+`resolve_intersections` fixes it.
 
 **Hollow shells:** a shell inside another may be a cavity made on purpose. `remove_shells` tells
 cavities (facing inwards) from leftover fragments, lists what it will remove, and keeps cavities

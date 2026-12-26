@@ -1,0 +1,147 @@
+#ifndef MULCIBER_UI_SOLID_TOOL_H_
+#define MULCIBER_UI_SOLID_TOOL_H_
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+#include <QtQmlIntegration>
+#include <memory>
+#include <optional>
+#include <variant>
+#include <vector>
+
+#include "core/document/combine.h"
+#include "document_model.h"
+
+namespace mulciber {
+
+// Merges, subtracts, intersects or splits the selected objects. Shows the result before it is
+// applied, and works in the background. Ends when the document or the selection changes.
+class SolidTool : public QObject {
+  Q_OBJECT
+  QML_ELEMENT
+  Q_PROPERTY(mulciber::DocumentModel* document READ document WRITE setDocument NOTIFY
+                 documentChanged REQUIRED)
+  // A number from Mode.
+  Q_PROPERTY(int mode READ mode NOTIFY modeChanged)
+  // The object that is kept, and those that are merged with it or cut it.
+  Q_PROPERTY(QString baseName READ baseName NOTIFY requestChanged)
+  Q_PROPERTY(QStringList otherNames READ otherNames NOTIFY requestChanged)
+  Q_PROPERTY(bool keepsOthers READ keepsOthers WRITE setKeepsOthers NOTIFY requestChanged)
+  // A number from mulciber::KeptSide.
+  Q_PROPERTY(int keptSide READ keptSide WRITE setKeptSide NOTIFY requestChanged)
+  // How far the plane is from the corner of the building plate, in millimeters. For a level one,
+  // its height.
+  Q_PROPERTY(double planePosition READ planePosition WRITE setPlanePosition NOTIFY requestChanged)
+  // Where the arrow of the plane leans to, in degrees. It points up if both are 0.
+  Q_PROPERTY(double leanBack READ leanBack WRITE setLeanBack NOTIFY requestChanged)
+  Q_PROPERTY(double leanRight READ leanRight WRITE setLeanRight NOTIFY requestChanged)
+  // True while the result is being worked out.
+  Q_PROPERTY(bool isWorking READ isWorking NOTIFY stateChanged)
+  // From 0 to 1, or -1 if it isn't taking long.
+  Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
+  // True if there is a result, and it is up to date.
+  Q_PROPERTY(bool canApply READ canApply NOTIFY stateChanged)
+  // Why there is no result. Often empty.
+  Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)
+  // True if an object is painted, since that isn't carried over.
+  Q_PROPERTY(bool losesPainting READ losesPainting NOTIFY requestChanged)
+
+ public:
+  // The numbers are used in QML. The first three are those of BooleanOperation.
+  enum class Mode { kNone = -1, kMerge, kSubtract, kIntersect, kSplit };
+
+  explicit SolidTool(QObject* parent = nullptr);
+  ~SolidTool() override;
+
+  DocumentModel* document() const { return document_; }
+  void setDocument(DocumentModel* document);
+
+  int mode() const { return static_cast<int>(mode_); }
+  bool is_active() const { return mode_ != Mode::kNone; }
+  QString baseName() const;
+  QStringList otherNames() const;
+  bool keepsOthers() const { return keeps_others_; }
+  void setKeepsOthers(bool value);
+  int keptSide() const { return static_cast<int>(kept_side_); }
+  void setKeptSide(int side);
+  double planePosition() const;
+  void setPlanePosition(double millimeters);
+  double leanBack() const { return lean_back_; }
+  void setLeanBack(double degrees);
+  double leanRight() const { return lean_right_; }
+  void setLeanRight(double degrees);
+  bool isWorking() const { return running_ != nullptr; }
+  double progress() const { return progress_; }
+  bool canApply() const { return result_ != nullptr && running_ == nullptr; }
+  QString problem() const { return problem_; }
+  bool losesPainting() const;
+
+  // Begins with what is selected. The first object that was selected is the one that is kept.
+  // Does nothing if too few are selected: merging, subtracting and intersecting need two.
+  void Start(Mode mode);
+  Q_INVOKABLE void cancel();
+  // Changes the document, as one undo step. Does nothing unless canApply is true.
+  Q_INVOKABLE void apply();
+  // Keeps the next of the selected objects instead.
+  Q_INVOKABLE void swap();
+
+  // The document with the result, or null while there is none.
+  ScenePtr preview() const;
+  // What is kept, and what cuts it. There is a document.
+  std::vector<Bounds> BaseBounds() const;
+  std::vector<Bounds> OtherBounds() const;
+  // The plane, for Mode::kSplit: its z axis is the arrow.
+  Matrix4 plane_frame() const;
+  // Uses the place and the z axis of `frame`.
+  void SetPlaneFrame(const Matrix4& frame);
+  // The corners of the part of the plane that is shown.
+  std::vector<Vec3d> PlaneOutline() const;
+
+ signals:
+  void documentChanged();
+  void modeChanged();
+  void requestChanged();
+  void stateChanged();
+  void progressChanged();
+  // preview() is another one.
+  void previewChanged();
+
+ private:
+  using Result = std::shared_ptr<const std::variant<CombineResult, CombineError>>;
+
+  // `may_wait` lets work that is running finish first, so that dragging shows something.
+  void RequestChanged(bool may_wait);
+  void StopWork();
+  void StartWork();
+  void Receive(const std::shared_ptr<SolidProgress>& work, const Result& result);
+  void ShowProgress();
+  QString NameOf(ObjectId id) const;
+  QString Describe(const CombineError& error) const;
+  std::vector<Bounds> BoundsOf(const std::vector<InstanceId>& ids) const;
+
+  QPointer<DocumentModel> document_;
+  Mode mode_ = Mode::kNone;
+  std::vector<InstanceId> objects_;  // The first is the base.
+  bool keeps_others_ = false;
+  KeptSide kept_side_ = KeptSide::kBoth;
+  Bounds selection_bounds_;
+  Vec3d plane_corner_;  // Of the building plate, in the world.
+  Vec3d plane_point_;
+  double lean_back_ = 0;
+  double lean_right_ = 0;
+
+  std::shared_ptr<SolidProgress> running_;  // Null while nothing is being worked out.
+  bool is_outdated_ = false;                // What is running is no longer what is wanted.
+  QTimer progress_timer_;
+  double progress_ = -1;
+  Result result_;     // Null unless it succeeded.
+  ScenePtr preview_;  // From result_.
+  QString problem_;
+};
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_UI_SOLID_TOOL_H_

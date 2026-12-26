@@ -28,6 +28,7 @@ which platforms it has not been tried on; the workflow in `.github/` covers all 
 - `cmake/Dependencies.cmake`: third-party libraries, each fixed to a release
 - `packaging/`: installer settings
 - `docs/requirements.md`: numbered requirements; read the section you are about to change
+- `docs/lessons-learned.md`: hard problems and their solutions; look here first when something is odd
 - `docs/README.md`: list of the other specifications (formats, plugins, UI, architecture, roadmap)
 
 `docs/architecture.md` describes the planned layout. Create the other folders when first needed.
@@ -46,5 +47,7 @@ which platforms it has not been tried on; the workflow in `.github/` covers all 
 - Never log the names or contents of the user's files (RO4), and never trust what a plugin returns.
 - No fixed keys or buttons in views or tools: all input goes through the table of actions (CT13).
 - A mesh operation in `src/core/mesh_ops/` never depends on another one; see `docs/mesh-editing.md`.
+- After solving a problem that other projects could meet too, add it to `docs/lessons-learned.md` in the
+  same change: what was seen, the cause, the fix. The file says what belongs there.
 - Ask before adding a Qt module: some are GPL-only, which would affect the app's license.
 - Full standards: the `desktop-standards` skill, if the project-standards plugin is installed.

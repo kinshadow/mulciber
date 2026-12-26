@@ -130,6 +130,37 @@ TestCase {
         verify(after < before && after > 0, before + " became " + after);
     }
 
+    function test_two_fingers_orbit_and_pan_if_scrolling_means_a_trackpad() {
+        const [model, view] = boxAndView();
+        const azimuth = view.azimuth;
+        // Not over the object, since pointing at something else would change what it turns around.
+        mouseWheel(view, 200, 150, 120, 0);
+        compare(view.azimuth, azimuth);
+        UserSettings.scrollMeans = 2;
+        mouseWheel(view, 200, 150, 60, 0);
+        verify(view.azimuth !== azimuth);
+        view.trigger("view.front");
+        const start = view.handlePosition(0);
+        mouseWheel(view, 200, 150, 60, 0, Qt.NoButton, Qt.ShiftModifier);
+        const moved = view.handlePosition(0);
+        compare(view.azimuth, 0);
+        // Along with the fingers. What is deeper than the pointed-at place moves less.
+        near(moved.x - start.x, 45, 10);
+
+        // How Windows reports pinching.
+        for (const means of [1, 2]) {
+            UserSettings.scrollMeans = means;
+            view.trigger("view.front");
+            const before = view.handlePosition(0).x;
+            for (let i = 0; i < 10; ++i)
+                mouseWheel(view, 5, 5, 0, -30, Qt.NoButton, Qt.ControlModifier);
+            compare(view.azimuth, 0);
+            // Everything comes closer to the pointer.
+            verify(view.handlePosition(0).x < before - 10, "it didn't zoom");
+        }
+        UserSettings.scrollMeans = 0;
+    }
+
     function test_standard_views_come_from_their_actions() {
         const view = createTemporaryObject(viewComponent, testCase, {
             document: createTemporaryObject(modelComponent, testCase)
@@ -678,5 +709,280 @@ TestCase {
         model.undo();
         model.addBox();
         verify(model.canSave);
+    }
+
+    function test_inserts_every_shape_and_changes_it_later() {
+        const [model, view] = boxAndView();
+        const names = ["box", "cylinder", "cone", "pyramid", "sphere", "wedge", "hexagonal_prism", "tetrahedron", "torus", "tube"];
+        for (const [i, name] of names.entries()) {
+            view.trigger("insert." + name);
+            compare(model.objectCount, i + 2);
+            compare(model.selectedCount, 1);
+            compare(model.primitiveShape, i);
+            near(model.selectionPosition[2], 0);
+        }
+        model.clearSelection();
+        compare(model.primitiveShape, -1);
+    }
+
+    function test_new_shapes_appear_where_the_user_looks() {
+        const [model, view] = boxAndView();
+        view.trigger("view.top");
+        view.trigger("view.zoom_to_fit");
+        const box = Array.from(model.selectionPosition);
+        view.trigger("insert.cone");
+        near(model.selectionPosition[0], box[0] + 25, 0.1);
+        near(model.selectionPosition[1], box[1], 0.1);
+    }
+
+    function test_a_scaled_primitive_shows_and_takes_its_real_size() {
+        const [model, view] = boxAndView();
+        model.scaleSelection(0, 2, false);
+        near(model.primitiveSize[0], 40);
+        near(model.primitiveSize[1], 20);
+        model.setPrimitiveSize(0, 60);
+        near(model.selectionSize[0], 60);
+        near(model.primitiveSize[0], 60);
+        // Turned, it still has the same width.
+        model.rotateSelection(2, 90);
+        near(model.primitiveSize[0], 60);
+        near(model.selectionSize[1], 60);
+        // Grows up from the plate.
+        model.setPrimitiveSize(2, 50);
+        near(model.selectionPosition[2], 0);
+        near(model.selectionSize[2], 50);
+        // Nonsense is replaced or ignored.
+        const step = model.undoName;
+        model.setPrimitiveSize(2, NaN);
+        near(model.selectionSize[2], 50);
+        model.setPrimitiveSize(2, -5);
+        near(model.selectionSize[2], 0.1);
+        model.undo();
+        compare(model.undoName, step);
+        near(model.selectionSize[2], 50);
+    }
+
+    function test_duplicates_of_a_primitive_change_on_their_own() {
+        const [model, view] = boxAndView();
+        view.trigger("edit.duplicate");
+        compare(model.primitiveShape, 0);
+        model.setPrimitiveSize(1, 30);
+        near(model.selectionSize[1], 30);
+        view.trigger("select.all");
+        compare(model.primitiveShape, -1);
+        model.setPrimitiveSize(1, 50);
+        compare(model.undoName, "Change Box");
+        near(model.selectionSize[1], 30);
+    }
+
+    Component {
+        id: toolComponent
+
+        SolidTool {}
+    }
+
+    // Two boxes of 20 mm that share half of their volume. The right one was selected first.
+    function overlappingBoxes() {
+        const [model, view] = boxAndView();
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        view.solidTool = tool;
+        const middle = model.selectionPosition[0];
+        view.trigger("edit.duplicate");
+        model.moveSelectionTo(0, middle + 10);
+        const step = model.undoName;
+        view.trigger("select.all");
+        near(model.selectionSize[0], 30);
+        return [model, view, tool, step];
+    }
+
+    function test_combining_shows_a_result_before_it_is_applied() {
+        const [model, view, tool, step] = overlappingBoxes();
+        for (const [action, name, width] of [["edit.merge", "Merge", 30], ["edit.subtract", "Subtract", 10], ["edit.intersect", "Intersect", 10]]) {
+            view.trigger("select.all");
+            view.trigger(action);
+            compare(tool.otherNames.length, 1);
+            tryVerify(() => tool.canApply);
+            compare(tool.problem, "");
+            // Nothing has changed yet.
+            compare(model.objectCount, 2);
+            compare(model.undoName, step);
+            tool.apply();
+            compare(tool.mode, -1);
+            compare(model.objectCount, 1);
+            compare(model.undoName, name);
+            near(model.selectionSize[0], width);
+            model.undo();
+            compare(model.objectCount, 2);
+        }
+    }
+
+    function test_escape_ends_combining_and_changes_nothing() {
+        const [model, view, tool, step] = overlappingBoxes();
+        view.trigger("edit.merge");
+        verify(tool.isWorking);
+        view.trigger("select.clear");
+        compare(tool.mode, -1);
+        verify(!tool.isWorking && !tool.canApply);
+        tool.apply();
+        compare(model.undoName, step);
+        // The next one deselects.
+        compare(model.selectedCount, 2);
+        view.trigger("select.clear");
+        compare(model.selectedCount, 0);
+        view.trigger("edit.merge");
+        compare(tool.mode, -1);
+        // Its choices can be set while it is idle.
+        tool.keepsOthers = true;
+        verify(!tool.isWorking);
+    }
+
+    function test_swapping_cuts_the_other_object() {
+        const [model, view, tool] = overlappingBoxes();
+        const middle = model.selectionPosition[0];
+        view.trigger("edit.subtract");
+        tool.apply();
+        verify(model.objectCount === 2, "applied before there was a result");
+        tool.swap();
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        near(model.selectionPosition[0], middle - 10);
+        model.undo();
+        view.trigger("select.all");
+        view.trigger("edit.subtract");
+        tool.keepsOthers = true;
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        compare(model.objectCount, 2);
+    }
+
+    function test_combining_ends_when_the_document_changes() {
+        const [model, view, tool] = overlappingBoxes();
+        view.trigger("edit.merge");
+        model.undo();
+        compare(tool.mode, -1);
+        view.trigger("select.all");
+        view.trigger("edit.merge");
+        model.clearSelection();
+        compare(tool.mode, -1);
+    }
+
+    function test_objects_that_are_not_solid_are_named() {
+        const model = openFaulty();
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        view.solidTool = tool;
+        model.selectAll();
+        view.trigger("edit.merge");
+        verify(tool.losesPainting);
+        tryVerify(() => tool.problem !== "");
+        verify(!tool.canApply);
+        verify(tool.problem.includes(tool.baseName), tool.problem);
+    }
+
+    function test_splits_at_the_height_and_angle_that_was_typed() {
+        const [model, view] = boxAndView();
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        view.solidTool = tool;
+        view.trigger("edit.split");
+        near(tool.planePosition, 10);
+        tool.planePosition = 5;
+        near(tool.planePosition, 5);
+        tool.keptSide = 2;
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        compare(model.undoName, "Split");
+        compare(model.objectCount, 1);
+        near(model.selectionSize[2], 5);
+        model.undo();
+
+        // Leaning fully to the right, it cuts at a distance from the left of the plate.
+        model.selectAll();
+        const left = model.selectionPosition[0];
+        view.trigger("edit.split");
+        tool.leanRight = 90;
+        tool.planePosition = left - 100;
+        tryVerify(() => !tool.isWorking);
+        verify(tool.problem !== "" && !tool.canApply);
+        tool.planePosition = left + 4;
+        tool.keptSide = 0;
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        compare(model.objectCount, 2);
+        compare(model.selectedCount, 2);
+        model.undo();
+    }
+
+    function test_dragging_moves_and_turns_the_plane() {
+        const [model, view] = boxAndView();
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        view.solidTool = tool;
+        view.trigger("edit.split");
+        const before = Array.from(model.selectionPosition);
+        dragHandle(view, 2, 0, -12);
+        verify(tool.planePosition > 11, tool.planePosition);
+        near(tool.planePosition, Math.round(tool.planePosition));
+        view.trigger("select.clear");
+        // Escape first ends only the dragging.
+        compare(tool.mode, 3);
+        near(tool.planePosition, 10);
+        release(view);
+        // Around the front, seen from there.
+        view.trigger("view.right");
+        dragHandle(view, 0, 30, 30);
+        release(view);
+        verify(Math.abs(tool.leanBack) > 5, tool.leanBack);
+        near(tool.leanRight, 0);
+        // The object didn't move.
+        near(model.selectionPosition[0], before[0]);
+        compare(model.undoName, "Add Box");
+    }
+
+    function test_pan_keys_move_the_view_and_arrows_do_it_without_a_selection() {
+        const [model, view] = boxAndView();
+        const start = view.handlePosition(0);
+        view.trigger("camera.pan_left");
+        verify(view.handlePosition(0).x > start.x + 5);
+        view.trigger("camera.pan_right");
+        view.trigger("camera.pan_up");
+        near(view.handlePosition(0).x, start.x, 0.01);
+        verify(view.handlePosition(0).y > start.y + 5);
+        view.trigger("camera.pan_down");
+
+        const directions = [["left", 1, 0], ["right", -1, 0], ["back", 0, 1], ["front", 0, -1]];
+        for (const [name, x, y] of directions) {
+            const before = view.handlePosition(0);
+            model.clearSelection();
+            view.trigger("arrange.nudge_" + name);
+            model.selectAll();
+            const after = view.handlePosition(0);
+            compare(Math.sign(Math.round(after.x - before.x)), x);
+            compare(Math.sign(Math.round(after.y - before.y)), y);
+        }
+        compare(model.undoName, "Add Box");
+        // With a selection, the same keys move it.
+        view.trigger("arrange.nudge_left");
+        compare(model.undoName, "Move");
+    }
+
+    function test_arrows_do_not_end_splitting() {
+        const [model, view] = boxAndView();
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        view.solidTool = tool;
+        view.trigger("edit.split");
+        view.trigger("arrange.nudge_left");
+        compare(tool.mode, 3);
+        compare(model.undoName, "Add Box");
     }
 }

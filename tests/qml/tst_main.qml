@@ -20,8 +20,16 @@ TestCase {
         const model = (findChild(window, "viewport") as Viewport).document;
         compare(model.objectCount, 0);
 
-        mouseClick(findChild(window, "addBoxButton"));
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        mouseClick(findChild(window, "insertButton"));
+        const menu = findChild(window, "insertMenu");
+        tryCompare(menu, "opened", true);
+        compare(menu.count, 10);
+        mouseClick(menu.itemAt(0));
         compare(model.objectCount, 1);
+        compare(model.undoName, "Add Box");
+        tryCompare(menu, "visible", false);
         mouseClick(findChild(window, "undoButton"));
         compare(model.objectCount, 0);
     }
@@ -433,5 +441,93 @@ TestCase {
         compare(view.picking, 0);
         findChild(bar, "axesBox").activated(1);
         verify(model.usesObjectAxes);
+    }
+
+    function test_the_bar_for_combining_replaces_the_one_for_moving() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const model = view.document;
+        const tool = findChild(window, "solidTool") as SolidTool;
+        const bar = findChild(window, "solidToolBar");
+        const menu = findChild(window, "combineMenu");
+        view.trigger("insert.box");
+        verify(!menu.itemAt(1).enabled && menu.itemAt(4).enabled);
+        view.trigger("insert.tube");
+        view.trigger("select.all");
+        verify(menu.itemAt(1).enabled);
+        verify(!bar.visible);
+        view.trigger("edit.subtract");
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        const text = findChild(bar, "solidToolText");
+        const names = [tool.baseName, tool.otherNames[0]];
+        compare(text.text, "Cut " + names[0] + " with " + names[1]);
+        // They stand beside each other.
+        tryVerify(() => findChild(bar, "solidToolProblem").text.includes(names[0]));
+        verify(!findChild(bar, "solidToolApply").enabled);
+        mouseClick(findChild(bar, "swapButton"));
+        compare(text.text, "Cut " + names[1] + " with " + names[0]);
+        window.width = window.minimumWidth;
+        tryVerify(() => bar.x >= 0 && bar.x + bar.width <= view.width);
+
+        view.trigger("edit.split");
+        tryVerify(() => bar.x >= 0 && bar.x + bar.width <= view.width);
+        tryVerify(() => findChild(bar, "solidToolApply").enabled);
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const position = findChild(bar, "planePosition");
+        position.forceActiveFocus();
+        // This would delete the objects if the key went to the view.
+        keyClick(Qt.Key_Delete);
+        keyClick("4");
+        keyClick(Qt.Key_Return);
+        compare(tool.planePosition.toFixed(3), "4.000");
+        keyClick(Qt.Key_Escape);
+        verify(view.activeFocus);
+        tryVerify(() => findChild(bar, "solidToolApply").enabled);
+        mouseClick(findChild(bar, "solidToolApply"));
+        compare(model.objectCount, 4);
+        verify(!bar.visible);
+    }
+
+    function test_the_panel_changes_the_selected_primitive() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const model = view.document;
+        const panel = findChild(window, "primitivePanel");
+        verify(!panel.visible);
+        view.trigger("insert.tube");
+        verify(panel.visible);
+        const wall = findChild(panel, "primitiveWall");
+        const sides = findChild(panel, "primitiveSides");
+        verify(wall.visible && sides.visible);
+        compare(wall.text, "3.00");
+        compare(sides.text, "64");
+
+        window.requestActivate();
+        tryVerify(() => window.active);
+        wall.forceActiveFocus();
+        keyClick("5");
+        keyClick(Qt.Key_Return);
+        compare(model.primitiveWall, 5);
+        compare(model.undoName, "Change Tube");
+        sides.forceActiveFocus();
+        // This would delete the object if the key went to the view.
+        keyClick(Qt.Key_Delete);
+        keyClick("8");
+        keyClick(Qt.Key_Return);
+        compare(model.objectCount, 1);
+        compare(model.primitiveSides, 8);
+        compare(model.triangleCount, 64);
+        keyClick(Qt.Key_Escape);
+        verify(view.activeFocus);
+
+        view.trigger("insert.pyramid");
+        verify(panel.visible && !wall.visible && !sides.visible);
+        view.trigger("select.all");
+        verify(!panel.visible);
     }
 }

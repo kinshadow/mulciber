@@ -9,19 +9,20 @@ endfunction()
 add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/crossings.cc
                  core/geometry/joined_vertices.cc core/geometry/mesh.cc
                  core/geometry/mesh_check.cc core/geometry/mesh_edges.cc
-                 core/geometry/primitives.cc core/geometry/vector.cc)
+                 core/geometry/primitives.cc core/geometry/solids.cc core/geometry/vector.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold)
 
-add_core_library(mulciber_document core/document/arrange.cc core/document/document.cc)
+add_core_library(mulciber_document core/document/arrange.cc core/document/combine.cc
+                 core/document/document.cc)
 target_link_libraries(mulciber_document PUBLIC mulciber_geometry)
 
-add_core_library(mulciber_input core/input/input_map.cc)
+add_core_library(mulciber_input core/input/input_map.cc core/input/scrolling.cc)
 
 add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc
                  core/view/handles.cc core/view/pick.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 
-add_core_library(mulciber_io core/io/model_parser.cc core/io/package.cc core/io/project_reader.cc
+add_core_library(mulciber_io core/io/model_parser.cc core/io/package.cc core/io/primitive_records.cc core/io/project_reader.cc
                  core/io/project_writer.cc core/io/replacement_file.cc)
 target_link_libraries(
   mulciber_io
@@ -35,7 +36,8 @@ target_link_libraries(
   PRIVATE fast_float mulciber_io pugixml)
 
 # platform/: the only place for code that differs between operating systems. No Qt.
-add_core_library(mulciber_platform platform/process.cc platform/shared_library.cc)
+add_core_library(mulciber_platform platform/process.cc platform/scroll_message.cc
+                 platform/shared_library.cc)
 target_link_libraries(mulciber_platform PRIVATE ${CMAKE_DL_LIBS})
 
 # plugins/: finds plugins, and runs them in mulciber_worker.
@@ -85,8 +87,8 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/SettingsDialog.qml
-    ui/NumberField.qml ui/TransformBar.qml ui/UnitDialog.qml)
+set(UI_QML_FILES ui/Main.qml ui/ObjectPanel.qml ui/ProfileProblemDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+    ui/NumberField.qml ui/PrimitivePanel.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/app_log.cc
     ui/app_log.h
@@ -104,6 +106,10 @@ set(UI_SOURCES
     ui/object_list_model.h
     ui/open_requests.cc
     ui/open_requests.h
+    ui/scroll_input.cc
+    ui/scroll_input.h
+    ui/solid_tool.cc
+    ui/solid_tool.h
     ui/user_settings.cc
     ui/user_settings.h
     ui/viewport.cc
@@ -118,8 +124,8 @@ qt_add_qml_module(
   QML_FILES ${UI_QML_FILES}
   SOURCES ${UI_SOURCES})
 target_link_libraries(
-  mulciber_ui PUBLIC mulciber_document mulciber_input mulciber_io mulciber_plugins mulciber_profile
-                     mulciber_render Qt6::Quick)
+  mulciber_ui PUBLIC mulciber_document mulciber_input mulciber_io mulciber_platform
+                     mulciber_plugins mulciber_profile mulciber_render Qt6::Quick)
 target_include_directories(mulciber_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 
 # Our own files get our warnings. The code that Qt generates for this target does not.

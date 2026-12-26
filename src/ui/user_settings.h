@@ -52,6 +52,8 @@ class UserSettings : public QObject {
                  NOTIFY changed)
   Q_PROPERTY(bool reversePan READ reversePan WRITE setReversePan NOTIFY changed)
   Q_PROPERTY(bool reverseZoom READ reverseZoom WRITE setReverseZoom NOTIFY changed)
+  // A number from mulciber::ScrollMeans.
+  Q_PROPERTY(int scrollMeans READ scrollMeans WRITE setScrollMeans NOTIFY changed)
   // True if the application's palette was chosen here, because the system can't change its own.
   // Controls don't follow that palette by themselves.
   Q_PROPERTY(bool usesOwnPalette READ usesOwnPalette NOTIFY changed)
@@ -121,6 +123,8 @@ class UserSettings : public QObject {
   bool reversePan() const { return settings_.controls.reverse_pan; }
   void setReversePan(bool value);
   bool reverseZoom() const { return settings_.controls.reverse_zoom; }
+  int scrollMeans() const { return static_cast<int>(settings_.controls.scroll_means); }
+  void setScrollMeans(int means);
   void setReverseZoom(bool value);
 
   QString path() const;

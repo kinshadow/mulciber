@@ -14,6 +14,7 @@ Two kinds, one set of abilities:
 | Importer | M1 | Turns a file into objects, parts, meshes and colors |
 | Exporter | M2 | Writes objects to a file |
 | Tool | M6 | Takes the selection and some settings, and returns changed or new objects |
+| Browser | M7 | Lists and previews what is in an archive, and gives the models chosen from it |
 
 A plugin can't add its own windows. It lists its settings (number, choice, yes or no, text, color),
 and Mulciber draws the form. That keeps every plugin usable by keyboard, translated, and the same on
@@ -30,7 +31,8 @@ mulciber (app)  ── request, cancel ─────────────�
                 ◀── progress, warnings, meshes, by pipe ──  └─ one plugin
 ```
 
-- A worker loads one native plugin, handles one request, and ends. Starting it takes a few
+- A worker loads one native plugin, handles one request, and ends. A browser's worker instead stays
+  until its window is closed. Starting it takes a few
   milliseconds. Python takes longer to start, so those workers may be kept for a short while (M6).
 - Results come through a pipe, not shared memory. They are copied and checked anyway, and nothing is
   left behind after a crash. A file with a million triangles takes 0.1 s (STL) or 0.4 s (OBJ) in all.
@@ -69,6 +71,10 @@ which reads the file and builds the result. The host provides:
 | Job | Report progress, which also says if it was canceled; add a warning; set the error message | M1 |
 | Scene | Set which way is up; copies of an object | M3 |
 | Settings | List them, and get their values | M3 |
+| Scene | Texture coordinates, normals for corners, materials with textures and normal maps | M6 |
+| Tool | Read the selection and the filaments; paint triangles or parts of them | M6 |
+| Input | Read from a texture folder that the user chose | M7 |
+| Archive | Give a list of entries, a preview, or a model | M7 |
 
 ### Rules
 
@@ -164,6 +170,11 @@ window, and decides which files can be dropped.
 | `obj` | OBJ and MTL | M1 |
 | `assimp` | COLLADA, PLY, glTF, OFF, 3DS, FBX | M3 |
 | `step` | STEP. A separate download if it makes the app much larger | M6 |
+| `cryengine` | COLLADA and glTF from Cryengine Converter, with textures and normal maps | M7 |
+| `p4k` | Browser for Star Citizen's `.p4k` files. A separate download is suggested (roadmap, Q9) | M7 |
+| `bake` | Tool: textures and shading into painting | M7 |
+
+The last three are described in [`game-assets.md`](game-assets.md).
 
 3MF is the exception: it is part of the app, because keeping unknown data needs access to the whole
 document.

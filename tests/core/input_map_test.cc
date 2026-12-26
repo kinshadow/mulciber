@@ -15,7 +15,8 @@ TEST(InputMapTest, FindsTheActionOfAnInput) {
 
 TEST(InputMapTest, ListsAllInputsOfAnAction) {
   const InputMap map;
-  EXPECT_EQ(map.InputsFor(action::kZoom), (std::vector<std::string>{"Pinch", "Wheel"}));
+  EXPECT_EQ(map.InputsFor(action::kZoom),
+            (std::vector<std::string>{"Ctrl+TwoFingers", "Ctrl+Wheel", "Pinch", "Wheel"}));
   EXPECT_TRUE(map.InputsFor("unknown").empty());
 }
 

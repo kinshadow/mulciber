@@ -13,6 +13,7 @@
 
 #include "core/document/surface_colors.h"
 #include "core/geometry/mesh.h"
+#include "core/geometry/primitives.h"
 
 namespace mulciber {
 
@@ -30,6 +31,8 @@ struct Part {
   std::optional<std::size_t> filament;  // An index into Scene::filaments, but may be too large.
   std::optional<Color> color;           // Used if there is no filament.
   SurfaceColorsPtr surface;             // Null if no triangle has a color of its own.
+  // The settings that `mesh` was made from. Goes when the mesh is changed in another way.
+  std::optional<Primitive> primitive = {};
 
   friend bool operator==(const Part&, const Part&) = default;
 };

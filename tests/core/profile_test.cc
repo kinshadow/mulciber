@@ -88,6 +88,7 @@ Settings AllChanged() {
                        .reverse_orbit_vertical = true,
                        .reverse_pan = true,
                        .reverse_zoom = true,
+                       .scroll_means = ScrollMeans::kTrackpad,
                        .inputs = {{"camera.pan", {"Alt+Left+Drag", "Middle+Drag"}},
                                   {"view.isometric", {}}}}};
 }

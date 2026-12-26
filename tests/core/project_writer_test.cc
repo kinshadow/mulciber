@@ -17,6 +17,7 @@
 
 #include "core/document/arrange.h"
 #include "core/geometry/primitives.h"
+#include "core/io/package.h"
 #include "core/io/project_reader.h"
 #include "core/io/replacement_file.h"
 
@@ -147,6 +148,55 @@ TEST_F(ProjectWriterTest, KeepsMirroredAndTurnedObjects) {
   EXPECT_EQ(loaded.scene.objects.at(0).instances, scene.objects.at(0).instances);
 }
 
+TEST_F(ProjectWriterTest, PrimitivesStayPrimitives) {
+  const auto part_for = [](PrimitiveShape shape) {
+    const Primitive primitive = DefaultPrimitive(shape);
+    Part part = MakePart("Shape", MakePrimitive(primitive));
+    part.primitive = primitive;
+    return part;
+  };
+  Scene scene = BoxScene();
+  scene.objects.push_back({ObjectId{2},
+                           "Two parts",
+                           {part_for(PrimitiveShape::kTorus), part_for(PrimitiveShape::kTube)},
+                           {{}}});
+  Part colored = part_for(PrimitiveShape::kCone);
+  colored.color = Color{1, 2, 3, 255};
+  scene.objects.push_back({ObjectId{3}, "Shape", {colored}, {{}, {}}});
+
+  const fs::path path = folder() / "a.3mf";
+  ASSERT_FALSE(WriteProject(scene, path, "1.2.3"));
+  const LoadedProject project = MustLoad(path);
+  EXPECT_TRUE(project.is_own_project);
+  ASSERT_EQ(project.scene.objects.size(), scene.objects.size());
+  for (std::size_t i = 0; i < scene.objects.size(); ++i) {
+    const std::vector<Part>& parts = project.scene.objects[i].parts;
+    ASSERT_EQ(parts.size(), scene.objects[i].parts.size());
+    for (std::size_t j = 0; j < parts.size(); ++j) {
+      EXPECT_EQ(parts[j].primitive, scene.objects[i].parts[j].primitive);
+    }
+  }
+}
+
+TEST_F(ProjectWriterTest, AMeshThatAnotherProgramChangedIsNoPrimitive) {
+  Scene scene = BoxScene();
+  scene.objects[0].parts[0].primitive = Primitive{};
+  const fs::path path = folder() / "a.3mf";
+  ASSERT_FALSE(WriteProject(scene, path, "1.2.3"));
+  EXPECT_EQ(MustLoad(path).scene.objects.at(0).parts.at(0).primitive, Primitive{});
+
+  auto opened = Package::Open(path);
+  ASSERT_TRUE(std::holds_alternative<Package>(opened));
+  auto& package = std::get<Package>(opened);
+  std::string model = package.Read("3D/3dmodel.model").value_or("");
+  const std::size_t place = model.find("x=\"10\"");
+  ASSERT_NE(place, std::string::npos);
+  model.replace(place, 6, "x=\"11\"");
+  const fs::path changed = folder() / "b.3mf";
+  ASSERT_FALSE(package.WriteCopy(changed, {{"3D/3dmodel.model", model}}));
+  EXPECT_FALSE(MustLoad(changed).scene.objects.at(0).parts.at(0).primitive);
+}
+
 TEST_F(ProjectWriterTest, TellsWhatItCannotWrite) {
   EXPECT_TRUE(CanWriteEverything(BoxScene()));
   Scene plates = BoxScene();
@@ -214,6 +264,8 @@ TEST_F(ProjectWriterTest, OnlyItsOwnFilesCanBeWrittenAgain) {
   EXPECT_FALSE(IsOwnProject("BambuStudio-02.07.00.00", parts));
   EXPECT_FALSE(IsOwnProject("", parts));
   std::vector<std::string> more = parts;
+  more.emplace_back("Metadata/mulciber.json");
+  EXPECT_TRUE(IsOwnProject("Mulciber-0.1.0", more));
   more.emplace_back("Metadata/thumbnail.png");
   EXPECT_FALSE(IsOwnProject("Mulciber-0.1.0", more));
 }

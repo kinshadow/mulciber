@@ -9,7 +9,7 @@
 #include <optional>
 #include <string_view>
 
-class QWheelEvent;
+#include "core/input/scrolling.h"
 
 namespace mulciber {
 
@@ -40,11 +40,9 @@ class Controls : public QObject {
   static bool IsSnappingOff(Qt::KeyboardModifiers held);
   static std::optional<std::string_view> ActionForDrag(Qt::MouseButton button,
                                                        Qt::KeyboardModifiers held);
-  static std::optional<std::string_view> ActionForWheel(const QWheelEvent& event);
+  static std::optional<std::string_view> ActionForScrolling(ScrollKind kind,
+                                                            Qt::KeyboardModifiers held);
   static std::optional<std::string_view> ActionForPinch(Qt::KeyboardModifiers held);
-
-  // True if the event comes from fingers on a trackpad, as far as the system tells.
-  static bool IsTrackpad(const QWheelEvent& event);
 
  signals:
   void shortcutsChanged();

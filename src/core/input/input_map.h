@@ -70,6 +70,20 @@ inline constexpr std::string_view kNudgeDownSmall = "arrange.nudge_down_small";
 inline constexpr std::string_view kLayFace = "arrange.lay_face";
 inline constexpr std::string_view kSwitchAxes = "arrange.switch_axes";
 inline constexpr std::string_view kPlacePivot = "arrange.place_pivot";
+inline constexpr std::string_view kMerge = "edit.merge";
+inline constexpr std::string_view kSubtract = "edit.subtract";
+inline constexpr std::string_view kIntersect = "edit.intersect";
+inline constexpr std::string_view kSplit = "edit.split";
+inline constexpr std::string_view kInsertBox = "insert.box";
+inline constexpr std::string_view kInsertCylinder = "insert.cylinder";
+inline constexpr std::string_view kInsertCone = "insert.cone";
+inline constexpr std::string_view kInsertPyramid = "insert.pyramid";
+inline constexpr std::string_view kInsertSphere = "insert.sphere";
+inline constexpr std::string_view kInsertWedge = "insert.wedge";
+inline constexpr std::string_view kInsertPrism = "insert.hexagonal_prism";
+inline constexpr std::string_view kInsertTetrahedron = "insert.tetrahedron";
+inline constexpr std::string_view kInsertTorus = "insert.torus";
+inline constexpr std::string_view kInsertTube = "insert.tube";
 // For as long as its keys are held.
 inline constexpr std::string_view kWithoutSnapping = "arrange.without_snapping";
 

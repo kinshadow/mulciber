@@ -7,8 +7,8 @@ Requirements: IN1–IN10 and UP1–UP12 in [`requirements.md`](requirements.md#i
 | Platform | Main package | Also | Due |
 |---|---|---|---|
 | Windows | Installer (`.exe`), made with Inno Setup through CPack | `.zip` to unpack and run | M2 |
-| macOS | `.dmg`: drag to Applications. One app for Intel and Apple silicon | | M7 |
-| Linux | AppImage: one file to download and run | `.tar.gz` | M7 |
+| macOS | `.dmg`: drag to Applications. One app for Intel and Apple silicon | | M8 |
+| Linux | AppImage: one file to download and run | `.tar.gz` | M8 |
 
 The `.dmg` and the AppImage are what users of those systems expect in place of an installer. The
 workflow makes all of them from M0, so that packaging faults show early.
@@ -100,7 +100,7 @@ macOS ask for.
 | Repository | Visible to | Holds |
 |---|---|---|
 | `kinshadow/mulciber` | Private | Source, specifications, workflow |
-| `kinshadow/mulciber-releases` (suggested name; create before the first preview, M2) | Everyone | Packages, `update.json` and its signature, release notes, license texts, how to get the source of the LGPL libraries, and from M7 the plugin header, examples and documentation |
+| `kinshadow/mulciber-releases` (suggested name; create before the first preview, M2) | Everyone | Packages, `update.json` and its signature, release notes, license texts, how to get the source of the LGPL libraries, and from M8 the plugin header, examples and documentation |
 
 To release: the private workflow builds the packages; they are downloaded, `update.json` is made and
 signed offline, and both are uploaded to a draft in the public repository. The draft is tried, then

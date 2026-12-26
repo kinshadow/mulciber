@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <variant>
+#include <vector>
 
 #include "core/document/arrange.h"
 #include "core/document/document.h"
@@ -69,6 +70,15 @@ class DocumentModel : public QObject {
   // Whether objects are changed along their own axes, rather than those of the plate.
   Q_PROPERTY(
       bool usesObjectAxes READ usesObjectAxes WRITE setUsesObjectAxes NOTIFY arrangeOptionsChanged)
+  // The settings of the selected object if it is a primitive, whose mesh is made from them. The
+  // shape is a number from mulciber::PrimitiveShape, or -1.
+  Q_PROPERTY(int primitiveShape READ primitiveShape NOTIFY primitiveChanged)
+  // As large as the object really is, if it was scaled: along its own x, y and z, in millimeters.
+  Q_PROPERTY(QList<double> primitiveSize READ primitiveSize NOTIFY primitiveChanged)
+  // 0 if the shape has no wall.
+  Q_PROPERTY(double primitiveWall READ primitiveWall NOTIFY primitiveChanged)
+  // How smooth it is, or 0 if it isn't round.
+  Q_PROPERTY(int primitiveSides READ primitiveSides NOTIFY primitiveChanged)
   // True if something was copied or cut.
   Q_PROPERTY(bool canPaste READ canPaste NOTIFY canPasteChanged)
   Q_PROPERTY(double loadingProgress READ loadingProgress NOTIFY loadingProgressChanged)
@@ -87,6 +97,8 @@ class DocumentModel : public QObject {
 
   // Copies that no longer exist are taken out. Not part of undo.
   const Selection& selection() const { return selection_; }
+  // The same, in the order in which they were selected.
+  const std::vector<InstanceId>& selection_order() const { return selection_order_; }
   int selectedCount() const { return static_cast<int>(selection_.size()); }
   void SetSelection(Selection selection);
   void ToggleSelected(const InstanceId& instance);
@@ -119,6 +131,11 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void paste();
   Q_INVOKABLE void duplicateSelection();
   Q_INVOKABLE void deleteSelection();
+
+  // For a scene that is made from this one. Never used twice.
+  ObjectId NewObjectId() { return document_.NewId(); }
+  // Uses a scene that was made from this one, as one undo step, and selects `selection`.
+  void Apply(const QString& name, Scene scene, Selection selection);
 
   const ArrangeOptions& arrange_options() const { return options_; }
   int pivot() const { return static_cast<int>(options_.pivot); }
@@ -177,8 +194,18 @@ class DocumentModel : public QObject {
   // Replaces the file if it exists.
   Q_INVOKABLE void saveAs(const QUrl& file);
 
-  // Adds a 20 mm cube to the right of what is there.
+  // Adds one and selects it, in the free place that is nearest to `target`.
+  void AddPrimitive(PrimitiveShape shape, const Vec3d& target);
+  // Adds a 20 mm cube, in the middle of the first plate if that is free.
   Q_INVOKABLE void addBox();
+  int primitiveShape() const;
+  QList<double> primitiveSize() const;
+  double primitiveWall() const;
+  int primitiveSides() const;
+  // Each is one undo step. Values that don't fit are replaced with the nearest that do.
+  Q_INVOKABLE void setPrimitiveSize(int axis, double millimeters);
+  Q_INVOKABLE void setPrimitiveWall(double millimeters);
+  Q_INVOKABLE void setPrimitiveSides(int sides);
   // Adds a sphere with about this many triangles. For measuring speed.
   Q_INVOKABLE void addTestSphere(int triangles);
   Q_INVOKABLE void undo();
@@ -190,6 +217,7 @@ class DocumentModel : public QObject {
   void selectionBoundsChanged();
   void arrangeOptionsChanged();
   void canPasteChanged();
+  void primitiveChanged();
   // reports() has more in it. Some time after changed(), since checking is done in the background.
   void meshesChecked();
   // `notice` says what the user should know about the file. Often empty.
@@ -211,7 +239,17 @@ class DocumentModel : public QObject {
   void AddCopies(const Scene& source, const Selection& selection, const QString& name);
   // One undo step, unless nothing changed.
   void CommitChange(const QString& name, Scene scene);
-  void Add(const QString& name, MeshPtr mesh);
+  void Add(const QString& name, MeshPtr mesh, const std::optional<Primitive>& primitive,
+           const Vec3d& target);
+  struct SelectedPrimitive {
+    ObjectId object{};
+    Primitive primitive;
+    Vec3d scale;  // How much larger it is along its own axes than its settings say.
+  };
+  // Nothing unless one primitive, or copies of it, is all that is selected.
+  std::optional<SelectedPrimitive> FindSelectedPrimitive() const;
+  // One undo step for the selected primitive, unless nothing changed.
+  void ChangePrimitive(const Primitive& primitive);
   void FinishOpening(const std::filesystem::path& path, OpenResult result);
   void FinishImporting(double millimeters_per_unit);
   // `path` is empty for objects that have no 3MF file yet.
@@ -228,6 +266,7 @@ class DocumentModel : public QObject {
 
   Document document_;
   Selection selection_;
+  std::vector<InstanceId> selection_order_;
   std::optional<Bounds> selection_bounds_;
   QList<double> selection_size_;
   ArrangeOptions options_;

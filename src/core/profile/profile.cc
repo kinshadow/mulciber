@@ -39,6 +39,9 @@ constexpr std::array<const char*, 2> NamesOf(Projection) { return {"perspective"
 constexpr std::array<const char*, 3> NamesOf(OrbitCenter) {
   return {"selection-then-pointer", "pointer", "view"};
 }
+constexpr std::array<const char*, 3> NamesOf(ScrollMeans) {
+  return {"detect", "wheel", "trackpad"};
+}
 
 // Calls `visit` with the element, the attribute, and a function that finds the value in Settings,
 // for everything except the inputs. This is the only list of them.
@@ -62,6 +65,8 @@ void ForEachSetting(const Visit& visit) {
   visit({"controls", "pan"}, "reverse", [](auto& s) -> auto& { return s.controls.reverse_pan; });
   visit({"controls", "zoom"}, "speed", [](auto& s) -> auto& { return s.controls.zoom_speed; });
   visit({"controls", "zoom"}, "reverse", [](auto& s) -> auto& { return s.controls.reverse_zoom; });
+  visit({"controls", "scrolling"}, "means",
+        [](auto& s) -> auto& { return s.controls.scroll_means; });
 }
 
 using ElementPath = std::initializer_list<const char*>;

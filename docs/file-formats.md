@@ -49,6 +49,22 @@ relationship with our own type. Each entry holds a hash of the mesh it describes
 has changed the mesh, the hash differs, and the entry is ignored. If another program removes the
 file, the model is still complete, but its primitives are plain meshes.
 
+```json
+{
+ "version": 1,
+ "primitives": [
+  {"object": 7, "mesh": "3a3b12c603345fa5", "shape": "tube", "size": [20, 20, 20], "wall": 3, "sides": 64}
+ ]
+}
+```
+
+- `object` is the number of the mesh object in `3D/3dmodel.model`, and `mesh` is its hash (FNV-1a,
+  64 bits, over the coordinates as 32-bit floats and then the corners of the triangles).
+- `shape` is `box`, `cylinder`, `cone`, `pyramid`, `sphere`, `wedge`, `hexagonal_prism`,
+  `tetrahedron`, `torus` or `tube`. `size` is in millimeters, before the object's own transform.
+- `wall` is only for tubes, and `sides` only for round shapes.
+- Files without primitives don't have this part.
+
 ## Bambu Studio projects
 
 A Bambu project is a valid 3MF file, plus settings and private attributes. The facts here come from
@@ -163,6 +179,8 @@ What happens to painting when the shape changes:
 | Move vertices, smooth, flatten | Unchanged, since the triangles are the same |
 | Extract, delete, stitch, fill holes | Triangles that remain keep theirs. New ones have none |
 | Subdivide, resolve intersections | As for booleans |
+| Extrude | Moved triangles keep theirs. New sides have none |
+| Bake | Replaced by the result |
 | Boolean, split | Triangles that weren't cut keep theirs. Pieces of a cut triangle get the state that covers most of the piece. New surfaces inside a cut have none |
 | Simplify, remesh, hollow, wrap | Copied from the nearest point on the old surface |
 
@@ -196,12 +214,13 @@ tested only on the developer's computer.
 |---|---|---|---|---|---|
 | STL | `.stl` | 1.0, M1 | 1.0, M2 | Own | Binary and text. No unit or color; joins identical corners |
 | Wavefront OBJ | `.obj`, `.mtl` | 1.0, M1 | 1.0, M2 | tinyobjloader | Polygons, material and vertex colors. No unit. `o` lines give objects; groups that touch are one part |
-| COLLADA | `.dae` | 1.0, M3 | No | Assimp | Reads the unit and which way is up |
+| COLLADA | `.dae` | 1.0, M3 | No | Assimp | Reads the unit and which way is up. Files from Cryengine Converter, with textures and normal maps: M7, see [`game-assets.md`](game-assets.md) |
 | PLY | `.ply` | 1.0, M3 | 1.0, M3 | Assimp | Common for scans; vertex colors |
 | glTF 2.0 | `.gltf`, `.glb` | 1.0, M3 | 1.0, M3 | Assimp | Meters, Y-up |
 | OFF | `.off` | 1.0, M3 | No | Assimp | |
 | 3D Studio | `.3ds` | 1.0, M3 | No | Assimp | |
 | FBX | `.fbx` | 1.0, M3 | No | Assimp | Geometry only |
+| Star Citizen archive | `.p4k` | 1.0, M7 | No | Own | Browsed, not opened as a model. Holds CryEngine models |
 | STEP | `.step`, `.stp` | 1.0, M6 | No | Open CASCADE | Exact surfaces become triangles, with a chosen precision |
 | SVG | `.svg` | 1.0, M4 | No | Qt SVG or own | Shapes are given a height; belongs to ME5 |
 | AMF | `.amf` | Later | No | Own | Replaced by 3MF, but still found |

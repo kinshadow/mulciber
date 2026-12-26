@@ -10,6 +10,12 @@ Pane {
 
     required property DocumentModel document
 
+    // True while a number is being typed, so that keys belong to it.
+    readonly property bool hasKeyboard: primitivePanel.hasKeyboard
+
+    // The user is done with the keyboard here.
+    signal escaped
+
     // The user chose a fault to look at.
     signal faultChosen(int row)
 
@@ -126,6 +132,17 @@ Pane {
                     }
                 }
             }
+        }
+
+        PrimitivePanel {
+            id: primitivePanel
+
+            objectName: "primitivePanel"
+            Layout.fillWidth: true
+            Layout.margins: 8
+            visible: panel.document.primitiveShape >= 0
+            document: panel.document
+            onEscaped: panel.escaped()
         }
 
         Label {

@@ -1,8 +1,6 @@
 #include "controls.h"
 
 #include <QGuiApplication>
-#include <QInputDevice>
-#include <QWheelEvent>
 #include <algorithm>
 #include <string>
 
@@ -106,7 +104,21 @@ QStringList Controls::viewActions() {
                                     action::kPlacePivot,
                                     action::kCut,
                                     action::kCopy,
-                                    action::kPaste}) {
+                                    action::kPaste,
+                                    action::kMerge,
+                                    action::kSubtract,
+                                    action::kIntersect,
+                                    action::kSplit,
+                                    action::kInsertBox,
+                                    action::kInsertCylinder,
+                                    action::kInsertCone,
+                                    action::kInsertPyramid,
+                                    action::kInsertSphere,
+                                    action::kInsertWedge,
+                                    action::kInsertPrism,
+                                    action::kInsertTetrahedron,
+                                    action::kInsertTorus,
+                                    action::kInsertTube}) {
     result.append(QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size())));
   }
   return result;
@@ -149,17 +161,22 @@ std::optional<std::string_view> Controls::ActionForDrag(Qt::MouseButton button,
   return Map().ActionFor(WithHeldKeys(held, ButtonName(button) + "+Drag"));
 }
 
-std::optional<std::string_view> Controls::ActionForWheel(const QWheelEvent& event) {
-  return Map().ActionFor(
-      WithHeldKeys(event.modifiers(), IsTrackpad(event) ? "TwoFingers" : "Wheel"));
+std::optional<std::string_view> Controls::ActionForScrolling(ScrollKind kind,
+                                                             Qt::KeyboardModifiers held) {
+  switch (kind) {
+    case ScrollKind::kPinch:
+      // Some systems pretend that this key is held.
+      return ActionForPinch(held & ~Qt::KeyboardModifiers(Qt::ControlModifier));
+    case ScrollKind::kTwoFingers:
+      return Map().ActionFor(WithHeldKeys(held, "TwoFingers"));
+    case ScrollKind::kWheel:
+      break;
+  }
+  return Map().ActionFor(WithHeldKeys(held, "Wheel"));
 }
 
 std::optional<std::string_view> Controls::ActionForPinch(Qt::KeyboardModifiers held) {
   return Map().ActionFor(WithHeldKeys(held, "Pinch"));
-}
-
-bool Controls::IsTrackpad(const QWheelEvent& event) {
-  return event.device() != nullptr && event.device()->type() == QInputDevice::DeviceType::TouchPad;
 }
 
 }  // namespace mulciber

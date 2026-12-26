@@ -159,7 +159,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -247,6 +247,13 @@ ApplicationWindow {
         visible: UserSettings.problem !== ""
     }
 
+    SolidTool {
+        id: solidTool
+
+        objectName: "solidTool"
+        document: documentModel
+    }
+
     ViewportBenchmark {
         id: benchmark
     }
@@ -290,13 +297,6 @@ ApplicationWindow {
         shortcut: "Ctrl+Shift+S"
         enabled: saveAction.enabled
         onTriggered: window.saveAs()
-    }
-
-    Action {
-        id: addBoxAction
-
-        text: qsTr("&Box")
-        onTriggered: documentModel.addBox()
     }
 
     Action {
@@ -460,10 +460,96 @@ ApplicationWindow {
     component ViewItem: MenuItem {
         required property string actionId
         required property Viewport view
-        property bool needsSelection: false
+        // How many objects must be selected.
+        property int selectionNeeded: 0
 
-        enabled: view.visible && (!needsSelection || view.document.selectedCount > 0)
+        enabled: view.visible && view.document.selectedCount >= selectionNeeded
         onTriggered: view.trigger(actionId)
+    }
+
+    component CombineMenu: Menu {
+        title: qsTr("&Combine")
+
+        ViewItem {
+            text: qsTr("&Merge")
+            actionId: "edit.merge"
+            view: viewport
+            selectionNeeded: 2
+        }
+        ViewItem {
+            text: qsTr("&Subtract")
+            actionId: "edit.subtract"
+            view: viewport
+            selectionNeeded: 2
+        }
+        ViewItem {
+            text: qsTr("&Intersect")
+            actionId: "edit.intersect"
+            view: viewport
+            selectionNeeded: 2
+        }
+        MenuSeparator {}
+        ViewItem {
+            text: qsTr("S&plit…")
+            actionId: "edit.split"
+            view: viewport
+            selectionNeeded: 1
+        }
+    }
+
+    component InsertMenu: Menu {
+        title: qsTr("&Insert")
+
+        ViewItem {
+            text: qsTr("&Box")
+            actionId: "insert.box"
+            view: viewport
+        }
+        ViewItem {
+            text: qsTr("&Cylinder")
+            actionId: "insert.cylinder"
+            view: viewport
+        }
+        ViewItem {
+            text: qsTr("C&one")
+            actionId: "insert.cone"
+            view: viewport
+        }
+        ViewItem {
+            text: qsTr("&Pyramid")
+            actionId: "insert.pyramid"
+            view: viewport
+        }
+        ViewItem {
+            text: qsTr("&Sphere")
+            actionId: "insert.sphere"
+            view: viewport
+        }
+        ViewItem {
+            text: qsTr("&Wedge")
+            actionId: "insert.wedge"
+            view: viewport
+        }
+        ViewItem {
+            text: qsTr("&Hexagonal Prism")
+            actionId: "insert.hexagonal_prism"
+            view: viewport
+        }
+        ViewItem {
+            text: qsTr("T&etrahedron")
+            actionId: "insert.tetrahedron"
+            view: viewport
+        }
+        ViewItem {
+            text: qsTr("&Torus")
+            actionId: "insert.torus"
+            view: viewport
+        }
+        ViewItem {
+            text: qsTr("T&ube")
+            actionId: "insert.tube"
+            view: viewport
+        }
     }
 
     menuBar: MenuBar {
@@ -503,13 +589,13 @@ ApplicationWindow {
                 text: qsTr("Cu&t")
                 actionId: "edit.cut"
                 view: viewport
-                needsSelection: true
+                selectionNeeded: 1
             }
             ViewItem {
                 text: qsTr("&Copy")
                 actionId: "edit.copy"
                 view: viewport
-                needsSelection: true
+                selectionNeeded: 1
             }
             ViewItem {
                 text: qsTr("&Paste")
@@ -521,13 +607,13 @@ ApplicationWindow {
                 text: qsTr("&Duplicate")
                 actionId: "edit.duplicate"
                 view: viewport
-                needsSelection: true
+                selectionNeeded: 1
             }
             ViewItem {
                 text: qsTr("D&elete")
                 actionId: "edit.delete"
                 view: viewport
-                needsSelection: true
+                selectionNeeded: 1
             }
             MenuSeparator {}
             ViewItem {
@@ -546,13 +632,8 @@ ApplicationWindow {
             }
         }
 
-        Menu {
-            title: qsTr("&Insert")
-
-            MenuItem {
-                action: addBoxAction
-            }
-        }
+        InsertMenu {}
+        CombineMenu {}
 
         Menu {
             title: qsTr("&Object")
@@ -571,7 +652,7 @@ ApplicationWindow {
                 text: qsTr("&Settle on the Plate")
                 actionId: "arrange.settle"
                 view: viewport
-                needsSelection: true
+                selectionNeeded: 1
             }
             ViewItem {
                 text: qsTr("&Lay Face on the Plate")
@@ -591,19 +672,19 @@ ApplicationWindow {
                 text: qsTr("Mirror Left to Right (&X)")
                 actionId: "arrange.mirror_x"
                 view: viewport
-                needsSelection: true
+                selectionNeeded: 1
             }
             ViewItem {
                 text: qsTr("Mirror Front to Back (&Y)")
                 actionId: "arrange.mirror_y"
                 view: viewport
-                needsSelection: true
+                selectionNeeded: 1
             }
             ViewItem {
                 text: qsTr("Mirror Top to Bottom (&Z)")
                 actionId: "arrange.mirror_z"
                 view: viewport
-                needsSelection: true
+                selectionNeeded: 1
             }
         }
 
@@ -698,8 +779,30 @@ ApplicationWindow {
                 action: saveAction
             }
             ToolButton {
-                objectName: "addBoxButton"
-                action: addBoxAction
+                objectName: "insertButton"
+                text: qsTr("Insert")
+                enabled: window.viewportAvailable
+                down: pressed || insertMenu.visible
+                onClicked: insertMenu.popup(this, 0, height)
+
+                InsertMenu {
+                    id: insertMenu
+
+                    objectName: "insertMenu"
+                }
+            }
+            ToolButton {
+                objectName: "combineButton"
+                text: qsTr("Combine")
+                enabled: window.viewportAvailable && documentModel.selectedCount > 0
+                down: pressed || combineMenu.visible
+                onClicked: combineMenu.popup(this, 0, height)
+
+                CombineMenu {
+                    id: combineMenu
+
+                    objectName: "combineMenu"
+                }
             }
             ToolSeparator {}
             ToolButton {
@@ -826,8 +929,10 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         visible: window.viewportAvailable
         document: documentModel
+        solidTool: solidTool
         showFaults: UserSettings.showFaults
         selectionColor: systemPalette.highlight
+        cutterColor: "#c000c0"
         edgeColor: Qt.alpha(systemPalette.windowText, 0.6)
         holeColor: "#e00000"
         crowdedEdgeColor: "#c000c0"
@@ -861,13 +966,25 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0
         view: viewport
+    }
+
+    SolidToolBar {
+        id: solidToolBar
+
+        objectName: "solidToolBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && solidTool.mode >= 0
+        tool: solidTool
+        onEscaped: viewport.forceActiveFocus()
     }
 
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -888,6 +1005,7 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         width: 260
         document: documentModel
+        onEscaped: viewport.forceActiveFocus()
         onFaultChosen: row => viewport.zoomToFault(faults, row)
     }
 

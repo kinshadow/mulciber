@@ -17,6 +17,7 @@ add_executable(
   core/boolean_test.cc
   core/camera_test.cc
   core/colored_surface_test.cc
+  core/combine_test.cc
   core/document_test.cc
   core/handles_test.cc
   core/input_map_test.cc
@@ -26,6 +27,8 @@ add_executable(
   core/mesh_edges_test.cc
   core/mesh_test.cc
   core/package_test.cc
+  core/scrolling_test.cc
+  core/primitives_test.cc
   core/profile_test.cc
   core/project_reader_test.cc
   core/project_writer_test.cc)

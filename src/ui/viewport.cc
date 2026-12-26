@@ -18,6 +18,7 @@
 
 #include "controls.h"
 #include "core/view/pick.h"
+#include "scroll_input.h"
 #include "user_settings.h"
 
 namespace mulciber {
@@ -67,6 +68,11 @@ constexpr std::array kNudges = {
     NudgeAction{action::kNudgeFront, action::kNudgeFrontSmall, 0, -1, 0},
     NudgeAction{action::kNudgeUp, action::kNudgeUpSmall, 0, 0, 1},
     NudgeAction{action::kNudgeDown, action::kNudgeDownSmall, 0, 0, -1}};
+
+constexpr std::array kPansInstead = {std::pair(action::kNudgeLeft, action::kPanLeft),
+                                     std::pair(action::kNudgeRight, action::kPanRight),
+                                     std::pair(action::kNudgeBack, action::kPanUp),
+                                     std::pair(action::kNudgeFront, action::kPanDown)};
 
 const ControlSettings& ControlOptions() { return UserSettings::Instance().settings().controls; }
 
@@ -131,6 +137,54 @@ void Viewport::setDocument(DocumentModel* document) {
   emit documentChanged();
 }
 
+void Viewport::setSolidTool(SolidTool* tool) {
+  if (tool == solid_tool_) {
+    return;
+  }
+  if (solid_tool_) {
+    disconnect(solid_tool_, nullptr, this, nullptr);
+  }
+  solid_tool_ = tool;
+  if (solid_tool_) {
+    connect(solid_tool_, &SolidTool::modeChanged, this, [this] {
+      CancelHandleDrag();
+      SetPicking(Picking::kNone);
+      hovered_.reset();
+      update();
+    });
+    connect(solid_tool_, &SolidTool::requestChanged, this, &QQuickItem::update);
+    connect(solid_tool_, &SolidTool::previewChanged, this, &QQuickItem::update);
+  }
+  update();
+  emit solidToolChanged();
+}
+
+bool Viewport::HasPlane() const {
+  return solid_tool_ && solid_tool_->mode() == static_cast<int>(SolidTool::Mode::kSplit);
+}
+
+void Viewport::AddCombining(ViewportFrame& frame) const {
+  if (const ScenePtr result = solid_tool_->preview()) {
+    frame.scene = result;
+  }
+  // The boxes show what goes in, since it may no longer be in the scene.
+  frame.selection.clear();
+  for (const Bounds& bounds : solid_tool_->BaseBounds()) {
+    frame.boxes.push_back({bounds, selection_color_});
+  }
+  for (const Bounds& bounds : solid_tool_->OtherBounds()) {
+    frame.boxes.push_back({bounds, cutter_color_});
+  }
+  if (HasPlane()) {
+    Outline plane{{}, cutter_color_};
+    const std::vector<Vec3d> corners = solid_tool_->PlaneOutline();
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+      plane.lines.push_back({corners[i], corners[(i + 1) % corners.size()]});
+    }
+    frame.outlines.push_back(std::move(plane));
+  }
+}
+
 void Viewport::LogWhenShown() {
   disconnect(shown_connection_);
   if (window() == nullptr) {
@@ -184,8 +238,17 @@ void Viewport::FitTo(const Bounds& bounds) {
 }
 
 void Viewport::trigger(const QString& action) {
-  const std::string id = action.toStdString();
+  std::string id = action.toStdString();
   anchor_position_.reset();
+  if (!document_ || document_->selection().empty() || IsCombining()) {
+    // There is nothing to move, so the same keys move the view.
+    for (const auto& [nudge, pan] : kPansInstead) {
+      if (id == nudge) {
+        id = pan;
+        break;
+      }
+    }
+  }
   if (id == action::kZoomToFit) {
     zoomToFit();
     return;
@@ -205,10 +268,25 @@ void Viewport::trigger(const QString& action) {
       SetPicking(Picking::kNone);
     } else if (handle_drag_) {
       CancelHandleDrag();
+    } else if (IsCombining()) {
+      solid_tool_->cancel();
     } else {
       document_->clearSelection();
     }
     return;
+  }
+  constexpr std::array kModes = {std::pair(action::kMerge, SolidTool::Mode::kMerge),
+                                 std::pair(action::kSubtract, SolidTool::Mode::kSubtract),
+                                 std::pair(action::kIntersect, SolidTool::Mode::kIntersect),
+                                 std::pair(action::kSplit, SolidTool::Mode::kSplit)};
+  for (const auto& [mode_action, mode] : kModes) {
+    if (id == mode_action) {
+      if (solid_tool_) {
+        CancelHandleDrag();
+        solid_tool_->Start(mode);
+      }
+      return;
+    }
   }
   for (const auto& [tool_action, tool] : kTools) {
     if (id == tool_action) {
@@ -253,13 +331,14 @@ void Viewport::trigger(const QString& action) {
   } else if (id == action::kOrbitDown) {
     Move(action::kOrbit, {0, turn}, orbit_anchor);
   } else if (id == action::kPanLeft) {
-    Move(action::kPan, {-step, 0}, anchor);
-  } else if (id == action::kPanRight) {
+    // The view goes there, so the model goes the other way.
     Move(action::kPan, {step, 0}, anchor);
+  } else if (id == action::kPanRight) {
+    Move(action::kPan, {-step, 0}, anchor);
   } else if (id == action::kPanUp) {
-    Move(action::kPan, {0, -step}, anchor);
-  } else if (id == action::kPanDown) {
     Move(action::kPan, {0, step}, anchor);
+  } else if (id == action::kPanDown) {
+    Move(action::kPan, {0, -step}, anchor);
   }
 }
 
@@ -337,7 +416,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   } else if (press.handle) {
     FinishHandleDrag();
     SetHovered(HandleUnder(event->position()));
-  } else if (press.drag_action == action::kSelectBox && document_) {
+  } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -393,6 +472,22 @@ void Viewport::UpdateHandleFrame() {
 }
 
 std::vector<HandleLine> Viewport::Handles() const {
+  if (HasPlane()) {
+    // An arrow to move it, and two rings to turn it.
+    const Matrix4 frame = solid_tool_->plane_frame();
+    const double length = HandleLength(camera_, frame.TransformPoint({}), Size());
+    std::vector<HandleLine> lines = MakeHandles(ArrangeTool::kMove, camera_, frame, length);
+    std::erase_if(lines, [](const HandleLine& line) { return line.handle != Handle::kZ; });
+    for (const HandleLine& line : MakeHandles(ArrangeTool::kRotate, camera_, frame, length)) {
+      if (line.handle != Handle::kZ) {
+        lines.push_back(line);
+      }
+    }
+    return lines;
+  }
+  if (IsCombining()) {
+    return {};
+  }
   if (!handle_frame_ || picking_ != Picking::kNone) {
     return {};
   }
@@ -446,6 +541,14 @@ void Viewport::setArrangeTool(int tool) {
 }
 
 void Viewport::StartHandleDrag(Handle handle, const QPointF& position) {
+  if (HasPlane()) {
+    drag_plane_ = solid_tool_->plane_frame();
+    handle_drag_.emplace(handle == Handle::kZ ? ArrangeTool::kMove : ArrangeTool::kRotate, handle,
+                         drag_plane_, HandleLength(camera_, drag_plane_.TransformPoint({}), Size()),
+                         RayAt(position));
+    hovered_ = handle;
+    return;
+  }
   if (document_ && handle_frame_) {
     const Matrix4 frame = *handle_frame_;
     drag_frames_ = ToolFrames();
@@ -468,6 +571,10 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
   }
   HandleDrag moved = *handle_drag_;
   moved.MoveTo(RayAt(position), snapping);
+  if (HasPlane()) {
+    MovePlane(moved);
+    return;
+  }
   std::optional<Scene> scene =
       TransformedIn(*document_->scene(), drag_frames_, moved.Change(proportional_));
   if (!scene) {
@@ -503,8 +610,20 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
   update();
 }
 
+void Viewport::MovePlane(const HandleDrag& moved) {
+  if (handle_drag_ && moved.Change(false) != handle_drag_->Change(false)) {
+    handle_drag_ = moved;
+    solid_tool_->SetPlaneFrame(drag_plane_ * moved.Change(false));
+  }
+}
+
 void Viewport::FinishHandleDrag() {
   if (!handle_drag_) {
+    return;
+  }
+  if (HasPlane()) {
+    handle_drag_.reset();
+    update();
     return;
   }
   const Matrix4 change = handle_drag_->Change(proportional_);
@@ -519,6 +638,9 @@ void Viewport::FinishHandleDrag() {
 void Viewport::CancelHandleDrag() {
   if (handle_drag_) {
     handle_drag_.reset();
+    if (HasPlane()) {
+      solid_tool_->SetPlaneFrame(drag_plane_);
+    }
     preview_.reset();
     SetDragText({});
     update();
@@ -555,8 +677,15 @@ bool Viewport::Arrange(std::string_view action) {
   const auto found =
       std::ranges::find(simple, action, &std::pair<std::string_view, std::function<void()>>::first);
   constexpr std::array kMirrors = {action::kMirrorX, action::kMirrorY, action::kMirrorZ};
+  // In the order of PrimitiveShape.
+  constexpr std::array<std::string_view, kPrimitiveShapeCount> kInserts = {
+      action::kInsertBox,     action::kInsertCylinder,    action::kInsertCone,
+      action::kInsertPyramid, action::kInsertSphere,      action::kInsertWedge,
+      action::kInsertPrism,   action::kInsertTetrahedron, action::kInsertTorus,
+      action::kInsertTube};
+  const auto insert = std::ranges::find(kInserts, action);
   const auto mirror = std::ranges::find(kMirrors, action);
-  if (!is_nudge && mirror == kMirrors.end() && found == simple.end()) {
+  if (!is_nudge && mirror == kMirrors.end() && insert == kInserts.end() && found == simple.end()) {
     return false;
   }
   if (!document_) {
@@ -566,6 +695,9 @@ bool Viewport::Arrange(std::string_view action) {
     Nudge(nudge->right, nudge->back, nudge->up, action == nudge->small_action);
   } else if (mirror != kMirrors.end()) {
     document_->mirrorSelection(static_cast<int>(mirror - kMirrors.begin()));
+  } else if (insert != kInserts.end()) {
+    document_->AddPrimitive(static_cast<PrimitiveShape>(insert - kInserts.begin()),
+                            MiddleOnPlate());
   } else {
     found->second();
   }
@@ -623,6 +755,9 @@ void Viewport::Click(const Press& press) {
     PickAt(press.start);
     return;
   }
+  if (IsCombining()) {
+    return;  // A stray click shouldn't end that.
+  }
   const std::optional<PickHit> hit = Pick(*document_->scene(), RayAt(press.start));
   if (*action == action::kSelect) {
     document_->SetSelection(hit ? Selection{hit->instance} : Selection{});
@@ -639,7 +774,8 @@ void Viewport::SetSelectionBox(const QRectF& box) {
 }
 
 void Viewport::wheelEvent(QWheelEvent* event) {
-  const auto action = Controls::ActionForWheel(*event);
+  const ScrollKind kind = ScrollInput::Instance().KindOf(*event);
+  const auto action = Controls::ActionForScrolling(kind, event->modifiers());
   if (press_ || !action) {
     event->ignore();
     return;
@@ -650,9 +786,13 @@ void Viewport::wheelEvent(QWheelEvent* event) {
     const double factor = std::pow(kZoomStep, std::clamp(notches, -10.0, 10.0));
     Zoom(Reversed(ControlOptions().reverse_zoom, factor), AnchorAt(event->position()));
   } else {
-    MoveByPointer(*action,
-                  Controls::IsTrackpad(*event) ? event->pixelDelta() : event->angleDelta() / 8,
-                  AnchorFor(*action, event->position()));
+    // Not every system says how far the fingers moved.
+    constexpr double kPointsPerStep = 100 / 120.0;
+    const QPointF distance = kind == ScrollKind::kWheel ? QPointF(event->angleDelta()) / 8
+                             : event->pixelDelta().isNull()
+                                 ? QPointF(event->angleDelta()) * kPointsPerStep
+                                 : QPointF(event->pixelDelta());
+    MoveByPointer(*action, distance, AnchorFor(*action, event->position()));
   }
 }
 
@@ -671,6 +811,12 @@ Vec3d Viewport::PointAt(const QPointF& position) const {
     }
   }
   return camera_.AtTargetDepth(ray);
+}
+
+Vec3d Viewport::MiddleOnPlate() const {
+  const Ray ray = camera_.RayThrough(0.5, 0.5, AspectRatio());
+  const double distance = ray.direction.z != 0 ? -ray.origin.z / ray.direction.z : -1;
+  return distance > 0 ? ray.origin + ray.direction * distance : camera_.target;
 }
 
 Vec3d Viewport::AnchorAt(const QPointF& position) {
@@ -768,6 +914,9 @@ ViewportFrame Viewport::frame() const {
   }
   if (window() != nullptr) {
     result.pixels_per_point = static_cast<float>(window()->effectiveDevicePixelRatio());
+  }
+  if (IsCombining()) {
+    AddCombining(result);
   }
   return result;
 }

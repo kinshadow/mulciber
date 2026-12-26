@@ -4,7 +4,9 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <ranges>
 #include <utility>
+#include <vector>
 
 namespace mulciber {
 namespace {
@@ -321,6 +323,81 @@ Added WithCopies(const Scene& target, const Scene& source, const Selection& sele
     instance.transform = Matrix4::Translation({tries * step, 0, 0}) * instance.transform;
   });
   return result;
+}
+
+Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target) {
+  const Vec3d plate_size{scene.plate_width_mm, scene.plate_depth_mm, 0};
+  std::size_t plate = 0;
+  const auto distance_to = [&](std::size_t index) {
+    const Vec3d middle = scene.PlateOrigin(index) + plate_size * 0.5;
+    return std::hypot(middle.x - target.x, middle.y - target.y);
+  };
+  for (std::size_t i = 1; i < scene.plates.size(); ++i) {
+    if (distance_to(i) < distance_to(plate)) {
+      plate = i;
+    }
+  }
+
+  // Everything from here on is about the middle of the new thing, from the corner of the plate.
+  // Each box is where that can't be.
+  constexpr double kGapMm = 5;
+  const Vec3d half = bounds.size() * 0.5;
+  const Vec3d margin{half.x + kGapMm, half.y + kGapMm, 0};
+  const Vec3d origin = scene.PlateOrigin(plate);
+  std::vector<Bounds> taken;
+  for (const Object& object : scene.objects) {
+    for (const Instance& instance : object.instances) {
+      if (instance.plate == plate) {
+        const Bounds box = scene.WorldBounds(object, instance);
+        taken.push_back({box.minimum - origin - margin, box.maximum - origin + margin});
+      }
+    }
+  }
+  // In the middle if it is larger than the plate.
+  const auto within = [](double value, double space, double length) {
+    return space >= length ? length / 2 : std::clamp(value, space / 2, length - space / 2);
+  };
+  const Vec3d wanted{within(target.x - origin.x, bounds.size().x, plate_size.x),
+                     within(target.y - origin.y, bounds.size().y, plate_size.y), 0};
+
+  // The nearest place is the wanted one, or touches the side of a box in one or both directions.
+  // Boxes far away hardly matter, and looking at all of them could take long.
+  constexpr std::size_t kMostSides = 50;
+  const auto distance = [&wanted](const Vec3d& place) {
+    return std::hypot(place.x - wanted.x, place.y - wanted.y);
+  };
+  std::ranges::stable_sort(taken, {}, [&](const Bounds& box) { return distance(box.center()); });
+  std::vector<double> columns = {wanted.x};
+  std::vector<double> rows = {wanted.y};
+  for (const Bounds& box : taken | std::views::take(kMostSides)) {
+    columns.insert(columns.end(), {box.maximum.x, box.minimum.x});
+    rows.insert(rows.end(), {box.minimum.y, box.maximum.y});
+  }
+  const auto is_free = [&](const Vec3d& place) {
+    return within(place.x, bounds.size().x, plate_size.x) == place.x &&
+           within(place.y, bounds.size().y, plate_size.y) == place.y &&
+           std::ranges::none_of(taken, [&place](const Bounds& box) {
+             return place.x > box.minimum.x && place.x < box.maximum.x && place.y > box.minimum.y &&
+                    place.y < box.maximum.y;
+           });
+  };
+  std::optional<Vec3d> best;
+  for (const double y : rows) {
+    for (const double x : columns) {
+      const Vec3d place{x, y, 0};
+      if ((!best || distance(place) < distance(*best)) && is_free(place)) {
+        best = place;
+      }
+    }
+  }
+  if (!best) {
+    best = wanted;
+    for (const Bounds& box : taken) {
+      best->x = std::max(best->x, box.maximum.x);
+    }
+  }
+  const Vec3d middle = bounds.center();
+  return {plate, Matrix4::Translation(*best - Vec3d{middle.x, middle.y, bounds.minimum.z})};
 }
 
 }  // namespace mulciber

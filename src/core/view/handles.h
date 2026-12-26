@@ -42,6 +42,7 @@ struct ViewSize {
                                                   const Matrix4& frame, double length);
 
 // The nearest handle within a few points of a place in the view, which is in points too.
+// Of those that lie on each other, the first in `lines`.
 [[nodiscard]] std::optional<Handle> HandleAt(std::span<const HandleLine> lines,
                                              const Camera& camera, const ViewSize& size, double x,
                                              double y);
