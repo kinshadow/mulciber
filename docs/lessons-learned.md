@@ -371,6 +371,8 @@ Assimp 6.0.6.
 - With Visual C++, an app that sets `/utf-8` with `add_compile_options()` can't build Assimp: it looks only
   in `CMAKE_CXX_FLAGS`, and otherwise adds `/source-charset:utf-8`, which is an error together (D8016).
   Set it in `CMAKE_CXX_FLAGS`.
+- With Xcode 16, the zlib in Assimp doesn't compile: `_stdio.h` reports an error at `fdopen`, which
+  zlib defines as `NULL` for the Mac OS of the 1990s. Compile it with `-Dfdopen=fdopen`.
 - **Code:** `plugins/assimp/`, `tests/plugins/formats_test.cc`
 
 ### Archives from .NET programs
