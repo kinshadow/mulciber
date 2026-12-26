@@ -11,7 +11,6 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <algorithm>
-#include <chrono>
 #include <utility>
 
 namespace mulciber {
@@ -22,7 +21,6 @@ Q_LOGGING_CATEGORY(lcUpdate, "mulciber.update")
 constexpr qint64 kMaxManifestBytes = 1 << 20;
 constexpr qint64 kMaxSignatureBytes = 1024;
 constexpr qint64 kMaxReleaseListBytes = 8 << 20;
-constexpr std::chrono::seconds kTimeout{30};  // Without any progress.
 
 constexpr const char* kManifestName = "update.json";
 constexpr const char* kSignatureName = "update.json.sig";
@@ -33,7 +31,7 @@ QUrl Inside(const QUrl& folder, const QString& name) {
   return result;
 }
 
-QNetworkRequest RequestFor(const QUrl& url) {
+QNetworkRequest RequestFor(const QUrl& url, std::chrono::milliseconds timeout) {
   QNetworkRequest request(url);
   // Without the version or the system, because nothing about the user is sent.
   request.setHeader(QNetworkRequest::UserAgentHeader, "Mulciber");
@@ -44,7 +42,7 @@ QNetworkRequest RequestFor(const QUrl& url) {
                        QNetworkRequest::NoLessSafeRedirectPolicy);
   request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
   request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
-  request.setTransferTimeout(kTimeout);
+  request.setTransferTimeout(timeout);
   return request;
 }
 
@@ -77,7 +75,8 @@ UpdateSource UpdateSource::Standard(const Version& current, const QString& folde
           .keys = {},
           .current = current,
           .system = {},
-          .folder = folder};
+          .folder = folder,
+          .timeout = std::chrono::seconds(30)};
 }
 
 UpdateFetcher::UpdateFetcher(UpdateSource source, QObject* parent)
@@ -102,7 +101,7 @@ void UpdateFetcher::Check(bool with_previews) {
 }
 
 void UpdateFetcher::Get(const QUrl& url, qint64 max_bytes, Finished finished) {
-  QNetworkReply* reply = network_.get(RequestFor(url));
+  QNetworkReply* reply = network_.get(RequestFor(url, source_.timeout));
   reply_ = reply;
   connect(reply, &QNetworkReply::downloadProgress, reply, [reply, max_bytes](qint64 received) {
     if (received > max_bytes) {
@@ -208,7 +207,8 @@ void UpdateFetcher::Download() {
   }
   const QUrl folder =
       Inside(source_.downloads, "v" + QString::fromStdString(ToText(found_->version)));
-  reply_ = network_.get(RequestFor(Inside(folder, QString::fromStdString(package->name))));
+  reply_ = network_.get(
+      RequestFor(Inside(folder, QString::fromStdString(package->name)), source_.timeout));
   connect(reply_, &QNetworkReply::readyRead, this, &UpdateFetcher::ReadPart);
   connect(reply_, &QNetworkReply::finished, this, &UpdateFetcher::FinishDownload);
   SetState(State::kDownloading);

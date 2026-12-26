@@ -9,6 +9,7 @@
 #include <QUrl>
 #include <QtQuickTest>
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -96,7 +97,8 @@ class TestReleases : public QObject {
                                         .keys = {public_key},
                                         .current = {0, 1, 0},
                                         .system = "windows-x64",
-                                        .folder = folder_.filePath("updates")},
+                                        .folder = folder_.filePath("updates"),
+                                        .timeout = std::chrono::seconds(30)},
                              .can_install = can_install,
                              .turned_off = false,
                              .last_check = LastCheck()});
@@ -110,7 +112,8 @@ class TestReleases : public QObject {
   Q_INVOKABLE void publish(const QByteArray& installer) {
     const auto sample = [](const char* name) {
       QFile file(QString(TEST_DATA_DIR) + "/update/" + name);
-      return TestServer::Answer{.body = file.open(QIODevice::ReadOnly) ? file.readAll() : ""};
+      return TestServer::Answer{.body =
+                                    file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray()};
     };
     server_.files["/releases"] = {
         .body = R"([{"tag_name": "v1.2.3", "assets": [{"name": "update.json.sig"}]}])"};

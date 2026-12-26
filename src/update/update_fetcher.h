@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QString>
 #include <QUrl>
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <string>
@@ -32,6 +33,8 @@ struct UpdateSource {
   Version current;
   std::string system;  // As in UpdatePackage.
   QString folder;      // For downloads. Each running app has a folder of its own in it.
+  // Gives up after this time without any progress.
+  std::chrono::milliseconds timeout = std::chrono::seconds(30);
 
   // Of the real releases on GitHub.
   static UpdateSource Standard(const Version& current, const QString& folder);

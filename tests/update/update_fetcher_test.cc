@@ -54,7 +54,8 @@ class UpdateFetcherTest : public testing::Test {
                                                             .keys = std::move(keys),
                                                             .current = current,
                                                             .system = "windows-x64",
-                                                            .folder = folder_.filePath("updates")});
+                                                            .folder = folder_.filePath("updates"),
+                                                            .timeout = std::chrono::seconds(2)});
     return *fetcher_;
   }
 
@@ -208,9 +209,17 @@ TEST_F(UpdateFetcherTest, CanBeCanceled) {
   EXPECT_EQ(fetcher_->state(), State::kIdle);
 }
 
+// Some systems refuse this at once. A Mac was seen to say nothing.
 TEST_F(UpdateFetcherTest, SaysThatThereIsNoConnection) {
   Make();
   server_.Stop();
+  EXPECT_EQ(CheckNow(), State::kFailed);
+  EXPECT_EQ(fetcher_->error(), Error::kNoConnection);
+}
+
+TEST_F(UpdateFetcherTest, GivesUpIfTheServerIsSilent) {
+  Make();
+  server_.files["/releases"] = {.is_silent = true};
   EXPECT_EQ(CheckNow(), State::kFailed);
   EXPECT_EQ(fetcher_->error(), Error::kNoConnection);
 }
