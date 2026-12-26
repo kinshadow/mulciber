@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -273,6 +273,7 @@ ApplicationWindow {
             "edit.settings": settingsAction,
             "edit.controls": customizeAction,
             "help.show_log": showLogAction,
+            "help.about": aboutAction,
             "view.show_cube": showCubeAction,
             "view.show_faults": showFaultsAction
         })
@@ -525,6 +526,12 @@ ApplicationWindow {
 
         objectName: "profileDialog"
         onFailed: message => window.showMessage(qsTr("Settings"), message)
+    }
+
+    AboutDialog {
+        id: aboutDialog
+
+        objectName: "aboutDialog"
     }
 
     ProfileProblemDialog {
@@ -782,6 +789,15 @@ ApplicationWindow {
         checked: UserSettings.showFaults
         enabled: !window.hasOpenDialog
         onTriggered: UserSettings.showFaults = checked
+    }
+
+    Action {
+        id: aboutAction
+
+        text: qsTr("&About Mulciber")
+        shortcut: window.firstShortcut("help.about")
+        enabled: !window.hasOpenDialog
+        onTriggered: aboutDialog.open()
     }
 
     Action {
@@ -1361,6 +1377,10 @@ ApplicationWindow {
             ActionItem {
                 action: showLogAction
                 actionId: "help.show_log"
+            }
+            ActionItem {
+                action: aboutAction
+                actionId: "help.about"
             }
         }
     }

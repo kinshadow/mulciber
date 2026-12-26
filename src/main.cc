@@ -1,6 +1,7 @@
 #include <QCommandLineParser>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -12,6 +13,7 @@
 #include <memory>
 #include <optional>
 
+#include "platform/running_mark.h"
 #include "plugins/plugin_list.h"
 #include "ui/app_log.h"
 #include "ui/document_model.h"
@@ -60,6 +62,8 @@ int main(int argc, char** argv) {
   QGuiApplication::setApplicationVersion(APP_VERSION);
   QGuiApplication::setOrganizationName("io.github.kinshadow");
   QGuiApplication::setDesktopFileName("io.github.kinshadow.mulciber");
+  QGuiApplication::setWindowIcon(QIcon(":/icon/mulciber.png"));
+  mulciber::MarkAsRunning();
 
   QCommandLineParser parser;
   parser.addHelpOption();

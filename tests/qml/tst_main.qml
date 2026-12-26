@@ -537,6 +537,22 @@ TestCase {
         verify(cube.visible);
     }
 
+    function test_shows_the_license_of_everything() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        window.windowActions["help.about"].trigger();
+        const dialog = findChild(window, "aboutDialog");
+        tryCompare(dialog, "opened", true);
+        compare(AboutInfo.licenses[0], "Mulciber");
+        for (const name of ["Qt", "LGPL-3.0", "Manifold", "JSON for Modern C++"])
+            verify(AboutInfo.licenses.includes(name), name);
+        for (const name of AboutInfo.licenses)
+            verify(AboutInfo.licenseText(name).length > 500, name);
+        const text = findChild(window, "licenseText");
+        verify(text.text.includes("Apache License"));
+        findChild(window, "licenseList").currentIndex = AboutInfo.licenses.indexOf("Expat");
+        verify(text.text.includes("Permission is hereby granted"));
+    }
+
     function test_saves_before_opening_the_slicer() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;

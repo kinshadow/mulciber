@@ -1,0 +1,29 @@
+// The icon, and what Windows shows as the name and version of the program. CMake fills in the version.
+#include <winver.h>
+
+1 ICON "@PROJECT_SOURCE_DIR@/packaging/icon/mulciber.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "io.github.kinshadow"
+      VALUE "FileDescription", "Mulciber"
+      VALUE "FileVersion", "@PROJECT_VERSION@"
+      VALUE "InternalName", "mulciber"
+      VALUE "OriginalFilename", "mulciber.exe"
+      VALUE "ProductName", "Mulciber"
+      VALUE "ProductVersion", "@PROJECT_VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

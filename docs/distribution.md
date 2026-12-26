@@ -6,7 +6,7 @@ Requirements: IN1–IN10 and UP1–UP12 in [`requirements.md`](requirements.md#i
 
 | Platform | Main package | Also | Due |
 |---|---|---|---|
-| Windows | Installer (`.exe`), made with Inno Setup through CPack | `.zip` to unpack and run | M2 |
+| Windows | Installer (`.exe`), made with Inno Setup | `.zip` to unpack and run | M2 |
 | macOS | `.dmg`: drag to Applications. One app for Intel and Apple silicon | | M8 |
 | Linux | AppImage: one file to download and run | `.tar.gz` | M8 |
 
@@ -17,9 +17,10 @@ the same build, and the workflow starts the app from each of them. A release wit
 The `.dmg` and the AppImage are what users of those systems expect in place of an installer. The
 workflow makes all of them from M0, so that packaging faults show early.
 
-**Why Inno Setup:** it can install without administrator rights, CPack supports it, and its license
-allows free use, commercial use included. It needs CMake 3.27 or later, for packaging only. WiX was
-the other candidate, but its ready-made releases require a fee from users with a certain revenue.
+**Why Inno Setup:** it can install without administrator rights, and its license allows free use. WiX was
+the other candidate, but its ready-made releases require a fee from users with a certain revenue. CPack
+could run Inno Setup, but `packaging/windows/mulciber.iss` is easier to read than the options for it, and
+takes its files from the unpacked `.zip`, so that both packages always have the same.
 
 ## The Windows installer
 
@@ -30,13 +31,17 @@ the other candidate, but its ready-made releases require a fee from users with a
 
 - It never takes over a file type by itself. It adds Mulciber to "Open with", and Windows asks the
   user about the default. Bambu Studio users usually want to keep 3MF as it is.
-- It includes the Visual C++ runtime, the included plugins, and license texts.
+- It includes the Visual C++ runtime as files beside the app, the included plugins, and license texts.
 - Installing over an older version updates it and keeps the choices.
-- If Mulciber is running, it asks to close it, and unsaved work can be saved.
+- If Mulciber is running, it asks the user to close it, and never does that itself, so that unsaved work
+  can be saved. Without questions, it stops with an error instead. A mutex that the app holds shows it.
 - Uninstalling removes everything it installed. It keeps the profile and installed plugins, unless
   the user ticks a box to remove them. It never deletes a profile that is somewhere else because of
   `MULCIBER_PROFILE`.
-- `/SILENT` and similar switches work, for scripts and for updates.
+- `/SILENT` and similar switches work, for scripts and for updates. To uninstall without questions and
+  also delete the settings: `unins000.exe /VERYSILENT /REMOVEDATA=1`.
+- `packaging/windows/check_installer.py` installs, updates and uninstalls it in the workflow, and compares
+  the files and the registry before and after.
 
 ## Updating from GitHub
 

@@ -43,7 +43,8 @@ target_link_libraries(
 
 # platform/: the only place for code that differs between operating systems. No Qt.
 add_core_library(mulciber_platform platform/process.cc platform/scroll_message.cc
-                 platform/shared_library.cc platform/slicer.cc)
+                 platform/running_mark.cc platform/shared_library.cc
+                 platform/slicer.cc)
 target_link_libraries(mulciber_platform PRIVATE ${CMAKE_DL_LIBS})
 
 # plugins/: finds plugins, and runs them in mulciber_worker.
@@ -94,9 +95,11 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/NumberField.qml ui/PrimitivePanel.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
+    ui/about_info.cc
+    ui/about_info.h
     ui/app_log.cc
     ui/app_log.h
     ui/controls.cc
@@ -154,7 +157,20 @@ set_source_files_properties(
   ${UI_SOURCES} PROPERTIES COMPILE_OPTIONS
                            "$<TARGET_PROPERTY:mulciber_geometry,COMPILE_OPTIONS>")
 
+qt_add_resources(mulciber_ui icon PREFIX /icon BASE ${PROJECT_SOURCE_DIR}/packaging/icon
+                 FILES ${PROJECT_SOURCE_DIR}/packaging/icon/mulciber.png)
+qt_add_resources(mulciber_ui licenses PREFIX /licenses BASE ${MULCIBER_LICENSE_DIR}
+                 FILES ${MULCIBER_LICENSE_FILES})
+
 qt_add_executable(mulciber_desktop main.cc)
+if(WIN32)
+  configure_file(${PROJECT_SOURCE_DIR}/packaging/windows/mulciber.rc.in mulciber.rc @ONLY)
+  target_sources(mulciber_desktop PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/mulciber.rc)
+elseif(APPLE)
+  set(app_icon ${PROJECT_SOURCE_DIR}/packaging/icon/mulciber.icns)
+  target_sources(mulciber_desktop PRIVATE ${app_icon})
+  set_source_files_properties(${app_icon} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+endif()
 target_link_libraries(mulciber_desktop PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickControls2)
 target_compile_definitions(mulciber_desktop PRIVATE APP_VERSION="${PROJECT_VERSION}")
 set_source_files_properties(

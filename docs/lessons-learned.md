@@ -27,6 +27,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A dialog looks complete, but its list has more below | [A list that hides what matters](#a-list-that-hides-what-matters) |
 | Two names of a file look the same but aren't equal, only on macOS | [Names with accents on macOS](#names-with-accents-on-macos) |
 | A model loses its colors if the name of its file has a space | [OBJ materials with a space in the name](#obj-materials-with-a-space-in-the-name) |
+| The app starts for developers, but not on other Windows computers | [The Visual C++ runtime](#the-visual-c-runtime) |
+| Testing a Windows installer costs a long build each time | [Trying an installer without Windows](#trying-an-installer-without-windows) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
 
 ## Input
@@ -276,6 +278,27 @@ opens a real file. That also finds missing plugins and helper programs.
 
 Only programs should be beside the app in `Contents/MacOS`, since signing is expected to reject other
 files there. So plugins with a manifest go in `Contents/Resources`. We haven't signed an app yet.
+
+### The Visual C++ runtime
+
+- **Seen:** the `.zip` starts on every computer of a developer and in the workflow, but wouldn't on a
+  Windows computer without Microsoft's runtime.
+- **Cause:** `windeployqt` only adds `vc_redist.x64.exe`, Microsoft's installer for the runtime. Nothing
+  starts it.
+- **Fix:** put the runtime's DLLs beside the app with CMake's `InstallRequiredSystemLibraries`, and give Qt's
+  deploy script `NO_COMPILER_RUNTIME`. The workflow checks that they are there, since it can't notice
+  from starting the app.
+- **Code:** `packaging/Packaging.cmake`
+
+### Trying an installer without Windows
+
+- **Seen:** each mistake in an installer script costs a build of ten minutes or more.
+- **Fix:** Inno Setup and its installers run in Wine. Make a tiny program with MinGW from the same `.rc` file,
+  package that, and run the same check script on it (`check_installer.py --wine`). This found that a
+  loop had registered only the first of three file types.
+- **Limits:** Wine 9 doesn't know the folder for programs of one user (`{autopf}`), so replace that for the
+  test. Start it with a clean environment (`env -i`) if it crashes at once.
+- **Code:** `packaging/windows/`
 
 ### The ending of plugin files
 

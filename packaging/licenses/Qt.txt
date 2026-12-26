@@ -1,0 +1,14 @@
+Qt 6
+
+Copyright (C) The Qt Company Ltd. and other contributors.
+
+Mulciber uses Qt under the GNU Lesser General Public License, version 3. Its text, and that of the GNU
+General Public License that it refers to, are in this list too.
+
+Qt is in shared libraries of its own in the folder of the app. You may replace them with your own build
+of the same version of Qt.
+
+Source code of Qt: https://download.qt.io/official_releases/qt/
+
+Qt contains parts by others, under their own licenses. They are listed for each version at
+https://doc.qt.io/qt-6/licenses-used-in-qt.html

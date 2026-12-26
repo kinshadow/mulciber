@@ -53,6 +53,13 @@ cmake --build --preset release
 cpack --preset release
 ```
 
+On Windows, unpack the `.zip` and make the installer from it with [Inno Setup](https://jrsoftware.org/isinfo.php)
+6.3 or later:
+
+```bash
+ISCC /DSource=C:\path\to\Mulciber-0.1.0-windows-x64 packaging\windows\mulciber.iss
+```
+
 See [`docs/requirements.md`](docs/requirements.md) for what must work on every platform.
 
 ## License

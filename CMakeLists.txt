@@ -26,6 +26,7 @@ endif()
 
 include(cmake/CompilerWarnings.cmake)
 include(cmake/Dependencies.cmake)
+include(cmake/Licenses.cmake)
 include(cmake/Tooling.cmake)
 
 add_subdirectory(src)

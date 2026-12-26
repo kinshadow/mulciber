@@ -22,7 +22,6 @@ unknown.
 
 - Opens 3MF files, Bambu projects, STL and OBJ, and shows plates, copies, colors and painting. Bambu
   projects, painted ones included, looked right to the user who compared them.
-- **On Windows,** "Open with" needs the installer (M2), so choose Mulciber by hand until then.
 - **Nobody has tried** opening from the Finder. The test set for BA1 to BA3 needs more real projects.
 - **Known gap in PE6:** copying a model to the graphics card holds up input once: 0.1 s for 5 million
   triangles, about 0.3 s with edges, and 0.4 s for 1.2 million painted ones. Prepare edges and
@@ -55,8 +54,11 @@ unknown.
 - **Done:** the view cube (VI11).
 - **Done:** exporting, importing and resetting all settings or groups of them, also by dropping a file,
   and noticing changes to the settings file (CF10, CF12, CF13, DO15 for profiles).
-- **Next:** the installer. Every Windows release has both the `.exe` installer and the portable `.zip`
-  (IN1, IN8).
+- **Done:** the Windows installer beside the portable `.zip`, both made and tried by the workflow (IN1 to
+  IN8, IN10), and an About window with every license (LI4).
+- **Before the first public preview:** try the installer on a computer without developer tools; Q2 (the
+  name) and Q6 (signing); the public repository for releases. The texts of the parts inside Qt are only
+  linked so far.
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.

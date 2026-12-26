@@ -88,16 +88,18 @@ jobs:
           trap 'mv "$QT_ROOT_DIR.hidden" "$QT_ROOT_DIR"' EXIT
           case "$RUNNER_OS" in
             Linux)
-              tar xzf build/release/mulciber*.tar.gz -C "$RUNNER_TEMP/package"
+              tar xzf build/release/Mulciber-*.tar.gz -C "$RUNNER_TEMP/package"
               xvfb-run -a "$RUNNER_TEMP"/package/*/bin/mulciber --self-check tests/data/box.stl
               ;;
             Windows)
-              archive="$PWD/$(ls build/release/mulciber*.zip)"
+              archive="$PWD/$(ls build/release/Mulciber-*.zip)"
               (cd "$RUNNER_TEMP/package" && cmake -E tar xf "$archive")
+              # Windows has these here, but not on every computer.
+              ls "$RUNNER_TEMP"/package/*/bin/{msvcp140,vcruntime140,vcruntime140_1}.dll
               "$RUNNER_TEMP"/package/*/bin/mulciber.exe --self-check tests/data/box.stl | cat
               ;;
             macOS)
-              hdiutil attach build/release/mulciber*.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
+              hdiutil attach build/release/Mulciber-*.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
               cp -R "$RUNNER_TEMP/dmg/mulciber.app" "$RUNNER_TEMP/package/"
               hdiutil detach "$RUNNER_TEMP/dmg"
               app="$RUNNER_TEMP/package/mulciber.app/Contents/MacOS/mulciber"
@@ -107,12 +109,30 @@ jobs:
               "$app" --self-check tests/data/box.stl
               ;;
           esac
+          # Every license text (LI4).
+          texts=$(find "$RUNNER_TEMP/package" -path '*/licenses/*.txt' | wc -l)
+          test "$texts" -eq "$(ls build/release/licenses/*.txt | wc -l)"
+
+      # From the unpacked .zip, so that both have the same files.
+      - name: Make the installer
+        if: runner.os == 'Windows'
+        env:
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp \
+            "/DSource=$(cygpath -w "$RUNNER_TEMP"/package/*)" "/DOutput=$(cygpath -w "$PWD/build/release")" \
+            packaging/windows/mulciber.iss
+
+      - name: Check installing, updating and uninstalling
+        if: runner.os == 'Windows'
+        run: python -u packaging/windows/check_installer.py build/release/Mulciber-*.exe "$RUNNER_TEMP"/package/*
 
       - uses: actions/upload-artifact@v7
         with:
           name: mulciber-${{ runner.os }}
           path: |
-            ./build/release/mulciber*.zip
-            ./build/release/mulciber*.dmg
-            ./build/release/mulciber*.tar.gz
+            ./build/release/Mulciber-*.exe
+            ./build/release/Mulciber-*.zip
+            ./build/release/Mulciber-*.dmg
+            ./build/release/Mulciber-*.tar.gz
           if-no-files-found: error

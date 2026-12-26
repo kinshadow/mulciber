@@ -59,6 +59,7 @@ constexpr std::array kTexts = {
     ActionText{action::kCustomizeControls, kEditing,
                QT_TRANSLATE_NOOP("Actions", "Customize controls")},
     ActionText{action::kShowLog, kEditing, QT_TRANSLATE_NOOP("Actions", "Show the log file")},
+    ActionText{action::kAbout, kEditing, QT_TRANSLATE_NOOP("Actions", "About Mulciber")},
     ActionText{action::kSelect, kSelection, QT_TRANSLATE_NOOP("Actions", "Select")},
     ActionText{action::kToggleSelected, kSelection,
                QT_TRANSLATE_NOOP("Actions", "Add to the selection or remove from it")},

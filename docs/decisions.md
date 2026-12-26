@@ -27,7 +27,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D21 | Every mouse, trackpad and keyboard input can be changed by the user | Owner | People come from different programs, and need different things | Presets only |
 | D22 | 3D mice, touchscreens and shadows wait until after 1.0 | Owner | Keeps 1.0 smaller | |
 | D23 | All user configuration in one XML profile, whose place can be set with `MULCIBER_PROFILE` | Owner | Portable between computers and systems | Qt's settings, which use the registry on Windows |
-| D24 | An installer on Windows, made with Inno Setup | Owner; tool proposed | Installs without administrator rights, supported by CPack, free to use | WiX (fee for some users); MSIX; NSIS |
+| D24 | An installer on Windows, made with Inno Setup | Owner; tool proposed | Installs without administrator rights, free to use. Run directly and not through CPack, with a script of our own | WiX (fee for some users); MSIX; NSIS |
 | D25 | The app updates itself from GitHub releases, if the user agrees. This replaces the rule of never using the network | Owner; asking first proposed | Users stay current without looking for new versions | Manual downloads only |
 | D26 | Updates have our own signature, made with a key kept off GitHub | Proposed | A stolen GitHub account can't push software to every user | Trusting HTTPS and GitHub alone |
 | D27 | Private source repository, with a separate public one for releases | Owner | The source stays private, and updates still work without a token | One public repository |
