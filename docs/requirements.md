@@ -373,7 +373,7 @@ Details are in [`plugins.md`](plugins.md).
 | PL6 | Must list plugins with name, version, author and license, and allow installing, disabling and removing them. | M3 | UI test |
 | PL7 | Must tell the user, before installing a plugin, that it can do anything the user can. | M3 | UI test |
 | PL8 | A plugin built for interface 1.x must work in every Mulciber that supports interface 1. | M8 | Workflow: run plugins built for older versions |
-| PL9 | Must come with documentation, a header, and a working example in C++ and in Python, all public although the app's source is private. | M8 | Workflow builds the examples |
+| PL9 | Must come with documentation, a header, and a working example in C++ and in Python. | M8 | Workflow builds the examples |
 
 ## Game assets and baking
 
@@ -441,7 +441,7 @@ Details are in [`distribution.md`](distribution.md).
 
 | ID | Requirement | Due | Checked by |
 |---|---|---|---|
-| UP1 | Must be able to check the public releases repository on GitHub for a newer version, download it and install it, from inside the app. | M3; M8 for macOS and Linux | Workflow with a test release |
+| UP1 | Must be able to check the releases on GitHub for a newer version, download it and install it, from inside the app. | M3; M8 for macOS and Linux | Workflow with a test release |
 | UP2 | Must ask on first start whether to check, contact nothing before that, and allow a manual check at any time. | M3 | Test that records all requests |
 | UP3 | Must never install without the user agreeing to that update. | M3 | Tests |
 | UP4 | Must check a signature made with our own key, and the size and checksum, before running anything it downloaded. | M3 | Tests with changed files, a wrong key, and a cut-off download |

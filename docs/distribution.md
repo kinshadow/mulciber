@@ -73,7 +73,7 @@ GitHub release v1.3.0
 └── update.json.sig   # our signature
 ```
 
-1. Get `update.json` and its signature from the latest release in `mulciber-releases`. This is a plain
+1. Get `update.json` and its signature from the latest release in `kinshadow/mulciber`. This is a plain
    download over HTTPS, and needs no GitHub account or token.
 2. Check the signature with the public key that is built into the app. Refuse it if it is wrong.
 3. Compare versions. Never offer an older or equal one.
@@ -97,39 +97,30 @@ macOS ask for.
 ### Limits
 
 - **The releases must be public,** because the app can't download from a private repository without a
-  token, and a token must never be in the app. See [Two repositories](#two-repositories).
+  token, and a token must never be in the app. See
+  [Making a release](#making-a-release).
 - **Turned off** when someone else does the updating: a build option for package managers, and a
   file beside the app for administrators. The settings window says so.
 - **Plugins** that the user installed aren't updated. The app says if an update no longer supports
   one.
 - Uses the system's proxy settings.
 
-### Two repositories
+### Making a release
 
-| Repository | Visible to | Holds |
-|---|---|---|
-| `kinshadow/mulciber` | Private | Source, specifications, workflow |
-| `kinshadow/mulciber-releases` (suggested name; create before the first preview, M2) | Everyone | Packages, `update.json` and its signature, release notes, license texts, how to get the source of the LGPL libraries, and from M8 the plugin header, examples and documentation |
+Source, issues and downloads are in one public repository, `kinshadow/mulciber` (D27). The installer, the
+portable `.zip` and `SHA256SUMS.txt` are separate downloads.
 
-To release: the private workflow builds the packages; they are downloaded, `update.json` is made and
-signed offline, and both are uploaded to a draft in the public repository. The draft is tried, then
-published. The workflow needs no access to the public repository, so there is no token to lose.
+1. Set the version in `CMakeLists.txt`, and write `packaging/releases/<version>.md`. Open every link in
+   `README.md`.
+2. Try both packages from the build of that pull request by hand, once on a computer without developer
+   tools. Then merge.
+3. Push the tag `v<version>`. The workflow builds again, and makes a draft release with the three files and
+   the notes, marked as a preview.
+4. From M3 on: make and sign `update.json` offline, and add it and its signature to the draft. The key is
+   never on GitHub (SC5).
+5. Install from the draft, compare the checksum, and publish it.
 
-`packaging/releases/` holds the front page of the public repository and the notes for each version. To
-release a preview, as long as there is no updater:
-
-1. Set the version in `CMakeLists.txt`, and write `packaging/releases/<version>.md`.
-2. Merge, and download `mulciber-Windows` from the build of the pull request. It has the installer, the
-   `.zip` and `SHA256SUMS.txt`.
-3. Try both packages by hand, once on a computer without developer tools.
-4. In the public repository, update `README.md` from `packaging/releases/README.md` if it changed. Open
-   every link in it.
-5. Make a draft release `v<version>` there, marked as a preview, with the three files and the notes.
-   Download the installer from the draft and compare its checksum. Then publish.
-6. Tag the merged commit `v<version>` in the private repository.
-
-The address of the public repository is built into the app. Moving it later would cut off installed
-versions, so its name must be settled before the first version with updates (M3).
+The address of the repository is built into the app. Moving it later would cut off installed versions.
 
 ### Code
 

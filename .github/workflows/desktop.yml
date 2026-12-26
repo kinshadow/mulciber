@@ -1,10 +1,12 @@
 # Builds, tests and packages the desktop app on every platform it supports.
 name: desktop
 
-# Pull requests only, because the repository is private and builds use paid minutes. Start it by hand
-# from the Actions tab to check any other branch.
+# Not for each push to main, because a merged change was already tested. A tag for a version also
+# makes a draft release. Start it by hand from the Actions tab to check any other branch.
 on:
   pull_request:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -131,13 +133,68 @@ jobs:
         if: runner.os == 'Windows'
         run: (cd build/release && sha256sum Mulciber-*.exe Mulciber-*.zip | tee SHA256SUMS.txt)
 
+      # Each file is a download of its own, not packed into a .zip again.
       - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
         with:
-          name: mulciber-${{ runner.os }}
-          path: |
-            ./build/release/Mulciber-*.exe
-            ./build/release/Mulciber-*.zip
-            ./build/release/SHA256SUMS.txt
-            ./build/release/Mulciber-*.dmg
-            ./build/release/Mulciber-*.tar.gz
+          path: build/release/Mulciber-*.exe
+          archive: false
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
+        with:
+          path: build/release/Mulciber-*.zip
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
+        with:
+          path: build/release/SHA256SUMS.txt
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS'
+        with:
+          path: build/release/Mulciber-*.dmg
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          path: build/release/Mulciber-*.tar.gz
+          archive: false
+          if-no-files-found: error
+
+  # For a tag such as v0.1.0. A person tries the draft, and then publishes it.
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+          # The portable package is itself a .zip, and must stay one.
+          skip-decompress: true
+
+      - name: Make a draft release with the Windows packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cd packages
+          # Fails if a package is missing or changed, or if the tag isn't the version of the app.
+          sha256sum --check --strict SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --prerelease --verify-tag \
+            --title "Mulciber $version" --notes-file "../packaging/releases/$version.md" \
+            "Mulciber-$version-windows-x64.exe" "Mulciber-$version-windows-x64.zip" SHA256SUMS.txt

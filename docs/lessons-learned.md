@@ -398,7 +398,7 @@ through a pipe. A crash, a hang or a memory leak then ends only that program.
 
 ### Builds that are paid for
 
-Builds on macOS and Windows cost minutes in a private repository.
+Builds on macOS and Windows cost minutes in a private repository, as this one was at first.
 
 - Build pull requests only, not `main` as well, and put `[skip ci]` in changes to documents alone.
 - `cancel-in-progress` stops the older build at each push. That saves money, but several small pushes

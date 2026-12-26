@@ -56,9 +56,9 @@ unknown.
   and noticing changes to the settings file (CF10, CF12, CF13, DO15 for profiles).
 - **Done:** the Windows installer beside the portable `.zip`, both made and tried by the workflow (IN1 to
   IN8, IN10), and an About window with every license (LI4).
-- **Before the first public preview:** make the public repository for releases, and follow the steps
-  in [`distribution.md`](distribution.md#two-repositories). Its front page, the notes for 0.1.0 and the
-  notices of the parts inside Qt are ready. It will not be signed (Q6).
+- **Before the first public preview:** follow the steps in
+  [`distribution.md`](distribution.md#making-a-release). The notes for 0.1.0 and the notices of the parts
+  inside Qt are ready. It will not be signed (Q6).
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.
