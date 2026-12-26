@@ -174,13 +174,15 @@ those, and asks before it replaces one.
 |---|---|---|
 | `stl` | STL | M1 |
 | `obj` | OBJ and MTL | M1 |
-| `assimp` | COLLADA, PLY, glTF, OFF, 3DS, FBX | M3 |
+| `assimp` | COLLADA, PLY, glTF, OFF, 3DS, FBX. Only reads | M3 |
+| `ply` | PLY. Only writes | M3 |
+| `gltf` | glTF. Only writes | M3 |
 | `step` | STEP. A separate download if it makes the app much larger | M6 |
 | `cryengine` | COLLADA and glTF from Cryengine Converter, with textures and normal maps | M7 |
 | `p4k` | Browser for Star Citizen's `.p4k` files. A separate download is suggested (roadmap, Q9) | M7 |
 | `bake` | Tool: textures and shading into painting | M7 |
 
-The last three are described in [`game-assets.md`](game-assets.md).
+The last three in the table are described in [`game-assets.md`](game-assets.md).
 
 3MF is the exception: it is part of the app, because keeping unknown data needs access to the whole
 document.

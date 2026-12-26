@@ -1,0 +1,19 @@
+{
+  "id": "io.github.kinshadow.assimp",
+  "name": "Other 3D formats",
+  "version": "0.1.0",
+  "author": "Mulciber, with Assimp",
+  "license": "Apache-2.0 and BSD-3-Clause",
+  "interface": "0.2",
+  "kind": "native",
+  "provides": ["importer"],
+  "entry": "assimp",
+  "formats": [
+    { "name": "PLY", "extensions": ["ply"] },
+    { "name": "glTF", "extensions": ["gltf", "glb"] },
+    { "name": "COLLADA", "extensions": ["dae"] },
+    { "name": "FBX", "extensions": ["fbx"] },
+    { "name": "3D Studio", "extensions": ["3ds"] },
+    { "name": "OFF", "extensions": ["off"] }
+  ]
+}

@@ -57,6 +57,13 @@
 			<array>
 				<string>stl</string>
 				<string>obj</string>
+				<string>ply</string>
+				<string>gltf</string>
+				<string>glb</string>
+				<string>dae</string>
+				<string>fbx</string>
+				<string>3ds</string>
+				<string>off</string>
 			</array>
 		</dict>
 	</array>

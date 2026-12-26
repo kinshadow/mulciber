@@ -47,6 +47,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D41 | How often recovery copies are written follows from how long that takes, and isn't a setting | Proposed | Keeps within two minutes without slowing down large projects | A fixed interval that the user sets |
 | D42 | Previews are offered at first, until 1.0. Then the first choice becomes finished versions only | Proposed | Before 1.0 there is nothing else, so nobody would get an update | Stable from the start |
 | D43 | Updates are signed with Ed25519, by one Python file that needs nothing else | Proposed | The key is used on a computer that is off line, and the file is short enough to be read first. It follows RFC 8032 and is tested with its samples | GnuPG or OpenSSL, which have to be installed; minisign |
+| D44 | PLY and glTF are written by two small plugins of our own, and Assimp only reads | Proposed | Exact control of units, names and colors, in a few hundred lines, and a smaller Assimp | Assimp's exporters |
+| D45 | A second program, `mulciber-cli`, for the command line | Proposed | On Windows, a program with windows can't write to the terminal, and the terminal doesn't wait for it. It also works without a display | Options of the app itself |
 
 \* From memory; check before relying on it.
 

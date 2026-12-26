@@ -1,0 +1,12 @@
+{
+  "id": "io.github.kinshadow.ply",
+  "name": "PLY export",
+  "version": "0.1.0",
+  "author": "Mulciber",
+  "license": "Apache-2.0",
+  "interface": "0.2",
+  "kind": "native",
+  "provides": ["exporter"],
+  "entry": "ply",
+  "formats": [{ "name": "PLY", "extensions": ["ply"] }]
+}

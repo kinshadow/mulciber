@@ -28,8 +28,9 @@ class ImportTest : public testing::Test {
     // Plugins are installed in one folder.
     const std::filesystem::path plugins = folder_ / "plugins";
     std::filesystem::create_directories(plugins);
-    std::filesystem::copy(Utf8Path(OBJ_PLUGIN_DIR), plugins / "obj");
-    std::filesystem::copy(Utf8Path(STL_PLUGIN_DIR), plugins / "stl");
+    for (const char* name : {"assimp", "gltf", "obj", "ply", "stl"}) {
+      std::filesystem::copy(Utf8Path(PLUGIN_DIR) / name, plugins / name);
+    }
     std::filesystem::copy(Utf8Path(BAD_PLUGIN_DIR), plugins / "bad");
     plugins_ = PluginList({Utf8Path(WORKER_PATH), plugins});
   }

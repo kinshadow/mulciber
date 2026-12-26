@@ -27,6 +27,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A dialog looks complete, but its list has more below | [A list that hides what matters](#a-list-that-hides-what-matters) |
 | Two names of a file look the same but aren't equal, only on macOS | [Names with accents on macOS](#names-with-accents-on-macos) |
 | A model loses its colors if the name of its file has a space | [OBJ materials with a space in the name](#obj-materials-with-a-space-in-the-name) |
+| FBX files come out 2.54 or 100 times too small | [Units of FBX files in Assimp](#units-of-fbx-files-in-assimp) |
 | The app starts for developers, but not on other Windows computers | [The Visual C++ runtime](#the-visual-c-runtime) |
 | Testing a Windows installer costs a long build each time | [Trying an installer without Windows](#trying-an-installer-without-windows) |
 | An app sends more about the user than was meant | [What Qt adds to a request](#what-qt-adds-to-a-request) |
@@ -351,6 +352,28 @@ the original before replacing it with its changed copy.
   Programs that write such files, Blender among them, mean the whole line.
 - **Fix:** in our `MaterialReader`, put the words together again and try those names too.
 - **Code:** `plugins/obj/obj_plugin.cc`, `tests/plugins/export_test.cc`
+
+### Units of FBX files in Assimp
+
+Assimp 6.0.6.
+
+- **Seen:** an FBX file in inches or meters opens as if it were in centimeters.
+- **Cause:** Assimp stores `UnitScaleFactor` as a `float` and later asks for a `double`. That fails without
+  a message, and the factor stays 1.
+- **Fix:** read `UnitScaleFactor` from the scene's metadata as a `float`, and apply it. When updating
+  Assimp, check that it isn't applied twice: a test with a file in inches notices that.
+- COLLADA files are the opposite: Assimp has applied the unit, and says it nowhere. It is the scale of
+  the root node. An app that lets the user correct the unit needs the numbers of the file.
+- Also worth knowing: Assimp turns COLLADA, FBX and 3DS files so that y is up, but leaves the others.
+  It adds a gray material where a file has none. It names COLLADA nodes by their id unless
+  `AI_CONFIG_IMPORT_COLLADA_USE_COLLADA_NAMES` is set. Addresses such as `my%20model.bin` in glTF
+  files reach the file system as they are, so decode them there.
+- With Visual C++, an app that sets `/utf-8` with `add_compile_options()` can't build Assimp: it looks only
+  in `CMAKE_CXX_FLAGS`, and otherwise adds `/source-charset:utf-8`, which is an error together (D8016).
+  Set it in `CMAKE_CXX_FLAGS`.
+- With Xcode 16, the zlib in Assimp doesn't compile: `_stdio.h` reports an error at `fdopen`, which
+  zlib defines as `NULL` for the Mac OS of the 1990s. Compile it with `-Dfdopen=fdopen`.
+- **Code:** `plugins/assimp/`, `tests/plugins/formats_test.cc`
 
 ### Archives from .NET programs
 

@@ -371,6 +371,12 @@ TestCase {
     }
 
     SignalSpy {
+        id: openedSpy
+
+        signalName: "opened"
+    }
+
+    SignalSpy {
         id: savedSpy
 
         signalName: "saved"
@@ -447,6 +453,60 @@ TestCase {
         signalName: "exported"
     }
 
+    function test_a_file_can_be_opened_again_in_another_way() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const dialog = findChild(window, "unitDialog");
+        const action = window.windowActions["file.open_again"];
+        const file = testFiles.url("lying é.obj");
+        testFiles.write(file, "v 0 0 0\nv 10 0 0\nv 0 20 0\nv 0 0 30\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n");
+        openedSpy.target = model;
+        openedSpy.clear();
+        model.addBox();
+        verify(!action.enabled);
+        model.open(file);
+        tryCompare(openedSpy, "count", 1);
+        model.selectAll();
+        compare(model.selectionSize.map(Math.round), [10, 20, 30]);
+
+        action.trigger();
+        tryCompare(dialog, "opened", true);
+        compare(findChild(dialog, "unitBox").currentText, "Millimeters");
+        findChild(dialog, "unitBox").currentIndex = 1;
+        findChild(dialog, "upBox").currentIndex = 1;
+        verify(findChild(dialog, "unitResult").text.includes("300 mm"));
+        dialog.accept();
+        tryCompare(openedSpy, "count", 2);
+        compare(model.objectCount, 1);
+        model.selectAll();
+        compare(model.selectionSize.map(Math.round), [100, 300, 200]);
+        verify(!model.hasChanges);
+        tryCompare(dialog, "visible", false);
+
+        // It starts with what was chosen, and changes are not lost without asking.
+        model.addBox();
+        action.trigger();
+        tryCompare(dialog, "opened", true);
+        compare(findChild(dialog, "unitBox").currentText, "Centimeters");
+        compare(findChild(dialog, "upBox").currentIndex, 1);
+        dialog.accept();
+        const changes = findChild(window, "changesDialog");
+        tryCompare(changes, "opened", true);
+        compare(model.objectCount, 2);
+        changes.reject();
+
+        // A file that has a unit, which isn't in the list.
+        testFiles.write(testFiles.url("half.dae"), '<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">' + '<asset><unit meter="0.5"/><up_axis>Z_UP</up_axis></asset><library_geometries><geometry id="g"><mesh>' + '<source id="p"><float_array id="a" count="9">0 0 0 1 0 0 0 1 0</float_array><technique_common>' + '<accessor source="#a" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/>' + '<param name="Z" type="float"/></accessor></technique_common></source>' + '<vertices id="v"><input semantic="POSITION" source="#p"/></vertices><triangles count="1">' + '<input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles></mesh></geometry></library_geometries>' + '<library_visual_scenes><visual_scene id="s"><node id="n"><instance_geometry url="#g"/></node></visual_scene>' + '</library_visual_scenes><scene><instance_visual_scene url="#s"/></scene></COLLADA>');
+        model.open(testFiles.url("half.dae"));
+        tryCompare(openedSpy, "count", 3);
+        tryCompare(changes, "visible", false);
+        action.trigger();
+        tryCompare(dialog, "opened", true);
+        compare(findChild(dialog, "unitBox").currentText, "500 mm, as the file says");
+        dialog.reject();
+        compare(model.objectCount, 1);
+    }
+
     function test_exports_everything_or_the_selection() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;
@@ -454,7 +514,8 @@ TestCase {
         exportedSpy.target = exporter;
         exportedSpy.clear();
         verify(!window.windowActions["file.export"].enabled);
-        compare(exporter.nameFilters, ["OBJ files (*.obj)", "STL files (*.stl)"]);
+        compare(exporter.nameFilters, ["Binary glTF files (*.glb)", "glTF files (*.gltf)", "OBJ files (*.obj)", "PLY files (*.ply)", "STL files (*.stl)"]);
+        compare(model.nameFilters.filter(filter => filter.startsWith("PLY")).length, 1);
         model.addBox();
         model.addBox();
         verify(window.windowActions["file.export"].enabled);

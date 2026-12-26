@@ -19,11 +19,12 @@ src/
 ├── platform/        # memory, loading libraries, starting programs found on the system
 ├── plugins/         # finds plugins, runs workers, checks results
 ├── worker/          # the mulciber_worker program
+├── cli/             # the mulciber-cli program: converting files without a window
 ├── render/          # the viewport's drawing code
 ├── update/          # finds and downloads updates; the only user of Qt Network
 └── ui/              # QML, view models, tools
 sdk/                 # mulciber_plugin.h and .hpp, later the Python module and examples
-plugins/             # stl, obj, assimp, step, cryengine, p4k, bake
+plugins/             # stl, obj, assimp, ply, gltf, step, cryengine, p4k, bake
 ```
 
 Each folder is a library target, so CMake enforces the direction:
@@ -33,6 +34,7 @@ main → ui → render ──────────────┐
         ├──→ plugins → platform ─┴→ core
         └──→ update → platform
 worker → platform, sdk, core/geometry
+cli → plugins → core
 ```
 
 **Difference from the standard:** it says that `core/` uses only the standard library. Here it also
@@ -204,9 +206,9 @@ standard asks.
 | Expat* | | MIT | Streaming XML | Statically |
 | pugixml | 1.16 | MIT | Small XML files, user profile | Statically |
 | fast_float | 9.0.2 | MIT (also Apache-2.0, BSL-1.0) | Reading numbers from text | Header only |
-| nlohmann/json* | | MIT | Bambu settings, plugin manifests, `update.json` | Header only |
+| nlohmann/json* | | MIT | Bambu settings, plugin manifests, `update.json`, `gltf` plugin | Header only |
 | tinyobjloader | 2.0.1 | MIT | `obj` plugin | In the plugin |
-| Assimp | 6.0.6 | BSD | `assimp` plugin | In the plugin |
+| Assimp | 6.0.6 | BSD | `assimp` plugin, only to read | In the plugin |
 | Zstandard* | | BSD | `p4k` plugin | In the plugin |
 | An AES-128 reader, and one for BC1 to BC7 textures (to choose, M7) | | Must fit LI2 | `p4k` and `cryengine` plugins | In the plugin |
 | Open CASCADE | 8.0.2 | LGPL-2.1 with an exception | `step` plugin | Dynamically |

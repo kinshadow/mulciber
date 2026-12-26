@@ -20,8 +20,10 @@ if(Qt6_VERSION VERSION_GREATER_EQUAL 6.10)
 endif()
 
 if(MSVC)
-  # Our files are UTF-8. Qt sets this only for targets that use it.
-  add_compile_options(/utf-8)
+  # Our files are UTF-8. Qt sets this only for targets that use it. Not with add_compile_options(),
+  # where Assimp doesn't see it and adds an option that contradicts it.
+  string(APPEND CMAKE_C_FLAGS " /utf-8")
+  string(APPEND CMAKE_CXX_FLAGS " /utf-8")
 endif()
 
 option(MULCIBER_UPDATES "Look for new versions, if the user agrees. Off for package managers" ON)

@@ -37,5 +37,8 @@ endfunction()
 add_library(mulciber_sdk INTERFACE)
 target_include_directories(mulciber_sdk INTERFACE ${PROJECT_SOURCE_DIR}/sdk)
 
+add_subdirectory(assimp)
+add_subdirectory(gltf)
 add_subdirectory(obj)
+add_subdirectory(ply)
 add_subdirectory(stl)

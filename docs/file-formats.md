@@ -246,7 +246,16 @@ tested only on the developer's computer.
 - **OBJ** has objects as `o` and parts as `g`. Colors of whole triangles become materials in an MTL file
   with the same name. Colors that blend inside triangles, or more than 1,000 of them, are written after
   the positions of the vertices.
+- **PLY** gets everything as one mesh, in binary, with the colors of vertices if anything has a color.
+- **glTF** has objects as nodes and parts as primitives. Its positions stay in millimeters with z up, and
+  the matrix of the first node turns them into meters with y up. A `.glb` file holds everything, and
+  can't be larger than 4 GB. A `.gltf` file has its numbers in a `.bin` file with the same name.
+- PLY and glTF have one color for each vertex. Where colors meet at a vertex, it is there several times,
+  in the same place. Importers join these again.
 - A triangle that painting divides gets the color of the largest area.
+- **On the command line:** `mulciber-cli convert <input> <output>` (IO6). Everything stays where it was in
+  the file, except in a new 3MF file, where it is in the middle of the plate. A file whose unit is
+  unknown and unlikely to be the millimeter is refused, unless `--unit` is given. `--up` turns a model.
 - After the export, a notice says what the file doesn't have (IO5). The document doesn't change.
 
 ## Other formats
@@ -258,11 +267,11 @@ tested only on the developer's computer.
 | STL | `.stl` | 1.0, M1 | 1.0, M2 | Own | Binary and text; writes binary. No unit, color or separate objects; joins identical corners |
 | Wavefront OBJ | `.obj`, `.mtl` | 1.0, M1 | 1.0, M2 | tinyobjloader; own for export | Polygons, material and vertex colors. No unit. `o` lines give objects; groups that touch are one part |
 | COLLADA | `.dae` | 1.0, M3 | No | Assimp | Reads the unit and which way is up. Files from Cryengine Converter, with textures and normal maps: M7, see [`game-assets.md`](game-assets.md) |
-| PLY | `.ply` | 1.0, M3 | 1.0, M3 | Assimp | Common for scans; vertex colors |
-| glTF 2.0 | `.gltf`, `.glb` | 1.0, M3 | 1.0, M3 | Assimp | Meters, Y-up |
-| OFF | `.off` | 1.0, M3 | No | Assimp | |
-| 3D Studio | `.3ds` | 1.0, M3 | No | Assimp | |
-| FBX | `.fbx` | 1.0, M3 | No | Assimp | Geometry only |
+| PLY | `.ply` | 1.0, M3 | 1.0, M3 | Assimp; own for export | Common for scans; vertex colors. No unit |
+| glTF 2.0 | `.gltf`, `.glb` | 1.0, M3 | 1.0, M3 | Assimp; own for export | Meters, Y-up. Not with Draco compression, and not `.glb` files of version 1 |
+| OFF | `.off` | 1.0, M3 | No | Assimp | No unit. Up to 10 million vertices |
+| 3D Studio | `.3ds` | 1.0, M3 | No | Assimp | No unit. Z-up |
+| FBX | `.fbx` | 1.0, M3 | No | Assimp | Reads the unit and which way is up. Geometry and colors of materials |
 | Star Citizen archive | `.p4k` | 1.0, M7 | No | Own | Browsed, not opened as a model. Holds CryEngine models |
 | STEP | `.step`, `.stp` | 1.0, M6 | No | Open CASCADE | Exact surfaces become triangles, with a chosen precision |
 | SVG | `.svg` | 1.0, M4 | No | Qt SVG or own | Shapes are given a height; belongs to ME5 |
@@ -281,9 +290,13 @@ kernel. That is why STEP has a separate, larger plugin.
 - **Units:** use the file's. If there are none, assume millimeters, and ask if the largest side is
   under 1 mm or over 2 m (IO3).
 - **Up:** convert to Z-up (IO4).
-- **Structure:** keep names, and separate objects. Use shared meshes for copies.
-- **Ignore, but report:** animation, bones, cameras, lights.
+- **Wrong files:** the user can open a file again with another unit or direction (IO8). So positions stay
+  in the unit of the file, and the importer only says what that unit is.
+- **Structure:** keep names, and separate objects. Use shared meshes for copies; the plugin interface
+  can't say that yet, so each copy has its own.
+- **Colors:** of vertices, or else of materials.
+- **Ignore, but report:** textures, animation, bones, cameras, lights.
 - **Polygons** become triangles. Points and lines are skipped and reported.
 - **Not a solid:** import it anyway, and mark it (RE2).
-- **Numbers:** read text with fast_float or, for whole numbers, `std::from_chars`, never with
+- **Numbers:** our own importers read text with fast_float or, for whole numbers, `std::from_chars`, never with
   functions that depend on the language.

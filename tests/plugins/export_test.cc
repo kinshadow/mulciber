@@ -69,7 +69,7 @@ Part BoxPart(const std::string& name, const Vec3d& at = {}) {
 }
 
 Object MakeObject(int id, const std::string& name, std::vector<Part> parts,
-                  std::vector<Matrix4> places = {{}}) {
+                  const std::vector<Matrix4>& places = {{}}) {
   Object object;
   object.id = ObjectId{static_cast<std::uint64_t>(id)};
   object.name = name;
@@ -169,6 +169,82 @@ TEST_F(ExportTest, ObjKeepsColorsThatBlend) {
   ASSERT_NE(result.surface, nullptr);
   ASSERT_EQ(result.surface->corners.size(), 1U);
   EXPECT_EQ(result.surface->corners[0].colors, (std::array{kRed, kBlue, kBlue}));
+}
+
+// Two objects: one with a plain part and a painted one, and one without a color.
+Scene ColoredScene() {
+  Scene scene;
+  scene.filaments = {kRed, kBlue};
+  Part first = BoxPart("red");
+  first.filament = 0;
+  Part second = BoxPart("painted", {50, 0, 20});
+  second.filament = 1;
+  auto surface = std::make_shared<SurfaceColors>();
+  surface->corners = {{3, {kRed, kRed, kRed}}, {5, {kRed, kBlue, kBlue}}};
+  second.surface = surface;
+  scene.objects = {MakeObject(1, "First \"thing\"", {first, second}),
+                   MakeObject(2, "Second é", {BoxPart("plain", {0, 100, 0})})};
+  return scene;
+}
+
+// How many triangles have exactly these colors.
+std::ptrdiff_t CountColors(const Part& part, const std::array<Color, 3>& colors) {
+  return part.surface == nullptr
+             ? 0
+             : std::ranges::count(part.surface->corners, colors, &SurfaceColors::Corners::colors);
+}
+
+TEST_F(ExportTest, PlyKeepsColors) {
+  const Scene scene = ColoredScene();
+  const std::filesystem::path path = Place("two things é.ply");
+  EXPECT_EQ(MustExport(scene, path).warnings.size(), 1U);  // About the objects.
+
+  const ImportedFile file = FileOf(Import(path));
+  ASSERT_EQ(file.scene.objects.size(), 1U);
+  const Part& part = file.scene.objects[0].parts.at(0);
+  const std::size_t in_one = scene.objects[0].parts[0].mesh->triangles().size();
+  EXPECT_EQ(part.mesh->triangles().size(), 3 * in_one);
+  EXPECT_TRUE(CheckMesh(*part.mesh).is_solid());
+  EXPECT_EQ(CountColors(part, {kRed, kRed, kRed}), static_cast<std::ptrdiff_t>(in_one) + 1);
+  EXPECT_EQ(CountColors(part, {kRed, kBlue, kBlue}), 1);
+  ExpectSameBounds(BoundsOf(file.scene), BoundsOf(scene));
+}
+
+TEST_F(ExportTest, PlyWithoutColorsHasNone) {
+  Scene scene;
+  scene.objects = {MakeObject(1, "Ball", {BoxPart("a")})};
+  const std::filesystem::path path = Place("ball.ply");
+  EXPECT_TRUE(MustExport(scene, path).warnings.empty());
+  const ImportedFile file = FileOf(Import(path));
+  const Part& part = file.scene.objects.at(0).parts.at(0);
+  EXPECT_FALSE(part.color);
+  EXPECT_EQ(part.surface, nullptr);
+}
+
+TEST_F(ExportTest, GltfKeepsNamesSizesAndColors) {
+  const Scene scene = ColoredScene();
+  for (const char* name : {"two things é.glb", "two things é.gltf"}) {
+    const std::filesystem::path path = Place(name);
+    EXPECT_TRUE(MustExport(scene, path).warnings.empty());
+
+    const ImportedFile file = FileOf(Import(path));
+    ASSERT_EQ(file.scene.objects.size(), 2U);
+    EXPECT_EQ(file.scene.objects[0].name, "First \"thing\"");
+    EXPECT_EQ(file.scene.objects[1].name, "Second é");
+    const Part& part = file.scene.objects[0].parts.at(0);
+    const std::size_t in_one = scene.objects[0].parts[0].mesh->triangles().size();
+    EXPECT_EQ(part.mesh->triangles().size(), 2 * in_one);
+    EXPECT_TRUE(CheckMesh(*part.mesh).is_solid());
+    EXPECT_EQ(CountColors(part, {kRed, kRed, kRed}), static_cast<std::ptrdiff_t>(in_one) + 1);
+    EXPECT_EQ(CountColors(part, {kRed, kBlue, kBlue}), 1);
+    EXPECT_FALSE(file.scene.objects[1].parts.at(0).color);
+
+    EXPECT_NEAR(file.millimeters_per_unit.value_or(0), 1000, 1e-9);
+    const Bounds bounds = BoundsOf(file.scene);
+    EXPECT_LT(Length(bounds.minimum * 1000 - BoundsOf(scene).minimum), 1e-3);
+    EXPECT_LT(Length(bounds.maximum * 1000 - BoundsOf(scene).maximum), 1e-3);
+  }
+  EXPECT_TRUE(std::filesystem::exists(Place("two things é.bin")));
 }
 
 TEST_F(ExportTest, SaysWhatIsLeftOut) {

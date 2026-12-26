@@ -430,7 +430,7 @@ Details are in [`distribution.md`](distribution.md).
 | IN2 | Must install for one user without administrator rights. Must offer to install for everyone. | M2 | Release checklist |
 | IN3 | Must include everything needed to run, without downloading anything (P4). | M2 | Workflow, offline |
 | IN4 | Must install over an older version, keeping the profile, plugins and earlier choices. | M2 | Test from each earlier release |
-| IN5 | Must offer to open 3MF, STL and OBJ files with Mulciber, and must never change which program opens them without asking. | M2 | Release checklist |
+| IN5 | Must offer to open 3MF, STL, OBJ and other files that it can read with Mulciber, and must never change which program opens them without asking. | M2 | Release checklist |
 | IN6 | Must uninstall completely. Must keep the profile and the user's plugins unless asked to remove them, and never remove a profile outside the standard folder. | M2 | Workflow: compare before and after |
 | IN7 | Must install and uninstall from the command line without questions. | M2 | Workflow |
 | IN8 | Must also offer a package that runs without installing. Every Windows release, previews included, must have both: an `.exe` installer and a portable `.zip`. | M2 | Workflow |

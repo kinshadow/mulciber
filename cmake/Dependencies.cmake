@@ -74,8 +74,34 @@ FetchContent_Declare(
   URL https://github.com/LoupVaillant/Monocypher/archive/refs/tags/4.0.3.tar.gz
   URL_HASH SHA256=a7cbae546fbdc489bca632c3747e1ceb8ca3d4bd39e2706a0916f28ccd280e50)
 
+# For the formats that no plugin of ours reads itself. Only these are built, and nothing that writes.
+set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF)
+foreach(format 3DS COLLADA FBX GLTF OFF PLY)
+  set(ASSIMP_BUILD_${format}_IMPORTER ON)
+endforeach()
+set(ASSIMP_NO_EXPORT ON)
+set(ASSIMP_BUILD_TESTS OFF)
+set(ASSIMP_BUILD_ASSIMP_TOOLS OFF)
+set(ASSIMP_BUILD_USE_CCACHE OFF)
+set(ASSIMP_BUILD_ZLIB ON)
+set(ASSIMP_INSTALL OFF)
+set(ASSIMP_INSTALL_PDB OFF)
+set(ASSIMP_INJECT_DEBUG_POSTFIX OFF)
+set(ASSIMP_WARNINGS_AS_ERRORS OFF)
+FetchContent_Declare(
+  assimp
+  URL https://github.com/assimp/assimp/archive/refs/tags/v6.0.6.tar.gz
+  URL_HASH SHA256=5f7ed412b76575621df0525a762b31da5874afff352b3a890c6308db4ac7204c
+  SYSTEM EXCLUDE_FROM_ALL)
+
 FetchContent_MakeAvailable(manifold meshoptimizer expat pugixml nlohmann_json fast_float miniz
-                           tinyobjloader monocypher)
+                           tinyobjloader monocypher assimp)
+set_target_properties(assimp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(APPLE)
+  # The zlib in Assimp takes macOS for the one before it, and replaces fdopen, which breaks the
+  # system's own header. It leaves it alone if it is defined.
+  target_compile_definitions(zlibstatic PRIVATE fdopen=fdopen)
+endif()
 
 add_library(monocypher STATIC ${monocypher_SOURCE_DIR}/src/monocypher.c
                               ${monocypher_SOURCE_DIR}/src/optional/monocypher-ed25519.c)

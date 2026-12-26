@@ -88,6 +88,9 @@ if(Python3_FOUND)
                                     ${CMAKE_CURRENT_SOURCE_DIR}/update/sign_update_test.py)
   add_test(NAME network_use COMMAND Python3::Interpreter
                                     ${CMAKE_CURRENT_SOURCE_DIR}/update/network_use_test.py)
+  add_test(NAME cli COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/cli/convert_test.py
+                            $<TARGET_FILE:mulciber_cli>)
+  set_tests_properties(cli PROPERTIES TIMEOUT 120)
 endif()
 
 # Starts itself again, and ends that process.
@@ -107,7 +110,8 @@ target_compile_definitions(mulciber_ui_tests
                                    TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
                                    WORKER_PATH="$<TARGET_FILE:mulciber_worker>"
                                    PLUGIN_DIR="$<TARGET_FILE_DIR:stl_plugin>/..")
-add_dependencies(mulciber_ui_tests mulciber_worker obj_plugin stl_plugin)
+add_dependencies(mulciber_ui_tests mulciber_worker assimp_plugin gltf_plugin obj_plugin ply_plugin
+                 stl_plugin)
 # Windows shows none of its output, so it also goes to a file.
 add_test(NAME ui COMMAND mulciber_ui_tests -o -,txt -o ui_tests.txt,txt -o ui_tests.xml,junitxml)
 

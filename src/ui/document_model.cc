@@ -319,7 +319,19 @@ DocumentModel::~DocumentModel() {
 
 double DocumentModel::loadingProgress() const { return progress_ ? progress_->fraction.load() : 0; }
 
-void DocumentModel::open(const QUrl& file) {
+void DocumentModel::open(const QUrl& file) { Open(file, {}); }
+
+void DocumentModel::openAgain(const QUrl& file, double millimeters, int up) {
+  if (millimeters > 0 && up >= 0 && up <= static_cast<int>(Up::kMinusX)) {
+    Open(file, ImportChoice{.millimeters_per_unit = millimeters, .up = static_cast<Up>(up)});
+  }
+}
+
+QUrl DocumentModel::importedFile() const {
+  return import_ && path_.empty() ? QUrl::fromLocalFile(ToQString(source_path_)) : QUrl();
+}
+
+void DocumentModel::Open(const QUrl& file, const std::optional<ImportChoice>& choice) {
   if (!saving_name_.isEmpty()) {
     return;
   }
@@ -334,7 +346,7 @@ void DocumentModel::open(const QUrl& file) {
   is_opened_ = false;
   const std::filesystem::path path = info.filesystemAbsoluteFilePath();
   Read(path, info.fileName(),
-       [this, path](OpenResult result) { FinishOpening(path, std::move(result)); });
+       [this, path, choice](OpenResult result) { FinishOpening(path, std::move(result), choice); });
 }
 
 void DocumentModel::Read(const std::filesystem::path& path, const QString& name,
@@ -484,7 +496,8 @@ void DocumentModel::cancelOpening() {
   emit loadingNameChanged();
 }
 
-void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult result) {
+void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult result,
+                                  const std::optional<ImportChoice>& choice) {
   if (const auto* error = std::get_if<LoadError>(&result)) {
     emit openFailed(Describe(*error, ToQString(path.filename())));
     return;
@@ -492,7 +505,9 @@ void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult 
   if (auto* imported = std::get_if<ImportedFile>(&result)) {
     imported_ = std::move(*imported);
     imported_path_ = path;
-    if (imported_->NeedsUnit()) {
+    if (choice) {
+      FinishImporting(choice->millimeters_per_unit, choice->up);
+    } else if (imported_->NeedsUnit()) {
       opening_timer_.invalidate();
       emit unitNeeded(ToQString(path.filename()), 1);
     } else {
@@ -503,6 +518,7 @@ void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult 
   auto& project = std::get<LoadedProject>(result);
   const QString notice = NoticeFor(project);
   source_path_.clear();
+  import_.reset();
   stamp_ = project.stamp;
   base_ = {path, project.stamp};
   index_ = project.is_own_project ? nullptr : project.index;
@@ -526,7 +542,7 @@ void DocumentModel::chooseUnit(double millimeters) {
   }
 }
 
-void DocumentModel::FinishImporting(double millimeters_per_unit) {
+void DocumentModel::FinishImporting(double millimeters_per_unit, Up up) {
   if (!imported_) {
     return;
   }
@@ -537,10 +553,11 @@ void DocumentModel::FinishImporting(double millimeters_per_unit) {
     notices.append(QString::fromStdString(warning));
   }
   source_path_ = imported_path_;
+  import_ = {.millimeters_per_unit = millimeters_per_unit, .up = up, .size = file.LargestSide()};
   stamp_.reset();
   base_ = {};
   index_.reset();
-  Show(PlaceImported(file, millimeters_per_unit), {});
+  Show(PlaceImported(file, millimeters_per_unit, up), {});
   is_opened_ = true;
   emit opened(notices.join('\n'));
 }
@@ -570,6 +587,9 @@ QStringList DocumentModel::nameFilters() const {
   QStringList all = {"*.3mf"};
   QStringList filters = {tr("3MF files (%1)").arg("*.3mf")};
   for (const PluginInfo& plugin : plugins_->plugins()) {
+    if (!plugin.imports) {
+      continue;
+    }
     for (const PluginInfo::Format& format : plugin.formats) {
       QStringList patterns;
       for (const std::string& extension : format.extensions) {
@@ -610,6 +630,7 @@ void DocumentModel::clear() {
   cancelOpening();
   imported_.reset();
   source_path_.clear();
+  import_.reset();
   stamp_.reset();
   base_ = {};
   index_.reset();
@@ -801,6 +822,7 @@ void DocumentModel::FinishRecovering(std::unique_ptr<RecoveryFolder> folder, Ope
   }
   const RecoverySource source = folder->source();
   source_path_ = source.source_path;
+  import_.reset();
   stamp_ = source.stamp;
   Show(std::move(project->scene), source.path);
   // From here on, this is the document that has the copy.
