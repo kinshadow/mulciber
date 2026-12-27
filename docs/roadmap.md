@@ -90,6 +90,9 @@ unknown.
   surfaces inside a cut (BO6, BO14). Bambu Studio's slicer took a painted cube with a hole that was cut
   in Mulciber, and used every filament.
 - **Done:** showing painting for supports, the seam and fuzzy skin (CO5 without editing).
+- **Done:** plugins can say which way is up, and place copies of an object that share its mesh. Settings
+  for plugins moved to M6, where tools need them. An engine from Khronos' glTF samples now has 29
+  meshes for its 67 parts.
 - **Done:** the experiments S5 and S6, for M4 and M5.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).

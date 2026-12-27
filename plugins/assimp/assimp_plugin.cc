@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -85,6 +86,12 @@ std::string_view RealName(const aiString& name) {
   return is_made_up ? std::string_view() : text;
 }
 
+// Without the number at its end: "Bolt.003" and "Bolt_4" are both a bolt.
+std::string_view WithoutNumber(std::string_view name) {
+  const std::size_t end = name.find_last_not_of("0123456789._- ");
+  return end == std::string_view::npos ? name : name.substr(0, end + 1);
+}
+
 class SceneReader {
  public:
   SceneReader(const Job& job, const Format& format, const aiScene& scene)
@@ -99,11 +106,8 @@ class SceneReader {
       const aiNode* node = nullptr;
       aiMatrix4x4 place;  // Of its parent.
     };
+    job_.SetUp(format_.is_y_up ? MULCIBER_UP_Y : MULCIBER_UP_Z);
     aiMatrix4x4 start;
-    if (format_.is_y_up) {
-      // x stays, y becomes z.
-      start = aiMatrix4x4(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
-    }
     if (format_.extension == "dae") {
       // Back to the numbers in the file, so that the user can choose another unit for them.
       aiMatrix4x4 smaller;
@@ -171,6 +175,39 @@ class SceneReader {
     return has_picture ? std::nullopt : std::optional(color);
   }
 
+  using Exact = aiMatrix4x4t<double>;
+
+  // The meshes of a node, and its name. Nodes with the same are copies of one object.
+  using CopyKey = std::pair<std::vector<unsigned int>, std::string_view>;
+  struct Original {
+    std::uint32_t object = 0;
+    Exact back;  // Undoes its place.
+  };
+
+  static Exact ToExact(const aiMatrix4x4& m) {
+    return {m.a1, m.a2, m.a3, m.a4, m.b1, m.b2, m.b3, m.b4,
+            m.c1, m.c2, m.c3, m.c4, m.d1, m.d2, m.d3, m.d4};
+  }
+
+  // False if nothing like it was there yet, or if it can't be a copy because it is flat.
+  bool AddCopy(const CopyKey& key, const aiMatrix4x4& place) const {
+    const auto found = originals_.find(key);
+    if (found == originals_.end()) {
+      return false;
+    }
+    const Exact change = ToExact(place) * found->second.back;
+    constexpr double kSmallest = 1e-6;
+    constexpr double kLargest = 1e6;
+    const double volume = std::abs(change.Determinant());
+    if (!(volume > kSmallest && volume < kLargest)) {
+      return false;
+    }
+    job_.AddCopy(found->second.object,
+                 {change.a1, change.a2, change.a3, change.a4, change.b1, change.b2, change.b3,
+                  change.b4, change.c1, change.c2, change.c3, change.c4});
+    return true;
+  }
+
   void ReadNode(const aiNode& node, const aiMatrix4x4& place) {
     // All meshes of a node are one thing. They are only apart where the material changes.
     JoinedPositions positions;
@@ -178,6 +215,10 @@ class SceneReader {
     std::vector<Rgba> colors;  // For each corner. An alpha of 0 is none.
     bool has_colors = false;
     std::string_view name = RealName(node.mName);
+    const CopyKey key = {{node.mMeshes, node.mMeshes + node.mNumMeshes}, WithoutNumber(name)};
+    if (AddCopy(key, place)) {
+      return;
+    }
     const bool is_mirrored = aiMatrix3x3(place).Determinant() < 0;
     for (unsigned int i = 0; i < node.mNumMeshes; ++i) {
       if (node.mMeshes[i] >= scene_.mNumMeshes) {
@@ -218,7 +259,11 @@ class SceneReader {
       }
     }
     if (!corners.empty()) {
-      AddPart(name, positions, corners, has_colors ? colors : std::vector<Rgba>(), place);
+      const std::uint32_t object =
+          AddPart(name, positions, corners, has_colors ? colors : std::vector<Rgba>(), place);
+      if (Exact back = ToExact(place); back.Determinant() != 0) {
+        originals_.try_emplace(key, Original{object, back.Inverse()});
+      }
     }
   }
 
@@ -234,9 +279,10 @@ class SceneReader {
     return ToRgba(color, format_.has_linear_colors);
   }
 
-  void AddPart(std::string_view name, const JoinedPositions& positions,
-               const std::vector<std::uint32_t>& corners, const std::vector<Rgba>& colors,
-               const aiMatrix4x4& place) const {
+  // Returns the number of its object.
+  std::uint32_t AddPart(std::string_view name, const JoinedPositions& positions,
+                        const std::vector<std::uint32_t>& corners, const std::vector<Rgba>& colors,
+                        const aiMatrix4x4& place) const {
     std::vector<float> placed;
     placed.reserve(positions.size() * 3);
     for (std::uint32_t i = 0; i < positions.size(); ++i) {
@@ -258,7 +304,9 @@ class SceneReader {
         part.corner_colors = bytes;
       }
     }
-    job_.AddPart(job_.AddObject(name), part);
+    const std::uint32_t object = job_.AddObject(name);
+    job_.AddPart(object, part);
+    return object;
   }
 
   void Warn() const {
@@ -282,6 +330,7 @@ class SceneReader {
   const Job& job_;
   const Format& format_;
   const aiScene& scene_;
+  std::map<CopyKey, Original> originals_;
   bool has_pictures_ = false;
   bool has_bones_ = false;
   bool has_lines_ = false;

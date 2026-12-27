@@ -18,6 +18,7 @@
 #include <string>
 
 #include "core/io/package.h"
+#include "mulciber_plugin.h"
 #include "platform/shared_library.h"
 #include "plugins/plugin_list.h"
 #include "ui/document_model.h"
@@ -49,6 +50,11 @@ class TestFiles : public QObject {
     if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size()) {
       qFatal("can't write a test file");
     }
+  }
+
+  // What plugins of this build write as their "interface".
+  Q_INVOKABLE static QString pluginInterface() {
+    return QString("%1.%2").arg(MULCIBER_INTERFACE_MAJOR).arg(MULCIBER_INTERFACE_MINOR);
   }
 
   // Writes a plugin that behaves badly, to install. See tests/plugins/bad_plugin.c.

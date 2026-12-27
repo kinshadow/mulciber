@@ -50,6 +50,12 @@ class Import {
         case MessageType::kUnit:
           ReadUnit(header.length);
           break;
+        case MessageType::kUp:
+          ReadUp(header.length);
+          break;
+        case MessageType::kCopy:
+          ReadCopy(header.length);
+          break;
         case MessageType::kObject:
           ReadObject(header.length);
           break;
@@ -75,6 +81,8 @@ class Import {
   }
 
  private:
+  // Objects and their copies.
+  static constexpr std::size_t kMaxPlaces = 100'000;
   // About what an object or part takes besides its contents.
   static constexpr std::uint64_t kLengthOfOverhead = 1024;
 
@@ -91,9 +99,60 @@ class Import {
     file_.millimeters_per_unit = millimeters;
   }
 
+  void ReadUp(std::uint64_t length) {
+    Expect(length == sizeof(std::int32_t));
+    switch (worker_.ReadItem<std::int32_t>()) {
+      case MULCIBER_UP_Z:
+        turn_.reset();
+        return;
+      case MULCIBER_UP_Y:
+        turn_ = TurnUp(Up::kY);
+        return;
+      case MULCIBER_UP_X:
+        turn_ = TurnUp(Up::kX);
+        return;
+      case MULCIBER_UP_MINUS_Z:
+        turn_ = TurnUp(Up::kMinusZ);
+        return;
+      case MULCIBER_UP_MINUS_Y:
+        turn_ = TurnUp(Up::kMinusY);
+        return;
+      case MULCIBER_UP_MINUS_X:
+        turn_ = TurnUp(Up::kMinusX);
+        return;
+      default:
+        Expect(false);
+    }
+  }
+
+  void ReadCopy(std::uint64_t length) {
+    constexpr std::size_t kNumbers = 12;
+    Expect(length == sizeof(std::uint64_t) + kNumbers * sizeof(double) &&
+           place_count_ < kMaxPlaces);
+    ++place_count_;
+    const auto object = worker_.ReadItem<std::uint64_t>();
+    const auto numbers = worker_.ReadItem<std::array<double, kNumbers>>();
+    Expect(object < file_.scene.objects.size() &&
+           std::ranges::all_of(numbers, [](double number) { return std::isfinite(number); }));
+    Matrix4 transform;
+    for (std::size_t i = 0; i < kNumbers; ++i) {
+      transform.at(i / 4, i % 4) = numbers[i];
+    }
+    if (turn_) {
+      const std::optional<Matrix4> back = turn_->Inverse();
+      Expect(back.has_value());
+      transform = *turn_ * transform * back.value_or(Matrix4());
+    }
+    // Something flat or endlessly small can't be changed later.
+    Expect(transform.Inverse().has_value());
+    Instance copy;
+    copy.transform = transform;
+    file_.scene.objects[static_cast<std::size_t>(object)].instances.push_back(copy);
+  }
+
   void ReadObject(std::uint64_t length) {
-    constexpr std::size_t kMaxObjects = 100'000;
-    Expect(file_.scene.objects.size() < kMaxObjects);
+    Expect(place_count_ < kMaxPlaces);
+    ++place_count_;
     Object object;
     object.name = worker_.ReadShortText(length);
     object.instances = {{}};
@@ -113,6 +172,11 @@ class Import {
     Part part;
     part.name = worker_.ReadShortText(header.name_length);
     auto vertices = worker_.ReadList<Vec3f>(header.vertex_count);
+    if (turn_) {
+      for (Vec3f& vertex : vertices) {
+        vertex = ToFloat(turn_->TransformPoint(ToDouble(vertex)));
+      }
+    }
     auto triangles = worker_.ReadList<Triangle>(header.triangle_count);
     if (header.has_color != 0) {
       part.color = Color{header.color[0], header.color[1], header.color[2], header.color[3]};
@@ -172,6 +236,8 @@ class Import {
   std::string file_name_;
   std::uint64_t memory_limit_;
   std::uint64_t received_ = 0;
+  std::size_t place_count_ = 0;
+  std::optional<Matrix4> turn_;  // Nothing if z is up.
   ImportedFile file_;
 };
 
@@ -230,6 +296,11 @@ bool Scale(Scene& scene, double factor) {
         return false;
       }
       part.mesh = scaled;
+    }
+    for (Instance& instance : object.instances) {
+      for (std::size_t row = 0; row < 3; ++row) {
+        instance.transform.at(row, 3) *= factor;
+      }
     }
   }
   return true;

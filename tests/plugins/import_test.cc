@@ -138,6 +138,23 @@ TEST_F(ImportTest, GetsWhatThePluginGives) {
   EXPECT_EQ(file.scene.objects[0].parts.at(0).color, (Color{255, 0, 0, 255}));
 }
 
+TEST_F(ImportTest, TurnsPartsAndCopiesAsThePluginSays) {
+  // A corner of 10 mm with y up, and a copy 100 mm above it.
+  const ImportedFile file = FileOf(Misbehave("copies"));
+  ASSERT_EQ(file.scene.objects.size(), 1U);
+  const Object& object = file.scene.objects[0];
+  ASSERT_EQ(object.instances.size(), 2U);
+  EXPECT_EQ(object.instances[0].transform, Matrix4());
+  const Vec3d origin = object.instances[1].transform.TransformPoint({0, 0, 0});
+  EXPECT_LT(Length(origin - Vec3d{0, 0, 100}), 1e-9);
+  const Bounds own = object.parts.at(0).mesh->bounds();
+  EXPECT_EQ(own.minimum, (Vec3d{0, -10, 0}));
+  EXPECT_EQ(own.maximum, (Vec3d{10, 0, 10}));
+  // The distance grows with the unit.
+  const Bounds large = PlaceImported(file, 10).WorldBounds().value_or(Bounds{});
+  EXPECT_LT(Length(large.size() - Vec3d{100, 100, 1100}), 1e-3);
+}
+
 TEST_F(ImportTest, APluginThatCrashesGivesAnError) {
   const Result result = Misbehave("crash");
   EXPECT_EQ(ErrorOf(result), Kind::kPluginCrashed);
@@ -151,6 +168,7 @@ TEST_F(ImportTest, APluginMayNotTakeAllMemory) {
 
 TEST_F(ImportTest, WrongResultsGiveAnError) {
   EXPECT_EQ(ErrorOf(Misbehave("wrong index")), Kind::kDamaged);
+  EXPECT_EQ(ErrorOf(Misbehave("flat copy")), Kind::kDamaged);
   EXPECT_EQ(ErrorOf(Misbehave("empty")), Kind::kNothingToShow);
   EXPECT_EQ(ErrorOf(Misbehave("something else")), Kind::kImportFailed);
 }
