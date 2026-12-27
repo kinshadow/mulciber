@@ -29,6 +29,9 @@ add_executable(
   core/mesh_edges_test.cc
   core/mesh_features_test.cc
   core/place_test.cc
+  core/push_test.cc
+  core/screw_hole_test.cc
+  core/snap_levels_test.cc
   core/surface_fit_test.cc
   core/mesh_test.cc
   core/nearest_test.cc

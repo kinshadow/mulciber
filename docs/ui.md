@@ -246,11 +246,11 @@ see the preview, apply.
 
 | Tool | How it works |
 |---|---|
-| **Measure** | Click two corners, edges, faces or holes, two points, or two objects. The line stays until the tool is closed. From M4, typing another number moves one of them |
+| **Measure** | Click two corners, edges, faces or holes, two points, or two objects. The line stays until the tool is closed. If the two belong to different objects, typing another number moves one of them. The bar names it, and it is marked in the color of an active handle. **Move the Other** swaps them |
 | **Place against** | See [below](#placing-objects-against-each-other) |
-| **Push together** | Moves the selection along an axis until it touches something |
-| **Align** | Buttons for left, middle, right and so on, equal gaps, and "by hole", which lines up round holes |
-| **Screw hole** | Click a face, and choose the size and kind. The bar says how large it will be with the allowance |
+| **Push together** | See [below](#snapping-and-pushing-together) |
+| **Align** | See [below](#aligning) |
+| **Screw hole** | See [below](#screw-holes) |
 | **Move face** | Drag the arrow on a flat face, or type how far |
 | **Copies** | Rows, grids, in a circle, or mirrored |
 | **Work plane** | Click a face to work on it. A bar shows that one is in use, with a button to go back to the ground |
@@ -275,6 +275,57 @@ The view shows the result at once, and **Apply** makes it one undo step.
 - Escape goes back by one click, and at last closes the tool.
 - Faces and holes are also found if their corners are a little off, as in files with few digits
   ([S12](roadmap.md#try-these-first)).
+
+### Screw holes
+
+**Insert → Screw Hole**. Choose what the hole is for and the size, click where it should be, and press
+**Add**. The next one can be clicked at once.
+
+| Kind | Shape |
+|---|---|
+| **Plain** | The screw goes through freely |
+| **Flat head** | With a cone, 90° for metric and 82° for inch sizes, so that the head is level with the face |
+| **Socket head** | With a wider part that the head goes into |
+| **Heat-set insert** | As wide as the insert needs, and 1 mm deeper than it is long |
+| **Hex nut** | With a pocket with six sides. On an upright face, one corner points up, which prints best |
+
+- M2 to M12, and #4 to 3/8 inch. Inserts go up to M8 and 1/4 inch.
+- The numbers are the usual ones for screws and nuts. **Inserts differ from one maker to another**, so check
+  the number against yours. All numbers can be changed.
+- The **allowance** is added to all widths, since printed holes come out narrow. It starts at 0.2 mm and is
+  remembered in the profile.
+- **Through this wall** stops before the next wall, for example in a hollow case. **Through the object** goes
+  through everything. **To a depth** is measured from the face.
+- **Middle of the face** moves the hole there. Then it can be shifted by numbers. A click on the edge of a
+  round face, or of a round hole, puts it in the middle of that.
+- On round walls, the hole points to the axis.
+- The hole is a part of the object, as from Insert → As a Hole. So it can be moved and deleted, the slicer cuts
+  it, and **Cut Holes** makes it final. All copies of the object get it.
+- Another click moves the hole. Escape forgets the place, and at last closes the tool.
+
+### Aligning
+
+**Object → Align**, or **Align** in the bar while several objects are selected.
+
+- Left, right, front and back sides, bottoms, tops, or the middles along one of the three axes. The object
+  that was selected first stays, and the others move to it, along that axis only.
+- **Equal gaps** needs three objects or more. The outermost two stay. If there is too little space, the
+  objects overlap evenly.
+- Holes are lined up with [Place Against](#placing-objects-against-each-other).
+
+### Snapping and pushing together
+
+- **Snapping:** while an object is moved by its handles, its sides go to the sides of other objects, and its
+  middle to their middles, when they are near on the screen. The largest flat steps of the others count as
+  sides too. A frame around both objects shows where they are in line.
+- Other objects come first, then the grid if that is on, and then the usual steps. The key that turns
+  snapping off (Alt) works for all of them. **Object → Snap to Other Objects** turns this one off.
+- Along the object's own axes, nothing snaps to others.
+- **Object → Push Together** moves the selection left, right, to the front, to the back, down or up, until it
+  touches something. It goes by the real shape, not by the box around it. Down also stops at the ground.
+- If nothing is in the way, or it touches already, nothing moves and a message says so. It passes what it is
+  already inside of.
+- Only what will be printed counts, and hidden objects don't.
 
 **Join** is in the Combine menu, beside Merge (BO9 to BO13). It is for objects that lie directly
 against each other:

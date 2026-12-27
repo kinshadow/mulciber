@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -636,6 +636,13 @@ ApplicationWindow {
         document: documentModel
     }
 
+    ScrewTool {
+        id: screwTool
+
+        objectName: "screwTool"
+        document: documentModel
+    }
+
     RepairTool {
         id: repairTool
 
@@ -930,6 +937,16 @@ ApplicationWindow {
     }
 
     Action {
+        id: snapToObjectsAction
+
+        text: qsTr("Snap to Other Ob&jects")
+        checkable: true
+        checked: UserSettings.snapsToObjects
+        enabled: window.viewportAvailable
+        onTriggered: UserSettings.snapsToObjects = checked
+    }
+
+    Action {
         id: snapToGridAction
 
         text: qsTr("Snap to the Grid")
@@ -1125,6 +1142,15 @@ ApplicationWindow {
             view: viewport
         }
         MenuSeparator {}
+        ActionItem {
+            objectName: "screwHoleItem"
+            text: qsTr("Sc&rew Hole…")
+            actionId: "insert.screw_hole"
+            checkable: true
+            checked: screwTool.isActive
+            enabled: window.viewportAvailable && documentModel.objectCount > 0
+            onTriggered: viewport.trigger("insert.screw_hole")
+        }
         ActionMenu {
             objectName: "holeMenu"
             title: qsTr("As a Ho&le")
@@ -1328,12 +1354,22 @@ ApplicationWindow {
             }
             ActionItem {
                 objectName: "placeAgainstItem"
-                text: qsTr("Place A&gainst…")
+                text: qsTr("Place Agai&nst…")
                 actionId: "arrange.place_against"
                 checkable: true
                 checked: placeTool.isActive
                 enabled: window.viewportAvailable && documentModel.objectCount > 0
                 onTriggered: viewport.trigger("arrange.place_against")
+            }
+            PushMenu {
+                objectName: "pushMenu"
+                view: viewport
+                enabled: viewport.visible && documentModel.selectedCount > 0
+            }
+            AlignMenu {
+                objectName: "alignMenu"
+                view: viewport
+                enabled: viewport.visible && documentModel.selectedCount > 1
             }
             MenuSeparator {}
             ViewItem {
@@ -1391,6 +1427,10 @@ ApplicationWindow {
             ActionItem {
                 action: plateSettingsAction
                 actionId: "arrange.plate_settings"
+            }
+            ActionItem {
+                action: snapToObjectsAction
+                actionId: "arrange.snap_to_objects"
             }
             ActionItem {
                 action: snapToGridAction
@@ -1975,6 +2015,7 @@ ApplicationWindow {
         section: sectionView
         measureTool: measureTool
         placeTool: placeTool
+        screwTool: screwTool
         repairTool: repairTool
         onRenameRequested: objectPanel.rename()
         onWindowActionRequested: action => {
@@ -2143,7 +2184,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2180,6 +2221,7 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && measureTool.isActive
         tool: measureTool
+        onEscaped: viewport.forceActiveFocus()
     }
 
     PlaceBar {
@@ -2191,6 +2233,18 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && placeTool.isActive
         tool: placeTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    ScrewBar {
+        id: screwBar
+
+        objectName: "screwBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && screwTool.isActive
+        tool: screwTool
         onEscaped: viewport.forceActiveFocus()
     }
 
@@ -2208,7 +2262,7 @@ ApplicationWindow {
 
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : repairBar.visible ? repairBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : repairBar.visible ? repairBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -2238,6 +2292,7 @@ ApplicationWindow {
             solidTool.cancel();
             measureTool.isActive = false;
             placeTool.isActive = false;
+            screwTool.isActive = false;
             repairTool.startHole(faults, row);
         }
     }

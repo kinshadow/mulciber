@@ -1,11 +1,13 @@
 #ifndef MULCIBER_CORE_VIEW_HANDLES_H_
 #define MULCIBER_CORE_VIEW_HANDLES_H_
 
+#include <array>
 #include <optional>
 #include <span>
 #include <vector>
 
 #include "core/document/arrange.h"
+#include "core/document/snap_levels.h"
 #include "core/geometry/vector.h"
 #include "core/view/camera.h"
 
@@ -60,6 +62,14 @@ struct Snapping {
     double step_mm = 0;
   };
   std::optional<Grid> grid = std::nullopt;
+  // Moving goes to other objects first, if one is near enough. Also only along the axes of the
+  // world.
+  struct Others {
+    const SnapLevels* levels = nullptr;  // Must not be null.
+    Bounds moved;
+    double reach_mm = 0;
+  };
+  std::optional<Others> others = std::nullopt;
 };
 
 // Changes a movement so that the lower end, the middle or the upper end of what is moved comes to a
@@ -79,6 +89,8 @@ class HandleDrag {
 
   // The movement in millimeters, along each axis of the frame.
   const Vec3d& movement() const { return movement_; }
+  // For each axis, what the movement snapped to in another object.
+  const std::array<std::optional<LevelSnap>, 3>& snaps() const { return snaps_; }
   // For ArrangeTool::kRotate, in degrees.
   double angle() const { return angle_; }
   // For ArrangeTool::kScale, 1 at first.
@@ -92,6 +104,9 @@ class HandleDrag {
   Handle handle() const { return handle_; }
 
  private:
+  // Before any snapping, along the axes of the frame. Nothing where the pointer can't be followed.
+  std::optional<Vec3d> MovementTo(const Ray& ray) const;
+  void MoveObjectsTo(const Ray& ray, const Snapping& snapping);
   // How far along its axis `ray` passes. Nothing if they are nearly parallel.
   std::optional<double> AlongAxis(const Ray& ray) const;
   // Where `ray` goes through the plane at the pivot that `normal` is square to.
@@ -109,6 +124,7 @@ class HandleDrag {
   double length_ = 1;
   bool ring_is_flat_ = false;  // Seen so much from the side that its plane is of no use.
   Vec3d movement_;
+  std::array<std::optional<LevelSnap>, 3> snaps_;
   double angle_ = 0;
   double factor_ = 1;
 };

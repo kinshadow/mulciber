@@ -171,6 +171,24 @@ Pane {
                 Layout.fillWidth: true
             }
             Button {
+                objectName: "alignButton"
+                visible: bar.document.selectedCount > 1
+                text: qsTr("Align")
+                highlighted: alignMenu.visible
+                onClicked: alignMenu.popup(this, 0, -alignMenu.height)
+
+                ToolTip.visible: hovered && !alignMenu.visible
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Line up with the object that was selected first, or make equal gaps")
+
+                AlignMenu {
+                    id: alignMenu
+
+                    objectName: "alignButtonMenu"
+                    view: bar.view
+                }
+            }
+            Button {
                 objectName: "settleButton"
                 text: qsTr("Settle")
                 onClicked: bar.document.settleSelection()

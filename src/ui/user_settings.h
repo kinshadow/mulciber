@@ -49,6 +49,7 @@ class UserSettings : public QObject {
   // Or else in the corner of the first plate.
   Q_PROPERTY(bool originInMiddle READ originInMiddle WRITE setOriginInMiddle NOTIFY changed)
   // Whether moving goes to the lines of the grid instead of in steps.
+  Q_PROPERTY(bool snapsToObjects READ snapsToObjects WRITE setSnapsToObjects NOTIFY changed)
   Q_PROPERTY(bool snapsToGrid READ snapsToGrid WRITE setSnapsToGrid NOTIFY changed)
   // How much memory undo steps may need.
   Q_PROPERTY(int undoMemoryMib READ undoMemoryMib WRITE setUndoMemoryMib NOTIFY undoMemoryChanged)
@@ -161,6 +162,9 @@ class UserSettings : public QObject {
   void setOriginInMiddle(bool value);
   // For SolidTool, which has them as properties.
   void SetCutting(const CuttingSettings& value);
+  bool snapsToObjects() const { return settings_.snaps_to_objects; }
+  void setSnapsToObjects(bool value);
+  void setHoleAllowance(double millimeters);
   bool snapsToGrid() const { return settings_.snaps_to_grid; }
   void setSnapsToGrid(bool value);
   bool showFaults() const { return settings_.show_faults; }

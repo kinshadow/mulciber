@@ -10,6 +10,12 @@ Pane {
 
     required property MeasureTool tool
 
+    // The user is done with the keyboard here.
+    signal escaped
+
+    // True while a number is being typed, so that keys belong to it.
+    readonly property bool hasKeyboard: movingRow.activeFocus
+
     padding: 8
 
     background: Rectangle {
@@ -94,6 +100,42 @@ Pane {
                     textFormat: Text.PlainText
                     font.bold: index === 0
                     text: qsTr("%1: %2").arg(modelData).arg(bar.tool.values[index] ?? "")
+                }
+            }
+        }
+
+        FocusScope {
+            id: movingRow
+
+            implicitWidth: movingFields.implicitWidth
+            implicitHeight: movingFields.implicitHeight
+            visible: bar.tool.movingName !== ""
+
+            RowLayout {
+                id: movingFields
+
+                spacing: 8
+
+                Label {
+                    objectName: "measureMovingName"
+                    Layout.maximumWidth: 260
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: qsTr("Move “%1” to a distance of").arg(bar.tool.movingName)
+                }
+                PlaneField {
+                    fieldName: "measureDistance"
+                    value: bar.tool.movableDistance / UserSettings.unitMillimeters
+                    decimals: UserSettings.unitDecimals
+                    unit: UserSettings.unitName
+                    onEntered: number => bar.tool.moveTo(number * UserSettings.unitMillimeters)
+                    onEscaped: bar.escaped()
+                }
+                Button {
+                    objectName: "measureSwapButton"
+                    focusPolicy: Qt.TabFocus
+                    text: qsTr("Move the Other")
+                    onClicked: bar.tool.swapMoving()
                 }
             }
         }

@@ -31,8 +31,8 @@ TestCase {
         mouseClick(findChild(window, "insertButton"));
         const menu = findChild(window, "insertMenu");
         tryCompare(menu, "opened", true);
-        // The shapes, a line, and the menu for holes.
-        compare(menu.count, 12);
+        // The shapes, a line, screw holes, and the menu for other holes.
+        compare(menu.count, 13);
         mouseClick(menu.itemAt(0));
         compare(model.objectCount, 1);
         compare(model.undoName, "Add Box");
@@ -1565,6 +1565,33 @@ TestCase {
         verify(model.hasChanges);
     }
 
+    function test_the_bar_aligns_several_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "transformBar");
+        const button = findChild(bar, "alignButton");
+        view.trigger("insert.box");
+        verify(!button.visible);
+        verify(!findChild(window, "alignMenu").enabled);
+        view.trigger("insert.box");
+        view.trigger("insert.box");
+        view.trigger("select.all");
+        verify(button.visible);
+        verify(findChild(window, "alignMenu").enabled);
+        // The bar has the most to show while turning.
+        view.trigger("arrange.rotate");
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(button);
+        const menu = findChild(bar, "alignButtonMenu");
+        tryCompare(menu, "opened", true);
+        waitForItemPolished(menu.contentItem);
+        mouseClick(menu.itemAt(0));
+        compare(model.undoName, "Align");
+        fuzzyCompare(model.selectionSize[0], 20, 0.01);
+    }
+
     function test_places_an_object_against_another() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;
@@ -1596,6 +1623,38 @@ TestCase {
         compare(model.undoName, "Place Against");
         keyClick(Qt.Key_Escape);
         verify(!tool.isActive && transformBar.visible);
+    }
+
+    function test_makes_screw_holes() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "screwBar");
+        const tool = findChild(window, "screwTool");
+        const item = findChild(window, "screwHoleItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("arrange.place_against");
+        view.trigger("insert.screw_hole");
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "placeTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        view.trigger("view.top");
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryVerify(() => tool.hasPlace);
+        // All numbers are there.
+        tool.kind = 4;
+        tool.end = 2;
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "screwApply"));
+        compare(model.undoName, "Add Screw Hole");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
     }
 
     function test_bars_for_the_section_and_measuring_fit_beside_the_objects() {

@@ -116,6 +116,14 @@ void ForEachSelected(Scene& scene, const Selection& selection, const Change& cha
   }
 }
 
+// Rounding alone moves nothing, or it would be an undo step without a change.
+void MoveBy(Instance& instance, const Vec3d& distance) {
+  constexpr double kNothing = 1e-9;
+  if (Length(distance) > kNothing) {
+    instance.transform = Matrix4::Translation(distance) * instance.transform;
+  }
+}
+
 }  // namespace
 
 Vec3d Direction(Axis axis) {
@@ -224,6 +232,60 @@ Scene PlacedOnPlate(const Scene& scene, const Selection& selection, double groun
         const double lowest = ExactBounds(object, scene.WorldTransform(instance)).minimum.z;
         instance.transform = Matrix4::Translation({0, 0, ground_mm - lowest}) * instance.transform;
       });
+  return result;
+}
+
+Scene Aligned(const Scene& scene, const Selection& selection, const InstanceId& fixed, Axis axis,
+              AlignSide side) {
+  const Vec3d along = Direction(axis);
+  const auto place_of = [&](const Bounds& bounds) {
+    return Dot(along, side == AlignSide::kLow    ? bounds.minimum
+                      : side == AlignSide::kHigh ? bounds.maximum
+                                                 : bounds.center());
+  };
+  Scene result = scene;
+  const auto target = ExactBounds(scene, {fixed});
+  if (!target) {
+    return result;
+  }
+  ForEachSelected(result, selection,
+                  [&](const InstanceId& id, const Object& object, Instance& instance) {
+                    if (id != fixed) {
+                      const Bounds bounds = ExactBounds(object, scene.WorldTransform(instance));
+                      MoveBy(instance, along * (place_of(*target) - place_of(bounds)));
+                    }
+                  });
+  return result;
+}
+
+Scene WithEqualGaps(const Scene& scene, const Selection& selection, Axis axis) {
+  struct Span {
+    Instance* instance = nullptr;
+    double start = 0;
+    double end = 0;
+  };
+  const Vec3d along = Direction(axis);
+  Scene result = scene;
+  std::vector<Span> spans;
+  double filled = 0;
+  ForEachSelected(
+      result, selection, [&](const InstanceId&, const Object& object, Instance& instance) {
+        const Bounds bounds = ExactBounds(object, scene.WorldTransform(instance));
+        spans.push_back({&instance, Dot(along, bounds.minimum), Dot(along, bounds.maximum)});
+        filled += spans.back().end - spans.back().start;
+      });
+  constexpr std::size_t kFewest = 3;
+  if (spans.size() < kFewest) {
+    return result;
+  }
+  std::ranges::stable_sort(spans, {}, [](const Span& span) { return span.start + span.end; });
+  const double gap =
+      (spans.back().end - spans.front().start - filled) / static_cast<double>(spans.size() - 1);
+  double next = spans.front().end + gap;
+  for (std::size_t i = 1; i + 1 < spans.size(); ++i) {
+    MoveBy(*spans[i].instance, along * (next - spans[i].start));
+    next += spans[i].end - spans[i].start + gap;
+  }
   return result;
 }
 

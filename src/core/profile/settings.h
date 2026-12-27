@@ -29,6 +29,14 @@ struct SnapStep {
 };
 inline constexpr double kMaximumSnapStep = 90;
 
+// What is added to the width of holes for screws, in millimeters, up to kMaximumHoleAllowance.
+struct HoleAllowance {
+  double value = 0.2;
+
+  friend bool operator==(const HoleAllowance&, const HoleAllowance&) = default;
+};
+inline constexpr double kMaximumHoleAllowance = 2;
+
 struct ControlSettings {
   OrbitCenter orbit_center = OrbitCenter::kSelectionThenPointer;
   // From kMinimumSpeed to kMaximumSpeed. 1 is the usual one.
@@ -202,8 +210,10 @@ struct Settings {
   PlateSettings plates;
   ViewMode view_mode = ViewMode::kPreview;
   GroundSettings ground;
-  bool snaps_to_grid = false;  // When moving, instead of going in steps.
+  bool snaps_to_objects = true;  // When moving, to the sides and middles of others.
+  bool snaps_to_grid = false;    // When moving, instead of going in steps.
   CuttingSettings cutting;
+  HoleAllowance hole_allowance;
   // Programs to open models in, if not Bambu Studio. In UTF-8, by the name of the system:
   // "windows", "macos" or "linux".
   std::map<std::string, std::string> slicer_paths;

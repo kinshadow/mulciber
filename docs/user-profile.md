@@ -50,7 +50,8 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
   <undo memoryMiB="1024" />
   <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true" /> <!-- 0: no limit -->
   <cutting keepPainting="true" newSurfaces="object" filament="1" /> <!-- Or cutter, or filament -->
-  <snapping distance="1" angle="15" toGrid="false" />
+  <snapping distance="1" angle="15" toGrid="false" toObjects="true" />
+  <screwHoles allowance="0.2" /> <!-- Added to their widths -->
   <plates margin="5" gap="5" addPlates="true" showGrid="true" gridStep="10" showNames="true"
           showSize="true" showHeight="false" color="#1a2b3c"> <!-- No color: the usual one -->
     <default width="256" depth="256" height="250"> <!-- Of new documents -->

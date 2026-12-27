@@ -271,24 +271,55 @@ std::optional<double> HandleDrag::AngleOf(const Ray& ray) const {
          kDegreesPerRadian;
 }
 
+std::optional<Vec3d> HandleDrag::MovementTo(const Ray& ray) const {
+  if (handle_ == Handle::kPlate) {
+    const auto from = OnPlane(start_, axis_);
+    const auto to = OnPlane(ray, axis_);
+    if (!from || !to) {
+      return std::nullopt;
+    }
+    const Vec3d moved = *to - *from;
+    return Vec3d{Dot(moved, frame_.TransformVector({1, 0, 0})),
+                 Dot(moved, frame_.TransformVector({0, 1, 0})), 0};
+  }
+  const auto from = AlongAxis(start_);
+  const auto to = AlongAxis(ray);
+  return from && to ? std::optional(Direction(AxisOf(handle_)) * (*to - *from)) : std::nullopt;
+}
+
+void HandleDrag::MoveObjectsTo(const Ray& ray, const Snapping& snapping) {
+  const auto pointed = MovementTo(ray);
+  if (!pointed) {
+    return;
+  }
+  movement_ = {};
+  snaps_ = {};
+  for (const Axis axis : {Axis::kX, Axis::kY, Axis::kZ}) {
+    if (handle_ == Handle::kPlate ? axis == Axis::kZ : axis != AxisOf(handle_)) {
+      continue;
+    }
+    const Vec3d along = Direction(axis);
+    double movement = Dot(*pointed, along);
+    const auto& others = snapping.others;
+    const auto snap =
+        others ? SnappedToLevel(*others->levels, others->moved, axis, movement, others->reach_mm)
+               : std::nullopt;
+    if (snap) {
+      movement = snap->movement;
+    } else if (const auto& grid = snapping.grid) {
+      movement = SnappedToGrid(Dot(grid->moved.minimum, along), Dot(grid->moved.maximum, along),
+                               movement, Dot(grid->origin, along), grid->step_mm);
+    } else {
+      movement = Snapped(movement, snapping.distance_mm);
+    }
+    snaps_.at(static_cast<std::size_t>(axis)) = snap;
+    movement_ = movement_ + along * movement;
+  }
+}
+
 void HandleDrag::MoveTo(const Ray& ray, const Snapping& snapping) {
-  if (snapping.grid && tool_ == ArrangeTool::kMove) {
-    const Snapping::Grid grid = *snapping.grid;
-    MoveTo(ray, Snapping{});
-    const Bounds& moved = grid.moved;
-    const Vec3d& origin = grid.origin;
-    const auto snap = [&grid](double low, double high, double zero, double& movement) {
-      movement = SnappedToGrid(low, high, movement, zero, grid.step_mm);
-    };
-    if (handle_ == Handle::kX || handle_ == Handle::kPlate) {
-      snap(moved.minimum.x, moved.maximum.x, origin.x, movement_.x);
-    }
-    if (handle_ == Handle::kY || handle_ == Handle::kPlate) {
-      snap(moved.minimum.y, moved.maximum.y, origin.y, movement_.y);
-    }
-    if (handle_ == Handle::kZ) {
-      snap(moved.minimum.z, moved.maximum.z, origin.z, movement_.z);
-    }
+  if (tool_ == ArrangeTool::kMove) {
+    MoveObjectsTo(ray, snapping);
     return;
   }
   if (tool_ == ArrangeTool::kRotate) {
@@ -297,23 +328,9 @@ void HandleDrag::MoveTo(const Ray& ray, const Snapping& snapping) {
     }
     return;
   }
-  if (handle_ == Handle::kPlate) {
-    const auto from = OnPlane(start_, axis_);
-    const auto to = OnPlane(ray, axis_);
-    if (from && to) {
-      const Vec3d moved = *to - *from;
-      movement_ = {Snapped(Dot(moved, frame_.TransformVector({1, 0, 0})), snapping.distance_mm),
-                   Snapped(Dot(moved, frame_.TransformVector({0, 1, 0})), snapping.distance_mm), 0};
-    }
-    return;
-  }
   const auto from = AlongAxis(start_);
   const auto to = AlongAxis(ray);
   if (!from || !to) {
-    return;
-  }
-  if (tool_ == ArrangeTool::kMove) {
-    movement_ = Direction(AxisOf(handle_)) * Snapped(*to - *from, snapping.distance_mm);
     return;
   }
   // From the end of the handle, wherever on it the button was pressed.

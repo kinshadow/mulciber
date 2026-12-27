@@ -92,6 +92,8 @@ void MeasureTool::setTarget(int target) {
 void MeasureTool::clear() {
   StopMeasuring();
   clicked_.clear();
+  owners_.clear();
+  moving_ = 1;
   measurement_.reset();
   hovered_.reset();
   hovered_place_.reset();
@@ -180,7 +182,7 @@ void MeasureTool::UseWaitingClicks() {
   while (!waiting_clicks_.empty()) {
     const PickedPlace& place = waiting_clicks_.front();
     if (const auto thing = ThingAt(place)) {
-      Add(*thing);
+      Add(*thing, place.hit.instance);
     } else if (FeatureCache::MeshOf(*document_->scene(), place.hit)) {
       return;
     }
@@ -188,7 +190,7 @@ void MeasureTool::UseWaitingClicks() {
   }
 }
 
-void MeasureTool::Add(const MeasuredThing& thing) {
+void MeasureTool::Add(const MeasuredThing& thing, const InstanceId& owner) {
   if (clicked_.size() == 1) {
     // The second click of a double click measures nothing.
     const MeasuredThing& other = clicked_.front();
@@ -201,9 +203,12 @@ void MeasureTool::Add(const MeasuredThing& thing) {
   } else {
     StopMeasuring();
     clicked_.clear();
+    owners_.clear();
+    moving_ = 1;
     measurement_.reset();
   }
   clicked_.push_back(thing);
+  owners_.push_back(owner);
   if (clicked_.size() == 2) {
     StartMeasuring();
   }
@@ -321,6 +326,89 @@ QStringList MeasureTool::values() const {
     result.append(AngleText(*measurement_->angle_degrees));
   }
   return result;
+}
+
+std::optional<Vec3d> MeasureTool::DirectionToMove() const {
+  if (!measurement_ || clicked_.size() != 2 || owners_[0] == owners_[1]) {
+    return std::nullopt;
+  }
+  const auto& objects = document_->scene()->objects;
+  const auto object = std::ranges::find(objects, owners_[moving_].object, &Object::id);
+  if (object == objects.end() || owners_[moving_].index >= object->instances.size() ||
+      object->instances[owners_[moving_].index].is_locked) {
+    return std::nullopt;
+  }
+  const NearestPoints& nearest = measurement_->nearest;
+  const Vec3d from_first = nearest.on_second - nearest.on_first;
+  const double sign = moving_ == 1 ? 1 : -1;
+  if (measurement_->between_planes_mm) {
+    const Vec3d& normal = clicked_[1 - moving_].feature.direction;
+    const double side = Dot(normal, from_first * sign);
+    // In one plane, it moves out of the face that stays.
+    return side < 0 ? normal * -1 : normal;
+  }
+  constexpr double kTouching = 1e-6;
+  const double distance = nearest.Distance();
+  return distance > kTouching ? std::optional(from_first * (sign / distance)) : std::nullopt;
+}
+
+QString MeasureTool::movingName() const {
+  if (!DirectionToMove()) {
+    return {};
+  }
+  const auto& objects = document_->scene()->objects;
+  const auto object = std::ranges::find(objects, owners_[moving_].object, &Object::id);
+  return QString::fromStdString(object->name);
+}
+
+double MeasureTool::movableDistance() const {
+  return measurement_ ? measurement_->between_planes_mm.value_or(measurement_->nearest.Distance())
+                      : 0;
+}
+
+void MeasureTool::swapMoving() {
+  moving_ = 1 - moving_;
+  emit changed();
+}
+
+void MeasureTool::moveTo(double millimeters) {
+  const auto direction = DirectionToMove();
+  if (!direction || !std::isfinite(millimeters) || millimeters < 0) {
+    return;
+  }
+  const double change = millimeters - movableDistance();
+  constexpr double kNothing = 1e-9;
+  if (std::abs(change) < kNothing) {
+    return;
+  }
+  const Vec3d movement = *direction * change;
+  std::vector<MeasuredThing> clicked = clicked_;
+  const std::vector<InstanceId> owners = owners_;
+  const std::size_t moving = moving_;
+  document_->SetSelection({owners[moving]});
+  const ScenePtr before = document_->scene();
+  document_->TransformSelection(Matrix4::Translation(movement), tr("Move to Distance"));
+  if (document_->scene() == before) {
+    return;
+  }
+  // Changing the document has cleared all of this.
+  Feature& feature = clicked[moving].feature;
+  feature.point = feature.point + movement;
+  for (auto& line : feature.outline) {
+    for (Vec3d& point : line) {
+      point = point + movement;
+    }
+  }
+  for (Facet& facet : feature.surface) {
+    for (Vec3d& corner : facet) {
+      corner = corner + movement;
+    }
+  }
+  clicked_ = std::move(clicked);
+  owners_ = owners;
+  moving_ = moving;
+  StartMeasuring();
+  emit changed();
 }
 
 QString MeasureTool::selectionText() const {

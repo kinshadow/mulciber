@@ -265,6 +265,47 @@ TestCase {
         verify(!tool.isActive);
     }
 
+    function test_typing_a_distance_moves_one_of_them() {
+        const [model, view, section, tool] = make(["box", "box"]);
+        view.trigger("view.top");
+        view.trigger("view.measure");
+        tool.target = 2;
+        mouseClick(view, 130, 150);
+        mouseClick(view, 270, 150);
+        tryVerify(() => tool.names.length > 0);
+        const before = tool.movableDistance;
+        verify(before > 1);
+        verify(tool.movingName !== "");
+        tool.moveTo(3);
+        compare(model.undoName, "Move to Distance");
+        // It is measured again at once.
+        compare(tool.things.length, 2);
+        tryVerify(() => Math.abs(tool.movableDistance - 3) < 0.001);
+        // The second one moved, and the other one can too.
+        const second = Array.from(model.selectionPosition);
+        tool.swapMoving();
+        tool.moveTo(before);
+        tryVerify(() => Math.abs(tool.movableDistance - before) < 0.001);
+        verify(model.selectionPosition[0] < second[0] - 10);
+        model.undo();
+        model.undo();
+        compare(model.undoName, "Add Box");
+    }
+
+    function test_faces_of_one_object_move_nothing() {
+        const [model, view, section, tool] = make(["box"]);
+        view.trigger("view.top");
+        view.trigger("view.measure");
+        mouseClick(view, 200, 150);
+        tryVerify(() => tool.things.length === 1);
+        view.trigger("view.left");
+        mouseClick(view, 200, 150);
+        tryVerify(() => tool.names.length > 0);
+        compare(tool.movingName, "");
+        tool.moveTo(3);
+        compare(model.undoName, "Add Box");
+    }
+
     function test_measures_holes() {
         const [model, view, section, tool] = make(["tube"]);
         view.trigger("view.section");

@@ -25,6 +25,7 @@
 #include "place_tool.h"
 #include "render/viewport_renderer.h"
 #include "repair_tool.h"
+#include "screw_tool.h"
 #include "section_view.h"
 #include "solid_tool.h"
 
@@ -51,6 +52,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Gets the clicks while it is active. May be null.
   Q_PROPERTY(mulciber::MeasureTool* measureTool READ measureTool WRITE setMeasureTool NOTIFY
                  measureToolChanged)
+  Q_PROPERTY(
+      mulciber::ScrewTool* screwTool READ screwTool WRITE setScrewTool NOTIFY screwToolChanged)
   Q_PROPERTY(
       mulciber::PlaceTool* placeTool READ placeTool WRITE setPlaceTool NOTIFY placeToolChanged)
   // Shows what is being repaired. May be null.
@@ -117,6 +120,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setMeasureTool(MeasureTool* tool);
   PlaceTool* placeTool() const { return place_tool_; }
   void setPlaceTool(PlaceTool* tool);
+  ScrewTool* screwTool() const { return screw_tool_; }
+  void setScrewTool(ScrewTool* tool);
   QPointF measureSpot() const;
   const QStringList& plateLabels() const { return plate_labels_; }
   QList<QPointF> plateSpots() const;
@@ -171,6 +176,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void sectionChanged();
   void measureToolChanged();
   void placeToolChanged();
+  void screwToolChanged();
   void repairToolChanged();
   void measureSpotChanged();
   void plateLabelsChanged();
@@ -237,6 +243,14 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   std::optional<PickHit> PickFrom(const Ray& ray) const;
   bool IsMeasuring() const { return measure_tool_ && measure_tool_->isActive(); }
   bool IsPlacing() const { return place_tool_ && place_tool_->isActive(); }
+  bool IsMakingScrewHoles() const { return screw_tool_ && screw_tool_->isActive(); }
+  // Clicks choose places, and there is nothing to drag.
+  bool IsPointing() const { return IsMeasuring() || IsPlacing() || IsMakingScrewHoles(); }
+  // Ends all tools for which clicks choose places.
+  void StopPointing();
+  // For the action of such a tool: ends it, or ends all others and starts it.
+  template <typename Tool>
+  void SwitchPointing(Tool* tool);
   bool IsRepairing() const { return repair_tool_ && repair_tool_->is_active(); }
   void AddRepair(ViewportFrame& frame) const;
   // Boxes around what can't be printed where it is.
@@ -247,6 +261,11 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Between the lines of the grid that is shown, which in design may depend on the zoom.
   double GridStepNow() const;
   std::optional<Snapping::Grid> GridToSnapTo() const;
+  // For the drag that begins. Large models take a moment, during which nothing snaps to others.
+  void FindLevelsToSnapTo();
+  std::optional<Snapping::Others> ObjectsToSnapTo() const;
+  // Shows what the drag snapped to.
+  void AddSnaps(ViewportFrame& frame) const;
   // The corner of the triangle that was hit if that is under the pointer too.
   Vec3d PreciseSpot(const PickHit& hit) const;
   void AddMeasuring(ViewportFrame& frame) const;
@@ -312,6 +331,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<SectionView> section_;
   QPointer<MeasureTool> measure_tool_;
   QPointer<PlaceTool> place_tool_;
+  QPointer<ScrewTool> screw_tool_;
   QPointer<RepairTool> repair_tool_;
   QTimer hover_timer_;
   std::optional<QPointF> hover_position_;
@@ -350,9 +370,12 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Picking picking_ = Picking::kNone;
   std::optional<Matrix4> handle_frame_;  // Where the handles are. Nothing if there are none.
   std::optional<HandleDrag> handle_drag_;
-  Frames drag_frames_;  // Of what is being dragged.
-  Matrix4 drag_plane_;  // Where the plane was, if that is what is being dragged.
-  ScenePtr preview_;    // Shown in place of the document while a handle is dragged. May be null.
+  // Of the other objects while something is moved. Null until they are found.
+  std::shared_ptr<const SnapLevels> snap_levels_;
+  int drag_number_ = 0;  // So that levels for an earlier drag aren't used.
+  Frames drag_frames_;   // Of what is being dragged.
+  Matrix4 drag_plane_;   // Where the plane was, if that is what is being dragged.
+  ScenePtr preview_;     // Shown in place of the document while a handle is dragged. May be null.
   QString drag_text_;
 };
 
