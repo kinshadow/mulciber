@@ -90,6 +90,8 @@ unknown.
   surfaces inside a cut (BO6, BO14). Bambu Studio's slicer took a painted cube with a hole that was cut
   in Mulciber, and used every filament.
 - **Done:** showing painting for supports, the seam and fuzzy skin (CO5 without editing).
+- **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
+  operation (MO3).
 
 ## Try these first
 
@@ -140,6 +142,16 @@ is shown. Not measured on Windows yet.
 **Opening, on the same computer,** which has no graphics card: 0.6 s until the STL file was visible,
 and 9.3 s for a 3MF file with 5 million triangles, of which reading took 4.0 s. PE3 allows 10 s. The
 log has these times for every file, as "shown … ms after it was chosen".
+
+**Opening 10 million triangles, on the same computer (PE7):**
+
+| File | Until visible | Most memory used |
+|---|---|---|
+| STL, 500 MB | 8.9 s | 3.4 GB |
+| 3MF, 132 MB | 17.8 s | 3.4 GB |
+| Painted project, 166 MB | 18.1 s | 3.9 GB |
+
+This includes what a graphics card would hold. About 2.6 to 3.1 GB stay in use afterwards.
 
 **Opening, on the Windows computer from S1:**
 

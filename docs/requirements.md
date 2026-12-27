@@ -318,7 +318,7 @@ ME2, RE3) in the normal tools, which use the same modules.
 |---|---|---|---|
 | MO1 | Each operation must be its own module and library target, which depends only on the shared operation interface and geometry base, never on another operation. | M3 | Workflow check of links and includes |
 | MO2 | An operation must have no effect except its returned result, and must not know about the document, the UI or file formats. | M3 | Contract tests; review |
-| MO3 | Any one operation must be removable from the build, with everything else still building and passing its tests. | M3 | Nightly build without each in turn |
+| MO3 | Any one operation must be removable from the build, with everything else still building and passing its tests. | M3 | Workflow that leaves out each in turn |
 | MO4 | A new operation must need no change to the UI, to scripts or to other operations. | M3 | Test with an example operation |
 | MO5 | Every operation must pass one shared set of contract tests, and have its own reference results. | M3 | Workflow |
 | MO6 | A change to the shared base must run the tests of every operation, and show which results changed. | M3 | Workflow |

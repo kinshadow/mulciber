@@ -1,6 +1,8 @@
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QObject>
 #include <QQmlContext>
@@ -40,7 +42,9 @@ class TestFiles : public QObject {
     QFile file(url.toLocalFile());
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
   }
+  // Makes its folder too.
   Q_INVOKABLE void write(const QUrl& url, const QByteArray& contents) const {
+    QDir().mkpath(QFileInfo(url.toLocalFile()).path());
     QFile file(url.toLocalFile());
     if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size()) {
       qFatal("can't write a test file");

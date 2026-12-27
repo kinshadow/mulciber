@@ -1,6 +1,7 @@
 #include "document_model.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFileInfo>
 #include <QFuture>
 #include <QGuiApplication>
@@ -597,6 +598,28 @@ bool DocumentModel::canOpen(const QUrl& file) const {
          std::ranges::any_of(plugins().plugins(), [&extension](const PluginInfo& plugin) {
            return plugin.Reads(extension.toStdString());
          });
+}
+
+bool DocumentModel::isFolder(const QUrl& file) {
+  return file.isLocalFile() && QFileInfo(file.toLocalFile()).isDir();
+}
+
+QList<QUrl> DocumentModel::withoutFolders(const QList<QUrl>& files) const {
+  QList<QUrl> result;
+  for (const QUrl& file : files) {
+    if (!isFolder(file)) {
+      result.append(file);
+      continue;
+    }
+    const QDir folder(file.toLocalFile());
+    for (const QString& name : folder.entryList(QDir::Files, QDir::Name | QDir::IgnoreCase)) {
+      const QUrl inside = QUrl::fromLocalFile(folder.filePath(name));
+      if (canOpen(inside)) {
+        result.append(inside);
+      }
+    }
+  }
+  return result;
 }
 
 QStringList DocumentModel::nameFilters() const {

@@ -267,6 +267,9 @@ class DocumentModel : public QObject {
 
   // Goes by the extension.
   Q_INVOKABLE bool canOpen(const QUrl& file) const;
+  Q_INVOKABLE static bool isFolder(const QUrl& file);
+  // Has the files that can be opened directly in a folder in place of that folder, by name.
+  Q_INVOKABLE QList<QUrl> withoutFolders(const QList<QUrl>& files) const;
   // Opens a file in the background, in place of everything. Emits opened() or openFailed(), or
   // before that, unitNeeded(). Files other than 3MF are imported, so they aren't saved to.
   // If a file is already being opened, that is canceled. Does nothing while something is being
