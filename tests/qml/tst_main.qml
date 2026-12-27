@@ -1084,7 +1084,9 @@ TestCase {
         saveAndOpen();
         const holes = () => {
             verify(waitForPolish(window));
-            return Array.from({ length: list.count }, (_, row) => row).filter(row => list.itemAtIndex(row).detail === "Hole (negative part)");
+            return Array.from({
+                length: list.count
+            }, (_, row) => row).filter(row => list.itemAtIndex(row).detail === "Hole (negative part)");
         };
         tryVerify(() => holes().length === 1);
         const rows = list.count;
@@ -1097,12 +1099,68 @@ TestCase {
         tryCompare(list, "count", rows + 1);
         compare(holes().length, 1);
         // The new object is the only one without a hole.
-        const solid = Array.from({ length: list.count }, (_, row) => row).filter(row => {
+        const solid = Array.from({
+            length: list.count
+        }, (_, row) => row).filter(row => {
             model.clearSelection();
             mouseClick(list.itemAtIndex(row));
             return model.selectedCount === 1 && !model.hasHoles;
         });
         compare(solid.length, 1);
+    }
+
+    function test_objects_are_arranged_on_plates() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const list = findChild(window, "objectList") as ListView;
+        const notice = findChild(window, "noticeBar");
+        const plateMenu = findChild(window, "plateMenu");
+        view.trigger("insert.box");
+        model.scaleSelection(0, 10, false);
+        view.trigger("edit.duplicate");
+        compare(model.plateCount, 1);
+        view.trigger("select.clear");
+        // Each is 200 mm wide, so one below the other.
+        keyClick(Qt.Key_A);
+        compare(model.plateCount, 1);
+        compare(model.undoName, "Arrange");
+        view.trigger("select.all");
+        model.scaleSelection(1, 10, false);
+        view.trigger("arrange.on_plates");
+        compare(model.plateCount, 2);
+        compare(plateMenu.count, 2);
+        const marked = () => Array.from({
+                length: list.count
+            }, (_, row) => list.itemAtIndex(row)?.detail).filter(detail => detail);
+        verify(waitForPolish(window));
+        compare(marked(), []);
+        compare(notice.text, "");
+
+        // Another plate than its own.
+        mouseClick(list.itemAtIndex(1));
+        compare(model.selectedCount, 1);
+        plateMenu.itemAt(1).triggered();
+        compare(model.undoName, "Move to Plate 2");
+        verify(waitForPolish(window));
+        compare(list.itemAtIndex(1).name, "Plate 2");
+        // Dragging it back over the first makes it belong to that again.
+        model.moveSelectionTo(0, model.selectionPosition[0] - 1.2 * model.plateSize.width);
+        verify(waitForPolish(window));
+        compare(list.itemAtIndex(2).name, "Plate 2");
+
+        model.scaleSelection(0, 2, false);
+        view.trigger("arrange.on_plates");
+        verify(notice.text.startsWith("There is no room on a plate for: “"), notice.text);
+        verify(waitForPolish(window));
+        compare(marked(), ["Outside the plate"]);
+        view.trigger("arrange.add_plate");
+        compare(model.plateCount, 3);
+        model.undo();
+        compare(model.plateCount, 2);
+        compare(plateMenu.count, 2);
     }
 
     function test_a_hole_is_in_the_list_and_is_saved() {

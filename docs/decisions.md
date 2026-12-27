@@ -57,6 +57,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D51 | An image put on an object is an ordinary texture with coordinates, not a separate kind of decoration | Proposed | Showing, saving and baking then work as for imported models | Projecting the image each time it is drawn |
 | D52 | Drawings are made by a plugin that gives lines, arcs and texts on a page. Mulciber shows the page and writes the files | Proposed | Tests the plugin interface with something new, and plugins still need no windows and no PDF library | Building it into the app; letting the plugin write the PDF |
 | D53 | A hole is a real part of its object, as a negative part in Bambu Studio, and is cut only when asked | Proposed | It can be moved after saving and opening, and the slicer can cut it. Files that aren't Bambu projects keep holes in our own data | A hole that exists only while a tool is open |
+| D54 | Arranging lays the shadows of objects on a grid of small squares, largest first, and doesn't turn them | Proposed | Any shape and blocked area works the same way, it is quick, and nobody's strongest direction is changed | A library for nesting outlines, which packs closer but is slower |
 
 \* From memory; check before relying on it.
 

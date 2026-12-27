@@ -56,6 +56,8 @@ class DocumentModel : public QObject {
   // Where to save at first. Empty if nothing fits.
   Q_PROPERTY(QUrl suggestedUrl READ suggestedUrl NOTIFY changed)
   Q_PROPERTY(int plateCount READ plateCount NOTIFY changed)
+  // False if there are as many as Bambu Studio can have.
+  Q_PROPERTY(bool canAddPlate READ canAddPlate NOTIFY changed)
   // True if another program changed the open file, until open(), keepVersion() or replaceFile().
   Q_PROPERTY(bool wasChangedOutside READ wasChangedOutside NOTIFY outsideChangeFound)
   // What the objects were imported from, if openAgain() can read it in another way. Otherwise
@@ -174,6 +176,12 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void scaleSelection(int axis, double factor, bool proportional);
   Q_INVOKABLE void mirrorSelection(int axis);
   Q_INVOKABLE void settleSelection();
+  // Spreads the selection, or everything if nothing is selected, over the plates. Adds plates if
+  // they are needed.
+  Q_INVOKABLE void arrangeOnPlates();
+  Q_INVOKABLE void addPlate();
+  // Plates count from 0.
+  Q_INVOKABLE void moveSelectionToPlate(int plate);
   // Turns an object so that a face lies on the plate, and selects it. See LaidOnFace().
   void LayOnFace(const InstanceId& instance, const Vec3d& normal);
   // Copies are kept until something else is copied, also when another file is opened.
@@ -264,6 +272,7 @@ class DocumentModel : public QObject {
   // The number of the plate nearest to a place in the world, counting from 1.
   Q_INVOKABLE int plateNear(const QPointF& spot) const;
   int plateCount() const { return static_cast<int>(scene()->plates.size()); }
+  bool canAddPlate() const;
   // Also stops add(), so that nothing is added.
   Q_INVOKABLE void cancelOpening();
   // Writes to the log how long it took until the opened file was visible. Does nothing if the user
@@ -337,6 +346,8 @@ class DocumentModel : public QObject {
   void selectedShapesChanged();
   void isolationChanged();
   void notSeparated(const QString& message);
+  // `notice` says what fits nowhere. Often empty.
+  void arranged(const QString& notice, bool has_new_plates);
   // reports() has more in it. Some time after changed(), since checking is done in the background.
   void meshesChecked();
   // `notice` says what the user should know about the file. Often empty.

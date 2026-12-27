@@ -21,6 +21,7 @@
 
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
+#include "core/document/plates.h"
 #include "core/geometry/primitives.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_updater.h"
@@ -1153,7 +1154,7 @@ void DocumentModel::setUsesObjectAxes(bool value) {
 
 void DocumentModel::CommitChange(const QString& name, Scene scene) {
   if (!selection_.empty()) {
-    Commit(name, std::move(scene));
+    Commit(name, WithPlatesUnder(std::move(scene), selection_));
   }
 }
 
@@ -1219,6 +1220,51 @@ void DocumentModel::mirrorSelection(int axis) {
 
 void DocumentModel::settleSelection() {
   CommitArranged(tr("Settle"), PlacedOnPlate(*arranged_scene(), selection_));
+}
+
+void DocumentModel::arrangeOnPlates() {
+  PlatesFilled result =
+      FillPlates(*scene(), selection_.empty() ? AllCopies(*scene()) : selection_, {}, true);
+  constexpr std::size_t kMostNames = 5;
+  QStringList names;
+  for (const Object& object : result.scene.objects) {
+    const auto count = static_cast<std::size_t>(std::ranges::count(
+        result.left_out, object.id, [](const InstanceId& id) { return id.object; }));
+    if (count > 0) {
+      const QString name =
+          object.name.empty() ? tr("Unnamed") : QString::fromStdString(object.name);
+      names.append(count == 1 ? tr("“%1”").arg(name)
+                              : tr("“%1” (%L2 copies)").arg(name).arg(count));
+    }
+  }
+  if (std::cmp_greater(names.size(), kMostNames)) {
+    const auto others = static_cast<std::size_t>(names.size()) - kMostNames;
+    names.resize(kMostNames);
+    names.append(tr("%L1 others").arg(others));
+  }
+  Commit(tr("Arrange"), std::move(result.scene));
+  emit arranged(names.isEmpty()
+                    ? QString()
+                    : tr("There is no room on a plate for: %1").arg(names.join(tr(", "))),
+                result.plates_added > 0);
+}
+
+bool DocumentModel::canAddPlate() const { return scene()->plates.size() < kMostPlates; }
+
+void DocumentModel::addPlate() {
+  if (auto added = WithPlateAdded(*scene())) {
+    Commit(tr("Add Plate"), *std::move(added));
+    emit arranged({}, true);
+  }
+}
+
+void DocumentModel::moveSelectionToPlate(int plate) {
+  if (plate < 0) {
+    return;
+  }
+  if (auto moved = OnOtherPlate(*scene(), selection_, static_cast<std::size_t>(plate))) {
+    Commit(tr("Move to Plate %1").arg(plate + 1), *std::move(moved));
+  }
 }
 
 void DocumentModel::LayOnFace(const InstanceId& instance, const Vec3d& normal) {

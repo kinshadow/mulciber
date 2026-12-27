@@ -923,8 +923,10 @@ bool Viewport::Arrange(std::string_view action) {
     return entry.action == action || entry.small_action == action;
   });
   const bool is_nudge = nudge != kNudges.end();
-  const std::array<std::pair<std::string_view, std::function<void()>>, 19> simple = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 21> simple = {
       {{action::kSettle, [this] { document_->settleSelection(); }},
+       {action::kArrange, [this] { document_->arrangeOnPlates(); }},
+       {action::kAddPlate, [this] { document_->addPlate(); }},
        {action::kDuplicate, [this] { document_->duplicateSelection(); }},
        {action::kDelete, [this] { document_->deleteSelection(); }},
        {action::kCut, [this] { document_->cutSelection(); }},

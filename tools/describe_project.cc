@@ -50,8 +50,8 @@ void Describe(const mulciber::LoadedProject& project) {
   const mulciber::Scene& scene = project.scene;
   std::cout << (project.is_bambu_project ? "  Bambu project" : "  plain 3MF")
             << (project.is_from_newer_version ? ", newer than tested" : "") << "; "
-            << scene.plates.size() << " plate(s) of " << scene.plate_width_mm << " x "
-            << scene.plate_depth_mm << " mm; " << scene.filaments.size() << " filament(s)\n";
+            << scene.plates.size() << " plate(s) of " << scene.bed.width_mm << " x "
+            << scene.bed.depth_mm << " mm; " << scene.filaments.size() << " filament(s)\n";
   for (const mulciber::Object& object : scene.objects) {
     std::cout << "  \"" << object.name << "\"\n";
     for (const mulciber::Part& part : object.parts) {

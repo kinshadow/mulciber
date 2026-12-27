@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "core/document/plates.h"
 #include "core/geometry/mesh_check.h"
 #include "core/input/input_map.h"
 
@@ -288,8 +289,18 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
                      .is_locked = row.is_locked});
   }
   QStringList words = all.Words();
-  if (document_->scene()->IsOutsidePlate(object, object.instances[index])) {
-    words.append(tr("Outside the plate"));
+  switch (FaultOf(*document_->scene(), object, object.instances[index])) {
+    case PlateFault::kNone:
+      break;
+    case PlateFault::kOutside:
+      words.append(tr("Outside the plate"));
+      break;
+    case PlateFault::kBlockedArea:
+      words.append(tr("Where the printer can't print"));
+      break;
+    case PlateFault::kTooHigh:
+      words.append(tr("Too high for the printer"));
+      break;
   }
   row.detail = words.join(QStringLiteral(" · "));
   row.is_faulty = !words.isEmpty();

@@ -791,8 +791,8 @@ void Updater::UpdatePlates(pugi::xml_node config) {
   }
   const std::size_t old_count = nodes.size();
   while (nodes.size() < scene_.plates.size() && scene_.plates.size() > 1) {
-    pugi::xml_node node = nodes.empty() ? config.append_child("plate")
-                                        : config.insert_child_after("plate", nodes.back());
+    const pugi::xml_node node = nodes.empty() ? config.append_child("plate")
+                                              : config.insert_child_after("plate", nodes.back());
     const std::string number = std::to_string(nodes.size() + 1);
     SetSetting(node, "plater_id", number);
     SetSetting(node, "plater_name", scene_.plates[nodes.size()].name);

@@ -174,6 +174,14 @@ So adding or removing a plate can change the number of columns, and move every o
 Positions are kept relative to the plate in the document, and turned into world positions when
 reading and writing.
 
+Bambu Studio can have 36 plates at most. In `project_settings.config`, `printable_area` has the
+corners of the plate (a round one has many), `printable_height` the height, and `bed_exclude_area`
+the corners of an area that can't be used.
+
+An added plate gets a `<plate>` with `plater_id`, `plater_name`, `locked` and `thumbnail_file`, and
+its pictures. Bambu Studio 2.5 fills in the rest, such as the place of the prime tower. Files that
+aren't Bambu projects keep plates and their size in `Metadata/mulciber.json`.
+
 ### Painting
 
 Painting is stored on each `<triangle>`, in attributes without a namespace:

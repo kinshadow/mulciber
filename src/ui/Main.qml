@@ -226,6 +226,12 @@ ApplicationWindow {
         onSaveConflict: conflictDialog.ask(true)
         onRecoveryFailed: noticeBar.text = qsTr("Mulciber can't keep a copy of your unsaved work in case it stops. Is the disk full? Save often.")
         onSaveQuestion: notes => saveNotesDialog.ask(notes)
+        onArranged: (notice, hasNewPlates) => {
+            if (notice !== "")
+                noticeBar.text = notice;
+            if (hasNewPlates)
+                viewport.zoomToFit();
+        }
         onNotSeparated: message => window.showMessage(qsTr("Nothing was separated"), message)
     }
 
@@ -1225,6 +1231,39 @@ ApplicationWindow {
                 actionId: "arrange.lay_face"
                 view: viewport
                 enabled: view.visible && documentModel.objectCount > 0
+            }
+            MenuSeparator {}
+            ViewItem {
+                text: documentModel.selectedCount > 0 ? qsTr("&Arrange Selection on Plates") : qsTr("&Arrange All on Plates")
+                actionId: "arrange.on_plates"
+                view: viewport
+                enabled: view.visible && documentModel.objectCount > 0
+            }
+            ViewItem {
+                text: qsTr("A&dd Plate")
+                actionId: "arrange.add_plate"
+                view: viewport
+                enabled: view.visible && documentModel.canAddPlate
+            }
+            ActionMenu {
+                id: plateMenu
+
+                objectName: "plateMenu"
+                title: qsTr("Move &to Plate")
+                enabled: viewport.visible && documentModel.selectedCount > 0 && documentModel.plateCount > 1
+
+                Instantiator {
+                    model: documentModel.plateCount
+                    onObjectAdded: (index, object) => plateMenu.insertItem(index, object as MenuItem)
+                    onObjectRemoved: (index, object) => plateMenu.removeItem(object as MenuItem)
+
+                    delegate: MenuItem {
+                        required property int index
+
+                        text: qsTr("Plate %1").arg(index + 1)
+                        onTriggered: documentModel.moveSelectionToPlate(index)
+                    }
+                }
             }
             MenuSeparator {}
             ViewItem {

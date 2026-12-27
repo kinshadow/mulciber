@@ -123,6 +123,8 @@ constexpr std::array kTexts = {
     ActionText{action::kSettle, kArranging, QT_TRANSLATE_NOOP("Actions", "Settle on the plate")},
     ActionText{action::kLayFace, kArranging,
                QT_TRANSLATE_NOOP("Actions", "Lay a face on the plate")},
+    ActionText{action::kArrange, kArranging, QT_TRANSLATE_NOOP("Actions", "Arrange on the plates")},
+    ActionText{action::kAddPlate, kArranging, QT_TRANSLATE_NOOP("Actions", "Add a plate")},
     ActionText{action::kMirrorX, kArranging, QT_TRANSLATE_NOOP("Actions", "Mirror left to right")},
     ActionText{action::kMirrorY, kArranging, QT_TRANSLATE_NOOP("Actions", "Mirror front to back")},
     ActionText{action::kMirrorZ, kArranging, QT_TRANSLATE_NOOP("Actions", "Mirror top to bottom")},
