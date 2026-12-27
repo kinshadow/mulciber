@@ -226,6 +226,7 @@ CMake adds flags for finding modules, which clang-tidy doesn't understand. If th
 |---|---|
 | Looking at a row of a list | `tryVerify(() => list.itemAtIndex(1) !== null)` |
 | Pressing keys | `tryVerify(() => window.activeFocusItem !== null)` |
+| Clicking something that has just appeared | `waitForPolish(window)`. `waitForItemPolished(item)` ignores the layouts inside it, and a button can still move: here by 174 pixels, so a click was lost on macOS |
 | Comparing pictures | `waitForRendering(item)`, but only after a change. It fails if nothing is drawn |
 
 `keyClick` only reaches the test's own window, not a second one or a system dialog.

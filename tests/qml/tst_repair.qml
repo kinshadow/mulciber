@@ -48,7 +48,7 @@ TestCase {
         mouseClick(list.itemAtIndex(0), 20, 10);
         const button = findChild(window, "repairButton");
         tryCompare(button, "visible", true);
-        verify(waitForItemPolished(list));
+        verify(waitForPolish(window));
         mouseClick(button);
         tryCompare(tool, "state", done);
         verify(bar.visible);
@@ -61,7 +61,7 @@ TestCase {
         // Checking the new mesh must not close it.
         compare(tool.state, done);
 
-        verify(waitForItemPolished(bar));
+        verify(waitForPolish(window));
         mouseClick(findChild(window, "repairUndo"));
         compare(tool.state, idle);
         verify(!bar.visible);
@@ -96,7 +96,7 @@ TestCase {
         const faults = findChild(window, "faultList");
         tryCompare(faults, "count", 1);
         tryVerify(() => faults.itemAtIndex(0) !== null);
-        verify(waitForItemPolished(faults));
+        verify(waitForPolish(window));
         mouseClick(findChild(faults.itemAtIndex(0), "fillButton"));
         tryCompare(tool, "state", done);
         compare(view.document.undoName, "Fill Hole");
@@ -134,7 +134,7 @@ TestCase {
         view.trigger("edit.merge");
         const button = findChild(window, "solidToolRepair");
         tryCompare(button, "visible", true);
-        verify(waitForItemPolished(findChild(window, "solidToolBar")));
+        verify(waitForPolish(window));
         mouseClick(button);
         tryCompare(tool, "state", done);
         verify(!findChild(window, "solidToolBar").visible);
