@@ -261,18 +261,29 @@ std::variant<LoadedProject, ImportedFile, LoadError> ReadFile(const std::filesys
   return result;
 }
 
+// For something that says nothing about plates.
+Scene OnUsualPlate(const Scene& scene) {
+  return WithBed(scene, UserSettings::Instance().settings().plates.default_bed, true);
+}
+
+// Without objects.
+Scene NewScene() { return OnUsualPlate({}); }
+
 }  // namespace
 
 void DocumentModel::UseRecovery(std::filesystem::path folder, std::chrono::milliseconds delay) {
   SharedRecovery() = {std::move(folder), delay};
 }
 
-DocumentModel::DocumentModel(QObject* parent) : QObject(parent), saved_scene_(scene()) {
+DocumentModel::DocumentModel(QObject* parent) : QObject(parent) {
+  document_.Reset(NewScene());
+  saved_scene_ = scene();
   constexpr int kProgressIntervalMs = 100;
   progress_timer_.setInterval(kProgressIntervalMs);
   connect(&progress_timer_, &QTimer::timeout, this, &DocumentModel::loadingProgressChanged);
   connect(&Plugins::Instance(), &Plugins::changed, this, &DocumentModel::pluginsChanged);
   connect(&checker_, &MeshChecker::checked, this, &DocumentModel::meshesChecked);
+  connect(&plate_checker_, &PlateChecker::checked, this, &DocumentModel::platesChecked);
   const auto limit_undo = [this] {
     constexpr std::size_t kBytesPerMib = 1 << 20;
     document_.SetUndoMemory(
@@ -523,7 +534,7 @@ void DocumentModel::FinishOpening(const std::filesystem::path& path, OpenResult 
   stamp_ = project.stamp;
   base_ = {path, project.stamp};
   index_ = project.is_own_project ? nullptr : project.index;
-  Show(std::move(project.scene), path);
+  Show(project.has_bed ? std::move(project.scene) : OnUsualPlate(project.scene), path);
   is_opened_ = true;
   emit opened(notice);
 }
@@ -558,7 +569,7 @@ void DocumentModel::FinishImporting(double millimeters_per_unit, Up up) {
   stamp_.reset();
   base_ = {};
   index_.reset();
-  Show(PlaceImported(file, millimeters_per_unit, up), {});
+  Show(OnUsualPlate(PlaceImported(file, millimeters_per_unit, up)), {});
   is_opened_ = true;
   emit opened(notices.join('\n'));
 }
@@ -638,7 +649,7 @@ void DocumentModel::clear() {
   stamp_.reset();
   base_ = {};
   index_.reset();
-  Show({}, {});
+  Show(NewScene(), {});
 }
 
 void DocumentModel::save() {
@@ -1223,8 +1234,10 @@ void DocumentModel::settleSelection() {
 }
 
 void DocumentModel::arrangeOnPlates() {
+  const PlateSettings& settings = UserSettings::Instance().settings().plates;
   PlatesFilled result =
-      FillPlates(*scene(), selection_.empty() ? AllCopies(*scene()) : selection_, {}, true);
+      FillPlates(*scene(), selection_.empty() ? AllCopies(*scene()) : selection_,
+                 {.margin_mm = settings.margin.mm, .gap_mm = settings.gap.mm}, settings.add_plates);
   constexpr std::size_t kMostNames = 5;
   QStringList names;
   for (const Object& object : result.scene.objects) {
@@ -1256,6 +1269,51 @@ void DocumentModel::addPlate() {
     Commit(tr("Add Plate"), *std::move(added));
     emit arranged({}, true);
   }
+}
+
+void DocumentModel::removePlate(int plate) {
+  if (plate < 0 || plate >= plateCount()) {
+    return;
+  }
+  if (auto without = WithoutPlate(*scene(), static_cast<std::size_t>(plate))) {
+    Commit(tr("Delete Plate"), *std::move(without));
+  } else if (plateCount() > 1) {
+    emit arranged(tr("Plate %1 wasn't deleted, because something on it is locked.").arg(plate + 1),
+                  false);
+  }
+}
+
+void DocumentModel::RenamePlate(std::size_t plate, const QString& name) {
+  Scene renamed = *scene();
+  if (plate < renamed.plates.size()) {
+    renamed.plates[plate].name = name.trimmed().toStdString();
+    Commit(tr("Rename Plate"), std::move(renamed));
+  }
+}
+
+void DocumentModel::SelectPlate(std::size_t plate) {
+  Selection selection;
+  for (const Object& object : scene()->objects) {
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      if (object.instances[i].plate == plate) {
+        selection.insert({object.id, i});
+      }
+    }
+  }
+  SetSelection(std::move(selection));
+}
+
+QList<double> DocumentModel::plateUsage() const {
+  const std::vector<double>& usage = plate_checker_.result().usage;
+  return {usage.begin(), usage.end()};
+}
+
+std::optional<Bed> DocumentModel::PrinterBed() const {
+  return index_ && index_->has_settings ? std::optional(index_->scene.bed) : std::nullopt;
+}
+
+void DocumentModel::SetBed(const Bed& bed) {
+  Commit(tr("Change Plate"), WithBed(*scene(), bed, !PrinterBed()));
 }
 
 void DocumentModel::moveSelectionToPlate(int plate) {
@@ -1394,6 +1452,7 @@ void DocumentModel::SceneChanged() {
   }
   UsePart(selected_part_);
   checker_.Update(*scene());
+  plate_checker_.Update(scene());
   if (isIsolated()) {
     isolated_out_ = SameCopies(*isolated_scene_, isolated_out_, *scene());
     isolated_scene_ = scene();
@@ -1418,7 +1477,15 @@ void DocumentModel::SceneChanged() {
 bool DocumentModel::hasChanges() const {
   if (compared_ != std::array{scene(), saved_scene_}) {
     compared_ = {scene(), saved_scene_};
-    are_same_ = SameWhenSaved(*scene(), *saved_scene_);
+    if (scene()->objects.empty() && saved_scene_->objects.empty()) {
+      are_same_ = true;  // There is nothing to save.
+    } else if (PrinterBed()) {
+      Scene with_saved_bed = *scene();
+      with_saved_bed.bed = saved_scene_->bed;
+      are_same_ = SameWhenSaved(with_saved_bed, *saved_scene_);
+    } else {
+      are_same_ = SameWhenSaved(*scene(), *saved_scene_);
+    }
   }
   return is_unsaved_ || !are_same_;
 }

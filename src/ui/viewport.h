@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QQuickRhiItem>
 #include <QRectF>
+#include <QStringList>
 #include <QTimer>
 #include <QtQmlIntegration>
 #include <optional>
@@ -52,6 +53,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Where the middle of the measured line is in this item. Negative if there is none.
   Q_PROPERTY(QPointF measureSpot READ measureSpot NOTIFY measureSpotChanged)
   Q_PROPERTY(double azimuth READ azimuth WRITE setAzimuth NOTIFY azimuthChanged)
+  // What is written at each plate, and where in this item. Negative places can't be seen.
+  Q_PROPERTY(QStringList plateLabels READ plateLabels NOTIFY plateLabelsChanged)
+  Q_PROPERTY(QList<QPointF> plateSpots READ plateSpots NOTIFY plateSpotsChanged)
   Q_PROPERTY(QColor backgroundColor MEMBER background_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor gridColor MEMBER grid_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor objectColor MEMBER object_color_ NOTIFY colorsChanged)
@@ -95,6 +99,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   MeasureTool* measureTool() const { return measure_tool_; }
   void setMeasureTool(MeasureTool* tool);
   QPointF measureSpot() const;
+  const QStringList& plateLabels() const { return plate_labels_; }
+  QList<QPointF> plateSpots() const;
 
   RepairTool* repairTool() const { return repair_tool_; }
   void setRepairTool(RepairTool* tool);
@@ -142,6 +148,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void measureToolChanged();
   void repairToolChanged();
   void measureSpotChanged();
+  void plateLabelsChanged();
+  void plateSpotsChanged();
   void azimuthChanged();
   void cameraChanged();
   void colorsChanged();
@@ -203,6 +211,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsMeasuring() const { return measure_tool_ && measure_tool_->isActive(); }
   bool IsRepairing() const { return repair_tool_ && repair_tool_->is_active(); }
   void AddRepair(ViewportFrame& frame) const;
+  // Boxes around what can't be printed where it is.
+  void AddPlateFaults(ViewportFrame& frame) const;
+  void UpdatePlateLabels();
   void AddMeasuring(ViewportFrame& frame) const;
   // Shows what a click at the pointer would measure.
   void HoverForMeasuring();
@@ -271,6 +282,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   std::optional<QPointF> anchor_position_;  // Nothing if anchor_ is out of date.
   QColor background_color_ = Qt::white;
   QColor grid_color_ = Qt::gray;
+  QStringList plate_labels_;
   QColor object_color_ = Qt::lightGray;
   QColor selection_color_ = Qt::blue;
   QColor cutter_color_ = Qt::darkRed;

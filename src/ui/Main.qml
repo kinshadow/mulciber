@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -293,7 +293,8 @@ ApplicationWindow {
             "help.show_log": showLogAction,
             "help.about": aboutAction,
             "view.show_cube": showCubeAction,
-            "view.show_faults": showFaultsAction
+            "view.show_faults": showFaultsAction,
+            "arrange.plate_settings": plateSettingsAction
         })
 
     Instantiator {
@@ -539,6 +540,13 @@ ApplicationWindow {
         objectName: "settingsDialog"
         profileDialog: profileDialog
         pluginDialog: pluginDialog
+    }
+
+    PlateDialog {
+        id: plateDialog
+
+        objectName: "plateDialog"
+        document: documentModel
     }
 
     PluginDialog {
@@ -883,6 +891,15 @@ ApplicationWindow {
         checked: UserSettings.showFaults
         enabled: !window.hasOpenDialog
         onTriggered: UserSettings.showFaults = checked
+    }
+
+    Action {
+        id: plateSettingsAction
+
+        text: qsTr("&Plate Settings…")
+        shortcut: window.firstShortcut("arrange.plate_settings")
+        enabled: !window.hasOpenDialog
+        onTriggered: plateDialog.open()
     }
 
     Action {
@@ -1264,6 +1281,30 @@ ApplicationWindow {
                         onTriggered: documentModel.moveSelectionToPlate(index)
                     }
                 }
+            }
+            ActionMenu {
+                id: deletePlateMenu
+
+                objectName: "deletePlateMenu"
+                title: qsTr("De&lete Plate")
+                enabled: viewport.visible && documentModel.plateCount > 1
+
+                Instantiator {
+                    model: documentModel.plateCount
+                    onObjectAdded: (index, object) => deletePlateMenu.insertItem(index, object as MenuItem)
+                    onObjectRemoved: (index, object) => deletePlateMenu.removeItem(object as MenuItem)
+
+                    delegate: MenuItem {
+                        required property int index
+
+                        text: qsTr("Plate %1").arg(index + 1)
+                        onTriggered: documentModel.removePlate(index)
+                    }
+                }
+            }
+            ActionItem {
+                action: plateSettingsAction
+                actionId: "arrange.plate_settings"
             }
             MenuSeparator {}
             ViewItem {
@@ -1763,7 +1804,7 @@ ApplicationWindow {
                         if (window.isSaving)
                             return qsTr("Saving %1…").arg(documentModel.savingName);
                         const plate = [documentModel.plateSize.width, documentModel.plateSize.height].map(size => (size / UserSettings.unitMillimeters).toLocaleString(Qt.locale(), "g", 6));
-                        return qsTr("Objects: %1 · Triangles: %2 · Plate: %3 × %4 %5").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0)).arg(plate[0]).arg(plate[1]).arg(UserSettings.unitName);
+                        return qsTr("Objects: %1 · Triangles: %2 · Plate: %3 × %4 %5").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0)).arg(plate[0]).arg(plate[1]).arg(UserSettings.unitName) + (documentModel.plateCount === 1 && documentModel.objectCount > 0 && documentModel.plateUsage.length === 1 ? " · " + qsTr("Used: %1 %").arg(Math.round(documentModel.plateUsage[0] * 100)) : "");
                     }
                 }
 
@@ -1836,6 +1877,25 @@ ApplicationWindow {
 
         Accessible.role: Accessible.Graphic
         Accessible.name: qsTr("3D view")
+
+        Repeater {
+            model: viewport.plateLabels
+
+            Label {
+                required property int index
+                required property string modelData
+
+                readonly property point spot: viewport.plateSpots[index] ?? Qt.point(-1, -1)
+
+                objectName: "plateLabel" + index
+                x: spot.x
+                y: spot.y + 4
+                visible: text !== "" && spot.x >= 0 && spot.y >= 0
+                textFormat: Text.PlainText
+                opacity: 0.7
+                text: modelData
+            }
+        }
 
         Rectangle {
             x: viewport.selectionBox.x

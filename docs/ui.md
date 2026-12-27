@@ -150,9 +150,9 @@ place of the first selected object. Its parts are listed below it.
 
 ## Print preview and design
 
-**Arrange on Plates** (A), **Add Plate** and **Move to Plate** are in the Object menu. The rest is
-planned for M3 (PV1 to PV12). A switch at the top of the viewport and in the View tab chooses how the
-same document is shown.
+What the Object menu has works now: **Arrange on Plates** (A), **Add Plate**, **Move to Plate**,
+**Delete Plate** and **Plate Settings**. Design is planned for M3 (PV1 and PV7 to PV12). A switch at the
+top of the viewport and in the View tab will choose how the same document is shown.
 
 | | Print preview | Design |
 |---|---|---|
@@ -163,15 +163,27 @@ same document is shown.
 | Own tools | Arrange, add plate, move to plate | Work plane, upright grids |
 
 - **Switching** changes nothing in the document, and isn't an undo step. The mode is remembered.
-- **Plate settings:** a list of printers with their sizes, and own ones by name. Also shape, height,
-  margin, gap, and one plate or as many as needed.
-- A Bambu project brings its plate with it. Another size is then only for looking, and a notice says
-  that the project's printer stays the same.
+- **Plate Settings** has a list of printers with their sizes, and own ones by name. Also the shape,
+  the height, areas where nothing can be printed, the margin, the gap, and whether arranging may add
+  plates. Changes take effect at once, and closing the dialog keeps them.
+- The size belongs to the document, so changing it is an undo step, and objects stay in the middle.
+  **Use for New Documents** makes it the default, also for files that say nothing about plates.
+- A Bambu project brings its plate with it. Another size is then only for looking: objects keep their
+  distance to the corner, nothing is unsaved, the file keeps the plate of its printer, and the dialog
+  says so. One button shows that plate again.
+- **How plates look:** a grid with a step, names and numbers, the size, an outline of the height, and
+  the color of the lines. Each can be turned off. Labels hide when plates are small on the screen.
+- **Plates in the object list:** a click selects everything on a plate, a double click or F2 gives it
+  a name, and the bin deletes it. What is on it goes too, in one undo step. A plate with something
+  locked on it can't be deleted, and neither can the last one.
 - **Arrange** puts the selection or everything on plates. If they don't fit, it adds plates beside and
   below the first ones, as Bambu Studio does. Locked objects stay, and a notice names what fits on no
-  plate. The status bar shows how full each plate is.
+  plate.
+- The object list says how much of each plate is covered, seen from above. With one plate, the status
+  bar does. What lies beside a plate doesn't count.
 - An object belongs to the plate that is under its middle, also after it was dragged.
-- The object list says what is outside its plate, too high, or where the printer can't print.
+- The object list says what is outside its plate, too high, or where the printer can't print. In the
+  view, it has a red box while faults are shown.
 - **Distances on the axes** use the chosen unit. Their steps are round numbers that follow the zoom,
   such as 1, 5, 10 and 50 mm, or fractions and whole inches.
 

@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -24,10 +25,12 @@
 
 #include "core/document/arrange.h"
 #include "core/document/document.h"
+#include "core/document/plates.h"
 #include "core/io/project_index.h"
 #include "core/io/project_reader.h"
 #include "core/io/project_writer.h"
 #include "mesh_checker.h"
+#include "plate_checker.h"
 #include "plugins.h"
 #include "plugins/import_file.h"
 #include "plugins/plugin_list.h"
@@ -56,6 +59,8 @@ class DocumentModel : public QObject {
   // Where to save at first. Empty if nothing fits.
   Q_PROPERTY(QUrl suggestedUrl READ suggestedUrl NOTIFY changed)
   Q_PROPERTY(int plateCount READ plateCount NOTIFY changed)
+  // How much of each is covered, from 0 to 1. Found in the background, so it can be a little late.
+  Q_PROPERTY(QList<double> plateUsage READ plateUsage NOTIFY platesChecked)
   // False if there are as many as Bambu Studio can have.
   Q_PROPERTY(bool canAddPlate READ canAddPlate NOTIFY changed)
   // True if another program changed the open file, until open(), keepVersion() or replaceFile().
@@ -180,6 +185,9 @@ class DocumentModel : public QObject {
   // they are needed.
   Q_INVOKABLE void arrangeOnPlates();
   Q_INVOKABLE void addPlate();
+  // Counts from 0, and removes everything on the plate too. Emits arranged() with the reason if
+  // that isn't possible.
+  Q_INVOKABLE void removePlate(int plate);
   // Plates count from 0.
   Q_INVOKABLE void moveSelectionToPlate(int plate);
   // Turns an object so that a face lies on the plate, and selects it. See LaidOnFace().
@@ -273,6 +281,19 @@ class DocumentModel : public QObject {
   Q_INVOKABLE int plateNear(const QPointF& spot) const;
   int plateCount() const { return static_cast<int>(scene()->plates.size()); }
   bool canAddPlate() const;
+  QList<double> plateUsage() const;
+  // The copies that can't be printed where they are. As late as plateUsage().
+  const std::map<InstanceId, PlateFault>& plate_faults() const {
+    return plate_checker_.result().faults;
+  }
+
+  // One undo step. Objects stay in the middle, unless the document is a project for a printer. The
+  // settings of that are about places on its own plate, which the file keeps.
+  void SetBed(const Bed& bed);
+  // The plate of the printer that the open project is for, or nothing.
+  std::optional<Bed> PrinterBed() const;
+  void RenamePlate(std::size_t plate, const QString& name);
+  void SelectPlate(std::size_t plate);
   // Also stops add(), so that nothing is added.
   Q_INVOKABLE void cancelOpening();
   // Writes to the log how long it took until the opened file was visible. Does nothing if the user
@@ -346,6 +367,7 @@ class DocumentModel : public QObject {
   void selectedShapesChanged();
   void isolationChanged();
   void notSeparated(const QString& message);
+  void platesChecked();
   // `notice` says what fits nowhere. Often empty.
   void arranged(const QString& notice, bool has_new_plates);
   // reports() has more in it. Some time after changed(), since checking is done in the background.
@@ -457,6 +479,7 @@ class DocumentModel : public QObject {
   Selection copied_;
   bool is_part_copied_ = false;
   MeshChecker checker_;
+  PlateChecker plate_checker_;
   // The file whose unit is asked for, and where it is.
   std::optional<ImportedFile> imported_;
   std::filesystem::path imported_path_;

@@ -23,10 +23,10 @@ class ObjectListModel : public QAbstractListModel {
  public:
   enum Role {
     kName = Qt::UserRole,
-    kDepth,       // 0 for plates.
-    kDetail,      // What is unusual, in words. Often empty.
-    kIsFaulty,    // True if something needs attention.
-    kSelectable,  // False for plates.
+    kDepth,     // 0 for plates.
+    kDetail,    // What is unusual, in words. Often empty.
+    kIsFaulty,  // True if something needs attention.
+    kIsPlate,
     kSelected,
     kOwnName,   // As it can be changed. Without the number of a copy, and maybe empty.
     kIsObject,  // False for plates and parts.
@@ -44,12 +44,14 @@ class ObjectListModel : public QAbstractListModel {
   QVariant data(const QModelIndex& index, int role) const override;
   QHash<int, QByteArray> roleNames() const override;
 
-  // Selects the object or the part of a row as `action` says, which is an ID such as
-  // Controls::clickAction() gives.
+  // Selects the object, the part or everything on the plate of a row as `action` says, which is an
+  // ID such as Controls::clickAction() gives.
   Q_INVOKABLE void activate(int row, const QString& action);
 
   // Each is one undo step, unless nothing changes. Rows that don't fit are ignored.
   Q_INVOKABLE void rename(int row, const QString& name);
+  // The plate of a row, with everything on it.
+  Q_INVOKABLE void removePlate(int row);
   Q_INVOKABLE void setShown(int row, bool is_shown);
   Q_INVOKABLE void setLocked(int row, bool is_locked);
   // Moves the object of a row to where that of `target` is.
@@ -66,6 +68,7 @@ class ObjectListModel : public QAbstractListModel {
     int depth = 0;
     QString detail;
     bool is_faulty = false;
+    std::optional<std::size_t> plate = {};  // Its number from 0, if the row is about one.
     std::optional<InstanceId> instance;
     std::optional<std::size_t> part;  // Its number, if the row is about one.
     QString own_name;

@@ -111,11 +111,11 @@ Scene Edited(const Scene& scene, std::string_view edit, std::uint64_t& next_id) 
 
 int Run(std::span<char*> arguments) {
   if (arguments.size() != 4 && arguments.size() != 5) {
-    std::cerr
-        << "Usage: edit_project input.3mf output.3mf "
-           "move|mirror|delete|duplicate|cut|group|ungroup|separate|hole|box|subtract|fill|remove_plate|none, "
-           "or several with + between them, "
-           "and then new for a file that isn't based on the input\n";
+    std::cerr << "Usage: edit_project input.3mf output.3mf "
+                 "move|mirror|delete|duplicate|cut|group|ungroup|separate|hole|box|subtract|fill|"
+                 "remove_plate|none, "
+                 "or several with + between them, "
+                 "and then new for a file that isn't based on the input\n";
     return 2;
   }
   LoadProgress progress;

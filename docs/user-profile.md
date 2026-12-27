@@ -28,7 +28,7 @@ chose it, with buttons to show the file and to copy its path.
 
 | In the profile | Not in the profile |
 |---|---|
-| Units, snapping, plate size, appearance, language | Recent files |
+| Units, snapping, plates (default and own sizes, use, looks), appearance, language | Recent files |
 | Controls: only what differs from the defaults, and saved sets | Window size and position |
 | Repair scripts the user made; memory limit | Recovery copies, logs, caches |
 | Answers remembered for imports, and settings of plugins | The plugins themselves |
@@ -49,6 +49,13 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
   <undo memoryMiB="1024" />
   <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true" /> <!-- 0: no limit -->
   <snapping distance="1" angle="15" />
+  <plates margin="5" gap="5" addPlates="true" showGrid="true" gridStep="10" showNames="true"
+          showSize="true" showHeight="false" color="#1a2b3c"> <!-- No color: the usual one -->
+    <default width="256" depth="256" height="250"> <!-- Of new documents -->
+      <blocked left="0" front="0" width="18" depth="28" />
+    </default>
+    <plate name="My delta" width="240" depth="240" height="300" round="true" />
+  </plates>
   <controls>
     <orbit center="selection-then-pointer" speed="1.2" reverseVertical="false" />
     <pan speed="1" reverse="false" />
@@ -123,8 +130,8 @@ These come with the features that need them:
 All of this is in **Settings → Profile**. There is one format, so sets of controls and repair scripts
 need no file types of their own.
 
-- **Export** writes all of it or chosen groups: general, what the view shows, steps, moving the view,
-  controls, plugins, and the slicer. The file names its groups in the attribute `sections`, and has their
+- **Export** writes all of it or chosen groups: general, what the view shows, steps, plates, moving
+  the view, controls, plugins, and the slicer. The file names its groups in the attribute `sections`, and has their
   settings even if they are the defaults. For controls, only what differs from the defaults is in it.
 - **Import** shows for each group what would change, and which entries aren't understood. Any profile can
   be imported, so also a `profile.xml` from another computer. Dropping one on the window starts it.

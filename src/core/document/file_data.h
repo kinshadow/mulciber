@@ -51,8 +51,8 @@ struct InstanceFileData {
   std::string assembly;     // Where the assembly view puts it.
 };
 
-// Every plate that was read or added has its own, so it also tells which one it is after others were
-// removed.
+// Every plate that was read or added has its own, so it also tells which one it is after others
+// were removed.
 struct PlateFileData {
   std::string settings;       // Without its copies, and without the names of files.
   std::string custom_layers;  // Pauses and other changes at some layers.

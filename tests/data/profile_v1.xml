@@ -5,6 +5,12 @@
   <undo memoryMiB="256" />
   <repair memoryLimitMiB="4096" warnAboutMemory="false" showProgress="false" />
   <snapping distance="0.5" angle="0" />
+  <plates margin="2.5" gap="0" addPlates="false" showGrid="false" gridStep="25" showNames="false" showSize="false" showHeight="true" color="#1a2b3c">
+    <default width="180" depth="170.5" height="160" round="true" />
+    <plate name="Größe &quot;1&quot;" width="300" depth="200" height="100" round="false">
+      <blocked left="1" front="2" width="30" depth="40" />
+    </plate>
+  </plates>
   <controls>
     <orbit center="pointer" speed="1.25" reverseHorizontal="true" reverseVertical="true" />
     <pan speed="0.5" reverse="true" />

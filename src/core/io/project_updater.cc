@@ -811,11 +811,10 @@ std::vector<pugi::xml_node> Updater::PlaceNodes(pugi::xml_node config) {
       const PlateFileDataPtr& data = scene_.plates[i].file_data;
       const std::optional<std::size_t> old = plates_[i];
       const std::string number = std::to_string(i + 1);
-      pugi::xml_document text;
+      const pugi::xml_document text;
       const bool is_known = old && *old < old_nodes.size();
-      const pugi::xml_node node =
-          is_known ? old_nodes[*old]
-                   : AppendText(text, data != nullptr ? data->settings : std::string(), "plate");
+      const std::string settings = data != nullptr ? data->settings : std::string();
+      const pugi::xml_node node = is_known ? old_nodes[*old] : AppendText(text, settings, "plate");
       const pugi::xml_node placed =
           last ? config.insert_copy_after(node, last) : config.prepend_copy(node);
       last = placed;
@@ -873,10 +872,13 @@ void Updater::UpdatePlateNumbers() {
   if (Exists(kProjectSettings)) {
     const std::string before = Read(kProjectSettings);
     std::string text = before;
-    for (const auto& [name, place] : {std::pair{"wipe_tower_x", &PlateFileData::tower_x},
-                                      std::pair{"wipe_tower_y", &PlateFileData::tower_y}}) {
-      const auto place_of = [&place](const Plate& plate) {
-        return plate.file_data != nullptr ? (*plate.file_data).*place : std::string();
+    for (const bool is_x : {true, false}) {
+      const std::string_view name = is_x ? "wipe_tower_x" : "wipe_tower_y";
+      const auto place_of = [is_x](const Plate& plate) {
+        if (plate.file_data == nullptr) {
+          return std::string();
+        }
+        return is_x ? plate.file_data->tower_x : plate.file_data->tower_y;
       };
       // Bambu Studio also gives new plates the place on the first.
       std::string first;

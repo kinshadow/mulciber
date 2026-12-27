@@ -15,6 +15,7 @@
 #include "core/geometry/mesh_check.h"
 #include "core/view/camera.h"
 #include "core/view/handles.h"
+#include "core/view/plate_lines.h"
 #include "core/view/tilted_plane.h"
 #include "core/view/view_style.h"
 
@@ -42,6 +43,7 @@ struct ViewportFrame {
   Camera camera;
   QColor background_color;
   QColor grid_color;
+  PlateLook plate_look;
   QColor object_color;    // For parts without a color of their own.
   QColor negative_color;  // For parts that are taken away from the others.
   QColor selection_color;

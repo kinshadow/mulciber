@@ -7,12 +7,13 @@ ToolButton {
 
     enum Picture {
         Eye,
-        Lock
+        Lock,
+        Bin
     }
 
     required property int picture
     // Whether the thing in the picture is so: seen, or locked.
-    required property bool isOn
+    property bool isOn: true
     required property color color
 
     implicitWidth: 24
@@ -55,6 +56,14 @@ ToolButton {
                         context.lineTo(14, 2);
                         context.stroke();
                     }
+                } else if (button.picture === RowButton.Bin) {
+                    context.strokeRect(4, 5, 8, 9);
+                    context.beginPath();
+                    for (const [x, top, endX, bottom] of [[2, 4, 14, 4], [6, 2, 10, 2], [6.7, 7, 6.7, 12], [9.3, 7, 9.3, 12]]) {
+                        context.moveTo(x, top);
+                        context.lineTo(endX, bottom);
+                    }
+                    context.stroke();
                 } else {
                     context.fillRect(3, 7, 10, 7);
                     context.beginPath();

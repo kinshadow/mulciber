@@ -81,8 +81,9 @@ unknown.
   AR15 to AR19, MO1 to MO8). Filling is flat so far, and a surface that crosses itself stays.
 - **Done:** shapes as holes that can be moved until they are cut, or left to the slicer (PR5), and
   arranging single parts of an object.
-- **Done:** arranging on plates, adding plates and moving objects between them (PV6, part of PV4 and
-  BA9). Bambu Studio 2.5 sliced a project that was spread over five plates, three of them new.
+- **Done:** plates: their size and looks, how full they are, arranging, and adding, naming, deleting
+  and moving to them (PV2 to PV6, BA9). Bambu Studio 2.5 sliced a project that was spread over five
+  plates, and the same after one was deleted. Design mode (PV1, PV7 to PV12) comes next.
 - **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
   can be from 0.2.0 to the version after it.
 

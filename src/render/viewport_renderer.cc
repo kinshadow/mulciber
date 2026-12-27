@@ -185,25 +185,6 @@ Color ToColor(const QColor& color) {
           static_cast<std::uint8_t>(color.blue()), 255};
 }
 
-// Pairs of points: the outline, and a line every 10 mm in both directions.
-std::vector<Vec3f> MakeGrid(double width_mm, double depth_mm) {
-  constexpr double kStepMm = 10;
-  std::vector<Vec3f> points;
-  const auto add_line = [&points](const Vec3d& from, const Vec3d& to) {
-    points.push_back(ToFloat(from));
-    points.push_back(ToFloat(to));
-  };
-  for (int i = 0; i * kStepMm < width_mm; ++i) {
-    add_line({i * kStepMm, 0, 0}, {i * kStepMm, depth_mm, 0});
-  }
-  add_line({width_mm, 0, 0}, {width_mm, depth_mm, 0});
-  for (int i = 0; i * kStepMm < depth_mm; ++i) {
-    add_line({0, i * kStepMm, 0}, {width_mm, i * kStepMm, 0});
-  }
-  add_line({0, depth_mm, 0}, {width_mm, depth_mm, 0});
-  return points;
-}
-
 // What a colored surface was made from. When any of it changes, it is made again.
 struct ColoredKey {
   MeshPtr mesh;
@@ -555,16 +536,14 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
           {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 0, 0}, {1, 1, 0}, {0, 1, 0}}};
       square_ = Upload(updates, QRhiBuffer::VertexBuffer, std::as_bytes(std::span(kSquare)));
     }
-    const double width = frame_.scene->bed.width_mm;
-    const double depth = frame_.scene->bed.depth_mm;
-    if (grid_ && grid_width_mm_ == width && grid_depth_mm_ == depth) {
+    if (grid_ && grid_bed_ == frame_.scene->bed && grid_look_ == frame_.plate_look) {
       return;
     }
-    const std::vector<Vec3f> points = MakeGrid(width, depth);
+    const std::vector<Vec3f> points = PlateLines(frame_.scene->bed, frame_.plate_look);
     grid_ = Upload(updates, QRhiBuffer::VertexBuffer, std::as_bytes(std::span(points)));
     grid_points_ = grid_ ? static_cast<quint32>(points.size()) : 0;
-    grid_width_mm_ = width;
-    grid_depth_mm_ = depth;
+    grid_bed_ = frame_.scene->bed;
+    grid_look_ = frame_.plate_look;
   }
 
   bool ShowsEdges() const {
@@ -711,6 +690,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     ReserveUniforms(static_cast<quint32>(slots_needed));
 
     Bounds visible = scene.PlateBounds();
+    if (frame_.plate_look.shows_height) {
+      visible.maximum.z = scene.bed.height_mm;
+    }
     if (const auto bounds = scene.WorldBounds()) {
       visible = visible.MergedWith(*bounds);
     }
@@ -917,8 +899,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::unique_ptr<QRhiBuffer> square_;
   std::unique_ptr<QRhiBuffer> grid_;
   quint32 grid_points_ = 0;
-  double grid_width_mm_ = 0;
-  double grid_depth_mm_ = 0;
+  Bed grid_bed_;  // What grid_ shows.
+  PlateLook grid_look_;
 
   std::vector<quint32> grid_slots_;
   std::vector<quint32> box_slots_;

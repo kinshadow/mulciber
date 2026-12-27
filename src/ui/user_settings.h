@@ -107,6 +107,7 @@ class UserSettings : public QObject {
   // For this system. An empty one goes back to the default.
   void SetSlicerPath(const QString& path);
   void SetPlugins(const PluginSettings& plugins);
+  void SetPlates(const PlateSettings& plates);
   // A version that shouldn't be offered any more.
   void SetSkippedVersion(const std::string& version);
 

@@ -28,7 +28,7 @@ add_core_library(mulciber_input core/input/input_map.cc core/input/scrolling.cc)
 
 add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc
                  core/view/handles.cc core/view/pick.cc core/view/picture.cc
-                 core/view/tilted_plane.cc core/view/view_cube.cc)
+                 core/view/plate_lines.cc core/view/tilted_plane.cc core/view/view_cube.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 
 add_core_library(mulciber_io core/io/bambu_settings.cc core/io/model_outline.cc
@@ -119,7 +119,7 @@ qt_add_shaders(
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
 set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
-    ui/MeasureBar.qml ui/NumberField.qml ui/PlaneField.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/SectionBar.qml ui/TransformBar.qml ui/UnitDialog.qml)
+    ui/MeasureBar.qml ui/NumberField.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/SectionBar.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
     ui/about_info.h
@@ -145,6 +145,10 @@ set(UI_SOURCES
     ui/object_list_model.h
     ui/open_requests.cc
     ui/open_requests.h
+    ui/plate_checker.cc
+    ui/plate_checker.h
+    ui/plate_options.cc
+    ui/plate_options.h
     ui/plugins.cc
     ui/plugins.h
     ui/recovery_folder.cc

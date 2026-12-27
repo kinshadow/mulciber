@@ -193,6 +193,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kLayFace, ActionKind::kOnce},
     ActionInfo{action::kArrange, ActionKind::kOnce},
     ActionInfo{action::kAddPlate, ActionKind::kOnce},
+    ActionInfo{action::kPlateSettings, ActionKind::kOnce},
     ActionInfo{action::kMirrorX, ActionKind::kOnce},
     ActionInfo{action::kMirrorY, ActionKind::kOnce},
     ActionInfo{action::kMirrorZ, ActionKind::kOnce},

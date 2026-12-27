@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -233,12 +234,20 @@ TEST(PlatesTest, AnotherSizeKeepsTheMiddleOrTheCorner) {
   EXPECT_EQ(WithBed(scene, bed, false).objects, scene.objects);
 }
 
+TEST(PlatesTest, AnObjectThatIsNowhereUsesNothing) {
+  Scene scene = Small();
+  Add(scene, Sized(PrimitiveShape::kBox, {40, 40, 10}));
+  scene.objects[0].instances[0].transform =
+      Matrix4::Translation({std::numeric_limits<double>::quiet_NaN(), 0, 0});
+  EXPECT_EQ(PlateUsage().Of(scene), std::vector<double>{0});
+}
+
 TEST(PlatesTest, TellsHowMuchOfAPlateIsUsed) {
   Scene scene = Small();
   scene.plates.resize(3);
   Add(scene, Sized(PrimitiveShape::kBox, {40, 40, 10}), 2);
   Add(scene, Sized(PrimitiveShape::kTorus, {40, 40, 10}));
-  scene.objects[0].instances[1].transform = Matrix4::Translation({500, 3, 0});
+  scene.objects[0].instances[1].transform = Matrix4::Translation({50, 3, 0});
   scene.objects[1].instances[0].plate = 1;
   PlateUsage usage;
   const std::vector<double> used = usage.Of(scene);
@@ -248,6 +257,8 @@ TEST(PlatesTest, TellsHowMuchOfAPlateIsUsed) {
   EXPECT_LT(used[1], 0.157);  // The hole in it is free.
   EXPECT_EQ(used[2], 0);
   EXPECT_EQ(usage.Of(scene), used);
+  scene.objects[0].instances[1].transform = Matrix4::Translation({500, 3, 0});
+  EXPECT_NEAR(usage.Of(scene)[0], 0.2, 0.002);
 }
 
 TEST(PlatesTest, NoTwoCommonPlatesAreAlike) {

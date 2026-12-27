@@ -406,6 +406,9 @@ bool IsPrinted(const Part& part) { return part.role == PartRole::kNormal; }
 double AreaUnder(const Object& object, const Instance& instance, const Bounds& bounds) {
   constexpr double kSquares = 400;
   const Vec3d size = bounds.size();
+  if (!std::isfinite(size.x) || !std::isfinite(size.y)) {
+    return 0;
+  }
   const double step = std::max({size.x, size.y, 1e-3}) / kSquares;
   Grid grid(static_cast<int>(size.x / step) + 1, static_cast<int>(size.y / step) + 1);
   // Squares that are only touched count half, so the ones around the edge are right on average.
@@ -698,6 +701,12 @@ std::vector<double> PlateUsage::Of(const Scene& scene) {
       if (!bounds) {
         continue;
       }
+      const Bounds box = *bounds;
+      const Vec3d middle = box.center();
+      if (!(middle.x >= 0 && middle.x <= scene.bed.width_mm && middle.y >= 0 &&
+            middle.y <= scene.bed.depth_mm)) {
+        continue;  // It lies beside the plate.
+      }
       // Only how parts lie to each other matters, and rounded, since moving changes the last
       // digits.
       const std::array<double, 12> first = key.front().second;
@@ -710,10 +719,9 @@ std::vector<double> PlateUsage::Of(const Scene& scene) {
       auto area = areas.find(key);
       if (area == areas.end()) {
         const auto known = areas_.find(key);
-        area = areas
-                   .emplace(key, known != areas_.end() ? known->second
-                                                       : AreaUnder(object, instance, *bounds))
-                   .first;
+        const double value =
+            known != areas_.end() ? known->second : AreaUnder(object, instance, box);
+        area = areas.emplace(key, value).first;
       }
       if (instance.plate < result.size()) {
         result[instance.plate] += area->second;

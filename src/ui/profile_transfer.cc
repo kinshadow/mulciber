@@ -33,6 +33,8 @@ QString NameOf(ProfileSection section) {
       return ProfileTransfer::tr("What the view shows");
     case ProfileSection::kSnapping:
       return ProfileTransfer::tr("Steps for moving and turning");
+    case ProfileSection::kPlates:
+      return ProfileTransfer::tr("Plates: sizes, looks and arranging");
     case ProfileSection::kMovement:
       return ProfileTransfer::tr("Moving the view");
     case ProfileSection::kInputs:
@@ -65,6 +67,16 @@ constexpr std::array kSettings = {
     Word{"view/projection", QT_TRANSLATE_NOOP("Settings", "Projection")},
     Word{"snapping/distance", QT_TRANSLATE_NOOP("Settings", "Step for moving, in mm")},
     Word{"snapping/angle", QT_TRANSLATE_NOOP("Settings", "Step for turning, in degrees")},
+    Word{"plates/margin", QT_TRANSLATE_NOOP("Settings", "Margin at the edge of plates, in mm")},
+    Word{"plates/gap", QT_TRANSLATE_NOOP("Settings", "Gap between objects, in mm")},
+    Word{"plates/addPlates", QT_TRANSLATE_NOOP("Settings", "Add plates when arranging")},
+    Word{"plates/showGrid", QT_TRANSLATE_NOOP("Settings", "Show the grid of plates")},
+    Word{"plates/gridStep", QT_TRANSLATE_NOOP("Settings", "Step of the grid, in mm")},
+    Word{"plates/showNames", QT_TRANSLATE_NOOP("Settings", "Show names and numbers of plates")},
+    Word{"plates/showSize", QT_TRANSLATE_NOOP("Settings", "Show the size of plates")},
+    Word{"plates/showHeight", QT_TRANSLATE_NOOP("Settings", "Show the height of plates")},
+    Word{"plates/color", QT_TRANSLATE_NOOP("Settings", "Color of plates")},
+    Word{"plate/default", QT_TRANSLATE_NOOP("Settings", "Plate of new documents")},
     Word{"controls/orbit/center", QT_TRANSLATE_NOOP("Settings", "Orbit around")},
     Word{"controls/orbit/speed", QT_TRANSLATE_NOOP("Settings", "Speed of orbiting")},
     Word{"controls/orbit/reverseHorizontal",
@@ -89,6 +101,9 @@ constexpr std::array kValues = {
     Word{"true", QT_TRANSLATE_NOOP("Settings", "yes")},
     Word{"false", QT_TRANSLATE_NOOP("Settings", "no")},
     Word{"system", QT_TRANSLATE_NOOP("Settings", "same as the system")},
+    Word{"", QT_TRANSLATE_NOOP("Settings", "the usual one")},
+    Word{"round", QT_TRANSLATE_NOOP("Settings", "round")},
+    Word{"blocked", QT_TRANSLATE_NOOP("Settings", "with areas that can't be used")},
     Word{"light", QT_TRANSLATE_NOOP("Settings", "light")},
     Word{"dark", QT_TRANSLATE_NOOP("Settings", "dark")},
     Word{"mm", QT_TRANSLATE_NOOP("Settings", "millimeters")},
@@ -165,8 +180,12 @@ QString InWords(const SettingChange& change) {
     }
     return result.join(", ");
   };
+  constexpr std::string_view kOwnPlate = "plate/own/";
   const QString name = change.section == ProfileSection::kInputs ? NameOfAction(change.id)
-                                                                 : InWords(kSettings, change.id);
+                       : change.id.starts_with(kOwnPlate)
+                           ? ProfileTransfer::tr("Plate “%1”")
+                                 .arg(InWords(kSettings, change.id.substr(kOwnPlate.size())))
+                           : InWords(kSettings, change.id);
   return ProfileTransfer::tr("%1: %2 → %3").arg(name, values(change.before), values(change.after));
 }
 

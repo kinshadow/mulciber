@@ -60,7 +60,8 @@ struct PlatesFilled {
 [[nodiscard]] PlatesFilled FillPlates(const Scene& scene, const Selection& selection,
                                       const PlateSpacing& spacing, bool may_add_plates);
 
-// How much of each plate is under something that will be printed, from 0 to 1. Remembers what it
+// How much of each plate is under something that will be printed, from 0 to 1. What lies beside a
+// plate doesn't count. Remembers what it
 // has seen, so that only new and turned objects take time. Use from one thread at a time.
 class PlateUsage {
  public:

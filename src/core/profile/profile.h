@@ -80,6 +80,7 @@ enum class ProfileSection {
   kGeneral,
   kView,
   kSnapping,
+  kPlates,
   kMovement,  // Of the view.
   kInputs,    // Which input starts which action.
   kPlugins,   // Which are on, and which opens what.
@@ -112,9 +113,11 @@ struct ImportedProfile {
 
 struct SettingChange {
   ProfileSection section = ProfileSection::kGeneral;
-  std::string id;  // Such as "view/style", "slicer/windows", "plugin/<ID>", "open/<extension>",
-                   // "export/<extension>", or the ID of an action.
-  // As in the file. Only inputs can be several. They, plugins and paths can be none.
+  std::string
+      id;  // Such as "view/style", "slicer/windows", "plugin/<ID>", "open/<extension>",
+           // "export/<extension>", "plate/default", "plate/own/<name>", or the ID of an action.
+  // As in the file, except for plates, which have their size and then "round" and "blocked" if they
+  // are that. Only inputs and plates can be several. They, plugins and paths can be none.
   std::vector<std::string> before;
   std::vector<std::string> after;
 

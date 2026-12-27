@@ -33,6 +33,8 @@ constexpr double kPanStep = 0.05;
 constexpr double kOrbitStep = 15;
 constexpr double kZoomStep = 1.2;
 
+constexpr double kUsualAspectRatio = 1.5;
+
 struct StandardView {
   std::string_view action;
   double azimuth;
@@ -92,7 +94,7 @@ double Reversed(bool reversed, double factor) { return reversed ? 1 / factor : f
 }  // namespace
 
 Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
-  camera_.FitTo(Scene().PlateBounds(), 1.5);
+  camera_.FitTo(Scene().PlateBounds(), kUsualAspectRatio);
   setSampleCount(4);
   setAcceptedMouseButtons(Qt::AllButtons);
   setAcceptHoverEvents(true);
@@ -101,6 +103,9 @@ Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
   connect(this, &Viewport::arrangeToolChanged, this, &QQuickItem::update);
   connect(this, &QQuickItem::widthChanged, this, &Viewport::measureSpotChanged);
   connect(this, &QQuickItem::heightChanged, this, &Viewport::measureSpotChanged);
+  connect(this, &QQuickItem::widthChanged, this, &Viewport::plateSpotsChanged);
+  connect(this, &QQuickItem::heightChanged, this, &Viewport::plateSpotsChanged);
+  connect(this, &Viewport::cameraChanged, this, &Viewport::plateSpotsChanged);
   constexpr int kRestMs = 40;
   hover_timer_.setInterval(kRestMs);
   hover_timer_.setSingleShot(true);
@@ -112,7 +117,61 @@ Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
 void Viewport::SettingsChanged() {
   camera_.projection = UserSettings::Instance().settings().projection;
   anchor_position_.reset();
+  UpdatePlateLabels();
   update();
+}
+
+void Viewport::UpdatePlateLabels() {
+  const Settings& settings = UserSettings::Instance().settings();
+  QStringList labels;
+  const Scene scene = document_ ? *document_->scene() : Scene();
+  for (std::size_t i = 0; i < scene.plates.size(); ++i) {
+    QStringList words;
+    const QString name = QString::fromStdString(scene.plates[i].name);
+    if (settings.plates.show_names && (scene.plates.size() > 1 || !name.isEmpty())) {
+      const QString number = tr("Plate %1").arg(i + 1);
+      words.append(name.isEmpty() ? number : tr("%1: %2").arg(number, name));
+    }
+    // All have the same.
+    if (settings.plates.show_size && i == 0) {
+      const auto length = [](double millimeters) {
+        return QLocale().toString(millimeters / UserSettings::Instance().unitMillimeters(), 'g', 5);
+      };
+      words.append(tr("%1 × %2 × %3 %4")
+                       .arg(length(scene.bed.width_mm), length(scene.bed.depth_mm),
+                            length(scene.bed.height_mm), UserSettings::Instance().unitName()));
+    }
+    labels.append(words.join(QStringLiteral(" · ")));
+  }
+  if (labels != plate_labels_) {
+    plate_labels_ = std::move(labels);
+    emit plateLabelsChanged();
+  }
+  emit plateSpotsChanged();
+}
+
+QList<QPointF> Viewport::plateSpots() const {
+  QList<QPointF> result;
+  if (!document_) {
+    return result;
+  }
+  const Scene& scene = *document_->scene();
+  const Matrix4 view = camera_.ViewMatrix();
+  const auto seen = [&](const Vec3d& point) -> std::optional<QPointF> {
+    const auto spot = camera_.Seen(view.TransformPoint(point), AspectRatio());
+    return spot ? std::optional(QPointF(spot->x * width(), spot->y * height())) : std::nullopt;
+  };
+  for (std::size_t i = 0; i < scene.plates.size(); ++i) {
+    const Vec3d left = scene.PlateOrigin(i);
+    const auto from = seen(left);
+    const auto to = seen(left + Vec3d{scene.bed.width_mm, 0, 0});
+    // Far away, the texts of plates would lie on each other.
+    constexpr double kLeastLength = 60;
+    const bool has_room =
+        from && to && std::hypot(to->x() - from->x(), to->y() - from->y()) >= kLeastLength;
+    result.append(has_room ? *from : QPointF(-1, -1));
+  }
+  return result;
 }
 
 void Viewport::setDocument(DocumentModel* document) {
@@ -127,8 +186,10 @@ void Viewport::setDocument(DocumentModel* document) {
     connect(document_, &DocumentModel::changed, this, [this] {
       anchor_position_.reset();
       CancelHandleDrag();
+      UpdatePlateLabels();
       update();
     });
+    connect(document_, &DocumentModel::platesChecked, this, &QQuickItem::update);
     connect(document_, &DocumentModel::selectionChanged, this, [this] {
       CancelHandleDrag();
       update();
@@ -152,6 +213,11 @@ void Viewport::setDocument(DocumentModel* document) {
       LogWhenShown();
     });
   }
+  if (document_ && document_->scene()->objects.empty()) {
+    // The view may have no size yet.
+    camera_.FitTo(document_->scene()->PlateBounds(), kUsualAspectRatio);
+  }
+  UpdatePlateLabels();
   update();
   UpdateHandleFrame();
   emit documentChanged();
@@ -217,6 +283,20 @@ void Viewport::setRepairTool(RepairTool* tool) {
   }
   update();
   emit repairToolChanged();
+}
+
+void Viewport::AddPlateFaults(ViewportFrame& frame) const {
+  const Selection hidden = document_->Hidden(*frame.scene);
+  for (const Object& object : frame.scene->objects) {
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      const InstanceId id{object.id, i};
+      // What is selected has a box already.
+      if (document_->plate_faults().contains(id) && !document_->selection().contains(id) &&
+          !hidden.contains(id)) {
+        frame.boxes.push_back({frame.scene->WorldBounds(object, object.instances[i]), hole_color_});
+      }
+    }
+  }
 }
 
 void Viewport::AddRepair(ViewportFrame& frame) const {
@@ -1246,7 +1326,12 @@ ViewportFrame Viewport::frame() const {
   result.active_handle_color = active_handle_color_;
   result.camera = camera_;
   result.background_color = background_color_;
-  result.grid_color = grid_color_;
+  const PlateSettings& plates = UserSettings::Instance().settings().plates;
+  result.grid_color =
+      plates.color.text.empty() ? grid_color_ : QColor(QString::fromStdString(plates.color.text));
+  result.plate_look = {.shows_grid = plates.show_grid,
+                       .grid_step_mm = plates.grid_step.mm,
+                       .shows_height = plates.show_height};
   result.object_color = object_color_;
   result.selection_color = selection_color_;
   result.edge_color = edge_color_;
@@ -1265,6 +1350,9 @@ ViewportFrame Viewport::frame() const {
         result.boxes.push_back({*bounds, selection_color_});
       }
       result.selection.clear();
+    }
+    if (show_faults_ && !IsCombining()) {
+      AddPlateFaults(result);
     }
     result.reports = document_->reports();
     result.shows_faults = show_faults_;
