@@ -1069,6 +1069,17 @@ TestCase {
         return [0, 1].map(row => list.itemAtIndex(row).name);
     }
 
+    function test_a_key_inverts_the_selection() {
+        const [window, view, list] = twoBoxes();
+        const selected = () => [0, 1].map(row => list.itemAtIndex(row).selected);
+        compare(selected(), [false, true]);
+        keyClick(Qt.Key_I, Qt.ControlModifier);
+        tryVerify(() => selected()[0] && !selected()[1]);
+        verify(!view.document.isIsolated);
+        keyClick(Qt.Key_I, Qt.ControlModifier);
+        tryVerify(() => !selected()[0] && selected()[1]);
+    }
+
     function test_objects_are_renamed_in_the_list() {
         const [window, view, list] = twoBoxes();
         keyClick(Qt.Key_F2);

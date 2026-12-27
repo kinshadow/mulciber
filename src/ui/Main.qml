@@ -1113,6 +1113,11 @@ ApplicationWindow {
                 view: viewport
             }
             ViewItem {
+                text: qsTr("&Invert Selection")
+                actionId: "select.invert"
+                view: viewport
+            }
+            ViewItem {
                 text: qsTr("Clear Selectio&n")
                 actionId: "select.clear"
                 view: viewport

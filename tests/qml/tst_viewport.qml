@@ -756,6 +756,28 @@ TestCase {
         compare(model.selectedCount, 1);
     }
 
+    function test_inverting_selects_what_was_not_selected() {
+        const [model, view] = boxAndView();
+        view.trigger("edit.duplicate");
+        view.trigger("edit.duplicate");
+        const step = model.undoName;
+        compare(model.selectedCount, 1);
+        view.trigger("select.invert");
+        compare(model.selectedCount, 2);
+        view.trigger("select.invert");
+        compare(model.selectedCount, 1);
+        compare(model.undoName, step);
+
+        // What is locked stays out.
+        view.trigger("select.invert");
+        view.trigger("edit.lock");
+        compare(model.selectedCount, 0);
+        view.trigger("select.invert");
+        compare(model.selectedCount, 1);
+        view.trigger("select.invert");
+        compare(model.selectedCount, 0);
+    }
+
     function test_isolating_changes_nothing_and_shows_the_same_as_before() {
         const [model, view] = boxAndView();
         view.trigger("edit.duplicate");

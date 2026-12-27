@@ -137,6 +137,7 @@ slices anything.
 | SE3 | Must select faces: one triangle, a flat region, or a connected smooth region up to a chosen angle. | M4 | Tests |
 | SE4 | Must group and ungroup. A group is a 3MF object with several parts. | M2 | Tests |
 | SE5 | Must separate an object into its disconnected pieces. | M2 | Tests |
+| SE6 | Must invert the selection: select every object that is not selected, and only those. Hidden and locked ones stay out. | M3 | UI test |
 
 ## Arranging
 

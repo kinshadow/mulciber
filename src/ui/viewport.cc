@@ -450,6 +450,10 @@ void Viewport::trigger(const QString& action) {
     document_->selectAll();
     return;
   }
+  if (document_ && id == action::kInvertSelection) {
+    document_->invertSelection();
+    return;
+  }
   if (document_ && id == action::kClearSelection) {
     if (picking_ != Picking::kNone) {
       SetPicking(Picking::kNone);
