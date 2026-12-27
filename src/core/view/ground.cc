@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
 #include <optional>
 
@@ -87,9 +88,9 @@ class Labeler {
     }
     const double length = seen->to - seen->from;
     const double large = step * std::pow(10, std::ceil(std::log10(length / step)));
-    const auto first = static_cast<long long>(std::floor(seen->from / large));
-    const auto last = static_cast<long long>(std::ceil(seen->to / large));
-    for (long long i = first; i <= last; ++i) {
+    const auto first = static_cast<std::int64_t>(std::floor(seen->from / large));
+    const auto last = static_cast<std::int64_t>(std::ceil(seen->to / large));
+    for (std::int64_t i = first; i <= last; ++i) {
       AxisLabel label{.axis = axis, .distance_mm = static_cast<double>(i) * large};
       // The one at the origin is for all axes.
       if (i == 0 && axis != Axis::kX) {
@@ -99,7 +100,7 @@ class Labeler {
         Take(label, *box);
       }
     }
-    for (long long i = first; i < last; ++i) {
+    for (std::int64_t i = first; i < last; ++i) {
       Divide(axis, *seen, static_cast<double>(i) * large, large, 2);
     }
   }
