@@ -90,6 +90,7 @@ unknown.
   surfaces inside a cut (BO6, BO14). Bambu Studio's slicer took a painted cube with a hole that was cut
   in Mulciber, and used every filament.
 - **Done:** showing painting for supports, the seam and fuzzy skin (CO5 without editing).
+- **Done:** the experiments S5 and S6, for M4 and M5.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).
 
@@ -103,8 +104,8 @@ Short experiments, before the code that depends on them:
 | S2 | M0 | Does Bambu Studio open a project that we rewrote, with its settings and no warning? | Change how packages are rewritten |
 | S3 | M0 | Does Manifold 4.0 handle our worst shapes, and tell us where each triangle came from? | Use 3.x |
 | S4 | M1 | How much time does the worker add to opening a large file? | Keep workers waiting; adjust PE2 |
-| S5 | M3 | Is hollowing with a distance field exact enough and fast enough? | Offer it with a stated precision |
-| S6 | M3 | Can crossing surfaces inside one shell be resolved exactly, or only by wrapping? | Offer wrapping for those, and say that detail is lost |
+| S5 | M3 | Is hollowing with a distance field exact enough and fast enough? **Yes,** see below | Offer it with a stated precision |
+| S6 | M3 | Can crossing surfaces inside one shell be resolved exactly, or only by wrapping? **Exactly, if two parts of it pass through each other.** Not folds, see below | Offer wrapping for those, and say that detail is lost |
 | S7 | M3 | How close are the memory estimates for Manifold and wrapping to what is measured? | Larger margin, or run those steps in the worker |
 | S8 | M1 | Can a trackpad and a mouse wheel be told apart on all three platforms? | Rely on the "Scrolling means" setting |
 | S9 | M7 | Do real files from Cryengine Converter and a real `.p4k` match what [`game-assets.md`](game-assets.md) says? | Change the plan before building. Import only glTF |
@@ -118,6 +119,33 @@ Short experiments, before the code that depends on them:
 | S17 | M6.5 | Do outlines and sharp edges of ordinary STL files give a clean drawing, with hidden lines, in a few seconds? DW2 needs it | Draw hidden lines only for small models |
 
 ### Results
+
+**S5: yes.** A trial made the inside of a 2 mm wall from a distance field that was only calculated near
+that wall. On the build computer (Linux, 4 processor cores):
+
+| Shape | Grid | Wall too thick or thin by | Time |
+|---|---|---|---|
+| Box, 60 mm | 0.5 mm | Volume right to 0.01 % | 0.4 s |
+| Bumpy sphere, 150 mm, 99,000 triangles | 1 mm | 0.05 mm, and 0.22 mm in sharp creases | 3.5 s |
+| The same | 0.5 mm | 0.02 mm, and 0.1 mm in sharp creases | 11 s |
+| The same with 998,000 triangles | 0.5 mm | 0.02 mm, and 0.1 mm in sharp creases | 25 s |
+
+- Every corner of the new surface can be moved to the exact distance, so errors are only between them.
+- The trial also made an outer surface that isn't needed, so the real one should be faster.
+- It makes millions of triangles. Manifold took up to 20 s more to bring them down to about 150,000. Try
+  meshoptimizer for that.
+
+**S6: partly.** One shell that crosses itself was cut into boxes around each crossing. In such a box, two
+arms that pass through each other are separate pieces, which Manifold unites exactly.
+
+| Shape | Result |
+|---|---|
+| Tube that passes through itself, 960,000 triangles | Right volume, solid, no crossings left, 4 s |
+| Tube bent so tightly that it folds into itself | Crossings left at the folds |
+| Dent pushed out through the other side; bump that leans over into its base | Wrong |
+
+So AR7 in M5 should try this first, check the result, and offer wrapping for the rest. Whether it worked
+is easy to see: no crossings are left.
 
 **S7: close enough, on the high side.** Repairing 2.5 million triangles was estimated at 2.9 GB and
 really took 1.2 GB. Manifold needed about 470 bytes for each triangle, and 600 are assumed. Wrapping
