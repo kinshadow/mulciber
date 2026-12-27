@@ -189,6 +189,10 @@ TEST(PlatesTest, SaysWhyACopyCanNotBePrinted) {
   EXPECT_EQ(fault_at({81, 0, 0}), PlateFault::kOutside);
   EXPECT_EQ(fault_at({18, 0, 40}), PlateFault::kNone);
   EXPECT_EQ(fault_at({18, 0, 41}), PlateFault::kTooHigh);
+  // What reaches above the plate is printed.
+  EXPECT_EQ(fault_at({18, 0, -9}), PlateFault::kNone);
+  EXPECT_EQ(fault_at({18, 0, -10}), PlateFault::kBelow);
+  EXPECT_EQ(fault_at({18, 0, -50}), PlateFault::kBelow);
 }
 
 TEST(PlatesTest, AddingAPlateMovesNothingOnItsPlate) {

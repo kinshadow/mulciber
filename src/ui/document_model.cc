@@ -278,6 +278,8 @@ void DocumentModel::UseRecovery(std::filesystem::path folder, std::chrono::milli
 DocumentModel::DocumentModel(QObject* parent) : QObject(parent) {
   document_.Reset(NewScene());
   saved_scene_ = scene();
+  UpdateOrigin();
+  connect(&UserSettings::Instance(), &UserSettings::changed, this, &DocumentModel::UpdateOrigin);
   constexpr int kProgressIntervalMs = 100;
   progress_timer_.setInterval(kProgressIntervalMs);
   connect(&progress_timer_, &QTimer::timeout, this, &DocumentModel::loadingProgressChanged);
@@ -468,7 +470,8 @@ void DocumentModel::FinishAdding(double millimeters_per_unit) {
     }
   }
   if (!models.empty()) {
-    Added result = WithModels(*scene(), models, [this] { return document_.NewId(); });
+    Added result =
+        WithModels(*scene(), models, [this] { return document_.NewId(); }, PlaceOptions());
     Apply(models.size() == 1 ? tr("Add File") : tr("Add Files"), std::move(result.scene),
           std::move(result.added));
     notices.removeDuplicates();
@@ -579,6 +582,7 @@ void DocumentModel::Show(Scene scene, const std::filesystem::path& path) {
   if (options_.pivot == Pivot::kPoint) {
     setPivot(static_cast<int>(Pivot::kSelection));  // The point was about the old objects.
   }
+  placed_origin_.reset();
   path_ = path;
   saved_scene_ = document_.scene();
   is_unsaved_ = false;
@@ -1135,8 +1139,9 @@ QList<double> DocumentModel::selectionPosition() const {
     return {};
   }
   const Vec3d position =
-      selection_bounds_->center() - scene()->PlateOrigin(object->instances.at(first.index).plate);
-  return {position.x, position.y, selection_bounds_->minimum.z};
+      selection_bounds_->center() - ZeroOf(object->instances.at(first.index).plate);
+  return {position.x, position.y,
+          selection_bounds_->minimum.z - ZeroOf(object->instances.at(first.index).plate).z};
 }
 
 QList<double> DocumentModel::selectionSize() const { return selection_size_; }
@@ -1230,7 +1235,8 @@ void DocumentModel::mirrorSelection(int axis) {
 }
 
 void DocumentModel::settleSelection() {
-  CommitArranged(tr("Settle"), PlacedOnPlate(*arranged_scene(), selection_));
+  CommitArranged(tr("Settle"),
+                 PlacedOnPlate(*arranged_scene(), selection_, PlaceOptions().ground_mm));
 }
 
 void DocumentModel::arrangeOnPlates() {
@@ -1260,6 +1266,46 @@ void DocumentModel::arrangeOnPlates() {
                     ? QString()
                     : tr("There is no room on a plate for: %1").arg(names.join(tr(", "))),
                 result.plates_added > 0);
+}
+
+bool DocumentModel::IsDesign() {
+  return UserSettings::Instance().settings().view_mode == ViewMode::kDesign;
+}
+
+Vec3d DocumentModel::ZeroOf(std::size_t plate) const {
+  return IsDesign() ? origin_ : scene()->PlateOrigin(plate);
+}
+
+Vec3d DocumentModel::ZeroNear(const Vec3d& point) const {
+  return ZeroOf(NearestPlate(*scene(), point));
+}
+
+FreePlaceOptions DocumentModel::PlaceOptions() const {
+  return IsDesign() ? FreePlaceOptions{.stays_on_plate = false, .ground_mm = origin_.z}
+                    : FreePlaceOptions{};
+}
+
+void DocumentModel::PlaceOrigin(const Vec3d& point) {
+  placed_origin_ = point;
+  UpdateOrigin();
+}
+
+void DocumentModel::resetOrigin() {
+  placed_origin_.reset();
+  UpdateOrigin();
+}
+
+void DocumentModel::UpdateOrigin() {
+  const Bed& bed = scene()->bed;
+  const bool is_middle = UserSettings::Instance().settings().ground.origin == GroundOrigin::kMiddle;
+  const Vec3d usual = is_middle ? Vec3d{bed.width_mm / 2, bed.depth_mm / 2, 0} : Vec3d{};
+  const Vec3d now = placed_origin_.value_or(usual);
+  if (now != origin_ || IsDesign() != was_design_) {
+    origin_ = now;
+    was_design_ = IsDesign();
+    emit originChanged();
+    emit selectionBoundsChanged();
+  }
 }
 
 bool DocumentModel::canAddPlate() const { return scene()->plates.size() < kMostPlates; }
@@ -1326,7 +1372,7 @@ void DocumentModel::moveSelectionToPlate(int plate) {
 }
 
 void DocumentModel::LayOnFace(const InstanceId& instance, const Vec3d& normal) {
-  if (auto scene = LaidOnFace(*document_.scene(), instance, normal)) {
+  if (auto scene = LaidOnFace(*document_.scene(), instance, normal, PlaceOptions().ground_mm)) {
     SetSelection({instance});
     CommitChange(tr("Lay Face Down"), *std::move(scene));
   }
@@ -1463,6 +1509,7 @@ void DocumentModel::SceneChanged() {
       emit isolationChanged();
     }
   }
+  UpdateOrigin();
   emit changed();
   // Takes out what no longer exists.
   Select(selection_, selected_part_);
@@ -1664,7 +1711,7 @@ void DocumentModel::redo() {
 void DocumentModel::Add(const QString& name, MeshPtr mesh,
                         const std::optional<Primitive>& primitive, const Vec3d& target) {
   Scene scene = *document_.scene();
-  const Instance place = FreePlace(scene, mesh->bounds(), target);
+  const Instance place = FreePlace(scene, mesh->bounds(), target, PlaceOptions());
   const std::string object_name = name.toStdString();
   Part part;
   part.name = object_name;

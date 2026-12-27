@@ -87,6 +87,7 @@ void ObjectListModel::setDocument(DocumentModel* document) {
       }
     });
     connect(document_, &DocumentModel::isolationChanged, this, &ObjectListModel::Rebuild);
+    connect(document_, &DocumentModel::originChanged, this, &ObjectListModel::Rebuild);
     connect(document_, &DocumentModel::selectionChanged, this, [this] {
       if (!rows_.empty()) {
         emit dataChanged(index(0), index(count() - 1), {kSelected});
@@ -314,7 +315,10 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
                      .is_locked = row.is_locked});
   }
   QStringList words = all.Words();
-  switch (FaultOf(*document_->scene(), object, object.instances[index])) {
+  // Design has no plates.
+  switch (DocumentModel::IsDesign()
+              ? PlateFault::kNone
+              : FaultOf(*document_->scene(), object, object.instances[index])) {
     case PlateFault::kNone:
       break;
     case PlateFault::kOutside:
@@ -322,6 +326,9 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
       break;
     case PlateFault::kBlockedArea:
       words.append(tr("Where the printer can't print"));
+      break;
+    case PlateFault::kBelow:
+      words.append(tr("Below the plate"));
       break;
     case PlateFault::kTooHigh:
       words.append(tr("Too high for the printer"));

@@ -151,8 +151,8 @@ place of the first selected object. Its parts are listed below it.
 ## Print preview and design
 
 What the Object menu has works now: **Arrange on Plates** (A), **Add Plate**, **Move to Plate**,
-**Delete Plate** and **Plate Settings**. Design is planned for M3 (PV1 and PV7 to PV12). A switch at the
-top of the viewport and in the View tab will choose how the same document is shown.
+**Delete Plate** and **Plate Settings**. A switch at the top of the viewport, the View menu and the key
+G choose how the same document is shown. The work plane comes in M4.
 
 | | Print preview | Design |
 |---|---|---|
@@ -185,7 +185,19 @@ top of the viewport and in the View tab will choose how the same document is sho
 - The object list says what is outside its plate, too high, or where the printer can't print. In the
   view, it has a red box while faults are shown.
 - **Distances on the axes** use the chosen unit. Their steps are round numbers that follow the zoom,
-  such as 1, 5, 10 and 50 mm, or fractions and whole inches.
+  such as 1, 5, 10 and 50, or 0.1 and 0.5. In inches, too. They are left out where they would lie on each
+  other or under a bar.
+- **Below the plate:** in design, objects may also be below the ground. Print preview marks those that
+  have nothing above the plate. Of others, a slicer prints what is above it.
+- **The bar for moving** says what positions are measured from: "from the plate's corner" or "from the
+  origin". Measuring, cutting and splitting use the same.
+- **View → Ground Settings** turns the grid, the upright grids, the axes, their labels and the mark at
+  the origin on or off, and sets a fixed step. The origin is the corner or the middle of the first plate,
+  or a point that the user clicks, also with **View → Place Origin**. On an object, a corner near
+  the pointer is taken exactly. Such a point lasts until another document is opened.
+- **Settle** and **Lay Face** use the ground, which goes through the origin.
+- **Object → Snap to the Grid** makes dragging go to the lines of the grid: whichever of the two edges and
+  the middle is nearest. It works on plates too. The keys go on moving in steps.
 
 ## Section and measuring
 
@@ -336,6 +348,7 @@ macOS.
 | Front, right, top; the opposite | 1, 2, 3; Shift with the same |
 | Isometric | 4 |
 | Perspective or orthographic | 5 |
+| Print preview or design | G |
 | Isolate the selection, or show the rest again | I |
 | Hide; show everything | H; Shift+H |
 | Lock; unlock everything | L; Shift+L |

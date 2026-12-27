@@ -34,7 +34,7 @@ QString NameOf(ProfileSection section) {
     case ProfileSection::kSnapping:
       return ProfileTransfer::tr("Steps for moving and turning");
     case ProfileSection::kPlates:
-      return ProfileTransfer::tr("Plates: sizes, looks and arranging");
+      return ProfileTransfer::tr("Plates and ground: sizes, looks and arranging");
     case ProfileSection::kMovement:
       return ProfileTransfer::tr("Moving the view");
     case ProfileSection::kInputs:
@@ -67,6 +67,17 @@ constexpr std::array kSettings = {
     Word{"view/projection", QT_TRANSLATE_NOOP("Settings", "Projection")},
     Word{"snapping/distance", QT_TRANSLATE_NOOP("Settings", "Step for moving, in mm")},
     Word{"snapping/angle", QT_TRANSLATE_NOOP("Settings", "Step for turning, in degrees")},
+    Word{"view/mode", QT_TRANSLATE_NOOP("Settings", "Shown on")},
+    Word{"snapping/toGrid", QT_TRANSLATE_NOOP("Settings", "Snap to the lines of the grid")},
+    Word{"ground/showGrid", QT_TRANSLATE_NOOP("Settings", "Show the endless grid")},
+    Word{"ground/showAxes", QT_TRANSLATE_NOOP("Settings", "Show the axes")},
+    Word{"ground/showLabels", QT_TRANSLATE_NOOP("Settings", "Show distances on the axes")},
+    Word{"ground/showOrigin", QT_TRANSLATE_NOOP("Settings", "Mark the origin")},
+    Word{"ground/step",
+         QT_TRANSLATE_NOOP("Settings", "Step of the endless grid, in mm (0: follows the zoom)")},
+    Word{"ground/showFrontGrid", QT_TRANSLATE_NOOP("Settings", "Upright grid seen from the front")},
+    Word{"ground/showSideGrid", QT_TRANSLATE_NOOP("Settings", "Upright grid seen from the side")},
+    Word{"ground/origin", QT_TRANSLATE_NOOP("Settings", "Origin on the first plate")},
     Word{"plates/margin", QT_TRANSLATE_NOOP("Settings", "Margin at the edge of plates, in mm")},
     Word{"plates/gap", QT_TRANSLATE_NOOP("Settings", "Gap between objects, in mm")},
     Word{"plates/addPlates", QT_TRANSLATE_NOOP("Settings", "Add plates when arranging")},
@@ -102,6 +113,10 @@ constexpr std::array kValues = {
     Word{"false", QT_TRANSLATE_NOOP("Settings", "no")},
     Word{"system", QT_TRANSLATE_NOOP("Settings", "same as the system")},
     Word{"", QT_TRANSLATE_NOOP("Settings", "the usual one")},
+    Word{"preview", QT_TRANSLATE_NOOP("Settings", "plates (print preview)")},
+    Word{"design", QT_TRANSLATE_NOOP("Settings", "an endless ground (design)")},
+    Word{"corner", QT_TRANSLATE_NOOP("Settings", "the corner")},
+    Word{"middle", QT_TRANSLATE_NOOP("Settings", "the middle")},
     Word{"round", QT_TRANSLATE_NOOP("Settings", "round")},
     Word{"blocked", QT_TRANSLATE_NOOP("Settings", "with areas that can't be used")},
     Word{"light", QT_TRANSLATE_NOOP("Settings", "light")},

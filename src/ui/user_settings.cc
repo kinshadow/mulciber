@@ -328,6 +328,33 @@ void UserSettings::setAppearance(int value) {
   }
 }
 
+void UserSettings::setDesignMode(bool value) {
+  Set(settings_.view_mode, value ? ViewMode::kDesign : ViewMode::kPreview);
+}
+
+void UserSettings::setShowGroundGrid(bool value) { Set(settings_.ground.show_grid, value); }
+
+void UserSettings::setShowAxes(bool value) { Set(settings_.ground.show_axes, value); }
+
+void UserSettings::setShowAxisLabels(bool value) { Set(settings_.ground.show_labels, value); }
+
+void UserSettings::setShowOrigin(bool value) { Set(settings_.ground.show_origin, value); }
+
+void UserSettings::setShowFrontGrid(bool value) { Set(settings_.ground.show_front_grid, value); }
+
+void UserSettings::setShowSideGrid(bool value) { Set(settings_.ground.show_side_grid, value); }
+
+void UserSettings::setGroundStep(double value) {
+  Set(settings_.ground.step,
+      GroundStep{value > 0 ? std::clamp(value, kMinimumGroundStep, kMaximumGroundStep) : 0});
+}
+
+void UserSettings::setOriginInMiddle(bool value) {
+  Set(settings_.ground.origin, value ? GroundOrigin::kMiddle : GroundOrigin::kCorner);
+}
+
+void UserSettings::setSnapsToGrid(bool value) { Set(settings_.snaps_to_grid, value); }
+
 void UserSettings::setShowCube(bool value) { Set(settings_.show_cube, value); }
 
 void UserSettings::setCheckForUpdates(bool value) {

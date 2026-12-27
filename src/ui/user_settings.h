@@ -36,6 +36,20 @@ class UserSettings : public QObject {
   // A number from mulciber::ViewStyle.
   Q_PROPERTY(int viewStyle READ viewStyle WRITE setViewStyle NOTIFY changed)
   Q_PROPERTY(bool orthographic READ orthographic WRITE setOrthographic NOTIFY changed)
+  // Whether the document is shown on an endless ground instead of plates, and how that looks.
+  Q_PROPERTY(bool designMode READ designMode WRITE setDesignMode NOTIFY changed)
+  Q_PROPERTY(bool showGroundGrid READ showGroundGrid WRITE setShowGroundGrid NOTIFY changed)
+  Q_PROPERTY(bool showAxes READ showAxes WRITE setShowAxes NOTIFY changed)
+  Q_PROPERTY(bool showAxisLabels READ showAxisLabels WRITE setShowAxisLabels NOTIFY changed)
+  Q_PROPERTY(bool showOrigin READ showOrigin WRITE setShowOrigin NOTIFY changed)
+  Q_PROPERTY(bool showFrontGrid READ showFrontGrid WRITE setShowFrontGrid NOTIFY changed)
+  Q_PROPERTY(bool showSideGrid READ showSideGrid WRITE setShowSideGrid NOTIFY changed)
+  // In millimeters. 0 follows the zoom.
+  Q_PROPERTY(double groundStep READ groundStep WRITE setGroundStep NOTIFY changed)
+  // Or else in the corner of the first plate.
+  Q_PROPERTY(bool originInMiddle READ originInMiddle WRITE setOriginInMiddle NOTIFY changed)
+  // Whether moving goes to the lines of the grid instead of in steps.
+  Q_PROPERTY(bool snapsToGrid READ snapsToGrid WRITE setSnapsToGrid NOTIFY changed)
   // How much memory undo steps may need.
   Q_PROPERTY(int undoMemoryMib READ undoMemoryMib WRITE setUndoMemoryMib NOTIFY undoMemoryChanged)
   Q_PROPERTY(int minimumUndoMemoryMib READ minimumUndoMemoryMib CONSTANT)
@@ -126,6 +140,27 @@ class UserSettings : public QObject {
   QString LengthText(double millimeters) const;
   bool showCube() const { return settings_.show_cube; }
   void setShowCube(bool value);
+
+  bool designMode() const { return settings_.view_mode == ViewMode::kDesign; }
+  void setDesignMode(bool value);
+  bool showGroundGrid() const { return settings_.ground.show_grid; }
+  void setShowGroundGrid(bool value);
+  bool showAxes() const { return settings_.ground.show_axes; }
+  void setShowAxes(bool value);
+  bool showAxisLabels() const { return settings_.ground.show_labels; }
+  void setShowAxisLabels(bool value);
+  bool showOrigin() const { return settings_.ground.show_origin; }
+  void setShowOrigin(bool value);
+  bool showFrontGrid() const { return settings_.ground.show_front_grid; }
+  void setShowFrontGrid(bool value);
+  bool showSideGrid() const { return settings_.ground.show_side_grid; }
+  void setShowSideGrid(bool value);
+  double groundStep() const { return settings_.ground.step.mm; }
+  void setGroundStep(double value);
+  bool originInMiddle() const { return settings_.ground.origin == GroundOrigin::kMiddle; }
+  void setOriginInMiddle(bool value);
+  bool snapsToGrid() const { return settings_.snaps_to_grid; }
+  void setSnapsToGrid(bool value);
   bool showFaults() const { return settings_.show_faults; }
   void setShowFaults(bool value);
   int viewStyle() const { return static_cast<int>(settings_.view_style); }

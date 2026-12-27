@@ -1,5 +1,6 @@
 #include "viewport.h"
 
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QHoverEvent>
 #include <QMouseEvent>
@@ -19,6 +20,7 @@
 #include "controls.h"
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
+#include "core/view/ground.h"
 #include "scroll_input.h"
 #include "user_settings.h"
 
@@ -106,6 +108,8 @@ Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
   connect(this, &QQuickItem::widthChanged, this, &Viewport::plateSpotsChanged);
   connect(this, &QQuickItem::heightChanged, this, &Viewport::plateSpotsChanged);
   connect(this, &Viewport::cameraChanged, this, &Viewport::plateSpotsChanged);
+  connect(this, &Viewport::plateSpotsChanged, this, &Viewport::UpdateAxisLabels);
+  connect(this, &Viewport::coveredAreasChanged, this, &Viewport::UpdateAxisLabels);
   constexpr int kRestMs = 40;
   hover_timer_.setInterval(kRestMs);
   hover_timer_.setSingleShot(true);
@@ -125,7 +129,7 @@ void Viewport::UpdatePlateLabels() {
   const Settings& settings = UserSettings::Instance().settings();
   QStringList labels;
   const Scene scene = document_ ? *document_->scene() : Scene();
-  for (std::size_t i = 0; i < scene.plates.size(); ++i) {
+  for (std::size_t i = 0; i < scene.plates.size() && !DocumentModel::IsDesign(); ++i) {
     QStringList words;
     const QString name = QString::fromStdString(scene.plates[i].name);
     if (settings.plates.show_names && (scene.plates.size() > 1 || !name.isEmpty())) {
@@ -150,9 +154,55 @@ void Viewport::UpdatePlateLabels() {
   emit plateSpotsChanged();
 }
 
+double Viewport::GridStepNow() const {
+  const Settings& settings = UserSettings::Instance().settings();
+  if (!DocumentModel::IsDesign()) {
+    return settings.plates.grid_step.mm;
+  }
+  const double fixed = settings.ground.step.mm;
+  return fixed > 0 ? fixed
+                   : VisibleStep(camera_, Size(), UserSettings::Instance().unitMillimeters());
+}
+
+void Viewport::UpdateAxisLabels() {
+  const Settings& settings = UserSettings::Instance().settings();
+  std::vector<AxisLabelModel::Row> rows;
+  if (document_ && DocumentModel::IsDesign() && settings.ground.show_labels && width() > 0 &&
+      height() > 0) {
+    const double unit = UserSettings::Instance().unitMillimeters();
+    const auto text_of = [unit](const AxisLabel& label) {
+      constexpr std::array kLetters = {'X', 'Y', 'Z'};
+      if (label.is_letter) {
+        return tr("%1 (%2)").arg(
+            QChar::fromLatin1(kLetters.at(static_cast<std::size_t>(label.axis))),
+            UserSettings::Instance().unitName());
+      }
+      constexpr int kDigits = 9;
+      return QLocale().toString(label.distance_mm / unit, 'g', kDigits);
+    };
+    const QFontMetricsF font{QGuiApplication::font()};
+    const auto size_of = [&](const AxisLabel& label) {
+      return ViewSize{font.horizontalAdvance(text_of(label)), font.height()};
+    };
+    std::vector<ViewArea> covered;
+    for (const QRectF& area : covered_areas_) {
+      covered.push_back({area.left(), area.top(), area.right(), area.bottom()});
+    }
+    const double fixed = settings.ground.step.mm;
+    for (const AxisLabel& label :
+         LabelsOfAxes(camera_, Size(), document_->origin(), fixed > 0 ? fixed : unit, GridStepNow(),
+                      size_of, covered)) {
+      const bool is_origin = !label.is_letter && label.distance_mm == 0;
+      rows.push_back(
+          {text_of(label), label.x, label.y, is_origin ? -1 : static_cast<int>(label.axis)});
+    }
+  }
+  axis_labels_.Show(std::move(rows));
+}
+
 QList<QPointF> Viewport::plateSpots() const {
   QList<QPointF> result;
-  if (!document_) {
+  if (!document_ || DocumentModel::IsDesign()) {
     return result;
   }
   const Scene& scene = *document_->scene();
@@ -190,6 +240,15 @@ void Viewport::setDocument(DocumentModel* document) {
       update();
     });
     connect(document_, &DocumentModel::platesChecked, this, &QQuickItem::update);
+    connect(document_, &DocumentModel::originChanged, this, [this] {
+      anchor_position_.reset();
+      if (picking_ == Picking::kOrigin) {
+        SetPicking(Picking::kNone);
+      }
+      CancelHandleDrag();
+      UpdatePlateLabels();
+      update();
+    });
     connect(document_, &DocumentModel::selectionChanged, this, [this] {
       CancelHandleDrag();
       update();
@@ -641,6 +700,20 @@ void Viewport::trigger(const QString& action) {
     settings.setOrthographic(!settings.orthographic());
     return;
   }
+  if (id == action::kSwitchMode) {
+    settings.setDesignMode(!settings.designMode());
+    return;
+  }
+  if (id == action::kSnapToGrid) {
+    settings.setSnapsToGrid(!settings.snapsToGrid());
+    return;
+  }
+  if (id == action::kPlaceOrigin) {
+    if (document_ && settings.designMode()) {
+      SetPicking(Picking::kOrigin);
+    }
+    return;
+  }
   for (const auto& [style_action, style] : kStyles) {
     if (id == style_action) {
       settings.setViewStyle(static_cast<int>(style));
@@ -916,7 +989,8 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
   if (!Controls::IsSnappingOff(held)) {
     snapping = {.distance_mm = settings.snap_distance_mm.value,
                 .angle_degrees = settings.snap_angle_degrees.value,
-                .scale = 0.01};
+                .scale = 0.01,
+                .grid = settings.snaps_to_grid ? GridToSnapTo() : std::nullopt};
   }
   HandleDrag moved = *handle_drag_;
   moved.MoveTo(RayAt(position), snapping);
@@ -952,6 +1026,14 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
       break;
   }
   update();
+}
+
+std::optional<Snapping::Grid> Viewport::GridToSnapTo() const {
+  const std::optional<Bounds>& bounds = document_->selection_bounds();
+  if (HasPlane() || !bounds || document_->usesObjectAxes()) {
+    return std::nullopt;
+  }
+  return Snapping::Grid{*bounds, document_->ZeroNear(bounds->center()), GridStepNow()};
 }
 
 void Viewport::MovePlane(const HandleDrag& moved) {
@@ -1103,7 +1185,34 @@ void Viewport::PickAt(const QPointF& position) {
       SetPicking(Picking::kNone);
       document_->UsePivotPoint(hit ? hit->point : ray.origin + ray.direction * distance);
     }
+  } else if (picking_ == Picking::kOrigin) {
+    const Vec3d spot = hit ? PreciseSpot(*hit)
+                           : OnPlateHeight(position.x() / std::max(width(), 1.0),
+                                           position.y() / std::max(height(), 1.0));
+    SetPicking(Picking::kNone);
+    document_->PlaceOrigin(spot);
   }
+}
+
+Vec3d Viewport::PreciseSpot(const PickHit& hit) const {
+  const Scene& scene = *document_->scene();
+  const auto object = std::ranges::find(scene.objects, hit.instance.object, &Object::id);
+  if (hit.is_on_cut || object == scene.objects.end() || hit.part >= object->parts.size()) {
+    return hit.point;
+  }
+  const Part& part = object->parts[hit.part];
+  const Matrix4 world =
+      scene.WorldTransform(object->instances.at(hit.instance.index)) * part.transform;
+  Vec3d nearest = hit.point;
+  double distance = ReachAt(hit.point);
+  for (const std::uint32_t index : part.mesh->triangles()[hit.triangle]) {
+    const Vec3d corner = world.TransformPoint(ToDouble(part.mesh->vertices()[index]));
+    if (Length(corner - hit.point) < distance) {
+      nearest = corner;
+      distance = Length(corner - hit.point);
+    }
+  }
+  return nearest;
 }
 
 bool Viewport::IsHelper(const PickHit& hit) const {
@@ -1209,9 +1318,18 @@ Vec3d Viewport::PointAt(const QPointF& position) const {
 Vec3d Viewport::MiddleOnPlate() const { return OnPlateHeight(0.5, 0.5); }
 
 Vec3d Viewport::OnPlateHeight(double x, double y) const {
+  const bool is_design = document_ && DocumentModel::IsDesign();
+  const double ground = is_design ? document_->origin().z : 0;
   const Ray ray = camera_.RayThrough(x, y, AspectRatio());
-  const double distance = ray.direction.z != 0 ? -ray.origin.z / ray.direction.z : -1;
-  return distance > 0 ? ray.origin + ray.direction * distance : camera_.target;
+  const double distance = ray.direction.z != 0 ? (ground - ray.origin.z) / ray.direction.z : -1;
+  const Vec3d point = ray.origin + ray.direction * distance;
+  // Near the horizon, a small movement of the pointer would be a very large one there.
+  constexpr double kFarthest = 10;
+  if (distance > 0 &&
+      (!is_design || Length(point - camera_.target) < kFarthest * camera_.distance_mm)) {
+    return point;
+  }
+  return is_design ? Vec3d{camera_.target.x, camera_.target.y, ground} : camera_.target;
 }
 
 QPointF Viewport::spotAt(const QPointF& position) const {
@@ -1219,6 +1337,9 @@ QPointF Viewport::spotAt(const QPointF& position) const {
   if (document_ && contains(position) && width() > 0 && height() > 0) {
     const Scene& scene = *document_->scene();
     const Vec3d point = OnPlateHeight(position.x() / width(), position.y() / height());
+    if (DocumentModel::IsDesign()) {
+      return {point.x, point.y};
+    }
     const Vec3d from_corner = point - scene.PlateOrigin(NearestPlate(scene, point));
     if (from_corner.x >= 0 && from_corner.x <= scene.bed.width_mm && from_corner.y >= 0 &&
         from_corner.y <= scene.bed.depth_mm) {
@@ -1332,6 +1453,22 @@ ViewportFrame Viewport::frame() const {
   result.plate_look = {.shows_grid = plates.show_grid,
                        .grid_step_mm = plates.grid_step.mm,
                        .shows_height = plates.show_height};
+  if (document_ && DocumentModel::IsDesign()) {
+    const GroundSettings& ground = UserSettings::Instance().settings().ground;
+    const bool is_fixed = ground.step.mm > 0;
+    result.ground = {
+        .origin = document_->origin(),
+        .shows_grid = ground.show_grid,
+        .shows_front_grid = ground.show_front_grid,
+        .shows_side_grid = ground.show_side_grid,
+        .shows_axes = ground.show_axes,
+        .step_mm = is_fixed ? ground.step.mm : UserSettings::Instance().unitMillimeters(),
+        .has_smaller_steps = !is_fixed};
+    result.grid_color = grid_color_;
+    if (ground.show_origin) {
+      result.outlines.push_back({{}, active_handle_color_, {document_->origin()}});
+    }
+  }
   result.object_color = object_color_;
   result.selection_color = selection_color_;
   result.edge_color = edge_color_;
@@ -1351,7 +1488,7 @@ ViewportFrame Viewport::frame() const {
       }
       result.selection.clear();
     }
-    if (show_faults_ && !IsCombining()) {
+    if (show_faults_ && !IsCombining() && !DocumentModel::IsDesign()) {
       AddPlateFaults(result);
     }
     result.reports = document_->reports();

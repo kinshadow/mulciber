@@ -28,7 +28,7 @@ chose it, with buttons to show the file and to copy its path.
 
 | In the profile | Not in the profile |
 |---|---|
-| Units, snapping, plates (default and own sizes, use, looks), appearance, language | Recent files |
+| Units, snapping, plates (default and own sizes, use, looks), ground, appearance, language | Recent files |
 | Controls: only what differs from the defaults, and saved sets | Window size and position |
 | Repair scripts the user made; memory limit | Recovery copies, logs, caches |
 | Answers remembered for imports, and settings of plugins | The plugins themselves |
@@ -45,10 +45,11 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="system" units="mm" />
-  <view showFaults="true" showCube="true" style="shaded" projection="perspective" />
+  <view showFaults="true" showCube="true" style="shaded" projection="perspective"
+        mode="preview" /> <!-- Or design -->
   <undo memoryMiB="1024" />
   <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true" /> <!-- 0: no limit -->
-  <snapping distance="1" angle="15" />
+  <snapping distance="1" angle="15" toGrid="false" />
   <plates margin="5" gap="5" addPlates="true" showGrid="true" gridStep="10" showNames="true"
           showSize="true" showHeight="false" color="#1a2b3c"> <!-- No color: the usual one -->
     <default width="256" depth="256" height="250"> <!-- Of new documents -->
@@ -56,6 +57,8 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
     </default>
     <plate name="My delta" width="240" depth="240" height="300" round="true" />
   </plates>
+  <ground showGrid="true" showAxes="true" showLabels="true" showOrigin="true" step="0"
+          showFrontGrid="false" showSideGrid="false" origin="corner" /> <!-- 0: follows the zoom -->
   <controls>
     <orbit center="selection-then-pointer" speed="1.2" reverseVertical="false" />
     <pan speed="1" reverse="false" />

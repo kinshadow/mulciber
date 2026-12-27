@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -294,6 +294,7 @@ ApplicationWindow {
             "help.about": aboutAction,
             "view.show_cube": showCubeAction,
             "view.show_faults": showFaultsAction,
+            "view.ground_settings": groundSettingsAction,
             "arrange.plate_settings": plateSettingsAction
         })
 
@@ -547,6 +548,17 @@ ApplicationWindow {
 
         objectName: "plateDialog"
         document: documentModel
+    }
+
+    GroundDialog {
+        id: groundDialog
+
+        objectName: "groundDialog"
+        document: documentModel
+        onPlacingChosen: {
+            groundDialog.close();
+            viewport.trigger("view.place_origin");
+        }
     }
 
     PluginDialog {
@@ -869,6 +881,52 @@ ApplicationWindow {
         checked: UserSettings.orthographic
         enabled: window.viewportAvailable
         onTriggered: UserSettings.orthographic = checked
+    }
+
+    // Their keys are in the list of actions, which the viewport does.
+    ActionGroup {
+        id: modeActions
+    }
+
+    Action {
+        id: previewAction
+
+        text: qsTr("Print &Preview")
+        checkable: true
+        checked: !UserSettings.designMode
+        enabled: window.viewportAvailable
+        ActionGroup.group: modeActions
+        onTriggered: UserSettings.designMode = false
+    }
+
+    Action {
+        id: designAction
+
+        text: qsTr("&Design")
+        checkable: true
+        checked: UserSettings.designMode
+        enabled: window.viewportAvailable
+        ActionGroup.group: modeActions
+        onTriggered: UserSettings.designMode = true
+    }
+
+    Action {
+        id: snapToGridAction
+
+        text: qsTr("Snap to the Grid")
+        checkable: true
+        checked: UserSettings.snapsToGrid
+        enabled: window.viewportAvailable
+        onTriggered: UserSettings.snapsToGrid = checked
+    }
+
+    Action {
+        id: groundSettingsAction
+
+        text: qsTr("&Ground Settings…")
+        shortcut: window.firstShortcut("view.ground_settings")
+        enabled: !window.hasOpenDialog
+        onTriggered: groundDialog.open()
     }
 
     Action {
@@ -1254,20 +1312,20 @@ ApplicationWindow {
                 text: documentModel.selectedCount > 0 ? qsTr("&Arrange Selection on Plates") : qsTr("&Arrange All on Plates")
                 actionId: "arrange.on_plates"
                 view: viewport
-                enabled: view.visible && documentModel.objectCount > 0
+                enabled: view.visible && !UserSettings.designMode && documentModel.objectCount > 0
             }
             ViewItem {
                 text: qsTr("A&dd Plate")
                 actionId: "arrange.add_plate"
                 view: viewport
-                enabled: view.visible && documentModel.canAddPlate
+                enabled: view.visible && !UserSettings.designMode && documentModel.canAddPlate
             }
             ActionMenu {
                 id: plateMenu
 
                 objectName: "plateMenu"
                 title: qsTr("Move &to Plate")
-                enabled: viewport.visible && documentModel.selectedCount > 0 && documentModel.plateCount > 1
+                enabled: viewport.visible && !UserSettings.designMode && documentModel.selectedCount > 0 && documentModel.plateCount > 1
 
                 Instantiator {
                     model: documentModel.plateCount
@@ -1287,7 +1345,7 @@ ApplicationWindow {
 
                 objectName: "deletePlateMenu"
                 title: qsTr("De&lete Plate")
-                enabled: viewport.visible && documentModel.plateCount > 1
+                enabled: viewport.visible && !UserSettings.designMode && documentModel.plateCount > 1
 
                 Instantiator {
                     model: documentModel.plateCount
@@ -1305,6 +1363,10 @@ ApplicationWindow {
             ActionItem {
                 action: plateSettingsAction
                 actionId: "arrange.plate_settings"
+            }
+            ActionItem {
+                action: snapToGridAction
+                actionId: "arrange.snap_to_grid"
             }
             MenuSeparator {}
             ViewItem {
@@ -1536,6 +1598,28 @@ ApplicationWindow {
                     view: viewport
                 }
             }
+            ActionItem {
+                objectName: "previewItem"
+                action: previewAction
+                actionId: UserSettings.designMode ? "view.switch_mode" : ""
+            }
+            ActionItem {
+                objectName: "designItem"
+                action: designAction
+                actionId: UserSettings.designMode ? "" : "view.switch_mode"
+            }
+            ViewItem {
+                objectName: "placeOriginItem"
+                text: qsTr("Place Orig&in")
+                actionId: "view.place_origin"
+                view: viewport
+                enabled: view.visible && UserSettings.designMode
+            }
+            ActionItem {
+                action: groundSettingsAction
+                actionId: "view.ground_settings"
+            }
+            MenuSeparator {}
             ActionItem {
                 action: showCubeAction
                 actionId: "view.show_cube"
@@ -1804,7 +1888,10 @@ ApplicationWindow {
                         if (window.isSaving)
                             return qsTr("Saving %1…").arg(documentModel.savingName);
                         const plate = [documentModel.plateSize.width, documentModel.plateSize.height].map(size => (size / UserSettings.unitMillimeters).toLocaleString(Qt.locale(), "g", 6));
-                        return qsTr("Objects: %1 · Triangles: %2 · Plate: %3 × %4 %5").arg(documentModel.objectCount.toLocaleString(Qt.locale(), "f", 0)).arg(documentModel.triangleCount.toLocaleString(Qt.locale(), "f", 0)).arg(plate[0]).arg(plate[1]).arg(UserSettings.unitName) + (documentModel.plateCount === 1 && documentModel.objectCount > 0 && documentModel.plateUsage.length === 1 ? " · " + qsTr("Used: %1 %").arg(Math.round(documentModel.plateUsage[0] * 100)) : "");
+                        const counts = [documentModel.objectCount, documentModel.triangleCount].map(count => count.toLocaleString(Qt.locale(), "f", 0));
+                        if (UserSettings.designMode)
+                            return qsTr("Objects: %1 · Triangles: %2").arg(counts[0]).arg(counts[1]);
+                        return qsTr("Objects: %1 · Triangles: %2 · Plate: %3 × %4 %5").arg(counts[0]).arg(counts[1]).arg(plate[0]).arg(plate[1]).arg(UserSettings.unitName) + (documentModel.plateCount === 1 && documentModel.objectCount > 0 && documentModel.plateUsage.length === 1 ? " · " + qsTr("Used: %1 %").arg(Math.round(documentModel.plateUsage[0] * 100)) : "");
                     }
                 }
 
@@ -1860,6 +1947,7 @@ ApplicationWindow {
                 target.trigger();
         }
         showFaults: UserSettings.showFaults
+        coveredAreas: [modeSwitch, viewCube, transformBar, sectionBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height))
         selectionColor: systemPalette.highlight
         cutterColor: "#c000c0"
         edgeColor: Qt.alpha(systemPalette.windowText, 0.6)
@@ -1897,6 +1985,26 @@ ApplicationWindow {
             }
         }
 
+        Repeater {
+            model: viewport.axisLabels
+
+            Label {
+                required property int index
+                required text
+                required property real spotX
+                required property real spotY
+                required property int axis
+
+                objectName: "axisLabel" + index
+                x: spotX
+                y: spotY
+                textFormat: Text.PlainText
+                style: Text.Outline
+                styleColor: viewport.backgroundColor
+                color: axis === 0 ? viewport.xAxisColor : axis === 1 ? viewport.yAxisColor : axis === 2 ? viewport.zAxisColor : palette.windowText
+            }
+        }
+
         Rectangle {
             x: viewport.selectionBox.x
             y: viewport.selectionBox.y
@@ -1924,7 +2032,43 @@ ApplicationWindow {
         }
     }
 
+    Pane {
+        id: modeSwitch
+
+        objectName: "modeSwitch"
+        anchors.left: viewport.left
+        anchors.top: noticeBar.visible ? noticeBar.bottom : viewport.top
+        anchors.margins: 12
+        padding: 2
+        visible: window.viewportAvailable
+
+        background: Rectangle {
+            color: systemPalette.window
+            border.color: systemPalette.mid
+            radius: 4
+        }
+
+        RowLayout {
+            spacing: 2
+
+            ActionButton {
+                objectName: "previewButton"
+                action: previewAction
+                actionId: "view.switch_mode"
+                text: qsTr("Print Preview")
+            }
+            ActionButton {
+                objectName: "designButton"
+                action: designAction
+                actionId: "view.switch_mode"
+                text: qsTr("Design")
+            }
+        }
+    }
+
     ViewCube {
+        id: viewCube
+
         objectName: "viewCube"
         anchors.right: viewport.right
         anchors.top: noticeBar.visible ? noticeBar.bottom : viewport.top
@@ -2011,7 +2155,7 @@ ApplicationWindow {
 
             objectName: "dragLabel"
             font.pixelSize: 20
-            text: viewport.picking === 1 ? qsTr("Click the face to lay on the plate") : viewport.picking === 2 ? qsTr("Click the point to turn and scale around") : viewport.dragText
+            text: viewport.picking === 1 ? qsTr("Click the face to lay on the plate") : viewport.picking === 2 ? qsTr("Click the point to turn and scale around") : viewport.picking === 3 ? qsTr("Click the point where the axes begin") : viewport.dragText
         }
     }
 
@@ -2134,6 +2278,8 @@ ApplicationWindow {
             let text = "";
             if (window.isEmpty && files.length === 1)
                 text = qsTr("Open “%1”").arg(name);
+            else if (UserSettings.designMode && !hasProject)
+                text = documentModel.objectCount > 0 ? qsTr("Make a new project with %1, or add to this one").arg(what) : qsTr("Add %1").arg(what);
             else if (hasProject)
                 text = files.length > 1 ? qsTr("Open a project, or add %1").arg(what) : qsTr("Open “%1”, or add its objects").arg(name);
             else {

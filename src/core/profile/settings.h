@@ -135,6 +135,35 @@ struct PlateSettings {
   friend bool operator==(const PlateSettings&, const PlateSettings&) = default;
 };
 
+// Two ways to look at the same document: on its plates, or on an endless ground.
+enum class ViewMode { kPreview, kDesign };
+
+// Where the numbers of design begin, on the first plate.
+enum class GroundOrigin { kCorner, kMiddle };
+
+// The step of the endless grid in millimeters. 0 means that it follows the zoom.
+struct GroundStep {
+  double mm = 0;
+
+  friend bool operator==(const GroundStep&, const GroundStep&) = default;
+};
+inline constexpr double kMinimumGroundStep = 0.01;
+inline constexpr double kMaximumGroundStep = 1000;
+
+struct GroundSettings {
+  bool show_grid = true;
+  bool show_axes = true;
+  bool show_labels = true;
+  bool show_origin = true;
+  GroundStep step;
+  // Upright grids through the origin, seen from the front and from the side.
+  bool show_front_grid = false;
+  bool show_side_grid = false;
+  GroundOrigin origin = GroundOrigin::kCorner;
+
+  friend bool operator==(const GroundSettings&, const GroundSettings&) = default;
+};
+
 // Everything that the user can configure. The defaults are those of a new user.
 struct Settings {
   Appearance appearance = Appearance::kSystem;
@@ -151,6 +180,9 @@ struct Settings {
   UpdateSettings updates;
   PluginSettings plugins;
   PlateSettings plates;
+  ViewMode view_mode = ViewMode::kPreview;
+  GroundSettings ground;
+  bool snaps_to_grid = false;  // When moving, instead of going in steps.
   // Programs to open models in, if not Bambu Studio. In UTF-8, by the name of the system:
   // "windows", "macos" or "linux".
   std::map<std::string, std::string> slicer_paths;

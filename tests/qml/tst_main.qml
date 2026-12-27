@@ -14,6 +14,12 @@ TestCase {
         Main {}
     }
 
+    function cleanup() {
+        UserSettings.designMode = false;
+        UserSettings.originInMiddle = false;
+        UserSettings.groundStep = 0;
+    }
+
     function test_buttons_add_a_box_and_undo_it() {
         const window = createTemporaryObject(mainComponent, testCase);
         verify(waitForRendering(window.contentItem));
@@ -1512,5 +1518,113 @@ TestCase {
         verify(measureBar.width <= view.width, `${measureBar.width} is wider than ${view.width}`);
         mouseClick(findChild(measureBar, "measureCloseButton"));
         verify(!measureBar.visible);
+    }
+
+    function test_switches_between_print_preview_and_design() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const zeroLabel = findChild(findChild(window, "transformBar"), "zeroLabel");
+        const design = findChild(window, "designButton");
+        const preview = findChild(window, "previewButton");
+        model.addBox();
+        model.moveSelectionTo(0, 60);
+        model.moveSelectionTo(1, 70);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        verify(waitForPolish(window));
+        const steps = model.undoText;
+        verify(preview.checked && !design.checked);
+        verify(findChild(view, "plateLabel0").visible);
+        compare(zeroLabel.text, "from the plate's corner");
+
+        mouseClick(design);
+        verify(UserSettings.designMode && design.checked && !preview.checked);
+        compare(view.plateLabels.length, 0);
+        verify(view.axisLabels.rowCount() > 0);
+        compare(zeroLabel.text, "from the origin");
+        compare(findChild(findChild(window, "transformBar"), "numberX").text, "60.00");
+        verify(!findChild(window, "plateMenu").enabled);
+
+        // The document is the same.
+        compare(model.undoText, steps);
+
+        // Its key, and what shows the mode follows.
+        view.forceActiveFocus();
+        keyClick("G");
+        verify(!UserSettings.designMode && preview.checked && !design.checked);
+        compare(view.axisLabels.rowCount(), 0);
+        keyClick("G");
+        verify(UserSettings.designMode && design.checked);
+        UserSettings.designMode = false;
+    }
+
+    function test_ground_settings_choose_the_origin_and_the_step() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const dialog = findChild(window, "groundDialog");
+        const inside = name => findChild(dialog.contentItem, name);
+        UserSettings.designMode = true;
+        model.addBox();
+        model.moveSelectionTo(0, 60);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        dialog.open();
+        tryVerify(() => dialog.opened);
+
+        mouseClick(inside("middleButton"));
+        verify(UserSettings.originInMiddle);
+        compare(model.selectionPosition[0], 60 - model.plateSize.width / 2);
+
+        mouseClick(inside("fixedStepBox"));
+        compare(UserSettings.groundStep, 10);
+        const field = inside("groundStepField");
+        mouseClick(field);
+        keyClick("A", Qt.ControlModifier);
+        for (const key of ["2", ".", "5"])
+            keyClick(key);
+        keyClick(Qt.Key_Return);
+        compare(UserSettings.groundStep, 2.5);
+        mouseClick(inside("fixedStepBox"));
+        compare(UserSettings.groundStep, 0);
+
+        // Above the box, the point is on the box.
+        mouseClick(inside("placeButton"));
+        tryVerify(() => !dialog.visible);
+        compare(view.picking, 3);
+        view.trigger("view.top");
+        view.trigger("view.zoom_to_selection");
+        mouseClick(view, view.width / 2, view.height / 2);
+        compare(view.picking, 0);
+        verify(model.hasPlacedOrigin);
+        fuzzyCompare(model.selectionPosition[0], 0, 0.5);
+        fuzzyCompare(model.selectionPosition[2], -model.selectionSize[2], 1e-6);
+        // Plates don't care.
+        UserSettings.designMode = false;
+        compare(model.selectionPosition[0], 60);
+        compare(model.selectionPosition[2], 0);
+        UserSettings.designMode = true;
+        dialog.open();
+        tryVerify(() => dialog.opened);
+        verify(inside("placedButton").checked);
+        mouseClick(inside("cornerButton"));
+        verify(!model.hasPlacedOrigin && inside("cornerButton").checked && !inside("middleButton").checked);
+        compare(model.selectionPosition[0], 60);
+        dialog.close();
+        UserSettings.designMode = false;
+    }
+
+    function test_the_list_says_what_is_below_the_plate_only_in_print_preview() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const list = findChild(window, "objectList");
+        model.addBox();
+        model.moveSelectionTo(2, -100);
+        tryVerify(() => list.itemAtIndex(0)?.Accessible.name.includes("Below the plate"));
+        UserSettings.designMode = true;
+        tryVerify(() => list.itemAtIndex(0) && !list.itemAtIndex(0).Accessible.name.includes("Below the plate"));
+        UserSettings.designMode = false;
     }
 }

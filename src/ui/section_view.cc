@@ -19,6 +19,10 @@ void SectionView::setDocument(DocumentModel* document) {
   if (document_) {
     connect(document_, &DocumentModel::changed, this, &SectionView::DocumentChanged);
     connect(document_, &DocumentModel::opened, this, [this] { setActive(false); });
+    connect(document_, &DocumentModel::originChanged, this, [this] {
+      corner_ = document_->ZeroNear(plane_.point);
+      emit changed();
+    });
   }
   emit documentChanged();
 }
@@ -49,7 +53,7 @@ void SectionView::setActive(bool active) {
     bounds_ = *all;
     plane_ = {.point = scene.WorldBounds(document_->selection()).value_or(*all).center()};
     plane_.SetArrow({0, -1, 0});
-    corner_ = scene.PlateOrigin(NearestPlate(scene, plane_.point));
+    corner_ = document_->ZeroNear(plane_.point);
   }
   is_active_ = active;
   emit changed();

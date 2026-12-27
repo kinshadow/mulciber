@@ -19,6 +19,7 @@ add_executable(
   core/colored_surface_test.cc
   core/combine_test.cc
   core/document_test.cc
+  core/ground_test.cc
   core/handles_test.cc
   core/input_map_test.cc
   core/libraries_test.cc

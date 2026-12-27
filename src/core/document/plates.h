@@ -15,8 +15,9 @@ namespace mulciber {
 // Bambu Studio can't have more.
 inline constexpr std::size_t kMostPlates = 36;
 
-// What keeps a copy from being printed where it is.
-enum class PlateFault { kNone, kOutside, kBlockedArea, kTooHigh };
+// What keeps a copy from being printed where it is. kBelow is for one that has nothing above the
+// plate; of others, only what is above it is printed.
+enum class PlateFault { kNone, kOutside, kBlockedArea, kTooHigh, kBelow };
 // Looks at every triangle if it has to, so don't call it for each picture.
 [[nodiscard]] PlateFault FaultOf(const Scene& scene, const Object& object,
                                  const Instance& instance);

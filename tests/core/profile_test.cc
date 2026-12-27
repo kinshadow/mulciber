@@ -112,6 +112,16 @@ Settings AllChanged() {
                  .show_size = false,
                  .show_height = true,
                  .color = {"#1a2b3c"}},
+      .view_mode = ViewMode::kDesign,
+      .ground = {.show_grid = false,
+                 .show_axes = false,
+                 .show_labels = false,
+                 .show_origin = false,
+                 .step = {2.5},
+                 .show_front_grid = true,
+                 .show_side_grid = true,
+                 .origin = GroundOrigin::kMiddle},
+      .snaps_to_grid = true,
       .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
 }
 
@@ -370,6 +380,7 @@ TEST_F(ProfileTest, ExportsAndImportsOnlySomeSections) {
   expected.controls.inputs = AllChanged().controls.inputs;
   expected.snap_distance_mm = AllChanged().snap_distance_mm;
   expected.snap_angle_degrees = AllChanged().snap_angle_degrees;
+  expected.snaps_to_grid = AllChanged().snaps_to_grid;
   EXPECT_EQ(ImportInto({}, *imported, true), expected);
 }
 

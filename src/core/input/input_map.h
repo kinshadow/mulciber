@@ -63,6 +63,9 @@ inline constexpr std::string_view kWireframe = "view.wireframe";
 inline constexpr std::string_view kXray = "view.xray";
 inline constexpr std::string_view kSection = "view.section";
 inline constexpr std::string_view kMeasure = "view.measure";
+inline constexpr std::string_view kSwitchMode = "view.switch_mode";
+inline constexpr std::string_view kPlaceOrigin = "view.place_origin";
+inline constexpr std::string_view kGroundSettings = "view.ground_settings";
 inline constexpr std::string_view kShowCube = "view.show_cube";
 inline constexpr std::string_view kShowFaults = "view.show_faults";
 
@@ -96,6 +99,7 @@ inline constexpr std::string_view kLayFace = "arrange.lay_face";
 inline constexpr std::string_view kArrange = "arrange.on_plates";
 inline constexpr std::string_view kAddPlate = "arrange.add_plate";
 inline constexpr std::string_view kPlateSettings = "arrange.plate_settings";
+inline constexpr std::string_view kSnapToGrid = "arrange.snap_to_grid";
 inline constexpr std::string_view kSwitchAxes = "arrange.switch_axes";
 inline constexpr std::string_view kPlacePivot = "arrange.place_pivot";
 inline constexpr std::string_view kRepair = "edit.repair";

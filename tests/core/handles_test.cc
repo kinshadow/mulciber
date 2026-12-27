@@ -198,5 +198,28 @@ TEST(HandlesTest, NothingChangesWhereThePointerCannotBeFollowed) {
   EXPECT_EQ(end_on.movement(), Vec3d{});
 }
 
+TEST(HandlesTest, SnapsTheNearestEdgeOrMiddleToTheGrid) {
+  EXPECT_DOUBLE_EQ(SnappedToGrid(3, 11, 0, 0, 10), -1);      // The upper edge.
+  EXPECT_DOUBLE_EQ(SnappedToGrid(3, 11, 7.5, 0, 10), 7);     // The lower edge.
+  EXPECT_DOUBLE_EQ(SnappedToGrid(3, 11, 3.2, 0, 10), 3);     // The middle.
+  EXPECT_NEAR(SnappedToGrid(3, 11, 1.8, 2, 10), 1, 1e-9);    // To the line at 12.
+  EXPECT_DOUBLE_EQ(SnappedToGrid(3, 11, 1.25, 0, 0), 1.25);  // Without a grid.
+}
+
+TEST(HandlesTest, MovesToTheLinesOfAGrid) {
+  const Camera camera = MakeCamera();
+  const Snapping snapping{.grid = Snapping::Grid{{{17, 26, 5}, {24, 35, 15}}, {0, 0, 0}, 10}};
+  HandleDrag drag(ArrangeTool::kMove, Handle::kPlate, kFrame, 50, RayTo(camera, kPivot));
+  drag.MoveTo(RayTo(camera, kPivot + Vec3d{5.6, 13.7, 0}), snapping);
+  EXPECT_NEAR(drag.movement().x, 6, 1e-6);   // 24 to 30.
+  EXPECT_NEAR(drag.movement().y, 14, 1e-6);  // 26 to 40.
+  EXPECT_DOUBLE_EQ(drag.movement().z, 0);
+
+  HandleDrag up(ArrangeTool::kMove, Handle::kZ, kFrame, 50, RayTo(camera, kPivot));
+  up.MoveTo(RayTo(camera, kPivot + Vec3d{0, 0, 4.6}), snapping);
+  EXPECT_NEAR(up.movement().z, 5, 1e-6);
+  EXPECT_DOUBLE_EQ(up.movement().x, 0);
+}
+
 }  // namespace
 }  // namespace mulciber

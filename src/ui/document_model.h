@@ -92,6 +92,10 @@ class DocumentModel : public QObject {
   Q_PROPERTY(QList<double> selectionSize READ selectionSize NOTIFY selectionBoundsChanged)
   // What turning and scaling goes around. A number from mulciber::Pivot.
   Q_PROPERTY(int pivot READ pivot WRITE setPivot NOTIFY arrangeOptionsChanged)
+  // True if numbers are measured from origin(), and false if from the corner of a plate.
+  Q_PROPERTY(bool measuresFromOrigin READ IsDesign NOTIFY originChanged)
+  // True if the user chose a point for it.
+  Q_PROPERTY(bool hasPlacedOrigin READ hasPlacedOrigin NOTIFY originChanged)
   // Whether objects are changed along their own axes, rather than those of the plate.
   Q_PROPERTY(
       bool usesObjectAxes READ usesObjectAxes WRITE setUsesObjectAxes NOTIFY arrangeOptionsChanged)
@@ -290,6 +294,19 @@ class DocumentModel : public QObject {
   // One undo step. Objects stay in the middle, unless the document is a project for a printer. The
   // settings of that are about places on its own plate, which the file keeps.
   void SetBed(const Bed& bed);
+
+  // Whether the settings say that the document is shown on an endless ground instead of plates.
+  static bool IsDesign();
+  // In design, where the axes and all numbers begin, in the world.
+  const Vec3d& origin() const { return origin_; }
+  // Where numbers begin for something at this point of the world, or on this plate.
+  Vec3d ZeroNear(const Vec3d& point) const;
+  Vec3d ZeroOf(std::size_t plate) const;
+  bool hasPlacedOrigin() const { return placed_origin_.has_value(); }
+  // Until another document is opened. Isn't a change of the document.
+  void PlaceOrigin(const Vec3d& point);
+  // Uses the one from the settings again.
+  Q_INVOKABLE void resetOrigin();
   // The plate of the printer that the open project is for, or nothing.
   std::optional<Bed> PrinterBed() const;
   void RenamePlate(std::size_t plate, const QString& name);
@@ -368,6 +385,8 @@ class DocumentModel : public QObject {
   void isolationChanged();
   void notSeparated(const QString& message);
   void platesChecked();
+  // origin(), or whether it is used.
+  void originChanged();
   // `notice` says what fits nowhere. Often empty.
   void arranged(const QString& notice, bool has_new_plates);
   // reports() has more in it. Some time after changed(), since checking is done in the background.
@@ -396,6 +415,8 @@ class DocumentModel : public QObject {
   using OpenResult = std::variant<LoadedProject, ImportedFile, LoadError>;
 
   void SceneChanged();
+  void UpdateOrigin();
+  FreePlaceOptions PlaceOptions() const;
   void Select(Selection selection, std::optional<std::size_t> part);
   void UsePart(std::optional<std::size_t> part);
   // One undo step for a change to selection() in arranged_scene().
@@ -478,6 +499,9 @@ class DocumentModel : public QObject {
   ScenePtr copied_scene_;  // What copied_ is about. Null until something is copied.
   Selection copied_;
   bool is_part_copied_ = false;
+  std::optional<Vec3d> placed_origin_;
+  Vec3d origin_;
+  bool was_design_ = false;
   MeshChecker checker_;
   PlateChecker plate_checker_;
   // The file whose unit is asked for, and where it is.

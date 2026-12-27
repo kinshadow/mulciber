@@ -35,6 +35,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
 | Memory runs out, or an object is nowhere, although every number was checked | [A view without a size](#a-view-without-a-size) |
+| Close up, everything disappears, though it is right in front of the camera | [Something far away hides what is near](#something-far-away-hides-what-is-near) |
 | A test that compares pixels fails although the picture is right | [Pixels that aren't what was meant](#pixels-that-arent-what-was-meant) |
 | A server in a Qt test never gets a request | [Things made before the application](#things-made-before-the-application) |
 | Bambu Studio shows a hole, but prints through it | [Slicing without a window](#slicing-without-a-window) |
@@ -512,6 +513,18 @@ Qt 6.8.
   or how many steps are needed, check it with `std::isfinite()`. Comparing it doesn't help, since every
   comparison with it is false.
 - **Code:** `src/ui/viewport.cc` (`setDocument`), `src/core/document/plates.cc` (`AreaUnder`).
+
+### Something far away hides what is near
+
+- **Seen:** the endless ground vanished when zooming in to a few millimeters, but only far from the
+  origin.
+- **Cause:** the near plane of the camera was a thousandth of the distance to the farthest thing, to keep
+  depth precise. The axes reached kilometers, so everything nearer than some millimeters was cut off.
+  Many plates would have done the same.
+- **Fix:** the near plane also stays well in front of what the camera looks at. Precision there depends
+  almost only on the near plane, so a far plane may be very far.
+- **Code:** `ProjectionMatrix` in `src/core/view/camera.cc`; the test zooms from millimeters to
+  a kilometer and compares each picture with the last.
 
 ## Working
 

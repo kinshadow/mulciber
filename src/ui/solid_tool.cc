@@ -34,6 +34,7 @@ void SolidTool::setDocument(DocumentModel* document) {
   if (document_) {
     connect(document_, &DocumentModel::changed, this, &SolidTool::cancel);
     connect(document_, &DocumentModel::selectionChanged, this, &SolidTool::cancel);
+    connect(document_, &DocumentModel::originChanged, this, &SolidTool::cancel);
   }
   emit documentChanged();
 }
@@ -62,7 +63,7 @@ void SolidTool::Start(Mode mode) {
   if (mode == Mode::kSplit) {
     const Scene& scene = *document_->scene();
     const auto object = std::ranges::find(scene.objects, objects_.front().object, &Object::id);
-    plane_corner_ = scene.PlateOrigin(object->instances.at(objects_.front().index).plate);
+    plane_corner_ = document_->ZeroOf(object->instances.at(objects_.front().index).plate);
     selection_bounds_ = *bounds;
     plane_ = {.point = bounds->center()};
   }

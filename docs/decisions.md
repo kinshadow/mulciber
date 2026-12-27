@@ -59,6 +59,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D53 | A hole is a real part of its object, as a negative part in Bambu Studio, and is cut only when asked | Proposed | It can be moved after saving and opening, and the slicer can cut it. Files that aren't Bambu projects keep holes in our own data | A hole that exists only while a tool is open |
 | D54 | Arranging lays the shadows of objects on a grid of small squares, largest first, and doesn't turn them | Proposed | Any shape and blocked area works the same way, it is quick, and nobody's strongest direction is changed | A library for nesting outlines, which packs closer but is slower |
 | D55 | The size of plates belongs to the document and can be undone; for a Bambu project it is only for looking | Proposed | Everyone who opens a file sees the same plate, and the settings of a printer never fit another plate by accident | A setting of the app, which would show the same file in another way on each computer |
+| D56 | The endless ground is one square per grid that moves with the camera, and a shader draws the lines from the size of a pixel | Proposed | No edge or gaps at any zoom, lines come and go slowly, and nothing has to be made anew while the view moves | Lines as geometry, which flicker far away and end somewhere |
 
 \* From memory; check before relying on it.
 

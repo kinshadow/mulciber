@@ -272,6 +272,17 @@ TEST(FreePlaceTest, IsWhereTheUserLooksIfThatIsFree) {
   ExpectNear(PlaceOf({}, cube, {-500, 250, 0}), {10, 246, 10});
 }
 
+TEST(FreePlaceTest, WithoutPlatesIsAnywhereOnTheGround) {
+  const Scene scene;
+  const Bounds bounds{{-5, -5, -2}, {5, 5, 8}};
+  const Instance place =
+      FreePlace(scene, bounds, {-300, 700, 0}, {.stays_on_plate = false, .ground_mm = 12});
+  const Vec3d middle = scene.WorldTransform(place).TransformPoint({0, 0, -2});
+  EXPECT_NEAR(middle.x, -300, 1e-9);
+  EXPECT_NEAR(middle.y, 700, 1e-9);
+  EXPECT_NEAR(middle.z, 12, 1e-9);
+}
+
 TEST(FreePlaceTest, IsBesideWhatIsThere) {
   const Bounds cube{{-10, -10, 0}, {10, 10, 20}};
   Scene scene;

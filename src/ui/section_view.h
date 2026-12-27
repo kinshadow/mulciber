@@ -77,7 +77,7 @@ class SectionView : public QObject {
   QPointer<DocumentModel> document_;
   bool is_active_ = false;
   Bounds bounds_;  // Of all objects.
-  Vec3d corner_;   // Of the building plate, in the world.
+  Vec3d corner_;   // Where positions are measured from, in the world.
   TiltedPlane plane_;
 };
 

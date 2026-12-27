@@ -445,6 +445,16 @@ PlateFault FaultOf(const Scene& scene, const Object& object, const Instance& ins
   if (!bounds) {
     return PlateFault::kNone;
   }
+  const auto top_of = [&instance](const Part& part) {
+    return part.mesh->BoundsAfter(instance.transform * part.transform).maximum.z;
+  };
+  if (bounds->maximum.z <= kToleranceMm ||
+      std::ranges::none_of(object.parts, [&](const Part& part) {
+        return IsPrinted(part) &&
+               (bounds->minimum.z > -kToleranceMm || top_of(part) > kToleranceMm);
+      })) {
+    return PlateFault::kBelow;
+  }
   for (const Bounds& area : bed.blocked) {
     if (bounds->maximum.x <= area.minimum.x || bounds->minimum.x >= area.maximum.x ||
         bounds->maximum.y <= area.minimum.y || bounds->minimum.y >= area.maximum.y) {

@@ -282,5 +282,19 @@ TEST(PickTest, FindsOnlyWhatIsCompletelyInsideABox) {
   EXPECT_TRUE(FindInside(scene, camera, 1, {0, 0, 0.5, 1}).empty());
 }
 
+TEST(CameraTest, TheTargetIsNeverCutOffHoweverFarTheRestReaches) {
+  Camera camera;
+  for (const double distance : {0.1, 1.0, 300.0}) {
+    camera.distance_mm = distance;
+    for (const double radius : {distance, 6000.0, 1e7}) {
+      const Matrix4 projection = camera.ProjectionMatrix(1.5, radius);
+      for (const double depth : {distance / 2, distance, distance * 1.5}) {
+        const double z = projection.at(2, 2) * -depth + projection.at(2, 3);
+        EXPECT_LE(std::abs(z / depth), 1) << distance << " " << radius << " " << depth;
+      }
+    }
+  }
+}
+
 }  // namespace
 }  // namespace mulciber

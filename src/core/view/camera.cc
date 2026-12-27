@@ -63,8 +63,10 @@ Matrix4 Camera::ProjectionMatrix(double aspect_ratio, double radius_mm) const {
     result.at(2, 3) = -(far_plane + front_plane) / (far_plane - front_plane);
     return result;
   }
-  // Depth loses precision if the near plane is too close.
-  const double near_plane = std::max(distance_mm - radius_mm, far_plane / 1000);
+  // Depth loses precision if the near plane is too close. But something large far away must not cut
+  // off what is near the target.
+  const double near_plane =
+      std::max(distance_mm - radius_mm, std::min(far_plane / 1000, distance_mm / 20));
   const double scale = 1 / HalfHeight(*this);
 
   Matrix4 result;
@@ -84,7 +86,7 @@ Ray Camera::RayThrough(double x, double y, double aspect_ratio) const {
   const Matrix4 world_from_view = ViewMatrix().Inverse().value_or(Matrix4());
   if (projection == Projection::kOrthographic) {
     // Farther than anything that is drawn, and near enough for exact results.
-    constexpr double kFarAwayMm = 1e6;
+    constexpr double kFarAwayMm = 1e7;
     return {world_from_view.TransformPoint(
                 {in_view.x * distance_mm, in_view.y * distance_mm, kFarAwayMm}),
             world_from_view.TransformVector({0, 0, -1})};
@@ -128,7 +130,7 @@ void Camera::Pan(double x, double y, double aspect_ratio, const Vec3d& anchor) {
 
 void Camera::Zoom(double factor, const Vec3d& anchor) {
   constexpr double kMinimumMm = 0.1;
-  constexpr double kMaximumMm = 1e5;
+  constexpr double kMaximumMm = 1e6;
   const double distance = std::clamp(distance_mm / factor, kMinimumMm, kMaximumMm);
   target = anchor + (target - anchor) * (distance / distance_mm);
   distance_mm = distance;

@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="dark" units="in" />
-  <view showFaults="false" showCube="false" style="wireframe" projection="orthographic" />
+  <view showFaults="false" showCube="false" style="wireframe" projection="orthographic" mode="design" />
   <undo memoryMiB="256" />
   <repair memoryLimitMiB="4096" warnAboutMemory="false" showProgress="false" />
-  <snapping distance="0.5" angle="0" />
+  <snapping distance="0.5" angle="0" toGrid="true" />
   <plates margin="2.5" gap="0" addPlates="false" showGrid="false" gridStep="25" showNames="false" showSize="false" showHeight="true" color="#1a2b3c">
     <default width="180" depth="170.5" height="160" round="true" />
     <plate name="Größe &quot;1&quot;" width="300" depth="200" height="100" round="false">
       <blocked left="1" front="2" width="30" depth="40" />
     </plate>
   </plates>
+  <ground showGrid="false" showAxes="false" showLabels="false" showOrigin="false" step="2.5" showFrontGrid="true" showSideGrid="true" origin="middle" />
   <controls>
     <orbit center="pointer" speed="1.25" reverseHorizontal="true" reverseVertical="true" />
     <pan speed="0.5" reverse="true" />

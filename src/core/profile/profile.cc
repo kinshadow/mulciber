@@ -39,6 +39,8 @@ constexpr std::array<const char*, 4> NamesOf(ViewStyle) {
   return {"shaded", "edges", "wireframe", "xray"};
 }
 constexpr std::array<const char*, 2> NamesOf(Projection) { return {"perspective", "orthographic"}; }
+constexpr std::array<const char*, 2> NamesOf(ViewMode) { return {"preview", "design"}; }
+constexpr std::array<const char*, 2> NamesOf(GroundOrigin) { return {"corner", "middle"}; }
 constexpr std::array<const char*, 3> NamesOf(OrbitCenter) {
   return {"selection-then-pointer", "pointer", "view"};
 }
@@ -59,12 +61,14 @@ void ForEachSetting(const Visit& visit) {
   visit({"view"}, "showCube", [](auto& s) -> auto& { return s.show_cube; });
   visit({"view"}, "style", [](auto& s) -> auto& { return s.view_style; });
   visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
+  visit({"view"}, "mode", [](auto& s) -> auto& { return s.view_mode; });
   visit({"undo"}, "memoryMiB", [](auto& s) -> auto& { return s.undo_memory_mib; });
   visit({"repair"}, "memoryLimitMiB", [](auto& s) -> auto& { return s.repair.memory_limit; });
   visit({"repair"}, "warnAboutMemory", [](auto& s) -> auto& { return s.repair.warn_about_memory; });
   visit({"repair"}, "showProgress", [](auto& s) -> auto& { return s.repair.show_progress; });
   visit({"snapping"}, "distance", [](auto& s) -> auto& { return s.snap_distance_mm; });
   visit({"snapping"}, "angle", [](auto& s) -> auto& { return s.snap_angle_degrees; });
+  visit({"snapping"}, "toGrid", [](auto& s) -> auto& { return s.snaps_to_grid; });
   visit({"plates"}, "margin", [](auto& s) -> auto& { return s.plates.margin; });
   visit({"plates"}, "gap", [](auto& s) -> auto& { return s.plates.gap; });
   visit({"plates"}, "addPlates", [](auto& s) -> auto& { return s.plates.add_plates; });
@@ -74,6 +78,14 @@ void ForEachSetting(const Visit& visit) {
   visit({"plates"}, "showSize", [](auto& s) -> auto& { return s.plates.show_size; });
   visit({"plates"}, "showHeight", [](auto& s) -> auto& { return s.plates.show_height; });
   visit({"plates"}, "color", [](auto& s) -> auto& { return s.plates.color; });
+  visit({"ground"}, "showGrid", [](auto& s) -> auto& { return s.ground.show_grid; });
+  visit({"ground"}, "showAxes", [](auto& s) -> auto& { return s.ground.show_axes; });
+  visit({"ground"}, "showLabels", [](auto& s) -> auto& { return s.ground.show_labels; });
+  visit({"ground"}, "showOrigin", [](auto& s) -> auto& { return s.ground.show_origin; });
+  visit({"ground"}, "step", [](auto& s) -> auto& { return s.ground.step; });
+  visit({"ground"}, "showFrontGrid", [](auto& s) -> auto& { return s.ground.show_front_grid; });
+  visit({"ground"}, "showSideGrid", [](auto& s) -> auto& { return s.ground.show_side_grid; });
+  visit({"ground"}, "origin", [](auto& s) -> auto& { return s.ground.origin; });
   visit({"controls", "orbit"}, "center", [](auto& s) -> auto& { return s.controls.orbit_center; });
   visit({"controls", "orbit"}, "speed", [](auto& s) -> auto& { return s.controls.orbit_speed; });
   visit({"controls", "orbit"}, "reverseHorizontal",
@@ -161,6 +173,11 @@ bool Parse(std::string_view text, GridStep& step) {
   return ParseNumber(text, kMinimumGridStep, kMaximumGridStep, step.mm);
 }
 
+bool Parse(std::string_view text, GroundStep& step) {
+  return ParseNumber(text, 0, 0, step.mm) ||
+         ParseNumber(text, kMinimumGroundStep, kMaximumGroundStep, step.mm);
+}
+
 bool Parse(std::string_view text, CustomColor& color) {
   if (!text.empty() &&
       (text.size() != 7 || text[0] != '#' ||
@@ -203,6 +220,8 @@ std::string ToText(const SnapStep& step) { return ToText(step.value); }
 std::string ToText(const PlateDistance& distance) { return ToText(distance.mm); }
 
 std::string ToText(const GridStep& step) { return ToText(step.mm); }
+
+std::string ToText(const GroundStep& step) { return ToText(step.mm); }
 
 std::string ToText(const CustomColor& color) { return color.text; }
 
@@ -660,7 +679,7 @@ ProfileSection SectionOf(ElementPath path) {
   if (first == "view") {
     return ProfileSection::kView;
   }
-  if (first == "plates") {
+  if (first == "plates" || first == "ground") {
     return ProfileSection::kPlates;
   }
   if (first == "snapping") {
