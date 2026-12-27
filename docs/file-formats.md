@@ -9,7 +9,7 @@ files. We read and write:
 |---|---|---|
 | Core | Yes | Yes |
 | Production (objects in separate package parts) | Yes | When the source used it, or for a Bambu project |
-| Materials and properties | Base materials, color groups; textures from M6 | Base materials, color groups |
+| Materials and properties | Base materials, color groups; textures from M6 | Base materials, color groups; textures from M6.5 |
 | Beam lattice, slices, volumetric, boolean operations | Reported as unsupported | No |
 | Secure content (encrypted) | Refused, with a reason | No |
 
@@ -213,7 +213,8 @@ What happens to painting when the shape changes:
 | Simplify, remesh, hollow, wrap | Copied from the nearest point on the old surface |
 
 **So far** (M2), a boolean or a split removes the painting of an object, and the save report says so.
-The rules for shapes that change come with painting in M3.
+The rules for shapes that change come with painting in M3. The user can then choose for each boolean or
+split to drop the painting instead, or to give the new surfaces a filament (BO14).
 
 Pieces of cut triangles, and anything copied, are approximate, so the save report mentions them
 (BA7).

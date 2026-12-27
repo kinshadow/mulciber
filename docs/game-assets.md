@@ -10,7 +10,8 @@ Three plugins, due in M7, that together turn a textured game model into a colore
 
 Requirements: GA (game assets) and BK (baking) in
 [`requirements.md`](requirements.md#game-assets-and-baking). Each plugin is useful without the
-others: `bake` works on any model with textures, such as glTF or OBJ.
+others: `bake` works on any model with textures, such as glTF or OBJ, and on images that were put on an
+object in Mulciber (CO7).
 
 What is said here about the two projects comes from reading their source and documents in December
 2026, not from trying their files. The first step of M7 is to try real ones (roadmap, S9).

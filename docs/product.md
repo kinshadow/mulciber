@@ -35,7 +35,7 @@ Bambu Studio and back undamaged.
 ## Scope of 1.0
 
 - View models: orbit, section, wireframe, X-ray, measurements, print-related warnings
-- Create primitives and text; arrange, group, align and duplicate objects
+- Create primitives and 3D text, also on curved surfaces; arrange, group, align and duplicate objects
 - Two views of a document: plates as in a slicer, and an endless ground for designing
 - Simple CAD tools: measure between objects, place them against each other, make screw holes, check
   the fit
@@ -43,7 +43,8 @@ Bambu Studio and back undamaged.
 - Change whole objects: simplify, smooth, hollow, emboss, extrude down, repair
 - Edit the mesh itself in a separate mode: shells, triangles, edges and vertices, with
   extracting, extruding and advanced repair
-- Color objects and faces, linked to filaments in a Bambu project
+- Color objects and faces, linked to filaments in a Bambu project; put images on objects
+- Make drawings with views and measurements
 - Open and save 3MF, including Bambu Studio projects with several plates
 - Import STL, OBJ, COLLADA, PLY, glTF, OFF, 3DS, FBX and STEP through plugins; export STL, OBJ, PLY
   and glTF
@@ -84,12 +85,12 @@ Check the recalled rows against an installed copy before building them (roadmap,
 | Split at an angle and height, keeping one or both sides | Documented | Same; pins for reassembly later | BO7 |
 | Simplify | Documented | Same, with a limit on the change in shape | ME1 |
 | Smooth | Documented | Same | ME2 |
-| Emboss text, shapes and images | Documented | Same, raised or cut | ME4, ME5 |
+| Emboss text, shapes and images | Documented | Same, raised or cut, also on curved surfaces | ME4, ME5, ME8 |
 | Extrude down to the build plate | Documented | Same | ME6 |
 | Hollow | Documented in one source | Same, with wall thickness and drain holes | ME3 |
 | Repair on opening | Recalled | Same, with a report of what changed | RE1–RE4 |
 | Paint color and material | Documented | Color by object, face and area, linked to filaments | CO1–CO5 |
-| Texture images | Documented | Shown; can be turned into colors. No texture editing | CO6 |
+| Texture images | Documented | Put on objects, and turned into colors. The image itself can't be edited | CO6–CO8 |
 | X-ray, wireframe, shadows, reflections | Documented | X-ray, wireframe, section, measuring. Shadows later. No reflections | VI3–VI6 |
 | Print through Windows or an online service | Recalled | No. Hands over to a slicer | IO7 |
 | Scan with a webcam or Kinect | Recalled | No | |
