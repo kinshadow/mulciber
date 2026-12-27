@@ -331,6 +331,7 @@ void Viewport::setSolidTool(SolidTool* tool) {
     });
     connect(solid_tool_, &SolidTool::requestChanged, this, &QQuickItem::update);
     connect(solid_tool_, &SolidTool::previewChanged, this, &QQuickItem::update);
+    connect(solid_tool_, &SolidTool::pullApartChanged, this, &QQuickItem::update);
   }
   update();
   emit solidToolChanged();
@@ -516,8 +517,37 @@ std::optional<PickHit> Viewport::PickFrom(const Ray& ray) const {
               section_ ? section_->cut() : std::optional<Cut>());
 }
 
+std::optional<QColor> Viewport::InsideColor() const {
+  const QList<SurfaceChoice> choices = solid_tool_->surfaceChoices();
+  const int chosen = solid_tool_->surfaceChoice();
+  if (!solid_tool_->keepsPainting() || chosen >= choices.size() ||
+      choices[chosen].color.alpha() == 0) {
+    return std::nullopt;
+  }
+  return choices[chosen].color;
+}
+
 void Viewport::AddCombining(ViewportFrame& frame) const {
-  if (const ScenePtr result = solid_tool_->preview()) {
+  if (const auto& split = solid_tool_->split_view()) {
+    // Not the result, so that it follows the plane at once, also for large models.
+    const double gap = solid_tool_->SplitGap();
+    const KeptSide kept = solid_tool_->kept_side();
+    frame.split = {.plane = solid_tool_->split_plane(),
+                   .objects = split->cut,
+                   .lines = {split, &split->lines},
+                   .line_color = cutter_color_,
+                   .gap_mm = gap,
+                   .keeps_above = kept != KeptSide::kBelow,
+                   .keeps_below = kept != KeptSide::kAbove,
+                   .shows_painting = solid_tool_->keepsPainting(),
+                   .inside_color = InsideColor()};
+    if (gap > 0) {
+      frame.selection.clear();
+      frame.boxes.clear();
+      frame.outlines.push_back({ClosedLine(solid_tool_->PlaneOutline()), cutter_color_});
+      return;  // Boxes would no longer be around them.
+    }
+  } else if (const ScenePtr result = solid_tool_->preview()) {
     frame.scene = result;
   }
   // The boxes show what goes in, since it may no longer be in the scene.

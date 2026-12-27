@@ -62,7 +62,7 @@ unknown.
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.
 
-### M3 so far
+### M3: done
 
 - **Done:** updates from inside the app on Windows (UP1 to UP12), tested with a server and a key that are
   only for tests. The installer can replace the running app and start the new version.
@@ -100,6 +100,11 @@ unknown.
 - **Nobody has tried** a plugin that someone else made.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).
+
+### M4 so far
+
+- **Done:** a clear view of where a split will cut (BO15). Finding the line takes 2 ms with a million
+  triangles, so it follows the plane while that is dragged.
 
 ## Try these first
 

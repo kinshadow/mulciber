@@ -12,6 +12,8 @@ layout(std140, binding = 0) uniform Block {
     vec4 view;
     // The plane of the section, seen from the camera. What is above it isn't drawn.
     vec4 cut;
+    // 1 for stripes with gaps, 2 for dots.
+    vec4 pattern;
 };
 
 void main() {
@@ -30,5 +32,14 @@ void main() {
     const vec3 keyLight = vec3(0.35, 0.60, 0.72);
     const vec3 fillLight = vec3(-0.70, 0.10, 0.70);
     float light = 0.30 + 0.60 * max(dot(normal, keyLight), 0.0) + 0.20 * max(dot(normal, fillLight), 0.0);
-    fragColor = vec4(color.rgb * min(light, 1.0) * color.a, color.a);
+    light = min(light, 1.0);
+    float alpha = color.a;
+    if (pattern.x > 1.5) {
+        vec2 fromDot = fract(gl_FragCoord.xy / (7.0 * view.w)) - 0.5;
+        light *= 1.0 - 0.3 * (1.0 - smoothstep(0.16, 0.26, length(fromDot)));
+    } else if (pattern.x > 0.5) {
+        float place = fract((gl_FragCoord.x - gl_FragCoord.y) / (12.0 * view.w));
+        alpha *= mix(0.25, 1.0, smoothstep(0.20, 0.30, abs(place - 0.5)));
+    }
+    fragColor = vec4(color.rgb * light * alpha, alpha);
 }

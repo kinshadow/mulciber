@@ -50,6 +50,19 @@ struct GroundFrame {
   bool has_smaller_steps = true;  // Nearby, a tenth of it, and so on.
 };
 
+// How objects look while they are being split.
+struct SplitLook {
+  Cut plane;  // The normal is the arrow.
+  Selection objects;
+  std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> lines;  // Where the plane meets them.
+  QColor line_color;
+  double gap_mm = 0;  // Between the two sides, for looking inside.
+  bool keeps_above = true;
+  bool keeps_below = true;
+  bool shows_painting = true;
+  std::optional<QColor> inside_color;  // Otherwise that of the part.
+};
+
 // Everything needed to draw one picture.
 struct ViewportFrame {
   ScenePtr scene;  // Never null.
@@ -77,6 +90,7 @@ struct ViewportFrame {
   bool shows_faults = false;                   // Those in `reports`.
   // What it takes away isn't drawn, and what it goes through is filled.
   std::optional<Cut> cut;
+  std::optional<SplitLook> split;
   std::vector<FrameBox> boxes;
   std::vector<Outline> outlines;
   std::vector<HandleLine> handles;

@@ -211,6 +211,24 @@ Pane {
                 onActivated: index => bar.tool.keptSide = index
                 Accessible.name: qsTr("Keep")
             }
+            Label {
+                visible: pullApartSlider.visible
+                text: qsTr("Pull apart")
+            }
+            Slider {
+                id: pullApartSlider
+
+                objectName: "pullApartSlider"
+                visible: bar.tool.mode === bar.splitMode && bar.tool.keptSide === 0
+                implicitWidth: 120
+                value: bar.tool.pullApart
+                onMoved: bar.tool.pullApart = value
+                Accessible.name: qsTr("Pull apart")
+
+                ToolTip.visible: hovered && !pressed
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Moves the two sides away from each other in the view, to look inside. The result stays where it is.")
+            }
             ProgressBar {
                 Layout.fillWidth: true
                 visible: bar.tool.progress >= 0

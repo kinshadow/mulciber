@@ -122,9 +122,10 @@ angles, and what to keep: both sides, the one the arrow points to, or the other.
 distance from the corner of the plate along the arrow, so for a level plane it is the height. Objects
 that the plane misses stay as they are.
 
-From M4, it also shows where the cut will be (BO15): a line around the model where the plane meets it,
-drawn through the model as well, with the cut faces filled in. The side that will be removed is striped
-and faint. When both are kept, **Pull apart** moves them away from each other in the view only.
+It shows where the cut will be (BO15): a line around the model where the plane meets it, fainter where it
+is behind something, with the cut faces filled in. This follows the plane at once, also while the result
+is still being worked out. The side that will be removed is striped and faint. When both are kept, the one
+the arrow points to has small dots, and **Pull apart** moves it away in the view only, to look inside.
 
 **Painting** (BO14): the bar of each boolean and of the split has **Keep painting**, and **Inside the cut**
 for the new surfaces: as the object, as the cutter with its painting, or one of the filaments. The

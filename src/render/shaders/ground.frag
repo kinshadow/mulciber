@@ -11,6 +11,8 @@ layout(std140, binding = 0) uniform Block {
     vec4 color;
     vec4 view;
     vec4 cut;
+    // 1 for stripes with gaps, 2 for dots.
+    vec4 pattern;
 };
 
 // How much of a pixel is covered by the lines at each multiple of `spacing`, for each direction.
