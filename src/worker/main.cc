@@ -42,6 +42,7 @@ struct MulciberJob {
   std::uint64_t size = 0;
   std::string error;
   std::uint32_t object_count = 0;
+  bool has_geometry = false;  // It has added a part or a copy.
 
   // Only for an export.
   std::string file_name;
@@ -257,6 +258,25 @@ MulciberStatus AddObject(MulciberJob* job, MulciberString name, std::uint32_t* n
   return MULCIBER_OK;
 }
 
+MulciberStatus SetUp(MulciberJob* job, MulciberUp up) {
+  if (job->has_geometry || up < MULCIBER_UP_Z || up > MULCIBER_UP_MINUS_X) {
+    return MULCIBER_FAILED;
+  }
+  Send(MessageType::kUp, {BytesOf(up)});
+  return MULCIBER_OK;
+}
+
+MulciberStatus AddCopy(MulciberJob* job, std::uint32_t object, const double* transform) {
+  constexpr std::size_t kNumbers = 12;
+  if (transform == nullptr || object >= job->object_count) {
+    return MULCIBER_FAILED;
+  }
+  job->has_geometry = true;
+  Send(MessageType::kCopy,
+       {BytesOf(std::uint64_t{object}), std::as_bytes(std::span(transform, kNumbers))});
+  return MULCIBER_OK;
+}
+
 MulciberStatus AddPart(MulciberJob* job, const MulciberPart* part) {
   constexpr std::uint64_t kMaxCount = std::numeric_limits<std::uint32_t>::max();
   const std::string_view name = ToView(part->name);
@@ -265,6 +285,7 @@ MulciberStatus AddPart(MulciberJob* job, const MulciberPart* part) {
       part->triangle_count > kMaxCount || name.size() > kMaxCount) {
     return MULCIBER_FAILED;
   }
+  job->has_geometry = true;
   const auto vertices = static_cast<std::size_t>(part->vertex_count);
   const auto triangles = static_cast<std::size_t>(part->triangle_count);
   PartHeader header{
@@ -363,7 +384,9 @@ constexpr MulciberHost kHost{.struct_size = sizeof(MulciberHost),
                              .part_count = PartCount,
                              .get_part = GetPart,
                              .write_file = WriteFile,
-                             .write_companion = WriteCompanion};
+                             .write_companion = WriteCompanion,
+                             .set_up = SetUp,
+                             .add_copy = AddCopy};
 
 // Null if the plugin can't be used.
 const MulciberPlugin* LoadPlugin(const std::filesystem::path& library) {

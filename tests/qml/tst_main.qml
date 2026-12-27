@@ -200,6 +200,52 @@ TestCase {
         compare(model.objectCount, 1);
     }
 
+    function test_a_folder_brings_the_files_directly_inside() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const area = findChild(window, "dropArea");
+        const folder = testFiles.url("folder");
+        for (const name of ["b.stl", "a.stl", "notes.txt", "deeper/c.stl"])
+            testFiles.write(testFiles.url("folder/" + name), stl());
+        area.offer([folder]);
+        compare(area.description, "Add 2 files to the plate");
+        verify(area.files[0].toString().endsWith("/a.stl"));
+        verify(area.finish([folder]));
+        tryCompare(model, "objectCount", 2);
+        const message = findChild(window, "messageDialog");
+        verify(!message.visible);
+
+        const deeper = testFiles.url("texts");
+        testFiles.write(testFiles.url("texts/notes.txt"), "hello");
+        verify(!area.finish([deeper]));
+        tryCompare(message, "opened", true);
+        verify(message.message.includes("any file in this folder"));
+    }
+
+    function test_asks_before_adding_a_folder_with_many_files() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const area = findChild(window, "dropArea");
+        const folder = testFiles.url("many");
+        for (let i = 0; i < 21; ++i)
+            testFiles.write(testFiles.url(`many/${i}.stl`), stl());
+        const dialog = findChild(window, "manyFilesDialog");
+        area.finish([folder]);
+        tryCompare(dialog, "opened", true);
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        compare(model.objectCount, 0);
+        area.finish([folder]);
+        tryCompare(dialog, "opened", true);
+        mouseClick(findChild(dialog, "addFolderButton"));
+        tryCompare(model, "objectCount", 21);
+
+        // One question is enough. This one also says how many.
+        area.finish([folder]);
+        tryCompare(findChild(window, "addDialog"), "opened", true);
+        verify(!dialog.visible);
+    }
+
     function test_asks_whether_models_make_a_new_project() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;

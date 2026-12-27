@@ -116,6 +116,24 @@ static MulciberStatus import_file(MulciberJob* job) {
     }
     return can_read(job, "neighbor.txt") ? add_mesh(job, triangles, 4) : MULCIBER_FAILED;
   }
+  if (strcmp(action, "copies") == 0) {
+    static const double moved[] = {1, 0, 0, 0, 0, 1, 0, 100, 0, 0, 1, 0};
+    MulciberStatus status = host->set_up(job, MULCIBER_UP_Y);
+    if (status == MULCIBER_OK) {
+      status = add_mesh(job, triangles, 4);
+    }
+    if (host->set_up(job, MULCIBER_UP_X) == MULCIBER_OK ||
+        host->add_copy(job, 1, moved) == MULCIBER_OK) {
+      host->set_error(job, text("accepted something wrong"));
+      return MULCIBER_FAILED;
+    }
+    return status == MULCIBER_OK ? host->add_copy(job, 0, moved) : status;
+  }
+  if (strcmp(action, "flat copy") == 0) {
+    static const double flat[] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0};
+    const MulciberStatus status = add_mesh(job, triangles, 4);
+    return status == MULCIBER_OK ? host->add_copy(job, 0, flat) : status;
+  }
   if (strcmp(action, "empty") == 0) {
     return MULCIBER_OK;
   }

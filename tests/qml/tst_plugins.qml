@@ -32,7 +32,7 @@ TestCase {
             version: version,
             author: "Somebody",
             license: "MIT",
-            interface: "0.2",
+            interface: testFiles.pluginInterface(),
             kind: "native",
             provides: ["importer"],
             entry: "bad",

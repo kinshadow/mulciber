@@ -3,6 +3,7 @@
 #ifndef MULCIBER_PLUGIN_HPP_
 #define MULCIBER_PLUGIN_HPP_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -66,6 +67,9 @@ class Job {
 
   void SetUnit(double millimeters) const { Check(host_.set_unit(job_, millimeters)); }
 
+  // Before any part or copy.
+  void SetUp(MulciberUp up) const { Check(host_.set_up(job_, up)); }
+
   std::uint32_t AddObject(std::string_view name) const {
     std::uint32_t number = 0;
     Check(host_.add_object(job_, ToString(name), &number));
@@ -84,6 +88,11 @@ class Job {
         .color = part.color,
         .corner_colors = part.corner_colors.empty() ? nullptr : part.corner_colors.data()};
     Check(host_.add_part(job_, &plain));
+  }
+
+  // Three rows of four. See MulciberHost::add_copy.
+  void AddCopy(std::uint32_t object, const std::array<double, 12>& transform) const {
+    Check(host_.add_copy(job_, object, transform.data()));
   }
 
   // Throws if it was canceled.

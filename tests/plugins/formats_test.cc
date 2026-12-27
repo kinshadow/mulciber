@@ -279,6 +279,35 @@ TEST_F(FormatsTest, ReadsGltfInOneFileOrWithItsNumbersBesideIt) {
   }
 }
 
+TEST_F(FormatsTest, NodesWithTheSameMeshAreCopiesOfOneObject) {
+  Write("numbers.bin", GltfNumbers());
+  std::string text = Gltf(R"("uri":"numbers.bin",)");
+  const std::string nodes = R"("nodes":[{"name":"Corner é","mesh":0}])";
+  text.replace(text.find(R"("nodes":[0])"), 11, R"("nodes":[0,1,2,3])");
+  // One is higher, one is mirrored, and one has another name.
+  text.replace(text.find(nodes), nodes.size(), R"("nodes":[
+{"name":"Bolt.001","mesh":0,"translation":[1,0,0],"scale":[2,2,2]},
+{"name":"Bolt.002","mesh":0,"translation":[1,0.1,0],"scale":[2,2,2]},
+{"name":"Bolt.003","mesh":0,"scale":[-1,1,1]},
+{"name":"Nut","mesh":0}])");
+  const ImportedFile file = FileOf(Import(Write("model.gltf", text)));
+  ASSERT_EQ(file.scene.objects.size(), 2U);
+  const Object& bolt = file.scene.objects[0];
+  EXPECT_EQ(bolt.name, "Bolt.001");
+  EXPECT_EQ(file.scene.objects[1].name, "Nut");
+  EXPECT_EQ(file.scene.objects[1].instances.size(), 1U);
+  ASSERT_EQ(bolt.instances.size(), 3U);
+  const Mesh& mesh = *bolt.parts.at(0).mesh;
+  EXPECT_TRUE(CheckMesh(mesh).is_solid());
+  const auto place = [&](std::size_t copy, const Vec3d& in_node) {
+    // In the first one, the node is moved by 1 and twice as large.
+    return bolt.instances[copy].transform.TransformPoint(in_node * 2 + Vec3d{1, 0, 0});
+  };
+  EXPECT_LT(Length(place(0, {0.01, 0, 0}) - Vec3d{1.02, 0, 0}), 1e-6);
+  EXPECT_LT(Length(place(1, {0.01, 0, 0}) - Vec3d{1.02, 0, 0.1}), 1e-6);
+  EXPECT_LT(Length(place(2, {0.01, 0, 0.03}) - Vec3d{-0.01, 0, 0.03}), 1e-6);
+}
+
 TEST_F(FormatsTest, KnowsAFileWithAWrongExtension) {
   for (const std::string& contents :
        {std::string(kPly), std::string(kOff), Collada('Y'), std::string(kFbx), Make3ds(), Glb()}) {

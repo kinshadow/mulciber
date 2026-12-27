@@ -67,7 +67,7 @@ Dialog {
                 return [qsTr("A new project with %1 takes the place of what is open.").arg(what), keeps].join(" ");
             }
             const start = qsTr("As a project, “%1” takes the place of what is open, with its plates and print settings.").arg(dialog.fileName);
-            const rest = dialog.fileCount > 1 ? qsTr("The other files are then added to it.") : "";
+            const rest = dialog.fileCount > 2 ? qsTr("The other %1 files are then added to it.").arg(dialog.fileCount - 1) : dialog.fileCount > 1 ? qsTr("The other file is then added to it.") : "";
             return [start, rest, keeps, qsTr("Plates and the project's print settings are left behind.")].filter(text => text !== "").join(" ");
         }
     }

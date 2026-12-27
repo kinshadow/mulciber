@@ -19,15 +19,18 @@ constexpr std::uint32_t kNone = std::numeric_limits<std::uint32_t>::max();
 // solid between them.
 class EdgeSplitter {
  public:
-  EdgeSplitter(const Mesh& mesh, OperationContext& context)
-      : mesh_(mesh),
+  // Looks at `triangles` only in Split().
+  EdgeSplitter(std::span<const Vec3f> vertices, std::span<const Triangle> triangles,
+               OperationContext& context)
+      : vertices_(vertices),
+        triangles_(triangles),
         context_(context),
-        table_(mesh.triangles(), mesh.vertices().size(), context.memory()),
+        table_(triangles, vertices.size(), context.memory()),
         across_(table_.Across(context.memory())),
         patches_(context.memory()),
         areas_(context.memory()),
         is_wall_(context.memory()),
-        is_crowded_(mesh.vertices().size(), 0, context.memory()) {}
+        is_crowded_(vertices.size(), 0, context.memory()) {}
 
   // Returns the number of edges that had too many triangles.
   std::size_t Split(bool removes_walls) {
@@ -40,8 +43,8 @@ class EdgeSplitter {
       border_.assign(areas_.size(), 0);
       table_.ForEachEdge([&](std::span<const SideTable::Entry> sides) {
         if (sides.size() > 2) {
-          is_crowded_[SideStart(mesh_.triangles(), sides[0].side)] = 1;
-          is_crowded_[SideEnd(mesh_.triangles(), sides[0].side)] = 1;
+          is_crowded_[SideStart(triangles_, sides[0].side)] = 1;
+          is_crowded_[SideEnd(triangles_, sides[0].side)] = 1;
           Pair(sides);
         } else if (sides.size() == 1) {
           border_[patches_[sides[0].side / 3]] += LengthOf(sides[0].side);
@@ -64,7 +67,7 @@ class EdgeSplitter {
  private:
   // The parts of the surface between the edges with too many triangles.
   void FindPatches() {
-    const std::span<const Triangle> triangles = mesh_.triangles();
+    const std::span<const Triangle> triangles = triangles_;
     patches_.assign(triangles.size(), kNone);
     BudgetVector<std::uint32_t> waiting(context_.memory());
     waiting.reserve(triangles.size());
@@ -151,7 +154,7 @@ class EdgeSplitter {
   }
 
   std::vector<Spoke> Spokes(std::span<const SideTable::Entry> sides) const {
-    const std::span<const Triangle> triangles = mesh_.triangles();
+    const std::span<const Triangle> triangles = triangles_;
     const std::uint32_t high = sides[0].other;
     const std::uint32_t low = SideStart(triangles, sides[0].side) == high
                                   ? SideEnd(triangles, sides[0].side)
@@ -189,13 +192,13 @@ class EdgeSplitter {
     }
   }
 
-  Vec3d Place(std::uint32_t vertex) const { return ToDouble(mesh_.vertices()[vertex]); }
+  Vec3d Place(std::uint32_t vertex) const { return ToDouble(vertices_[vertex]); }
   double LengthOf(Side side) const {
-    return Length(Place(SideEnd(mesh_.triangles(), side)) -
-                  Place(SideStart(mesh_.triangles(), side)));
+    return Length(Place(SideEnd(triangles_, side)) - Place(SideStart(triangles_, side)));
   }
 
-  const Mesh& mesh_;
+  std::span<const Vec3f> vertices_;
+  std::span<const Triangle> triangles_;
   OperationContext& context_;
   SideTable table_;
   BudgetVector<Side> across_;
@@ -388,7 +391,7 @@ class SplitShared : public MeshOperation {
  public:
   const OperationInfo& info() const override {
     static const OperationInfo own_info{.id = "split_shared",
-                                        .version = 1,
+                                        .version = 2,
                                         .name = "Separate shared edges",
                                         .doing = "Separating shared edges",
                                         .settings = {{.id = "remove_walls",
@@ -404,7 +407,7 @@ class SplitShared : public MeshOperation {
     // Vertices can become more, but not more than there are corners. Twice is a lot already.
     return SideTable::EstimateBytes(triangles, vertices) +
            triangles * (sizeof(Side) * 3 + sizeof(std::uint32_t) * 8 + sizeof(Triangle) +
-                        sizeof(TriangleSource) + sizeof(double) * 2) +
+                        sizeof(TriangleSource) + sizeof(std::uint32_t) + sizeof(double) * 2) +
            vertices * (sizeof(Vec3f) * 3 + sizeof(std::uint32_t)) +
            EstimateResultBytes(vertices * 2, triangles);
   }
@@ -413,13 +416,24 @@ class SplitShared : public MeshOperation {
   OperationResult DoRun(const Mesh& mesh, const MeshSelection& /*selection*/,
                         const OperationSettings& settings,
                         OperationContext& context) const override {
-    EdgeSplitter edges(mesh, context);
+    // One that has a corner twice encloses nothing. Its two sides would seem to be shared, and
+    // dividing them never ends that, so it is left out.
+    BudgetVector<Triangle> triangles(context.memory());
+    BudgetVector<std::uint32_t> numbers(context.memory());  // In `mesh`.
+    triangles.reserve(mesh.triangles().size());
+    numbers.reserve(mesh.triangles().size());
+    for (std::uint32_t i = 0; i < mesh.triangles().size(); ++i) {
+      const Triangle& t = mesh.triangles()[i];
+      if (t[0] != t[1] && t[1] != t[2] && t[2] != t[0]) {
+        triangles.push_back(t);
+        numbers.push_back(i);
+      }
+    }
+    EdgeSplitter edges(mesh.vertices(), triangles, context);
     const std::size_t count = edges.Split(Setting(settings, "remove_walls") != 0);
     context.ReportProgress(0.5);
 
     BudgetVector<Vec3f> vertices(mesh.vertices().begin(), mesh.vertices().end(), context.memory());
-    BudgetVector<Triangle> triangles(mesh.triangles().begin(), mesh.triangles().end(),
-                                     context.memory());
     const std::size_t added =
         VertexSplitter(mesh.vertices(), triangles, edges.across(), edges.is_crowded(), context)
             .Split(vertices);
@@ -438,7 +452,8 @@ class SplitShared : public MeshOperation {
     for (std::uint32_t i = 0; i < triangles.size(); ++i) {
       if (!edges.IsWall(sources[i].triangle)) {
         triangles[kept] = triangles[i];
-        sources[kept++] = sources[i];
+        sources[kept] = sources[i];
+        sources[kept++].triangle = numbers[sources[i].triangle];
       }
     }
     triangles.resize(kept);

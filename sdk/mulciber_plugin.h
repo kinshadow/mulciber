@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 #define MULCIBER_INTERFACE_MAJOR 0
-#define MULCIBER_INTERFACE_MINOR 2
+#define MULCIBER_INTERFACE_MINOR 3
 
 #if defined(_WIN32)
 #define MULCIBER_EXPORT __declspec(dllexport)
@@ -38,6 +38,17 @@ enum {
   MULCIBER_CANNOT_READ = 4,
   MULCIBER_OUT_OF_MEMORY = 5,
   MULCIBER_CANCELED = 6
+};
+
+/* What points up in a file. */
+typedef int32_t MulciberUp;
+enum {
+  MULCIBER_UP_Z = 0,
+  MULCIBER_UP_Y = 1,
+  MULCIBER_UP_X = 2,
+  MULCIBER_UP_MINUS_Z = 3,
+  MULCIBER_UP_MINUS_Y = 4,
+  MULCIBER_UP_MINUS_X = 5
 };
 
 /* Not ended by a zero. `data` may be NULL if `length` is 0. */
@@ -57,7 +68,7 @@ typedef struct MulciberPart {
   uint32_t struct_size;
   uint32_t object;        /* From add_object(), or counted from 0 in an export. */
   MulciberString name;    /* May be empty. */
-  const float* positions; /* x, y and z of each vertex. z is up. */
+  const float* positions; /* x, y and z of each vertex. z is up, unless set_up() was called. */
   uint64_t vertex_count;
   const uint32_t* triangles; /* 3 vertices each, counterclockwise when seen from outside. */
   uint64_t triangle_count;
@@ -120,6 +131,18 @@ typedef struct MulciberHost {
    */
   MulciberStatus (*write_companion)(MulciberJob* job, MulciberString extension, const void* data,
                                     uint64_t length);
+
+  /*
+   * For importers, since 0.3. The host then turns every part and copy, so that this points up. Call
+   * it before add_part() and add_copy(), which would otherwise fail.
+   */
+  MulciberStatus (*set_up)(MulciberJob* job, MulciberUp up);
+  /*
+   * Shows an object from add_object() at one more place, without its mesh being stored again. The
+   * 12 numbers turn a point of the object into one of the copy, row by row:
+   * x' = m[0] * x + m[1] * y + m[2] * z + m[3], and so on. It may also be mirrored.
+   */
+  MulciberStatus (*add_copy)(MulciberJob* job, uint32_t object, const double* transform);
 } MulciberHost;
 
 typedef struct MulciberProbe {

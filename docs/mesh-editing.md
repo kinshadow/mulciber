@@ -324,8 +324,8 @@ and no module knows about Bambu Studio.
 | Test | Proves |
 |---|---|
 | Contract: the same set runs on every module | Input unchanged, origins complete, cancel works in time at random moments, stays within the memory limit, fails cleanly when any request for memory is refused, estimate not too low, same input gives same output, empty and broken input handled |
-| Reference results for each module | A change to one module, or to `geometry`, shows exactly which results moved |
-| Build with each module left out | No hidden dependency. Done by hand so far; the tests of whole repairs are skipped then |
+| Reference results for each module, in `tests/data/operation_results.txt` | A change to one module, or to `geometry`, shows exactly which results moved |
+| Build with each module left out | No hidden dependency. The workflow does it with `leave_out_each.py`; the tests of whole repairs are skipped then |
 | Check of CMake links and `#include` lines | Rule 1, on every change |
 
 Random damage to the ten primitives is a good source of cases: triangles removed, turned and doubled,

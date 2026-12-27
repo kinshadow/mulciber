@@ -177,6 +177,11 @@ jobs:
           archive: false
           if-no-files-found: error
 
+      # Last, since it changes the build.
+      - name: Check that each mesh operation can be left out
+        if: runner.os == 'Linux'
+        run: python3 -u tests/mesh_ops/leave_out_each.py build/release
+
   # A person tries the draft, and then publishes it. Only that makes the tag, on this commit.
   draft:
     if: inputs.draft_release && github.ref == 'refs/heads/main'

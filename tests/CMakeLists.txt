@@ -31,6 +31,7 @@ add_executable(
   core/mesh_test.cc
   core/nearest_test.cc
   core/organize_test.cc
+  core/operation_results_test.cc
   core/paint_layer_test.cc
   core/paint_tree_test.cc
   core/part_edit_test.cc
@@ -121,6 +122,7 @@ set_tests_properties(recovery PROPERTIES TIMEOUT 120)
 # Runs every tests/qml/tst_*.qml in a real window.
 qt_add_executable(mulciber_ui_tests ui_test_main.cc)
 target_link_libraries(mulciber_ui_tests PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickTest)
+target_include_directories(mulciber_ui_tests PRIVATE ${PROJECT_SOURCE_DIR}/sdk)
 target_compile_definitions(mulciber_ui_tests
                            PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
                                    TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"

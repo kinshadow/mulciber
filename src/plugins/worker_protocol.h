@@ -21,7 +21,9 @@ namespace mulciber {
 enum class MessageType : std::uint32_t {
   kNotMine,    // The plugin doesn't know this file. The last message.
   kUnit,       // A double, in millimeters.
+  kUp,         // A MulciberUp, before any part or copy.
   kObject,     // Its name.
+  kCopy,       // The number of the object as std::uint64_t, and 12 doubles.
   kPart,       // A PartHeader, the name, positions, triangles, and the colors of corners.
   kProgress,   // A double.
   kWarning,    // Text.

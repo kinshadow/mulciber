@@ -74,13 +74,16 @@ which reads the file and builds the result. The host provides:
 | Scene | Set the unit; add an object or a part; name them; set colors for parts and corners | M1 |
 | Job | Report progress, which also says if it was canceled; add a warning; set the error message | M1 |
 | Output | Name of the file; its objects and parts; write the file, and companions such as `.mtl` | M2 |
-| Scene | Set which way is up; copies of an object | M3 |
-| Settings | List them, and get their values | M3 |
+| Scene | Set which way is up; copies of an object, which may be moved, turned, scaled and mirrored | M3 |
+| Settings | List them, and get their values. Moved from M3: no importer needs any yet, and tools do | M6 |
 | Scene | Texture coordinates, normals for corners, materials with textures and normal maps | M6 |
 | Tool | Read the selection and the filaments; paint triangles or parts of them | M6 |
 | Drawing | Make a page of a size; add lines, arcs, texts and measurements in millimeters on paper | M6.5 |
 | Input | Read from a texture folder that the user chose | M7 |
 | Archive | Give a list of entries, a preview, or a model | M7 |
+
+Nodes of a glTF, COLLADA or FBX file with the same meshes become copies of one object if their names differ
+only by a number at the end, such as "Bolt.001" and "Bolt.002".
 
 ### Rules
 

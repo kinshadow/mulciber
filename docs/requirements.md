@@ -290,9 +290,9 @@ Works on the triangles of one part. The normal tools above act on whole objects.
 | ID | Requirement | Due | Checked by |
 |---|---|---|---|
 | AR1 | Must show the number and place of each kind of fault, and step through them one at a time. | M5 | UI test |
-| AR2 | Must stitch open edges that are within a chosen distance. | M3 | Tests |
-| AR3 | Must fill one, several or all holes, up to a chosen size, by a flat, curved or simple method. Curved is due in M5. | M3; M5 | Tests |
-| AR4 | Must correct the facing of triangles, automatically or for a selection. | M3 | Tests |
+| AR2 | Must stitch open edges that are within a chosen distance. Choosing it in the app is due in M5. | M3; M5 | Tests |
+| AR3 | Must fill one, several or all holes, up to a chosen size, by a flat, curved or simple method. Curved, and choosing the size and method in the app, are due in M5. | M3; M5 | Tests |
+| AR4 | Must correct the facing of triangles, automatically or for a selection. The selection is due in M5. | M3; M5 | Tests |
 | AR5 | Must remove double and zero-area triangles. | M3 | Tests |
 | AR6 | Must separate edges and vertices shared by too many triangles. | M3 | Tests |
 | AR7 | Must find self-intersections, and resolve them into one outer surface: between shells in M3, and within one shell in M5. | M3; M5 | Tests |
@@ -303,7 +303,7 @@ Works on the triangles of one part. The normal tools above act on whole objects.
 | AR12 | Must show the original and the result together, with the largest change in shape. | M5 | Tests |
 | AR13 | Must allow canceling any repair, including the one-click one, at any time. It must stop within 1 second in our own code, and within 3 seconds inside a library, and leave the document as it was. | M3 | Contract tests; test that cancels at random moments |
 | AR14 | When canceling a script, must also offer to stop and keep the steps that are finished, as one undo step. | M5 | Tests |
-| AR15 | Must have a setting that limits the memory a repair may use, off at first. It must apply to one-click repairs, scripts and the command line. | M3 | Tests with low limits |
+| AR15 | Must have a setting that limits the memory a repair may use, off at first. It must apply to one-click repairs, and from M5 to scripts and the command line, which can't repair before. | M3; M5 | Tests with low limits |
 | AR16 | A repair that reaches the limit must stop, leave the document as it was, and say which step it was, about how much it needs, and what else to try. It must never lower the quality on its own to fit. | M3 | Tests that fail at each allocation |
 | AR17 | Must estimate the memory before each step, and warn if it is more than the limit or than what is free on the computer. | M3 | Tests: estimate against measured use, for each operation |
 | AR18 | Must show a repair while it runs: the current step, the area being worked on, what has been fixed so far, and the number of faults left. | M3 | UI test; image comparison |
@@ -318,7 +318,7 @@ ME2, RE3) in the normal tools, which use the same modules.
 |---|---|---|---|
 | MO1 | Each operation must be its own module and library target, which depends only on the shared operation interface and geometry base, never on another operation. | M3 | Workflow check of links and includes |
 | MO2 | An operation must have no effect except its returned result, and must not know about the document, the UI or file formats. | M3 | Contract tests; review |
-| MO3 | Any one operation must be removable from the build, with everything else still building and passing its tests. | M3 | Nightly build without each in turn |
+| MO3 | Any one operation must be removable from the build, with everything else still building and passing its tests. | M3 | Workflow that leaves out each in turn |
 | MO4 | A new operation must need no change to the UI, to scripts or to other operations. | M3 | Test with an example operation |
 | MO5 | Every operation must pass one shared set of contract tests, and have its own reference results. | M3 | Workflow |
 | MO6 | A change to the shared base must run the tests of every operation, and show which results changed. | M3 | Workflow |

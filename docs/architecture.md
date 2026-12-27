@@ -117,7 +117,7 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 Mesh operations are separate modules that can't depend on each other.
 [`mesh-editing.md`](mesh-editing.md#modules) has the interface and the rules.
 
-Hollow and rebuilding from a distance field are the two least certain. The roadmap tests them early.
+Hollowing worked in a trial (S5 in the roadmap). Rebuilding from a distance field is the least certain.
 
 ## Input
 

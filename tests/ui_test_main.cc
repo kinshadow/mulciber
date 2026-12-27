@@ -1,6 +1,8 @@
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QObject>
 #include <QQmlContext>
@@ -16,6 +18,7 @@
 #include <string>
 
 #include "core/io/package.h"
+#include "mulciber_plugin.h"
 #include "platform/shared_library.h"
 #include "plugins/plugin_list.h"
 #include "ui/document_model.h"
@@ -40,11 +43,18 @@ class TestFiles : public QObject {
     QFile file(url.toLocalFile());
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
   }
+  // Makes its folder too.
   Q_INVOKABLE void write(const QUrl& url, const QByteArray& contents) const {
+    QDir().mkpath(QFileInfo(url.toLocalFile()).path());
     QFile file(url.toLocalFile());
     if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size()) {
       qFatal("can't write a test file");
     }
+  }
+
+  // What plugins of this build write as their "interface".
+  Q_INVOKABLE static QString pluginInterface() {
+    return QString("%1.%2").arg(MULCIBER_INTERFACE_MAJOR).arg(MULCIBER_INTERFACE_MINOR);
   }
 
   // Writes a plugin that behaves badly, to install. See tests/plugins/bad_plugin.c.

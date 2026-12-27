@@ -474,7 +474,7 @@ line of text that says what will happen:
 | Another model format | Opens it as a new document | Asks: **New project**, **Add its objects**, or **Cancel** |
 | Several models | Adds all to a new document, side by side | Asks the same, once for all |
 | Several files with a 3MF among them | Asks once: opens the first 3MF file and adds the others to it, or adds all | Same |
-| A folder | As several files, for those directly inside | Same |
+| A folder | As several files, for those directly inside. Asks first if there are more than 20 | Asks as for several models, and says how many |
 | Plugin, or user profile | Starts the usual installation or import, with its warnings | Same |
 | Anything else | Not accepted, with the reason | Same |
 
@@ -491,6 +491,8 @@ line of text that says what will happen:
 - Files that are dropped while others are being read join them, in the same undo step. Cancel adds
   none of them.
 - Files that can't be read are listed together at the end, and the others are added all the same.
+- Of a folder, only what Mulciber can open counts. Folders inside it are left out, and nothing is said
+  about other files.
 - Dropping a user profile comes with importing one (DO15, CF13).
 - Some systems don't say what is being dragged until it is dropped. Then the text says "Drop to
   open", and a file that isn't supported gets a message afterwards.

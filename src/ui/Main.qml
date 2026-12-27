@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -128,8 +128,11 @@ ApplicationWindow {
     // True if a single file is opened, not added to something.
     readonly property bool isEmpty: documentModel.objectCount === 0 && documentModel.loadingName === ""
 
-    // Opens or adds files, as fits what is open. Asks if it can be either.
-    function bring(files: list<url>, spot: point) {
+    // Opens or adds files, as fits what is open. Asks if it can be either. Of folders, takes what is
+    // directly inside.
+    function bring(urls: list<url>, spot: point) {
+        const files = documentModel.withoutFolders(urls);
+        const fromFolders = files.length - urls.filter(url => !documentModel.isFolder(url)).length;
         const known = files.filter(file => documentModel.canOpen(file));
         const project = files.find(file => documentModel.isProject(file));
         if (isEmpty && known.length === 1) {
@@ -140,6 +143,8 @@ ApplicationWindow {
             addDialog.files = Array.from(files);
             addDialog.spot = spot;
             addDialog.ask(fileNameOf(project ?? known[0] ?? files[0]), !!project, files.length);
+        } else if (fromFolders > 20) {
+            manyFilesDialog.ask(files, files.length, spot);
         } else {
             documentModel.add(files, spot);
         }
@@ -489,6 +494,13 @@ ApplicationWindow {
         objectName: "unitDialog"
         onChosen: millimeters => documentModel.chooseUnit(millimeters)
         onChosenAgain: (file, millimeters, up) => window.askThen(() => documentModel.openAgain(file, millimeters, up))
+    }
+
+    ManyFilesDialog {
+        id: manyFilesDialog
+
+        objectName: "manyFilesDialog"
+        onAccepted: documentModel.add(files, spot)
     }
 
     AddDialog {
@@ -2283,6 +2295,7 @@ ApplicationWindow {
         property url pluginFile
         property int unknownCount: 0
         property bool hasProject: false
+        property bool hasFolder: false
         // Where they would go.
         property point spot
 
@@ -2293,7 +2306,7 @@ ApplicationWindow {
             if (pluginFile.toString() !== "")
                 return qsTr("Install the plugin “%1”").arg(window.fileNameOf(pluginFile));
             if (files.length === 0)
-                return qsTr("Mulciber can't open this kind of file");
+                return hasFolder ? qsTr("Mulciber can't open any file in this folder") : qsTr("Mulciber can't open this kind of file");
             const name = window.fileNameOf(files[0]);
             const what = files.length > 1 ? qsTr("%1 files").arg(files.length) : qsTr("“%1”").arg(name);
             let text = "";
@@ -2311,8 +2324,10 @@ ApplicationWindow {
         }
 
         function offer(urls: list<url>) {
-            files = urls.filter(url => documentModel.canOpen(url));
-            unknownCount = urls.length - files.length;
+            const all = documentModel.withoutFolders(urls);
+            files = all.filter(url => documentModel.canOpen(url));
+            unknownCount = all.length - files.length;
+            hasFolder = urls.some(url => documentModel.isFolder(url));
             settingsFile = urls.length === 1 && files.length === 0 && profileDialog.isProfile(urls[0]) ? urls[0] : "";
             pluginFile = urls.length === 1 && Plugins.isPackage(urls[0]) ? urls[0] : "";
             hasProject = files.some(url => documentModel.isProject(url));
