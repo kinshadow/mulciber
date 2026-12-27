@@ -230,7 +230,36 @@ ProjectMatches Match(const Scene& scene, const ProjectIndex& index) {
   return result;
 }
 
-std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const ProjectIndex& index) {
+std::vector<std::optional<std::size_t>> MatchPlates(const Scene& scene, const ProjectIndex& index) {
+  const std::vector<Plate>& old_plates = index.scene.plates;
+  std::vector<std::optional<std::size_t>> result(scene.plates.size());
+  for (std::size_t i = 0; i < scene.plates.size(); ++i) {
+    const PlateFileDataPtr& data = scene.plates[i].file_data;
+    if (data == nullptr) {
+      if (i < old_plates.size() && old_plates[i].file_data == nullptr) {
+        result[i] = i;
+      }
+      continue;
+    }
+    const auto found = std::ranges::find(old_plates, data, &Plate::file_data);
+    if (found != old_plates.end()) {
+      result[i] = static_cast<std::size_t>(found - old_plates.begin());
+    }
+  }
+  return result;
+}
+
+Scene WithBedOfFile(const Scene& scene, const ProjectIndex& index) {
+  Scene result = scene;
+  if (index.has_settings) {
+    result.bed = index.scene.bed;
+  }
+  return result;
+}
+
+std::vector<std::vector<std::size_t>> PlatesOf(const Scene& shown_scene,
+                                               const ProjectIndex& index) {
+  const Scene scene = WithBedOfFile(shown_scene, index);
   const ProjectMatches matches = Match(scene, index);
   std::vector<std::vector<std::size_t>> result;
   for (std::size_t i = 0; i < scene.objects.size(); ++i) {
@@ -271,18 +300,25 @@ Scene WithHolesAfterParts(Scene scene) {
 }
 
 std::set<std::size_t> ChangedPlates(const Scene& scene, const ProjectIndex& index) {
-  const auto now = ContentsOf(WithHolesAfterParts(scene), PlatesOf(scene, index));
+  const auto now =
+      ContentsOf(WithHolesAfterParts(WithBedOfFile(scene, index)), PlatesOf(scene, index));
   std::vector<std::vector<std::size_t>> old_plates;
   for (const std::vector<ProjectIndex::Copy>& copies : index.copies) {
     std::vector<std::size_t>& plates = old_plates.emplace_back();
     std::ranges::transform(copies, std::back_inserter(plates), &ProjectIndex::Copy::plate);
   }
   const auto before = ContentsOf(index.scene, old_plates);
+  const std::vector<std::optional<std::size_t>> matches = MatchPlates(scene, index);
   std::set<std::size_t> result;
   const std::size_t count = std::max(index.scene.plates.size(), scene.plates.size());
   for (std::size_t i = 0; i < count; ++i) {
     const auto a = now.find(i);
     const auto b = before.find(i);
+    const bool has_both = i < index.scene.plates.size() && i < scene.plates.size();
+    if (has_both && matches[i] != i) {
+      result.insert(i);  // Another one has this number now.
+      continue;
+    }
     const bool is_same = a == now.end() || b == before.end()
                              ? (a == now.end()) == (b == before.end())
                              : a->second == b->second;

@@ -79,9 +79,15 @@ bool IsRound(const std::vector<Vec3d>& corners, const Vec3d& middle) {
          });
 }
 
-// Reads filament colors and the plate. What is missing or odd keeps its default, since
-// the shapes can be shown without it.
-void ApplyProjectSettings(const std::string& text, Scene& scene) {
+// Where the prime tower is on each plate.
+struct TowerPlaces {
+  std::vector<std::string> x;
+  std::vector<std::string> y;
+};
+
+// Reads filament colors and the plate. What is missing or odd keeps its default, since the shapes
+// can be shown without it.
+void ApplyProjectSettings(const std::string& text, Scene& scene, TowerPlaces& towers) {
   const nlohmann::json settings = nlohmann::json::parse(text, nullptr, false);
   if (!settings.is_object()) {
     return;
@@ -99,6 +105,7 @@ void ApplyProjectSettings(const std::string& text, Scene& scene) {
   for (const std::string& color : strings("filament_colour")) {
     scene.filaments.push_back(ParseColor(color).value_or(Color{128, 128, 128, 255}));
   }
+  towers = {strings("wipe_tower_x"), strings("wipe_tower_y")};
   const std::vector<Vec3d> corners = ToCorners(strings("printable_area"));
   Bed bed{0, 0};
   for (const Vec3d& corner : corners) {
@@ -454,8 +461,24 @@ void Loader::ReadBambuSettings(LoadedProject& project, std::string_view version)
     bambu_ = *std::move(settings);
     index_->has_settings = true;
   }
+  TowerPlaces towers;
   if (const auto text = package_.Read(kProjectSettings)) {
-    ApplyProjectSettings(*text, project.scene);
+    ApplyProjectSettings(*text, project.scene, towers);
+  }
+  const auto place = [](const std::vector<std::string>& places, std::size_t plate) {
+    const bool is_number = plate < places.size() &&
+                           places[plate].find_first_not_of("0123456789.+-eE") == std::string::npos;
+    return is_number ? places[plate] : std::string();
+  };
+  const auto layers = ParseCustomLayers(package_.Read(kCustomLayers).value_or(""));
+  for (std::size_t i = 0; i < bambu_.plates.size(); ++i) {
+    PlateFileData data = *bambu_.plates[i].file_data;
+    data.tower_x = place(towers.x, i);
+    data.tower_y = place(towers.y, i);
+    if (const auto found = layers.find(i); found != layers.end()) {
+      data.custom_layers = found->second;
+    }
+    bambu_.plates[i].file_data = std::make_shared<const PlateFileData>(std::move(data));
   }
   places_ = {ParseLines(package_.Read(kLayerHeights).value_or("")),
              ParseElements(package_.Read(kLayerRanges).value_or("")),
@@ -518,6 +541,9 @@ LoadedProject Loader::Load() {
     scene.plates = own_.plates;
     scene.bed = own_.bed;
   }
+  // What Mulciber leaves out is the usual one.
+  result.has_bed =
+      index_->has_settings || result.is_own_project || own_.bed != Bed{} || own_.HasPlates();
 
   // Copies of an object are items that refer to the same one.
   struct Entry {

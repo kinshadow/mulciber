@@ -237,7 +237,10 @@ TEST_F(ProjectWriterTest, KeepsPlatesAndTheirSize) {
   ASSERT_FALSE(WriteProject(scene, path, "1.0"));
   const Scene read = MustLoad(path).scene;
   EXPECT_EQ(read.bed, scene.bed);
-  EXPECT_EQ(read.plates, scene.plates);
+  ASSERT_EQ(read.plates.size(), 3U);
+  for (std::size_t i = 0; i < 3; ++i) {
+    EXPECT_EQ(read.plates[i].name, scene.plates[i].name);
+  }
   EXPECT_EQ(read.objects.at(0).instances.at(0).plate, 2U);
 }
 

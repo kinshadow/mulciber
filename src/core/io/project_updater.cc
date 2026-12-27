@@ -217,7 +217,9 @@ class Updater {
   void FillObject(pugi::xml_node node, const Target& target) const;
   void FillPart(pugi::xml_node node, const Part& part, const Key& key) const;
   std::vector<PicturedPart> PartsOn(std::size_t plate) const;
+  std::vector<pugi::xml_node> PlaceNodes(pugi::xml_node config);
   void UpdatePlates(pugi::xml_node config);
+  void UpdatePlateNumbers();
   void UpdateAssembly(pugi::xml_node config) const;
   void UpdateSliceInfo(const std::set<std::size_t>& plates);
   template <typename Parse, typename Format>
@@ -267,6 +269,8 @@ class Updater {
   ProjectMatches matches_;
   std::vector<std::vector<ProjectIndex::Copy>> copies_;  // Where they are in the new file.
   std::set<std::size_t> changed_plates_;
+  std::vector<std::optional<std::size_t>> plates_;  // Which ones of the file they are.
+  bool has_other_plates_ = false;                   // Some came, went or have another number.
 };
 
 void Updater::ReadRoot() {
@@ -771,35 +775,148 @@ std::string ToPng(const std::vector<std::uint8_t>& pixels, int size) {
   return result;
 }
 
-void Updater::UpdatePlates(pugi::xml_node config) {
-  std::vector<pugi::xml_node> nodes;
-  std::uint32_t largest_number = 0;
+// Makes `config` have an element for each plate of the scene, in the same order.
+std::vector<pugi::xml_node> Updater::PlaceNodes(pugi::xml_node config) {
+  std::vector<pugi::xml_node> old_nodes;
   for (const pugi::xml_node node : config.children("plate")) {
-    nodes.push_back(node);
+    old_nodes.push_back(node);
   }
-  // Plates come and go only at the end. They can go when an added one is undone after saving.
-  while (nodes.size() > scene_.plates.size()) {
-    const PlateFiles files = FilesOf(nodes.back(), nodes.size() - 1);
-    for (const std::vector<std::string>& names : {files.slicing, files.maps}) {
-      std::ranges::for_each(names, [this](const std::string& name) { RemovePart(name); });
+  std::vector<pugi::xml_node> nodes;
+  const std::size_t count = scene_.plates.size();
+  if (!has_other_plates_) {
+    nodes = old_nodes;
+    nodes.resize(std::min(nodes.size(), count));
+  } else {
+    // Those with another number now, or none, take their files along.
+    for (std::size_t i = 0; i < old_nodes.size(); ++i) {
+      if (i < count && plates_[i] == i) {
+        continue;
+      }
+      const PlateFiles files = FilesOf(old_nodes[i], i);
+      for (const std::vector<std::string>& names : {files.slicing, files.maps}) {
+        std::ranges::for_each(names, [this](const std::string& name) { RemovePart(name); });
+      }
+      for (const auto& [name, size] : files.pictures) {
+        RemovePart(name);
+      }
+      for (const char* const key : kPlateFileKeys) {
+        RemoveSetting(old_nodes[i], key);
+      }
     }
-    for (const auto& [name, size] : files.pictures) {
-      RemovePart(name);
+    pugi::xml_node last;
+    for (const pugi::xml_node node : config.children("object")) {
+      last = node;
     }
-    config.remove_child(nodes.back());
-    nodes.pop_back();
+    for (std::size_t i = 0; i < count; ++i) {
+      const PlateFileDataPtr& data = scene_.plates[i].file_data;
+      const std::optional<std::size_t> old = plates_[i];
+      const std::string number = std::to_string(i + 1);
+      pugi::xml_document text;
+      const bool is_known = old && *old < old_nodes.size();
+      const pugi::xml_node node =
+          is_known ? old_nodes[*old]
+                   : AppendText(text, data != nullptr ? data->settings : std::string(), "plate");
+      const pugi::xml_node placed =
+          last ? config.insert_copy_after(node, last) : config.prepend_copy(node);
+      last = placed;
+      if (!is_known || old != i) {
+        SetSetting(placed, "plater_id", number);
+        SetSetting(placed, "plater_name", scene_.plates[i].name);
+        if (Setting(placed, "locked").empty()) {
+          SetSetting(placed, "locked", "false");
+        }
+        SetSetting(placed, "thumbnail_file", "Metadata/plate_" + number + ".png");
+      }
+      nodes.push_back(placed);
+    }
+    for (const pugi::xml_node node : old_nodes) {
+      config.remove_child(node);
+    }
   }
-  const std::size_t old_count = nodes.size();
-  while (nodes.size() < scene_.plates.size() && scene_.plates.size() > 1) {
-    const pugi::xml_node node = nodes.empty() ? config.append_child("plate")
-                                              : config.insert_child_after("plate", nodes.back());
-    const std::string number = std::to_string(nodes.size() + 1);
-    SetSetting(node, "plater_id", number);
-    SetSetting(node, "plater_name", scene_.plates[nodes.size()].name);
-    SetSetting(node, "locked", "false");
-    SetSetting(node, "thumbnail_file", "Metadata/plate_" + number + ".png");
-    nodes.push_back(node);
+  for (std::size_t i = 0; i < nodes.size(); ++i) {
+    if (Setting(nodes[i], "plater_name") != scene_.plates[i].name) {
+      SetSetting(nodes[i], "plater_name", scene_.plates[i].name);
+    }
   }
+  return nodes;
+}
+
+// Replaces the strings in the array with this name in JSON. Does nothing if there is no such array.
+void ReplaceArray(std::string& json, std::string_view name,
+                  const std::vector<std::string>& values) {
+  constexpr const char* kSpace = " \t\r\n";
+  const std::string key = "\"" + std::string(name) + "\"";
+  std::size_t start = json.find(key);
+  start = start == std::string::npos ? start : json.find_first_not_of(kSpace, start + key.size());
+  if (start == std::string::npos || json[start] != ':') {
+    return;
+  }
+  start = json.find_first_not_of(kSpace, start + 1);
+  const std::size_t end = json.find(']', start);
+  if (start == std::string::npos || json[start] != '[' || end == std::string::npos) {
+    return;
+  }
+  std::string text = "[";
+  for (const std::string& value : values) {
+    text += (text.size() > 1 ? ",\n        \"" : "\n        \"") + value + "\"";
+  }
+  json.replace(start, end - start + 1, text + "\n    ]");
+}
+
+// What other package parts say about plates by their number.
+void Updater::UpdatePlateNumbers() {
+  if (!has_other_plates_) {
+    return;
+  }
+  // It comes from slicing, which finds it again.
+  RemovePart(std::string(kFilamentSequence));
+  if (Exists(kProjectSettings)) {
+    const std::string before = Read(kProjectSettings);
+    std::string text = before;
+    for (const auto& [name, place] : {std::pair{"wipe_tower_x", &PlateFileData::tower_x},
+                                      std::pair{"wipe_tower_y", &PlateFileData::tower_y}}) {
+      const auto place_of = [&place](const Plate& plate) {
+        return plate.file_data != nullptr ? (*plate.file_data).*place : std::string();
+      };
+      // Bambu Studio also gives new plates the place on the first.
+      std::string first;
+      for (const Plate& plate : index_.scene.plates) {
+        first = first.empty() ? place_of(plate) : first;
+      }
+      std::vector<std::string> places;
+      for (const Plate& plate : scene_.plates) {
+        const std::string own = place_of(plate);
+        places.push_back(own.empty() ? first : own);
+      }
+      if (!first.empty()) {
+        ReplaceArray(text, name, places);
+      }
+    }
+    if (text != before) {
+      changes_[std::string(kProjectSettings)] = std::move(text);
+    }
+  }
+  const std::string name(kCustomLayers);
+  XmlPart part(Exists(name) ? Read(name) : "<custom_gcodes_per_layer/>");
+  while (part.root().remove_child("plate")) {
+  }
+  for (std::size_t i = 0; i < scene_.plates.size(); ++i) {
+    const PlateFileDataPtr& data = scene_.plates[i].file_data;
+    if (data != nullptr && !data->custom_layers.empty()) {
+      const pugi::xml_node node = AppendText(part.root(), data->custom_layers, "plate");
+      SetAttribute(node.child("plate_info"), "id", i + 1);
+    }
+  }
+  if (!part.root().first_child()) {
+    RemovePart(name);
+  } else if (auto text = part.Changed()) {
+    changes_[name] = std::move(text);
+  }
+}
+
+void Updater::UpdatePlates(pugi::xml_node config) {
+  std::vector<pugi::xml_node> nodes = PlaceNodes(config);
+  std::uint32_t largest_number = 0;
   for (const pugi::xml_node node : nodes) {
     for (const pugi::xml_node copy : node.children("model_instance")) {
       const auto entry = copy.find_child_by_attribute("metadata", "key", "identify_id");
@@ -881,7 +998,7 @@ void Updater::UpdatePlates(pugi::xml_node config) {
     for (const auto& [name, size] : files.pictures) {
       if (parts.empty()) {
         RemovePart(name);
-      } else if (Exists(name) || plate >= old_count) {
+      } else if (Exists(name) || plates_[plate] != plate) {
         changes_[name] = ToPng(DrawPicture(parts, size), size);
       }
     }
@@ -1106,6 +1223,7 @@ void Updater::UpdateContentTypes() {
         extension == "model"  ? "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
         : extension == "rels" ? "application/vnd.openxmlformats-package.relationships+xml"
         : extension == "png"  ? "image/png"
+        : extension == "xml"  ? "text/xml"
                               : "application/json";
   }
   if (auto text = part.Changed()) {
@@ -1123,10 +1241,16 @@ Package::Changes Updater::Run() {
     }
   }
   changed_plates_ = ChangedPlates(scene_, index_);
+  plates_ = MatchPlates(scene_, index_);
+  has_other_plates_ = scene_.plates.size() != index_.scene.plates.size();
+  for (std::size_t i = 0; i < plates_.size(); ++i) {
+    has_other_plates_ = has_other_plates_ || plates_[i] != i;
+  }
   UpdateRoot();
   if (index_.has_settings) {
     UpdateSettings();
     UpdateSliceInfo(changed_plates_);
+    UpdatePlateNumbers();
     const auto elements = [](const EntriesByPlace& entries, const std::string&) {
       return ElementsToText(entries);
     };
@@ -1179,7 +1303,8 @@ std::variant<ProjectIndexPtr, SaveError> UpdateProject(const Scene& scene,
       return SaveError::kCannotWrite;
     }
     auto& package = std::get<Package>(opened);
-    const Scene written = index.has_settings ? WithHolesAfterParts(scene) : ForPlainFile(scene);
+    const Scene written =
+        index.has_settings ? WithHolesAfterParts(WithBedOfFile(scene, index)) : ForPlainFile(scene);
     Updater updater(written, index, package);
     const Package::Changes changes = updater.Run();
     ProjectIndexPtr new_index = updater.NewIndex();

@@ -51,6 +51,17 @@ struct InstanceFileData {
   std::string assembly;     // Where the assembly view puts it.
 };
 
+// Every plate that was read or added has its own, so it also tells which one it is after others were
+// removed.
+struct PlateFileData {
+  std::string settings;       // Without its copies, and without the names of files.
+  std::string custom_layers;  // Pauses and other changes at some layers.
+  // The place of the prime tower, as numbers of the project's print settings.
+  std::string tower_x;
+  std::string tower_y;
+};
+
+using PlateFileDataPtr = std::shared_ptr<const PlateFileData>;
 using PartFileDataPtr = std::shared_ptr<const PartFileData>;
 using ObjectFileDataPtr = std::shared_ptr<const ObjectFileData>;
 using InstanceFileDataPtr = std::shared_ptr<const InstanceFileData>;

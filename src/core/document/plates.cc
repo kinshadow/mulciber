@@ -8,6 +8,8 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <memory>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -400,6 +402,29 @@ class Packer {
 
 bool IsPrinted(const Part& part) { return part.role == PartRole::kNormal; }
 
+// The area of the shadow in square millimeters, to about one part in a hundred.
+double AreaUnder(const Object& object, const Instance& instance, const Bounds& bounds) {
+  constexpr double kSquares = 400;
+  const Vec3d size = bounds.size();
+  const double step = std::max({size.x, size.y, 1e-3}) / kSquares;
+  Grid grid(static_cast<int>(size.x / step) + 1, static_cast<int>(size.y / step) + 1);
+  // Squares that are only touched count half, so the ones around the edge are right on average.
+  Draw(object, Matrix4::Translation(bounds.minimum * -1) * instance.transform, step, grid);
+  const int all = grid.CountSet();
+  int inner = 0;
+  for (int y = 1; y + 1 < grid.height(); ++y) {
+    for (int x = 1; x + 1 < grid.width(); ++x) {
+      if (grid.Get(x, y) && grid.Get(x - 1, y) && grid.Get(x + 1, y) && grid.Get(x, y - 1) &&
+          grid.Get(x, y + 1)) {
+        ++inner;
+      }
+    }
+  }
+  return (all + inner) / 2.0 * step * step;
+}
+
+Plate NewPlate() { return {{}, std::make_shared<const PlateFileData>()}; }
+
 }  // namespace
 
 PlateFault FaultOf(const Scene& scene, const Object& object, const Instance& instance) {
@@ -475,7 +500,46 @@ std::optional<Scene> WithPlateAdded(const Scene& scene) {
     return std::nullopt;
   }
   Scene result = scene;
-  result.plates.emplace_back();
+  result.plates.push_back(NewPlate());
+  return result;
+}
+
+std::optional<Scene> WithoutPlate(const Scene& scene, std::size_t plate) {
+  if (plate >= scene.plates.size() || scene.plates.size() == 1) {
+    return std::nullopt;
+  }
+  Scene result = scene;
+  result.plates.erase(result.plates.begin() + static_cast<std::ptrdiff_t>(plate));
+  for (Object& object : result.objects) {
+    if (std::ranges::any_of(object.instances, [plate](const Instance& instance) {
+          return instance.plate == plate && instance.is_locked;
+        })) {
+      return std::nullopt;
+    }
+    std::erase_if(object.instances,
+                  [plate](const Instance& instance) { return instance.plate == plate; });
+    for (Instance& instance : object.instances) {
+      if (instance.plate > plate) {
+        --instance.plate;
+      }
+    }
+  }
+  std::erase_if(result.objects, [](const Object& object) { return object.instances.empty(); });
+  return result;
+}
+
+Scene WithBed(const Scene& scene, const Bed& bed, bool keeps_middle) {
+  Scene result = scene;
+  result.bed = bed;
+  if (keeps_middle) {
+    const Matrix4 move = Matrix4::Translation(
+        {(bed.width_mm - scene.bed.width_mm) / 2, (bed.depth_mm - scene.bed.depth_mm) / 2, 0});
+    for (Object& object : result.objects) {
+      for (Instance& instance : object.instances) {
+        instance.transform = move * instance.transform;
+      }
+    }
+  }
   return result;
 }
 
@@ -596,7 +660,7 @@ PlatesFilled FillPlates(const Scene& scene, const Selection& selection, const Pl
   while (may_add_plates && !left.empty() && result.scene.plates.size() < kMostPlates) {
     packer.Clear();
     fill(result.scene.plates.size());
-    result.scene.plates.emplace_back();
+    result.scene.plates.push_back(NewPlate());
     ++result.plates_added;
   }
   // Where they were, something else may be now.
@@ -608,6 +672,59 @@ PlatesFilled FillPlates(const Scene& scene, const Selection& selection, const Pl
                          instance.transform;
     beside.x += item.bounds.size().x + spacing.gap_mm;
     result.left_out.insert({scene.objects[item.object].id, item.copy});
+  }
+  return result;
+}
+
+std::vector<double> PlateUsage::Of(const Scene& scene) {
+  std::map<Key, double> areas;
+  std::vector<double> result(scene.plates.size());
+  for (const Object& object : scene.objects) {
+    for (const Instance& instance : object.instances) {
+      Key key;
+      std::optional<Bounds> bounds;
+      for (const Part& part : object.parts) {
+        if (!IsPrinted(part)) {
+          continue;
+        }
+        const Matrix4 place = instance.transform * part.transform;
+        auto& [mesh, numbers] = key.emplace_back(part.mesh, std::array<double, 12>{});
+        for (std::size_t i = 0; i < numbers.size(); ++i) {
+          numbers.at(i) = place.at(i / 4, i % 4);
+        }
+        const Bounds box = part.mesh->bounds().Transformed(place);
+        bounds = bounds ? bounds->MergedWith(box) : box;
+      }
+      if (!bounds) {
+        continue;
+      }
+      // Only how parts lie to each other matters, and rounded, since moving changes the last
+      // digits.
+      const std::array<double, 12> first = key.front().second;
+      for (auto& [mesh, numbers] : key) {
+        for (std::size_t i = 0; i < numbers.size(); ++i) {
+          const double value = i % 4 == 3 ? numbers.at(i) - first.at(i) : numbers.at(i);
+          numbers.at(i) = std::round(value * 1e6) / 1e6 + 0.0;
+        }
+      }
+      auto area = areas.find(key);
+      if (area == areas.end()) {
+        const auto known = areas_.find(key);
+        area = areas
+                   .emplace(key, known != areas_.end() ? known->second
+                                                       : AreaUnder(object, instance, *bounds))
+                   .first;
+      }
+      if (instance.plate < result.size()) {
+        result[instance.plate] += area->second;
+      }
+    }
+  }
+  areas_ = std::move(areas);
+  const double whole =
+      scene.bed.width_mm * scene.bed.depth_mm * (scene.bed.is_round ? std::numbers::pi / 4 : 1);
+  for (double& used : result) {
+    used = std::min(used / whole, 1.0);
   }
   return result;
 }

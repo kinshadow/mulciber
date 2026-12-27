@@ -8,6 +8,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <pugixml.hpp>
 #include <set>
@@ -616,6 +617,85 @@ TEST_F(ProjectUpdaterTest, AddsPlatesAndTakesThemAwayAgain) {
   Save();
   EXPECT_EQ(saved().plates.size(), old_count);
   EXPECT_FALSE(after().contains("Metadata/plate_5.png"));
+}
+
+// What a file says about a plate goes with it when it gets another number.
+TEST_F(ProjectUpdaterTest, RemovingAPlateRenumbersTheOthers) {
+  Package::NewParts parts = BambuParts();
+  for (auto& [name, text] : parts) {
+    if (name == "Metadata/project_settings.config") {
+      text.insert(text.size() - 1,
+                  R"(, "wipe_tower_x": ["11", "22.5"], "wipe_tower_y" : ["33","44"])");
+    } else if (name == "Metadata/model_settings.config") {
+      const std::string second = R"(<metadata key="plater_id" value="2"/>)";
+      text.insert(text.find(second) + second.size(),
+                  R"(<metadata key="bed_type" value="Cool Plate"/>)");
+    }
+  }
+  for (auto& [name, text] : parts) {
+    if (name == "Metadata/custom_gcode_per_layer.xml") {
+      text = R"(<?xml version="1.0" encoding="utf-8"?><custom_gcodes_per_layer>
+<plate><plate_info id="1"/><layer top_z="1" type="1"/></plate>
+<plate><plate_info id="2"/><layer top_z="7" type="1"/><mode value="SingleExtruder"/></plate>
+</custom_gcodes_per_layer>)";
+    }
+  }
+  parts.emplace_back("Metadata/filament_sequence.json", "{}");
+  Open(parts);
+  const Scene old_scene = scene();
+  const auto without = WithoutPlate(scene(), 0);
+  ASSERT_TRUE(without);
+  scene() = *without;
+  scene().plates[0].name = "new & name";
+  Save();
+  ASSERT_EQ(saved().plates.size(), 1U);
+  EXPECT_EQ(saved().plates[0].name, "new & name");
+  ASSERT_EQ(saved().objects.size(), 2U);
+  EXPECT_EQ(saved().objects[0].instances.at(0).plate, 0U);
+  EXPECT_EQ(saved().objects[0].instances.at(0).transform,
+            old_scene.objects[0].instances[1].transform);
+  EXPECT_FALSE(after().contains("Metadata/plate_1.gcode"));
+  EXPECT_FALSE(after().contains("Metadata/plate_2.gcode"));
+  EXPECT_FALSE(after().contains("Metadata/filament_sequence.json"));
+  EXPECT_TRUE(after().contains("Metadata/plate_1.png"));
+  EXPECT_FALSE(after().contains("Metadata/plate_2.png"));
+  const std::string settings = after().at("Metadata/model_settings.config");
+  EXPECT_NE(settings.find(R"(key="bed_type" value="Cool Plate")"), std::string::npos);
+  EXPECT_NE(settings.find(R"(key="plater_id" value="1")"), std::string::npos);
+  EXPECT_EQ(settings.find(R"(key="plater_id" value="2")"), std::string::npos);
+  EXPECT_EQ(settings.find("plate_2"), std::string::npos);
+  const std::string layers = after().at("Metadata/custom_gcode_per_layer.xml");
+  EXPECT_NE(layers.find(R"(<plate_info id="1" />)"), std::string::npos) << layers;
+  EXPECT_NE(layers.find("top_z=\"7\""), std::string::npos);
+  EXPECT_EQ(layers.find("top_z=\"1\""), std::string::npos);
+  const auto project = nlohmann::json::parse(after().at("Metadata/project_settings.config"));
+  EXPECT_EQ(project.at("wipe_tower_x"), nlohmann::json({"22.5"}));
+  EXPECT_EQ(project.at("wipe_tower_y"), nlohmann::json({"44"}));
+  EXPECT_EQ(project.at("layer_height"), "0.2");
+  const auto once = after();
+  Save();
+  EXPECT_EQ(after(), once);
+
+  // Undone after saving.
+  scene() = old_scene;
+  Save();
+  EXPECT_EQ(saved().plates.size(), 2U);
+  EXPECT_EQ(saved().objects[0].instances.size(), 2U);
+  const std::string both = after().at("Metadata/custom_gcode_per_layer.xml");
+  EXPECT_LT(both.find("top_z=\"1\""), both.find("top_z=\"7\""));
+  EXPECT_EQ(
+      nlohmann::json::parse(after().at("Metadata/project_settings.config")).at("wipe_tower_x"),
+      nlohmann::json({"11", "22.5"}));
+}
+
+// Another plate is only for looking, since the printer stays the same.
+TEST_F(ProjectUpdaterTest, AnotherSizeOfThePlateIsNotSaved) {
+  Open(BambuParts());
+  scene() = WithBed(scene(), {300, 300, 300}, false);
+  EXPECT_TRUE(NoteKinds().empty());
+  Save();
+  EXPECT_EQ(Differences(), std::set<std::string>());
+  EXPECT_EQ(saved().bed.width_mm, 100);
 }
 
 // Its place in the world changes with the number of columns, but not that on its plate.

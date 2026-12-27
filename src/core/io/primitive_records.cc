@@ -211,7 +211,7 @@ std::string ToJson(const OwnData& data) {
                         {"transform", ToNumbers(record.transform)}});
     }
   }
-  if (data.plates != std::vector<Plate>(1)) {
+  if (data.HasPlates()) {
     for (const Plate& plate : data.plates) {
       root["plates"].push_back({{"name", plate.name}});
     }
@@ -248,7 +248,8 @@ OwnData ParseOwnData(std::string_view json) {
     for (const nlohmann::json& entry : plates) {
       if (result.plates.size() < kMostPlates) {
         const auto name = entry.is_object() ? Value(entry, "name") : nlohmann::json();
-        result.plates.push_back({name.is_string() ? name.get<std::string>() : std::string()});
+        result.plates.push_back({name.is_string() ? name.get<std::string>() : std::string(),
+                                 std::make_shared<const PlateFileData>()});
       }
     }
   }

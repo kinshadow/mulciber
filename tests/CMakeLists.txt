@@ -59,7 +59,7 @@ target_link_libraries(
           meshoptimizer
           miniz
           pugixml
-          GTest::gtest_main)
+          GTest::gtest_main nlohmann_json::nlohmann_json)
 target_compile_definitions(mulciber_core_tests
                            PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_project_warnings(mulciber_core_tests)

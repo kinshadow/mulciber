@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/document/arrange.h"
+#include "core/document/printers.h"
 #include "core/geometry/primitives.h"
 
 namespace mulciber {
@@ -198,6 +199,66 @@ TEST(PlatesTest, AddingAPlateMovesNothingOnItsPlate) {
   EXPECT_EQ(added->objects, scene.objects);
   scene.plates.resize(kMostPlates);
   EXPECT_FALSE(WithPlateAdded(scene));
+}
+
+TEST(PlatesTest, RemovesAPlateWithWhatIsOnIt) {
+  Scene scene = Small();
+  scene.plates = {{"a"}, {"b"}, {"c"}};
+  Add(scene, Sized(PrimitiveShape::kBox, {20, 20, 10}), 3);
+  Add(scene, Sized(PrimitiveShape::kBox, {20, 20, 10}));
+  scene.objects[0].instances[1].plate = 1;
+  scene.objects[0].instances[2].plate = 2;
+  scene.objects[1].instances[0].plate = 1;
+  const auto result = WithoutPlate(scene, 1);
+  ASSERT_TRUE(result);
+  EXPECT_EQ(result->plates, (std::vector<Plate>{{"a"}, {"c"}}));
+  ASSERT_EQ(result->objects.size(), 1U);
+  ASSERT_EQ(result->objects[0].instances.size(), 2U);
+  EXPECT_EQ(result->objects[0].instances[1].plate, 1U);
+
+  scene.objects[1].instances[0].is_locked = true;
+  EXPECT_FALSE(WithoutPlate(scene, 1));
+  EXPECT_FALSE(WithoutPlate(scene, 3));
+  EXPECT_FALSE(WithoutPlate(Small(), 0));
+}
+
+TEST(PlatesTest, AnotherSizeKeepsTheMiddleOrTheCorner) {
+  Scene scene = Small();
+  Add(scene, Sized(PrimitiveShape::kBox, {20, 20, 10}));
+  scene.objects[0].instances[0].transform = Matrix4::Translation({50, 40, 0});
+  const Bed bed{200, 200, 200};
+  const Scene moved = WithBed(scene, bed, true);
+  EXPECT_EQ(moved.bed, bed);
+  EXPECT_EQ(moved.objects[0].instances[0].transform, Matrix4::Translation({100, 100, 0}));
+  EXPECT_EQ(WithBed(scene, bed, false).objects, scene.objects);
+}
+
+TEST(PlatesTest, TellsHowMuchOfAPlateIsUsed) {
+  Scene scene = Small();
+  scene.plates.resize(3);
+  Add(scene, Sized(PrimitiveShape::kBox, {40, 40, 10}), 2);
+  Add(scene, Sized(PrimitiveShape::kTorus, {40, 40, 10}));
+  scene.objects[0].instances[1].transform = Matrix4::Translation({500, 3, 0});
+  scene.objects[1].instances[0].plate = 1;
+  PlateUsage usage;
+  const std::vector<double> used = usage.Of(scene);
+  ASSERT_EQ(used.size(), 3U);
+  EXPECT_NEAR(used[0], 0.4, 0.004);
+  EXPECT_GT(used[1], 0.05);
+  EXPECT_LT(used[1], 0.157);  // The hole in it is free.
+  EXPECT_EQ(used[2], 0);
+  EXPECT_EQ(usage.Of(scene), used);
+}
+
+TEST(PlatesTest, NoTwoCommonPlatesAreAlike) {
+  const std::vector<NamedBed>& beds = CommonBeds();
+  EXPECT_EQ(beds.front().bed, Bed{});
+  for (std::size_t i = 0; i < beds.size(); ++i) {
+    EXPECT_TRUE(IsUsable(beds[i].bed));
+    for (std::size_t j = 0; j < i; ++j) {
+      EXPECT_NE(beds[i].bed, beds[j].bed) << beds[i].name << " and " << beds[j].name;
+    }
+  }
 }
 
 TEST(PlatesTest, CopiesBelongToThePlateUnderThem) {

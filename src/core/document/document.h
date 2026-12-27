@@ -75,6 +75,8 @@ using Selection = std::set<InstanceId>;
 
 struct Plate {
   std::string name;  // May be empty.
+  // Null for the one of a new document.
+  PlateFileDataPtr file_data = nullptr;
 
   friend bool operator==(const Plate&, const Plate&) = default;
 };

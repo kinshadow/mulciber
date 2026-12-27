@@ -49,8 +49,12 @@ struct OwnData {
   std::vector<Plate> plates = {{}};
   Bed bed = {};
 
+  // More than one, or a name.
+  bool HasPlates() const { return plates.size() != 1 || !plates.front().name.empty(); }
   // Whether there is nothing worth keeping.
-  bool empty() const { return *this == OwnData{}; }
+  bool empty() const {
+    return primitives.empty() && other_parts.empty() && !HasPlates() && bed == Bed{};
+  }
   friend bool operator==(const OwnData&, const OwnData&) = default;
 };
 

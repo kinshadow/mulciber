@@ -60,6 +60,13 @@ bool HasOriginalShape(const Object& object);
 // counts as such if it may.
 bool NeedsNewFilaments(const Part& part, const Scene& scene, const ProjectIndex& index);
 
+// Which plate of the file each plate of a document is. Nothing for new ones.
+std::vector<std::optional<std::size_t>> MatchPlates(const Scene& scene, const ProjectIndex& index);
+
+// A Bambu Studio project always has the plate of its own printer. Showing it with another one only
+// changes the scene.
+[[nodiscard]] Scene WithBedOfFile(const Scene& scene, const ProjectIndex& index);
+
 // The plate that each copy of each object is on. It counts as on the one that the file says until
 // it is moved.
 std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const ProjectIndex& index);
@@ -69,7 +76,8 @@ std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const Project
 // same.
 [[nodiscard]] Scene WithHolesAfterParts(Scene scene);
 
-// Those on which something would be printed in another way than in the file.
+// The plates of `scene` and of the file on which something would be printed in another way than on
+// the one with the same number in the other.
 std::set<std::size_t> ChangedPlates(const Scene& scene, const ProjectIndex& index);
 
 }  // namespace mulciber

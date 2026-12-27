@@ -1,9 +1,12 @@
 #ifndef MULCIBER_CORE_DOCUMENT_PLATES_H_
 #define MULCIBER_CORE_DOCUMENT_PLATES_H_
 
+#include <array>
 #include <cstddef>
+#include <map>
 #include <optional>
-#include <string>
+#include <utility>
+#include <vector>
 
 #include "core/document/document.h"
 
@@ -25,6 +28,14 @@ enum class PlateFault { kNone, kOutside, kBlockedArea, kTooHigh };
 // Adds an empty one after the last. Nothing if there are too many. The others may move in the
 // world, with everything on them.
 [[nodiscard]] std::optional<Scene> WithPlateAdded(const Scene& scene);
+
+// Removes a plate with everything on it. Nothing if it is the only one, or something on it is
+// locked.
+[[nodiscard]] std::optional<Scene> WithoutPlate(const Scene& scene, std::size_t plate);
+
+// With plates of another size. What was in the middle of a plate stays in the middle if
+// `keeps_middle`, and otherwise everything keeps its distance to the front left corner.
+[[nodiscard]] Scene WithBed(const Scene& scene, const Bed& bed, bool keeps_middle);
 
 // Puts the selected copies at the same place on another plate. Nothing if there is no such plate,
 // or nothing changes.
@@ -48,6 +59,18 @@ struct PlatesFilled {
 // else stays, and nothing is put on, under or inside it.
 [[nodiscard]] PlatesFilled FillPlates(const Scene& scene, const Selection& selection,
                                       const PlateSpacing& spacing, bool may_add_plates);
+
+// How much of each plate is under something that will be printed, from 0 to 1. Remembers what it
+// has seen, so that only new and turned objects take time. Use from one thread at a time.
+class PlateUsage {
+ public:
+  [[nodiscard]] std::vector<double> Of(const Scene& scene);
+
+ private:
+  // The parts of a copy with their places, without how it was moved.
+  using Key = std::vector<std::pair<MeshPtr, std::array<double, 12>>>;
+  std::map<Key, double> areas_;  // Of the last scene, in square millimeters.
+};
 
 }  // namespace mulciber
 
