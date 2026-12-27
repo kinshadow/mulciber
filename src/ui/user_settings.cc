@@ -353,6 +353,9 @@ void UserSettings::setOriginInMiddle(bool value) {
   Set(settings_.ground.origin, value ? GroundOrigin::kMiddle : GroundOrigin::kCorner);
 }
 
+void UserSettings::setHoleAllowance(double millimeters) {
+  Set(settings_.hole_allowance, HoleAllowance{std::clamp(millimeters, 0.0, kMaximumHoleAllowance)});
+}
 void UserSettings::setSnapsToObjects(bool value) { Set(settings_.snaps_to_objects, value); }
 void UserSettings::setSnapsToGrid(bool value) { Set(settings_.snaps_to_grid, value); }
 

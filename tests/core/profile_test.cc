@@ -124,6 +124,7 @@ Settings AllChanged() {
       .snaps_to_objects = false,
       .snaps_to_grid = true,
       .cutting = {.keeps_painting = false, .surfaces = CutSurfaces::kFilament, .filament = {3}},
+      .hole_allowance = {0.35},
       .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
 }
 

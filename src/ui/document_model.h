@@ -190,6 +190,8 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void spaceSelectionEvenly(int axis);
   // Moves the selection until it touches something, or else emits arranged() with the reason.
   void PushSelection(const Vec3d& direction);
+  // Makes what a tool has shown the document, as one undo step. The selection stays.
+  void CommitPreview(const QString& name, const Scene& scene) { Commit(name, scene); }
   // Spreads the selection, or everything if nothing is selected, over the plates. Adds plates if
   // they are needed.
   Q_INVOKABLE void arrangeOnPlates();

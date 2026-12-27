@@ -209,6 +209,19 @@
             <xs:attribute name="toObjects" type="YesOrNo" default="true"/>
           </xs:complexType>
         </xs:element>
+        <xs:element name="screwHoles" minOccurs="0">
+          <xs:complexType>
+            <!-- Added to all widths, in millimeters. -->
+            <xs:attribute name="allowance" default="0.2">
+              <xs:simpleType>
+                <xs:restriction base="xs:double">
+                  <xs:minInclusive value="0"/>
+                  <xs:maxInclusive value="2"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
         <xs:element name="controls" type="Controls" minOccurs="0"/>
         <xs:element name="updates" minOccurs="0">
           <xs:complexType>

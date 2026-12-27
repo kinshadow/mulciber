@@ -164,6 +164,7 @@ class UserSettings : public QObject {
   void SetCutting(const CuttingSettings& value);
   bool snapsToObjects() const { return settings_.snaps_to_objects; }
   void setSnapsToObjects(bool value);
+  void setHoleAllowance(double millimeters);
   bool snapsToGrid() const { return settings_.snaps_to_grid; }
   void setSnapsToGrid(bool value);
   bool showFaults() const { return settings_.show_faults; }

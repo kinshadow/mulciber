@@ -8,6 +8,7 @@
 #include <QtQmlIntegration>
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -37,6 +38,11 @@ class MeasureTool : public QObject {
   Q_PROPERTY(QStringList values READ values NOTIFY changed)
   // The shortest distance, or empty.
   Q_PROPERTY(QString distance READ distance NOTIFY changed)
+  // Which object moves if another distance is typed, or empty if none can.
+  Q_PROPERTY(QString movingName READ movingName NOTIFY changed)
+  // The number that can be typed, in millimeters: between the planes of parallel faces, or else the
+  // shortest distance.
+  Q_PROPERTY(double movableDistance READ movableDistance NOTIFY changed)
   // Size, volume and surface of what is selected, or empty.
   Q_PROPERTY(QString selectionText READ selectionText NOTIFY changed)
   // True while something is being worked out.
@@ -60,9 +66,15 @@ class MeasureTool : public QObject {
   QStringList names() const;
   QStringList values() const;
   QString distance() const;
+  QString movingName() const;
+  double movableDistance() const;
   QString selectionText() const;
   bool isWorking() const { return running_ != nullptr || !waiting_clicks_.empty(); }
 
+  // Moves one of the two objects, as one undo step. Then what was clicked is measured again.
+  Q_INVOKABLE void moveTo(double millimeters);
+  // Lets the other one move.
+  Q_INVOKABLE void swapMoving();
   // Forgets what was clicked.
   Q_INVOKABLE void clear();
 
@@ -75,6 +87,10 @@ class MeasureTool : public QObject {
   const std::vector<MeasuredThing>& clicked() const { return clicked_; }
   const std::optional<MeasuredThing>& hovered() const { return hovered_; }
   std::optional<NearestPoints> line() const;
+  // Which of clicked() moves if another distance is typed.
+  std::optional<std::size_t> moving() const {
+    return DirectionToMove() ? std::optional(moving_) : std::nullopt;
+  }
 
  signals:
   void documentChanged();
@@ -88,7 +104,9 @@ class MeasureTool : public QObject {
   void FeaturesReady();
   // Those that needn't wait any more, in the order of the clicks.
   void UseWaitingClicks();
-  void Add(const MeasuredThing& thing);
+  void Add(const MeasuredThing& thing, const InstanceId& owner);
+  // Away from the one that stays, with length 1. Nothing if nothing can move.
+  std::optional<Vec3d> DirectionToMove() const;
   void StartMeasuring();
   void StopMeasuring();
   void DocumentChanged();
@@ -101,6 +119,8 @@ class MeasureTool : public QObject {
   Target target_ = Target::kFeatures;
   FeatureCache features_;
   std::vector<MeasuredThing> clicked_;  // At most two.
+  std::vector<InstanceId> owners_;      // Of what was clicked.
+  std::size_t moving_ = 1;              // Which of them moves.
   std::optional<MeasuredThing> hovered_;
   std::optional<PickedPlace> hovered_place_;
   std::vector<PickedPlace> waiting_clicks_;  // Until the features are ready. The oldest is first.

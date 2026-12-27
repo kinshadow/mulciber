@@ -148,6 +148,7 @@ inline constexpr std::string_view kHoleWedge = "insert.hole_wedge";
 inline constexpr std::string_view kHolePrism = "insert.hole_hexagonal_prism";
 inline constexpr std::string_view kHoleTetrahedron = "insert.hole_tetrahedron";
 inline constexpr std::string_view kHoleTorus = "insert.hole_torus";
+inline constexpr std::string_view kScrewHole = "insert.screw_hole";
 inline constexpr std::string_view kHoleTube = "insert.hole_tube";
 // For as long as its keys are held.
 inline constexpr std::string_view kWithoutSnapping = "arrange.without_snapping";

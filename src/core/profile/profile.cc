@@ -76,6 +76,7 @@ void ForEachSetting(const Visit& visit) {
   visit({"snapping"}, "angle", [](auto& s) -> auto& { return s.snap_angle_degrees; });
   visit({"snapping"}, "toGrid", [](auto& s) -> auto& { return s.snaps_to_grid; });
   visit({"snapping"}, "toObjects", [](auto& s) -> auto& { return s.snaps_to_objects; });
+  visit({"screwHoles"}, "allowance", [](auto& s) -> auto& { return s.hole_allowance; });
   visit({"plates"}, "margin", [](auto& s) -> auto& { return s.plates.margin; });
   visit({"plates"}, "gap", [](auto& s) -> auto& { return s.plates.gap; });
   visit({"plates"}, "addPlates", [](auto& s) -> auto& { return s.plates.add_plates; });
@@ -172,6 +173,10 @@ bool Parse(std::string_view text, double& value) {
   return ParseNumber(text, kMinimumSpeed, kMaximumSpeed, value);
 }
 
+bool Parse(std::string_view text, HoleAllowance& allowance) {
+  return ParseNumber(text, 0, kMaximumHoleAllowance, allowance.value);
+}
+
 bool Parse(std::string_view text, SnapStep& step) {
   return ParseNumber(text, 0, kMaximumSnapStep, step.value);
 }
@@ -226,6 +231,7 @@ std::string ToText(double value) {
   return out.str();
 }
 
+std::string ToText(const HoleAllowance& allowance) { return ToText(allowance.value); }
 std::string ToText(const SnapStep& step) { return ToText(step.value); }
 
 std::string ToText(const PlateDistance& distance) { return ToText(distance.mm); }

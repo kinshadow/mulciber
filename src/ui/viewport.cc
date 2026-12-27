@@ -378,6 +378,25 @@ void Viewport::setPlaceTool(PlaceTool* tool) {
   emit placeToolChanged();
 }
 
+void Viewport::setScrewTool(ScrewTool* tool) {
+  if (tool == screw_tool_) {
+    return;
+  }
+  if (screw_tool_) {
+    disconnect(screw_tool_, nullptr, this, nullptr);
+  }
+  screw_tool_ = tool;
+  if (screw_tool_) {
+    connect(screw_tool_, &ScrewTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit screwToolChanged();
+}
+
 void Viewport::setRepairTool(RepairTool* tool) {
   if (tool == repair_tool_) {
     return;
@@ -446,8 +465,10 @@ void Viewport::AddMeasuring(ViewportFrame& frame) const {
   if (const auto& hovered = measure_tool_->hovered()) {
     add(*hovered, active_handle_color_);
   }
-  for (const MeasuredThing& thing : measure_tool_->clicked()) {
-    add(thing, cutter_color_);
+  const std::vector<MeasuredThing>& clicked = measure_tool_->clicked();
+  const std::optional<std::size_t> moving = measure_tool_->moving();
+  for (std::size_t i = 0; i < clicked.size(); ++i) {
+    add(clicked[i], i == moving ? active_handle_color_ : cutter_color_);
   }
   if (const auto line = measure_tool_->line()) {
     frame.outlines.push_back(
@@ -489,6 +510,10 @@ void Viewport::HoverForTool() {
   if (IsPlacing() && document_ && hover_position_ && !press_) {
     place_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
+  if (IsMakingScrewHoles() && document_ && hover_position_ && !press_) {
+    const auto hit = PickFrom(RayAt(*hover_position_));
+    screw_tool_->Hover(hit, hit ? ReachAt(hit->point) : 0);
+  }
 }
 
 double Viewport::ReachAt(const Vec3d& point) const {
@@ -498,7 +523,7 @@ double Viewport::ReachAt(const Vec3d& point) const {
 }
 
 void Viewport::UpdateCursor() {
-  if (picking_ != Picking::kNone || IsMeasuring() || IsPlacing()) {
+  if (picking_ != Picking::kNone || IsPointing()) {
     setCursor(Qt::CrossCursor);
   } else {
     unsetCursor();
@@ -533,8 +558,7 @@ Viewport::PlaneUse Viewport::plane_use() const {
                                                                             : PlaneUse::kNone;
   }
   // What is selected has its own handles.
-  const bool is_free =
-      (!document_ || document_->selection().empty()) && !IsMeasuring() && !IsPlacing();
+  const bool is_free = (!document_ || document_->selection().empty()) && !IsPointing();
   return section_ && section_->isActive() && is_free && picking_ == Picking::kNone
              ? PlaneUse::kSection
              : PlaneUse::kNone;
@@ -663,11 +687,41 @@ void Viewport::FitTo(const Bounds& bounds) {
   CameraChanged();
 }
 
+void Viewport::StopPointing() {
+  if (measure_tool_) {
+    measure_tool_->setActive(false);
+  }
+  if (place_tool_) {
+    place_tool_->setActive(false);
+  }
+  if (screw_tool_) {
+    screw_tool_->setActive(false);
+  }
+}
+
+template <typename Tool>
+void Viewport::SwitchPointing(Tool* tool) {
+  if (tool == nullptr) {
+    return;
+  }
+  const bool is_starting = !tool->isActive();
+  CancelHandleDrag();
+  if (is_starting) {
+    SetPicking(Picking::kNone);
+    if (IsCombining()) {
+      solid_tool_->cancel();
+    }
+    StopPointing();
+  }
+  hovered_.reset();
+  tool->setActive(is_starting);
+}
+
 void Viewport::trigger(const QString& action) {
   std::string id = action.toStdString();
   anchor_position_.reset();
-  if (!document_ || document_->selection().empty() || IsCombining() || IsMeasuring() ||
-      IsPlacing() || IsRepairing()) {
+  if (!document_ || document_->selection().empty() || IsCombining() || IsPointing() ||
+      IsRepairing()) {
     // There is nothing to move, so the same keys move the view.
     for (const auto& [nudge, pan] : kPansInstead) {
       if (id == nudge) {
@@ -709,6 +763,8 @@ void Viewport::trigger(const QString& action) {
       solid_tool_->cancel();
     } else if (IsPlacing()) {
       place_tool_->back();
+    } else if (IsMakingScrewHoles()) {
+      screw_tool_->back();
     } else if (IsMeasuring()) {
       // First what was clicked goes, and then the tool.
       if (measure_tool_->clicked().empty()) {
@@ -728,20 +784,15 @@ void Viewport::trigger(const QString& action) {
       if (IsCombining()) {
         solid_tool_->cancel();
       }
-      if (measure_tool_) {
-        measure_tool_->setActive(false);
-      }
-      if (place_tool_) {
-        place_tool_->setActive(false);
-      }
+      StopPointing();
       hovered_.reset();
       repair_tool_->start();
     }
     return;
   }
-  constexpr std::array kToolActions = {action::kMerge,       action::kSubtract, action::kIntersect,
-                                       action::kSplit,       action::kCutHoles, action::kMeasure,
-                                       action::kPlaceAgainst};
+  constexpr std::array kToolActions = {action::kMerge,        action::kSubtract, action::kIntersect,
+                                       action::kSplit,        action::kCutHoles, action::kMeasure,
+                                       action::kPlaceAgainst, action::kScrewHole};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -758,50 +809,23 @@ void Viewport::trigger(const QString& action) {
       if (solid_tool_) {
         CancelHandleDrag();
         solid_tool_->Start(mode);
-        if (IsCombining() && measure_tool_) {
-          measure_tool_->setActive(false);
-        }
-        if (IsCombining() && place_tool_) {
-          place_tool_->setActive(false);
+        if (IsCombining()) {
+          StopPointing();
         }
       }
       return;
     }
   }
   if (id == action::kMeasure) {
-    if (measure_tool_) {
-      const bool is_starting = !measure_tool_->isActive();
-      CancelHandleDrag();
-      if (is_starting) {
-        SetPicking(Picking::kNone);
-        if (IsCombining()) {
-          solid_tool_->cancel();
-        }
-        if (place_tool_) {
-          place_tool_->setActive(false);
-        }
-      }
-      hovered_.reset();
-      measure_tool_->setActive(is_starting);
-    }
+    SwitchPointing(measure_tool_.data());
     return;
   }
   if (id == action::kPlaceAgainst) {
-    if (place_tool_) {
-      const bool is_starting = !place_tool_->isActive();
-      CancelHandleDrag();
-      if (is_starting) {
-        SetPicking(Picking::kNone);
-        if (IsCombining()) {
-          solid_tool_->cancel();
-        }
-        if (measure_tool_) {
-          measure_tool_->setActive(false);
-        }
-      }
-      hovered_.reset();
-      place_tool_->setActive(is_starting);
-    }
+    SwitchPointing(place_tool_.data());
+    return;
+  }
+  if (id == action::kScrewHole) {
+    SwitchPointing(screw_tool_.data());
     return;
   }
   if (id == action::kSection) {
@@ -963,7 +987,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
     FinishHandleDrag();
     SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
-             !IsPlacing()) {
+             !IsPlacing() && !IsMakingScrewHoles()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -992,7 +1016,7 @@ void Viewport::mouseUngrabEvent() {
 }
 
 void Viewport::hoverMoveEvent(QHoverEvent* event) {
-  if (IsMeasuring() || IsPlacing()) {
+  if (IsPointing()) {
     // Only when the pointer rests, since looking for what is there takes time.
     hover_position_ = event->position();
     hover_timer_.start();
@@ -1011,6 +1035,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsPlacing()) {
     place_tool_->Hover(std::nullopt);
+  }
+  if (IsMakingScrewHoles()) {
+    screw_tool_->Hover(std::nullopt, 0);
   }
   if (!press_) {
     SetHovered(std::nullopt);
@@ -1052,7 +1079,7 @@ std::vector<HandleLine> Viewport::Handles() const {
     }
     return lines;
   }
-  if (IsCombining() || IsMeasuring() || IsPlacing() || IsRepairing()) {
+  if (IsCombining() || IsPointing() || IsRepairing()) {
     return {};
   }
   if (!handle_frame_ || picking_ != Picking::kNone) {
@@ -1486,6 +1513,12 @@ void Viewport::Click(const Press& press) {
     }
     return;
   }
+  if (document_ && IsMakingScrewHoles() && Controls::IsHandleButton(press.button)) {
+    if (const auto hit = PickFrom(RayAt(press.start))) {
+      screw_tool_->Click(*hit, ReachAt(hit->point));
+    }
+    return;
+  }
   if (!document_ || !action) {
     return;
   }
@@ -1761,6 +1794,14 @@ ViewportFrame Viewport::frame() const {
   }
   if (IsPlacing()) {
     AddPlacing(result);
+  }
+  if (IsMakingScrewHoles()) {
+    if (const auto& hovered = screw_tool_->hovered()) {
+      AddFeature(result, *hovered, active_handle_color_);
+    }
+    if (const ScenePtr& preview = screw_tool_->preview()) {
+      result.scene = preview;
+    }
   }
   if (document_) {
     AddSnaps(result);
