@@ -102,7 +102,7 @@ class Layer {
     if (!copier_) {
       copier_.emplace(pieces_);
     }
-    std::string text = copier_->Copy(target, finest);
+    const std::string text = copier_->Copy(target, finest);
     return text == "0" ? std::string() : text;
   }
 

@@ -355,6 +355,8 @@ void UserSettings::setOriginInMiddle(bool value) {
 
 void UserSettings::setSnapsToGrid(bool value) { Set(settings_.snaps_to_grid, value); }
 
+void UserSettings::SetCutting(const CuttingSettings& value) { Set(settings_.cutting, value); }
+
 void UserSettings::setShowCube(bool value) { Set(settings_.show_cube, value); }
 
 void UserSettings::setCheckForUpdates(bool value) {

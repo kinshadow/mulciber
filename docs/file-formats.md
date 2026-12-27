@@ -242,15 +242,18 @@ What happens to painting when the shape changes:
 | Subdivide, resolve intersections | As for booleans |
 | Extrude | Moved triangles keep theirs. New sides have none |
 | Bake | Replaced by the result |
-| Boolean, split | Triangles that weren't cut keep theirs. Pieces of a cut triangle get the state that covers most of the piece. New surfaces inside a cut have none |
+| Boolean, split | Triangles that weren't cut keep theirs. Pieces of a cut triangle are painted anew, divided as finely as needed, to 0.1 mm. New surfaces inside a cut have none, or what the user chose |
 | Simplify, remesh, hollow, wrap | Copied from the nearest point on the old surface |
 
-**So far** (M2), a boolean or a split removes the painting of an object, and the save report says so.
-The rules for shapes that change come with painting in M3. The user can then choose for each boolean or
-split to drop the painting instead, or to give the new surfaces a filament (BO14).
+For each boolean or split, the user can also drop the painting, or give the new surfaces a filament
+(BO14). Then the save report says what an object lost.
 
-Pieces of cut triangles, and anything copied, are approximate, so the save report mentions them
-(BA7).
+When objects of different filaments are merged, the result has the filament of the first, and the
+surfaces of the others are painted with theirs. Without filaments, the triangles get colors instead.
+
+Painting for supports, seams and fuzzy skin follows the same rules, except that surfaces inside a cut
+never get any. `face_property` and other attributes that Mulciber doesn't know go when the shape
+changes. Repairing keeps painting in the same way.
 
 ### Results of slicing
 

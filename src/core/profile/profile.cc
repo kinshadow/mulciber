@@ -41,6 +41,9 @@ constexpr std::array<const char*, 4> NamesOf(ViewStyle) {
 constexpr std::array<const char*, 2> NamesOf(Projection) { return {"perspective", "orthographic"}; }
 constexpr std::array<const char*, 2> NamesOf(ViewMode) { return {"preview", "design"}; }
 constexpr std::array<const char*, 2> NamesOf(GroundOrigin) { return {"corner", "middle"}; }
+constexpr std::array<const char*, 3> NamesOf(CutSurfaces) {
+  return {"object", "cutter", "filament"};
+}
 constexpr std::array<const char*, 3> NamesOf(OrbitCenter) {
   return {"selection-then-pointer", "pointer", "view"};
 }
@@ -66,6 +69,9 @@ void ForEachSetting(const Visit& visit) {
   visit({"repair"}, "memoryLimitMiB", [](auto& s) -> auto& { return s.repair.memory_limit; });
   visit({"repair"}, "warnAboutMemory", [](auto& s) -> auto& { return s.repair.warn_about_memory; });
   visit({"repair"}, "showProgress", [](auto& s) -> auto& { return s.repair.show_progress; });
+  visit({"cutting"}, "keepPainting", [](auto& s) -> auto& { return s.cutting.keeps_painting; });
+  visit({"cutting"}, "newSurfaces", [](auto& s) -> auto& { return s.cutting.surfaces; });
+  visit({"cutting"}, "filament", [](auto& s) -> auto& { return s.cutting.filament; });
   visit({"snapping"}, "distance", [](auto& s) -> auto& { return s.snap_distance_mm; });
   visit({"snapping"}, "angle", [](auto& s) -> auto& { return s.snap_angle_degrees; });
   visit({"snapping"}, "toGrid", [](auto& s) -> auto& { return s.snaps_to_grid; });
@@ -143,6 +149,10 @@ bool Parse(std::string_view text, int& value) {
 bool Parse(std::string_view text, RepairMemory& memory) {
   return ParseWhole(text, 0, 0, memory.mib) ||
          ParseWhole(text, kMinimumRepairMemory, kMaximumRepairMemory, memory.mib);
+}
+
+bool Parse(std::string_view text, FilamentNumber& filament) {
+  return ParseWhole(text, 1, kMaximumFilament, filament.number);
 }
 
 bool ParseNumber(std::string_view text, double minimum, double maximum, double& value) {
@@ -224,6 +234,8 @@ std::string ToText(const GridStep& step) { return ToText(step.mm); }
 std::string ToText(const GroundStep& step) { return ToText(step.mm); }
 
 std::string ToText(const CustomColor& color) { return color.text; }
+
+std::string ToText(const FilamentNumber& filament) { return ToText(filament.number); }
 
 std::string ToText(const RepairMemory& memory) { return ToText(memory.mib); }
 

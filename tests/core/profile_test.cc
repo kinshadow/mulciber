@@ -122,6 +122,7 @@ Settings AllChanged() {
                  .show_side_grid = true,
                  .origin = GroundOrigin::kMiddle},
       .snaps_to_grid = true,
+      .cutting = {.keeps_painting = false, .surfaces = CutSurfaces::kFilament, .filament = {3}},
       .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
 }
 

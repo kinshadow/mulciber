@@ -75,7 +75,7 @@ class Ingredients {
         brings_own && (part.surface != nullptr || (part.file_data && part.file_data->attributes));
     const PlacedMesh placed{part.mesh, transform, is_traced};
     (is_removed ? groups_.back().removed : groups_.back().added).push_back(placed);
-    sources_.back().push_back(std::move(source));
+    sources_.back().push_back(source);
   }
 
   // `to_local` goes from the world to where the result is.

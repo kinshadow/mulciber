@@ -8,12 +8,16 @@
 #include <cmath>
 #include <utility>
 
+#include "user_settings.h"
+
 namespace mulciber {
 
 SolidTool::SolidTool(QObject* parent) : QObject(parent) {
   constexpr int kProgressIntervalMs = 200;
   progress_timer_.setInterval(kProgressIntervalMs);
   connect(&progress_timer_, &QTimer::timeout, this, &SolidTool::ShowProgress);
+  painting_ = UserSettings::Instance().settings().cutting;
+  connect(&UserSettings::Instance(), &UserSettings::changed, this, &SolidTool::UseSettings);
 }
 
 SolidTool::~SolidTool() {
@@ -219,13 +223,14 @@ void SolidTool::StartWork() {
                          .point = plane_.point,
                          .normal = plane_.Arrow(),
                          .kept = kept_side_,
-                         .new_ids = {}};
+                         .new_ids = {},
+                         .painting = painting()};
     for (std::size_t i = 0; i < objects_.size() * 2; ++i) {
       request.new_ids.push_back(document_->NewObjectId());
     }
     run([scene, work, request] { return SplitObjects(*scene, request, *work); });
   } else if (mode_ == Mode::kCutHoles) {
-    CutHolesRequest request{.objects = {}, .part = hole_};
+    CutHolesRequest request{.objects = {}, .part = hole_, .painting = painting()};
     for (const InstanceId& id : objects_) {
       request.objects.push_back(id.object);
     }
@@ -236,7 +241,8 @@ void SolidTool::StartWork() {
                                  .others = {objects_.begin() + 1, objects_.end()},
                                  .keeps_others = keeps_others_,
                                  .new_id = document_->NewObjectId(),
-                                 .makes_holes = makes_holes_};
+                                 .makes_holes = makes_holes_,
+                                 .painting = painting()};
     run([scene, work, request] { return CombineObjects(*scene, request, *work); });
   }
   emit stateChanged();
@@ -301,13 +307,107 @@ QStringList SolidTool::otherNames() const {
   return result;
 }
 
-bool SolidTool::losesPainting() const {
-  return document_ && !(mode_ == Mode::kSubtract && makes_holes_) &&
-         std::ranges::any_of(document_->scene()->objects, [this](const Object& object) {
-           return std::ranges::find(objects_, object.id, &InstanceId::object) != objects_.end() &&
-                  std::ranges::any_of(object.parts,
-                                      [](const Part& part) { return part.surface != nullptr; });
-         });
+void SolidTool::UseSettings() {
+  const CuttingSettings& now = UserSettings::Instance().settings().cutting;
+  if (now != painting_) {
+    painting_ = now;
+    RequestChanged(false);
+  }
+}
+
+void SolidTool::setKeepsPainting(bool value) {
+  CuttingSettings changed = painting_;
+  changed.keeps_painting = value;
+  UserSettings::Instance().SetCutting(changed);
+}
+
+bool SolidTool::choosesPainting() const {
+  if (!document_ || !is_active() || (mode_ == Mode::kSubtract && makes_holes_)) {
+    return false;
+  }
+  if (!surfaceChoices().isEmpty()) {
+    return true;
+  }
+  const Part* first = nullptr;
+  for (const InstanceId& id : objects_) {
+    const auto& objects = document_->scene()->objects;
+    const auto object = std::ranges::find(objects, id.object, &Object::id);
+    if (object == objects.end()) {
+      continue;
+    }
+    for (const Part& part : object->parts) {
+      if (part.surface || (part.file_data && part.file_data->attributes)) {
+        return true;
+      }
+      if (part.role != PartRole::kNormal) {
+        continue;
+      }
+      first = first != nullptr ? first : &part;
+      if (mode_ == Mode::kMerge &&
+          (part.filament != first->filament || part.color != first->color)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+QList<SurfaceChoice> SolidTool::surfaceChoices() const {
+  QList<SurfaceChoice> result;
+  if (!document_ || !is_active() || mode_ == Mode::kMerge ||
+      (mode_ == Mode::kSubtract && makes_holes_)) {
+    return result;
+  }
+  const auto add = [&](const QString& name, const QColor& color, CutSurfaces surfaces,
+                       int filament) {
+    SurfaceChoice choice;
+    choice.name = name;
+    choice.color = color;
+    choice.setting = {.keeps_painting = true, .surfaces = surfaces, .filament = {filament}};
+    result.append(choice);
+  };
+  const int remembered = painting_.filament.number;
+  add(tr("As the object"), Qt::transparent, CutSurfaces::kObject, remembered);
+  if (mode_ != Mode::kSplit) {
+    add(mode_ == Mode::kCutHoles    ? tr("As the hole")
+        : mode_ == Mode::kIntersect ? tr("As the other object")
+                                    : tr("As the cutter"),
+        Qt::transparent, CutSurfaces::kCutter, remembered);
+  }
+  int number = 0;
+  for (const Color& color : document_->scene()->filaments) {
+    ++number;
+    add(tr("Filament %1").arg(number), QColor(color.red, color.green, color.blue),
+        CutSurfaces::kFilament, number);
+  }
+  if (result.size() == 1) {
+    result.clear();
+  }
+  return result;
+}
+
+int SolidTool::surfaceChoice() const {
+  const QList<SurfaceChoice> choices = surfaceChoices();
+  for (int i = 0; i < choices.size(); ++i) {
+    const CuttingSettings& setting = choices[i].setting;
+    if (setting.surfaces == painting_.surfaces && setting.filament == painting_.filament) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+void SolidTool::setSurfaceChoice(int index) {
+  const QList<SurfaceChoice> choices = surfaceChoices();
+  if (index >= 0 && index < choices.size()) {
+    UserSettings::Instance().SetCutting(choices[index].setting);
+  }
+}
+
+PaintingChoice SolidTool::painting() const {
+  return {.is_kept = painting_.keeps_painting,
+          .new_surfaces = static_cast<PaintingChoice::NewSurfaces>(painting_.surfaces),
+          .filament = static_cast<std::size_t>(painting_.filament.number - 1)};
 }
 
 std::vector<Bounds> SolidTool::BoundsOf(const std::vector<InstanceId>& ids) const {

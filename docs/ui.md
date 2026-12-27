@@ -100,7 +100,7 @@ cutters become holes of the first object instead, which can still be moved.
   they are.
 - Of an object with several copies, only the selected copy changes.
 - An object that is not a solid is refused by name. The offer to repair it comes with repairing (BO5).
-- What is cut loses its painting, and the bar says so before (until BO6).
+- Painting stays on what is left. See below.
 
 **Holes** (PR5): with one object selected, Insert > As a Hole adds a shape that will be taken away from it.
 The hole is a part of the object, listed below it, and seen through in the color of the cutters.
@@ -126,8 +126,10 @@ From M4, it also shows where the cut will be (BO15): a line around the model whe
 drawn through the model as well, with the cut faces filled in. The side that will be removed is striped
 and faint. When both are kept, **Pull apart** moves them away from each other in the view only.
 
-**Painting** (M3, BO14): the bar of each boolean and of the split gets **Keep painting**, and a choice for
-the new surfaces: none, the color of the cutter, or a filament.
+**Painting** (BO14): the bar of each boolean and of the split has **Keep painting**, and **Inside the cut**
+for the new surfaces: as the object, as the cutter with its painting, or one of the filaments. The
+preview shows it, and both are remembered. They are only there if they make a difference. When merging,
+each surface keeps its color. Without **Keep painting**, the result has the color of the first object.
 
 **Groups:** a group is one object with several parts, which all stay where they were. It takes the
 place of the first selected object. Its parts are listed below it.
