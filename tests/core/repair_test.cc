@@ -516,6 +516,26 @@ TEST_P(OperationContractTest, GivesACompleteResultAndChangesNothingElse) {
   }
 }
 
+// A side of one was divided again and again.
+TEST(SplitSharedTest, TrianglesWithACornerTwiceAreLeftOut) {
+  const MeshOperation* const operation = FindOperation("split_shared");
+  if (operation == nullptr) {
+    GTEST_SKIP() << "split_shared isn't in this build";
+  }
+  Shape box = BoxShape({0, 0, 0}, {10, 10, 10});
+  box.triangles.insert(box.triangles.begin(), {4, 7, 4});
+  box.triangles.push_back({0, 1, 2});  // Shares its edges, so there is something to do.
+  const MeshPtr mesh = box.ToMesh();
+  const RepairScript script = {{"split_shared", {}}};
+  const RepairOutcome outcome = Repaired(mesh, script);
+  EXPECT_EQ(outcome.mesh->triangles().size(), 12U);
+  for (const TriangleSource& source : outcome.sources) {
+    EXPECT_GE(source.triangle, 1U);
+    EXPECT_LE(source.triangle, 12U);
+  }
+  EXPECT_TRUE(CheckMesh(*outcome.mesh).is_solid());
+}
+
 TEST_P(OperationContractTest, FailsCleanlyWhereverMemoryRunsOut) {
   for (const MeshPtr& mesh : Meshes()) {
     if (mesh->triangles().size() > 200) {

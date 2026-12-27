@@ -40,6 +40,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A server in a Qt test never gets a request | [Things made before the application](#things-made-before-the-application) |
 | Bambu Studio shows a hole, but prints through it | [Slicing without a window](#slicing-without-a-window) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
+| A step works in the app but not alone, and all tests pass | [Look at results before storing them as right](#look-at-results-before-storing-them-as-right) |
 
 ## Input
 
@@ -546,6 +547,17 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   in a row never finish one. Collect fixes, then push.
 - One user with a real computer finds what no build server can: trackpads, graphics cards, and other
   programs opening our files. Give them a package early, and a log that they can send.
+
+### Look at results before storing them as right
+
+- **Seen:** a table of results for later comparison had a box that went from 26 triangles to 58 when shared
+  edges were separated. Nothing else had failed.
+- **Cause:** a triangle with one corner twice seems to share a side with itself, and was divided at each
+  pass. In the app, an earlier step removes such triangles, so the tests of whole repairs never met one.
+- **Fix:** the step leaves them out. Read each stored number once and ask if it can be true: closed
+  shapes have 2 × corners − 4 triangles for each ball, and volumes can be worked out. Test each step
+  alone with input that the steps before it would have cleaned.
+- **Code:** `src/core/mesh_ops/split_shared/split_shared.cc`, `tests/core/operation_results_test.cc`
 
 ### Try the risky part first
 

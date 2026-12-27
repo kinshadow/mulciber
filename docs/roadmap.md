@@ -78,6 +78,8 @@ unknown.
 - **Done:** the framework for mesh operations with its first seven, and repairing with one click or one hole
   at a time: progress on the model, cancel, memory limit, and a report (RE3, BO5, AR2 to AR7, AR13,
   AR15 to AR19, MO1 to MO8). Filling is flat so far, and a surface that crosses itself stays.
+  Choosing the distance for stitching and the largest hole, turning selected triangles, and repairing
+  from the command line come with mesh editing and repair scripts in M5.
 - **Done:** shapes as holes that can be moved until they are cut, or left to the slicer (PR5), and
   arranging single parts of an object.
 - **Done:** plates: their size and looks, how full they are, arranging, and adding, naming, deleting
@@ -94,6 +96,8 @@ unknown.
   for plugins moved to M6, where tools need them. An engine from Khronos' glTF samples now has 29
   meshes for its 67 parts.
 - **Done:** the experiments S5 and S6, for M4 and M5.
+- **Done:** stored results for each mesh operation, which show what a change moves (MO5, MO6).
+- **Nobody has tried** a plugin that someone else made.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).
 
