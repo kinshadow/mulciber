@@ -70,6 +70,7 @@ inline constexpr std::string_view kSelect = "select.click";
 inline constexpr std::string_view kToggleSelected = "select.toggle";
 inline constexpr std::string_view kSelectBox = "select.box";
 inline constexpr std::string_view kSelectAll = "select.all";
+inline constexpr std::string_view kInvertSelection = "select.invert";
 inline constexpr std::string_view kClearSelection = "select.clear";
 
 inline constexpr std::string_view kMoveTool = "arrange.move";

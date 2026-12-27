@@ -296,7 +296,7 @@ macOS.
 | Cut, copy, paste | Ctrl+X, C, V |
 | Settings; quit | Ctrl+comma; Ctrl+Q |
 | Duplicate; delete | Ctrl+D; Delete |
-| Select all; clear the selection | Ctrl+A; Escape |
+| Select all; invert the selection; clear it | Ctrl+A; Ctrl+I; Escape |
 | Group; ungroup | Ctrl+G; Ctrl+Shift+G |
 | Move, rotate, scale | W, E, R |
 | Settle; lay face down | S; F |

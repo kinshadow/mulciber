@@ -1228,6 +1228,12 @@ void DocumentModel::ToggleSelected(const InstanceId& instance) {
 
 void DocumentModel::selectAll() { SetSelection(AllCopies(*scene())); }
 
+void DocumentModel::invertSelection() {
+  Selection selection = AllCopies(*scene());
+  std::erase_if(selection, [this](const InstanceId& id) { return selection_.contains(id); });
+  SetSelection(std::move(selection));
+}
+
 void DocumentModel::clearSelection() { SetSelection({}); }
 
 void DocumentModel::SceneChanged() {

@@ -132,6 +132,8 @@ class DocumentModel : public QObject {
   void SetSelection(Selection selection);
   void ToggleSelected(const InstanceId& instance);
   Q_INVOKABLE void selectAll();
+  // Selects what isn't selected, and nothing else.
+  Q_INVOKABLE void invertSelection();
   Q_INVOKABLE void clearSelection();
 
   // The exact bounds of the selection in the world.
