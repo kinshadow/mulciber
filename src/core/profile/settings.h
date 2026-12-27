@@ -5,6 +5,7 @@
 #include <map>
 #include <string>
 
+#include "core/document/document.h"
 #include "core/input/input_map.h"
 #include "core/input/scrolling.h"
 #include "core/view/view_style.h"
@@ -93,6 +94,76 @@ struct RepairSettings {
   friend bool operator==(const RepairSettings&, const RepairSettings&) = default;
 };
 
+// At the edge of a plate or between objects, up to kMaximumPlateDistance millimeters.
+struct PlateDistance {
+  double mm = 5;
+
+  friend bool operator==(const PlateDistance&, const PlateDistance&) = default;
+};
+inline constexpr double kMaximumPlateDistance = 100;
+
+// Between the lines of a grid, from kMinimumGridStep to kMaximumGridStep millimeters.
+struct GridStep {
+  double mm = 10;
+
+  friend bool operator==(const GridStep&, const GridStep&) = default;
+};
+inline constexpr double kMinimumGridStep = 1;
+inline constexpr double kMaximumGridStep = 1000;
+
+// Such as "#1a2b3c", or empty for the usual one.
+struct CustomColor {
+  std::string text;
+
+  friend bool operator==(const CustomColor&, const CustomColor&) = default;
+};
+
+struct PlateSettings {
+  Bed default_bed = {};                                   // Of new documents.
+  std::map<std::string, Bed, std::less<>> own_beds = {};  // By the names that the user gave them.
+  PlateDistance margin;
+  PlateDistance gap;
+  bool add_plates = true;  // When arranging, if one isn't enough.
+  // How plates look.
+  bool show_grid = true;
+  GridStep grid_step;
+  bool show_names = true;
+  bool show_size = true;
+  bool show_height = false;
+  CustomColor color;
+
+  friend bool operator==(const PlateSettings&, const PlateSettings&) = default;
+};
+
+// Two ways to look at the same document: on its plates, or on an endless ground.
+enum class ViewMode { kPreview, kDesign };
+
+// Where the numbers of design begin, on the first plate.
+enum class GroundOrigin { kCorner, kMiddle };
+
+// The step of the endless grid in millimeters. 0 means that it follows the zoom.
+struct GroundStep {
+  double mm = 0;
+
+  friend bool operator==(const GroundStep&, const GroundStep&) = default;
+};
+inline constexpr double kMinimumGroundStep = 0.01;
+inline constexpr double kMaximumGroundStep = 1000;
+
+struct GroundSettings {
+  bool show_grid = true;
+  bool show_axes = true;
+  bool show_labels = true;
+  bool show_origin = true;
+  GroundStep step;
+  // Upright grids through the origin, seen from the front and from the side.
+  bool show_front_grid = false;
+  bool show_side_grid = false;
+  GroundOrigin origin = GroundOrigin::kCorner;
+
+  friend bool operator==(const GroundSettings&, const GroundSettings&) = default;
+};
+
 // Everything that the user can configure. The defaults are those of a new user.
 struct Settings {
   Appearance appearance = Appearance::kSystem;
@@ -108,6 +179,10 @@ struct Settings {
   ControlSettings controls;
   UpdateSettings updates;
   PluginSettings plugins;
+  PlateSettings plates;
+  ViewMode view_mode = ViewMode::kPreview;
+  GroundSettings ground;
+  bool snaps_to_grid = false;  // When moving, instead of going in steps.
   // Programs to open models in, if not Bambu Studio. In UTF-8, by the name of the system:
   // "windows", "macos" or "linux".
   std::map<std::string, std::string> slicer_paths;

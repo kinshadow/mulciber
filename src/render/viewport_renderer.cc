@@ -185,25 +185,6 @@ Color ToColor(const QColor& color) {
           static_cast<std::uint8_t>(color.blue()), 255};
 }
 
-// Pairs of points: the outline, and a line every 10 mm in both directions.
-std::vector<Vec3f> MakeGrid(double width_mm, double depth_mm) {
-  constexpr double kStepMm = 10;
-  std::vector<Vec3f> points;
-  const auto add_line = [&points](const Vec3d& from, const Vec3d& to) {
-    points.push_back(ToFloat(from));
-    points.push_back(ToFloat(to));
-  };
-  for (int i = 0; i * kStepMm < width_mm; ++i) {
-    add_line({i * kStepMm, 0, 0}, {i * kStepMm, depth_mm, 0});
-  }
-  add_line({width_mm, 0, 0}, {width_mm, depth_mm, 0});
-  for (int i = 0; i * kStepMm < depth_mm; ++i) {
-    add_line({0, i * kStepMm, 0}, {width_mm, i * kStepMm, 0});
-  }
-  add_line({0, depth_mm, 0}, {width_mm, depth_mm, 0});
-  return points;
-}
-
 // What a colored surface was made from. When any of it changes, it is made again.
 struct ColoredKey {
   MeshPtr mesh;
@@ -282,6 +263,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     see_through_pipeline_.reset();
     colored_see_through_pipeline_.reset();
     overlay_pipeline_.reset();
+    ground_pipeline_.reset();
     counting_pipeline_.reset();
     cap_pipeline_.reset();
     see_through_cap_pipeline_.reset();
@@ -309,6 +291,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         CreatePipeline(QStringLiteral("colored"), colored, Depth::kTest);
     // Seen through everything.
     overlay_pipeline_ = CreatePipeline(QStringLiteral("overlay"), overlay, Depth::kIgnore);
+    ground_pipeline_ = CreatePipeline(QStringLiteral("ground"), plain, Depth::kTest);
     line_pipeline_ = CreatePipeline(QStringLiteral("line"), plain, Depth::kTestAndWrite,
                                     QRhiGraphicsPipeline::Lines);
     counting_pipeline_ = CreatePipeline(QStringLiteral("line"), plain, Depth::kIgnore,
@@ -329,8 +312,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     QRhiResourceUpdateBatch* updates = rhi_->nextResourceUpdateBatch();
     const bool ready = frame_.scene != nullptr && mesh_pipeline_ && colored_pipeline_ &&
                        see_through_pipeline_ && colored_see_through_pipeline_ &&
-                       overlay_pipeline_ && line_pipeline_ && counting_pipeline_ && cap_pipeline_ &&
-                       see_through_cap_pipeline_;
+                       overlay_pipeline_ && ground_pipeline_ && line_pipeline_ &&
+                       counting_pipeline_ && cap_pipeline_ && see_through_cap_pipeline_;
     if (ready) {
       UpdateLines(*updates);
       UpdateMeshes(*updates);
@@ -351,6 +334,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       if (!is_xray) {
         DrawCaps(*commands, *cap_pipeline_);
       }
+      UsePipeline(*commands, *ground_pipeline_);
+      DrawLines(*commands, *square_, kSquarePoints, ground_slots_);
       DrawSeeThrough(*commands);
       if (is_xray) {
         DrawCaps(*commands, *see_through_cap_pipeline_);
@@ -555,16 +540,14 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
           {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 0, 0}, {1, 1, 0}, {0, 1, 0}}};
       square_ = Upload(updates, QRhiBuffer::VertexBuffer, std::as_bytes(std::span(kSquare)));
     }
-    const double width = frame_.scene->plate_width_mm;
-    const double depth = frame_.scene->plate_depth_mm;
-    if (grid_ && grid_width_mm_ == width && grid_depth_mm_ == depth) {
+    if (grid_ && grid_bed_ == frame_.scene->bed && grid_look_ == frame_.plate_look) {
       return;
     }
-    const std::vector<Vec3f> points = MakeGrid(width, depth);
+    const std::vector<Vec3f> points = PlateLines(frame_.scene->bed, frame_.plate_look);
     grid_ = Upload(updates, QRhiBuffer::VertexBuffer, std::as_bytes(std::span(points)));
     grid_points_ = grid_ ? static_cast<quint32>(points.size()) : 0;
-    grid_width_mm_ = width;
-    grid_depth_mm_ = depth;
+    grid_bed_ = frame_.scene->bed;
+    grid_look_ = frame_.plate_look;
   }
 
   bool ShowsEdges() const {
@@ -694,6 +677,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     constexpr float kCapAlpha = 0.6F;
     const Scene& scene = *frame_.scene;
     grid_slots_.clear();
+    ground_slots_.clear();
     box_slots_.clear();
     plain_items_.clear();
     colored_items_.clear();
@@ -702,7 +686,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     edge_items_.clear();
     overlay_items_.clear();
 
-    std::size_t slots_needed = scene.plates.size() + frame_.selection.size() +
+    constexpr std::size_t kMostPatches = 6;
+    std::size_t slots_needed = kMostPatches + scene.plates.size() + frame_.selection.size() +
                                handle_overlays_.size() + outlines_.size() + frame_.boxes.size();
     for (const Object& object : scene.objects) {
       // The part, its edges, its three kinds of faults, and two for where it is cut.
@@ -711,11 +696,19 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     ReserveUniforms(static_cast<quint32>(slots_needed));
 
     Bounds visible = scene.PlateBounds();
+    if (frame_.plate_look.shows_height) {
+      visible.maximum.z = scene.bed.height_mm;
+    }
     if (const auto bounds = scene.WorldBounds()) {
       visible = visible.MergedWith(*bounds);
     }
-    const double radius =
-        Length(visible.center() - frame_.camera.target) + Length(visible.size()) / 2;
+    double radius = Length(visible.center() - frame_.camera.target) + Length(visible.size()) / 2;
+    const std::vector<GroundItem> patches = GroundItems();
+    for (const GroundItem& item : patches) {
+      const Vec3d middle = item.patch.place.TransformPoint({0.5, 0.5, 0});
+      // Its corners can't be seen.
+      radius = std::max(radius, Length(middle - frame_.camera.target) + item.patch.size_mm / 2);
+    }
     const QSizeF size = QSizeF(renderTarget()->pixelSize()) / frame_.pixels_per_point;
     const double aspect = size.width() / std::max(size.height(), 1.0);
     const QMatrix4x4 projection =
@@ -735,7 +728,10 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       return slot++;
     };
 
-    for (std::size_t i = 0; i < scene.plates.size(); ++i) {
+    for (const GroundItem& item : patches) {
+      ground_slots_.push_back(write(item.patch.place, item.color, item.numbers));
+    }
+    for (std::size_t i = 0; i < scene.plates.size() && !frame_.ground; ++i) {
       grid_slots_.push_back(write(Matrix4::Translation(scene.PlateOrigin(i)), frame_.grid_color));
     }
     for (const Object& object : scene.objects) {
@@ -891,6 +887,40 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   }
 
   // From a box with corners at 0 and 1 to one just outside `bounds`.
+  struct GroundItem {
+    GroundPatch patch;
+    QColor color;
+    std::array<float, 4> numbers;  // As ground.vert says.
+  };
+  std::vector<GroundItem> GroundItems() const {
+    std::vector<GroundItem> result;
+    if (!frame_.ground) {
+      return result;
+    }
+    const GroundFrame& ground = *frame_.ground;
+    const float least = ground.has_smaller_steps ? -3 : 0;
+    for (const auto& [axis, is_shown] :
+         {std::pair{Axis::kZ, ground.shows_grid}, std::pair{Axis::kY, ground.shows_front_grid},
+          std::pair{Axis::kX, ground.shows_side_grid}}) {
+      if (is_shown) {
+        const GroundPatch patch = PatchOfGrid(frame_.camera, ground.origin, axis, ground.step_mm);
+        result.push_back(
+            {patch,
+             frame_.grid_color,
+             {static_cast<float>(ground.step_mm), least, static_cast<float>(patch.grid_x_mm),
+              static_cast<float>(patch.grid_y_mm)}});
+      }
+    }
+    if (ground.shows_axes) {
+      for (const auto& [axis, color] :
+           {std::pair{Axis::kX, frame_.x_axis_color}, std::pair{Axis::kY, frame_.y_axis_color},
+            std::pair{Axis::kZ, frame_.z_axis_color}}) {
+        result.push_back({PatchOfAxis(frame_.camera, ground.origin, axis), color, {0, 0, 0, 0}});
+      }
+    }
+    return result;
+  }
+
   static Matrix4 BoxTransform(const Bounds& bounds) {
     const double gap = Length(bounds.size()) * 0.005;
     Matrix4 result = Matrix4::Translation(bounds.minimum - Vec3d{gap, gap, gap});
@@ -915,12 +945,14 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::vector<GpuOverlay> outlines_;  // For frame_.outlines.
   std::unique_ptr<QRhiBuffer> box_;
   std::unique_ptr<QRhiBuffer> square_;
+  std::unique_ptr<QRhiGraphicsPipeline> ground_pipeline_;
   std::unique_ptr<QRhiBuffer> grid_;
   quint32 grid_points_ = 0;
-  double grid_width_mm_ = 0;
-  double grid_depth_mm_ = 0;
+  Bed grid_bed_;  // What grid_ shows.
+  PlateLook grid_look_;
 
   std::vector<quint32> grid_slots_;
+  std::vector<quint32> ground_slots_;
   std::vector<quint32> box_slots_;
   std::vector<MeshItem> plain_items_;
   std::vector<MeshItem> colored_items_;

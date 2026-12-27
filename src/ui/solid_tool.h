@@ -142,7 +142,7 @@ class SolidTool : public QObject {
   bool makes_holes_ = false;
   KeptSide kept_side_ = KeptSide::kBoth;
   Bounds selection_bounds_;
-  Vec3d plane_corner_;  // Of the building plate, in the world.
+  Vec3d plane_corner_;  // Where its position is measured from, in the world.
   TiltedPlane plane_;
 
   std::shared_ptr<SolidProgress> running_;  // Null while nothing is being worked out.

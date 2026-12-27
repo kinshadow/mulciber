@@ -113,6 +113,22 @@ double DistanceToLine(const Point& p, const Point& a, const Point& b) {
 
 }  // namespace
 
+double SnappedToGrid(double low, double high, double movement, double origin, double step) {
+  if (!(step > 0)) {
+    return movement;
+  }
+  std::optional<double> best;
+  // The middle comes last, so that an edge wins if both are as near.
+  for (const double point : {low, high, (low + high) / 2}) {
+    const double place = point + movement - origin;
+    const double change = std::round(place / step) * step - place;
+    if (!best || std::abs(change) < std::abs(*best) - 1e-9) {
+      best = change;
+    }
+  }
+  return movement + best.value_or(0);
+}
+
 double HandleLength(const Camera& camera, const Vec3d& pivot, const ViewSize& size) {
   constexpr double kPoints = 85;
   const double depth = camera.projection == Projection::kOrthographic
@@ -256,6 +272,25 @@ std::optional<double> HandleDrag::AngleOf(const Ray& ray) const {
 }
 
 void HandleDrag::MoveTo(const Ray& ray, const Snapping& snapping) {
+  if (snapping.grid && tool_ == ArrangeTool::kMove) {
+    const Snapping::Grid grid = *snapping.grid;
+    MoveTo(ray, Snapping{});
+    const Bounds& moved = grid.moved;
+    const Vec3d& origin = grid.origin;
+    const auto snap = [&grid](double low, double high, double zero, double& movement) {
+      movement = SnappedToGrid(low, high, movement, zero, grid.step_mm);
+    };
+    if (handle_ == Handle::kX || handle_ == Handle::kPlate) {
+      snap(moved.minimum.x, moved.maximum.x, origin.x, movement_.x);
+    }
+    if (handle_ == Handle::kY || handle_ == Handle::kPlate) {
+      snap(moved.minimum.y, moved.maximum.y, origin.y, movement_.y);
+    }
+    if (handle_ == Handle::kZ) {
+      snap(moved.minimum.z, moved.maximum.z, origin.z, movement_.z);
+    }
+    return;
+  }
   if (tool_ == ArrangeTool::kRotate) {
     if (const auto angle = AngleOf(ray)) {
       angle_ = Snapped(*angle, snapping.angle_degrees);

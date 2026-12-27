@@ -5,12 +5,14 @@
 #include <QPointer>
 #include <QQuickRhiItem>
 #include <QRectF>
+#include <QStringList>
 #include <QTimer>
 #include <QtQmlIntegration>
 #include <optional>
 #include <string_view>
 #include <vector>
 
+#include "axis_label_model.h"
 #include "core/view/camera.h"
 #include "core/view/handles.h"
 #include "core/view/pick.h"
@@ -52,6 +54,13 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Where the middle of the measured line is in this item. Negative if there is none.
   Q_PROPERTY(QPointF measureSpot READ measureSpot NOTIFY measureSpotChanged)
   Q_PROPERTY(double azimuth READ azimuth WRITE setAzimuth NOTIFY azimuthChanged)
+  // What is written at each plate, and where in this item. Negative places can't be seen.
+  Q_PROPERTY(QStringList plateLabels READ plateLabels NOTIFY plateLabelsChanged)
+  Q_PROPERTY(QList<QPointF> plateSpots READ plateSpots NOTIFY plateSpotsChanged)
+  // The letters and distances on the axes in design.
+  Q_PROPERTY(mulciber::AxisLabelModel* axisLabels READ axisLabels CONSTANT)
+  // Where other items lie on this one, so that they don't hide labels.
+  Q_PROPERTY(QList<QRectF> coveredAreas MEMBER covered_areas_ NOTIFY coveredAreasChanged)
   Q_PROPERTY(QColor backgroundColor MEMBER background_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor gridColor MEMBER grid_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor objectColor MEMBER object_color_ NOTIFY colorsChanged)
@@ -95,6 +104,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   MeasureTool* measureTool() const { return measure_tool_; }
   void setMeasureTool(MeasureTool* tool);
   QPointF measureSpot() const;
+  const QStringList& plateLabels() const { return plate_labels_; }
+  QList<QPointF> plateSpots() const;
+  AxisLabelModel* axisLabels() { return &axis_labels_; }
 
   RepairTool* repairTool() const { return repair_tool_; }
   void setRepairTool(RepairTool* tool);
@@ -142,6 +154,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void measureToolChanged();
   void repairToolChanged();
   void measureSpotChanged();
+  void plateLabelsChanged();
+  void plateSpotsChanged();
+  void coveredAreasChanged();
   void azimuthChanged();
   void cameraChanged();
   void colorsChanged();
@@ -182,7 +197,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   };
 
   // The numbers are used in QML.
-  enum class Picking { kNone, kFace, kPivot };
+  enum class Picking { kNone, kFace, kPivot, kOrigin };
   void SetPicking(Picking picking);
   // Uses a click for what picking_ says. Nothing happens if there is nothing at that place.
   void PickAt(const QPointF& position);
@@ -203,6 +218,15 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsMeasuring() const { return measure_tool_ && measure_tool_->isActive(); }
   bool IsRepairing() const { return repair_tool_ && repair_tool_->is_active(); }
   void AddRepair(ViewportFrame& frame) const;
+  // Boxes around what can't be printed where it is.
+  void AddPlateFaults(ViewportFrame& frame) const;
+  void UpdatePlateLabels();
+  void UpdateAxisLabels();
+  // Between the lines of the grid that is shown, which in design may depend on the zoom.
+  double GridStepNow() const;
+  std::optional<Snapping::Grid> GridToSnapTo() const;
+  // The corner of the triangle that was hit if that is under the pointer too.
+  Vec3d PreciseSpot(const PickHit& hit) const;
   void AddMeasuring(ViewportFrame& frame) const;
   // Shows what a click at the pointer would measure.
   void HoverForMeasuring();
@@ -228,7 +252,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void Nudge(double right, double back, double up, bool is_small);
 
   double AspectRatio() const;
-  // Where something looks down at the height of the plates, or the target if it doesn't.
+  // Where something looks down at the height of the plates or the ground, or the target if it
+  // doesn't.
   Vec3d OnPlateHeight(double x, double y) const;
   // The same for the middle of the view.
   Vec3d MiddleOnPlate() const;
@@ -271,6 +296,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   std::optional<QPointF> anchor_position_;  // Nothing if anchor_ is out of date.
   QColor background_color_ = Qt::white;
   QColor grid_color_ = Qt::gray;
+  QStringList plate_labels_;
+  AxisLabelModel axis_labels_;
+  QList<QRectF> covered_areas_;
   QColor object_color_ = Qt::lightGray;
   QColor selection_color_ = Qt::blue;
   QColor cutter_color_ = Qt::darkRed;

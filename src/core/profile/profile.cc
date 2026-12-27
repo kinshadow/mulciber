@@ -13,6 +13,7 @@
 #include <iterator>
 #include <locale>
 #include <map>
+#include <optional>
 #include <pugixml.hpp>
 #include <sstream>
 #include <string_view>
@@ -38,6 +39,8 @@ constexpr std::array<const char*, 4> NamesOf(ViewStyle) {
   return {"shaded", "edges", "wireframe", "xray"};
 }
 constexpr std::array<const char*, 2> NamesOf(Projection) { return {"perspective", "orthographic"}; }
+constexpr std::array<const char*, 2> NamesOf(ViewMode) { return {"preview", "design"}; }
+constexpr std::array<const char*, 2> NamesOf(GroundOrigin) { return {"corner", "middle"}; }
 constexpr std::array<const char*, 3> NamesOf(OrbitCenter) {
   return {"selection-then-pointer", "pointer", "view"};
 }
@@ -48,7 +51,8 @@ constexpr std::array<const char*, 3> NamesOf(ScrollMeans) {
 }
 
 // Calls `visit` with the element, the attribute, and a function that finds the value in Settings,
-// for everything except the inputs, the plugins and the slicers. This is the only list of them.
+// for everything except the inputs, the plugins, the slicers and the sizes of plates. This is the
+// only list of them.
 template <typename Visit>
 void ForEachSetting(const Visit& visit) {
   visit({"general"}, "appearance", [](auto& s) -> auto& { return s.appearance; });
@@ -57,12 +61,31 @@ void ForEachSetting(const Visit& visit) {
   visit({"view"}, "showCube", [](auto& s) -> auto& { return s.show_cube; });
   visit({"view"}, "style", [](auto& s) -> auto& { return s.view_style; });
   visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
+  visit({"view"}, "mode", [](auto& s) -> auto& { return s.view_mode; });
   visit({"undo"}, "memoryMiB", [](auto& s) -> auto& { return s.undo_memory_mib; });
   visit({"repair"}, "memoryLimitMiB", [](auto& s) -> auto& { return s.repair.memory_limit; });
   visit({"repair"}, "warnAboutMemory", [](auto& s) -> auto& { return s.repair.warn_about_memory; });
   visit({"repair"}, "showProgress", [](auto& s) -> auto& { return s.repair.show_progress; });
   visit({"snapping"}, "distance", [](auto& s) -> auto& { return s.snap_distance_mm; });
   visit({"snapping"}, "angle", [](auto& s) -> auto& { return s.snap_angle_degrees; });
+  visit({"snapping"}, "toGrid", [](auto& s) -> auto& { return s.snaps_to_grid; });
+  visit({"plates"}, "margin", [](auto& s) -> auto& { return s.plates.margin; });
+  visit({"plates"}, "gap", [](auto& s) -> auto& { return s.plates.gap; });
+  visit({"plates"}, "addPlates", [](auto& s) -> auto& { return s.plates.add_plates; });
+  visit({"plates"}, "showGrid", [](auto& s) -> auto& { return s.plates.show_grid; });
+  visit({"plates"}, "gridStep", [](auto& s) -> auto& { return s.plates.grid_step; });
+  visit({"plates"}, "showNames", [](auto& s) -> auto& { return s.plates.show_names; });
+  visit({"plates"}, "showSize", [](auto& s) -> auto& { return s.plates.show_size; });
+  visit({"plates"}, "showHeight", [](auto& s) -> auto& { return s.plates.show_height; });
+  visit({"plates"}, "color", [](auto& s) -> auto& { return s.plates.color; });
+  visit({"ground"}, "showGrid", [](auto& s) -> auto& { return s.ground.show_grid; });
+  visit({"ground"}, "showAxes", [](auto& s) -> auto& { return s.ground.show_axes; });
+  visit({"ground"}, "showLabels", [](auto& s) -> auto& { return s.ground.show_labels; });
+  visit({"ground"}, "showOrigin", [](auto& s) -> auto& { return s.ground.show_origin; });
+  visit({"ground"}, "step", [](auto& s) -> auto& { return s.ground.step; });
+  visit({"ground"}, "showFrontGrid", [](auto& s) -> auto& { return s.ground.show_front_grid; });
+  visit({"ground"}, "showSideGrid", [](auto& s) -> auto& { return s.ground.show_side_grid; });
+  visit({"ground"}, "origin", [](auto& s) -> auto& { return s.ground.origin; });
   visit({"controls", "orbit"}, "center", [](auto& s) -> auto& { return s.controls.orbit_center; });
   visit({"controls", "orbit"}, "speed", [](auto& s) -> auto& { return s.controls.orbit_speed; });
   visit({"controls", "orbit"}, "reverseHorizontal",
@@ -142,6 +165,29 @@ bool Parse(std::string_view text, SnapStep& step) {
   return ParseNumber(text, 0, kMaximumSnapStep, step.value);
 }
 
+bool Parse(std::string_view text, PlateDistance& distance) {
+  return ParseNumber(text, 0, kMaximumPlateDistance, distance.mm);
+}
+
+bool Parse(std::string_view text, GridStep& step) {
+  return ParseNumber(text, kMinimumGridStep, kMaximumGridStep, step.mm);
+}
+
+bool Parse(std::string_view text, GroundStep& step) {
+  return ParseNumber(text, 0, 0, step.mm) ||
+         ParseNumber(text, kMinimumGroundStep, kMaximumGroundStep, step.mm);
+}
+
+bool Parse(std::string_view text, CustomColor& color) {
+  if (!text.empty() &&
+      (text.size() != 7 || text[0] != '#' ||
+       text.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string_view::npos)) {
+    return false;
+  }
+  color.text = text;
+  return true;
+}
+
 template <typename Enum>
 bool Parse(std::string_view text, Enum& value) {
   const auto names = NamesOf(value);
@@ -171,6 +217,14 @@ std::string ToText(double value) {
 
 std::string ToText(const SnapStep& step) { return ToText(step.value); }
 
+std::string ToText(const PlateDistance& distance) { return ToText(distance.mm); }
+
+std::string ToText(const GridStep& step) { return ToText(step.mm); }
+
+std::string ToText(const GroundStep& step) { return ToText(step.mm); }
+
+std::string ToText(const CustomColor& color) { return color.text; }
+
 std::string ToText(const RepairMemory& memory) { return ToText(memory.mib); }
 
 template <typename Enum>
@@ -199,6 +253,96 @@ void ForEachPluginMap(const Visit& visit) {
   visit("plugin", "id", "enabled", [](auto& p) -> auto& { return p.enabled; });
   visit("open", "extension", "plugin", [](auto& p) -> auto& { return p.to_open; });
   visit("export", "extension", "plugin", [](auto& p) -> auto& { return p.to_export; });
+}
+
+// The attributes of a plate with its numbers.
+constexpr std::array<std::pair<const char*, double Bed::*>, 3> kBedSizes = {
+    {{"width", &Bed::width_mm}, {"depth", &Bed::depth_mm}, {"height", &Bed::height_mm}}};
+
+// Nothing if it isn't a plate that a printer could have.
+std::optional<Bed> ReadBed(const pugi::xml_node& node) {
+  constexpr double kMost = 1e5;
+  Bed bed;
+  for (const auto& [name, member] : kBedSizes) {
+    if (!ParseNumber(node.attribute(name).value(), 0, kMost, bed.*member)) {
+      return std::nullopt;
+    }
+  }
+  if (const pugi::xml_attribute round = node.attribute("round");
+      round && !Parse(round.value(), bed.is_round)) {
+    return std::nullopt;
+  }
+  for (const pugi::xml_node area : node.children("blocked")) {
+    Vec3d corner;
+    Vec3d size;
+    if (!ParseNumber(area.attribute("left").value(), 0, kMost, corner.x) ||
+        !ParseNumber(area.attribute("front").value(), 0, kMost, corner.y) ||
+        !ParseNumber(area.attribute("width").value(), 0, kMost, size.x) ||
+        !ParseNumber(area.attribute("depth").value(), 0, kMost, size.y)) {
+      return std::nullopt;
+    }
+    bed.blocked.push_back({corner, corner + size});
+  }
+  return IsUsable(bed) ? std::optional(std::move(bed)) : std::nullopt;
+}
+
+void WriteBed(pugi::xml_node node, const Bed& bed) {
+  const auto set = [](pugi::xml_node target, const char* name, const std::string& value) {
+    const pugi::xml_attribute old = target.attribute(name);
+    pugi::xml_attribute attribute = old ? old : target.append_attribute(name);
+    attribute.set_value(value.c_str());
+  };
+  for (const auto& [name, member] : kBedSizes) {
+    set(node, name, ToText(bed.*member));
+  }
+  set(node, "round", ToText(bed.is_round));
+  while (node.remove_child("blocked")) {
+  }
+  for (const Bounds& area : bed.blocked) {
+    const pugi::xml_node child = node.append_child("blocked");
+    set(child, "left", ToText(area.minimum.x));
+    set(child, "front", ToText(area.minimum.y));
+    set(child, "width", ToText(area.size().x));
+    set(child, "depth", ToText(area.size().y));
+  }
+}
+
+// For telling the user.
+std::vector<std::string> InShort(const Bed& bed) {
+  std::vector<std::string> result = {ToText(bed.width_mm) + " × " + ToText(bed.depth_mm) + " × " +
+                                     ToText(bed.height_mm) + " mm"};
+  if (bed.is_round) {
+    result.emplace_back("round");
+  }
+  if (!bed.blocked.empty()) {
+    result.emplace_back("blocked");
+  }
+  return result;
+}
+
+// A name that the user may give to a plate.
+bool IsBedName(std::string_view text) {
+  constexpr std::size_t kMaxLength = 200;
+  return !text.empty() && text.size() <= kMaxLength;
+}
+
+void ReadBeds(const pugi::xml_node& root, Profile& result) {
+  const pugi::xml_node plates = root.child("plates");
+  if (const pugi::xml_node node = plates.child("default")) {
+    if (const auto bed = ReadBed(node)) {
+      result.settings.plates.default_bed = *bed;
+    } else {
+      result.notes.push_back({"plates/default", {}});
+    }
+  }
+  for (const pugi::xml_node node : plates.children("plate")) {
+    const std::string name = node.attribute("name").value();
+    if (const auto bed = ReadBed(node); bed && IsBedName(name)) {
+      result.settings.plates.own_beds.insert_or_assign(name, *bed);
+    } else {
+      result.notes.push_back({"plates/plate", name});
+    }
+  }
 }
 
 // What the document has, and otherwise what `defaults` has.
@@ -252,6 +396,7 @@ Profile ReadSettings(const pugi::xml_document& document, const Settings& default
           }
         }
       });
+  ReadBeds(root, result);
   for (const pugi::xml_node path : root.child("slicer").children("path")) {
     const std::string system = path.attribute("os").value();
     if (const std::string text = path.text().get(); !system.empty() && !text.empty()) {
@@ -338,6 +483,30 @@ void WriteChanges(pugi::xml_document& document, const Settings& before, const Se
           SetAttribute(node, {}, value_name, ToText(value));
         }
       });
+
+  if (before.plates.default_bed != after.plates.default_bed) {
+    WriteBed(ChildOrNew(ChildOrNew(root, "plates"), "default"), after.plates.default_bed);
+  }
+  const auto bed_node = [&root](const std::string& name) {
+    return root.child("plates").find_child_by_attribute("plate", "name", name.c_str());
+  };
+  for (const auto& [name, bed] : before.plates.own_beds) {
+    if (!after.plates.own_beds.contains(name)) {
+      root.child("plates").remove_child(bed_node(name));
+    }
+  }
+  for (const auto& [name, bed] : after.plates.own_beds) {
+    const auto old = before.plates.own_beds.find(name);
+    if (old != before.plates.own_beds.end() && old->second == bed) {
+      continue;
+    }
+    pugi::xml_node node = bed_node(name);
+    if (!node) {
+      node = ChildOrNew(root, "plates").append_child("plate");
+      node.append_attribute("name").set_value(name.c_str());
+    }
+    WriteBed(node, bed);
+  }
 
   const auto path_node = [&root](const std::string& system) {
     return root.child("slicer").find_child_by_attribute("path", "os", system.c_str());
@@ -498,6 +667,7 @@ struct SectionName {
 constexpr std::array kSections = {SectionName{ProfileSection::kGeneral, "general"},
                                   SectionName{ProfileSection::kView, "view"},
                                   SectionName{ProfileSection::kSnapping, "snapping"},
+                                  SectionName{ProfileSection::kPlates, "plates"},
                                   SectionName{ProfileSection::kMovement, "movement"},
                                   SectionName{ProfileSection::kInputs, "inputs"},
                                   SectionName{ProfileSection::kPlugins, "plugins"},
@@ -508,6 +678,9 @@ ProfileSection SectionOf(ElementPath path) {
   const std::string_view first = *path.begin();
   if (first == "view") {
     return ProfileSection::kView;
+  }
+  if (first == "plates" || first == "ground") {
+    return ProfileSection::kPlates;
   }
   if (first == "snapping") {
     return ProfileSection::kSnapping;
@@ -643,6 +816,11 @@ Settings Merge(const Settings& base, const Settings& mine, const Settings& their
                        const auto& find) {
     find(result.plugins) = MergeMaps(find(base.plugins), find(mine.plugins), find(theirs.plugins));
   });
+  if (mine.plates.default_bed != base.plates.default_bed) {
+    result.plates.default_bed = mine.plates.default_bed;
+  }
+  result.plates.own_beds =
+      MergeMaps(base.plates.own_beds, mine.plates.own_beds, theirs.plates.own_beds);
   result.slicer_paths = MergeMaps(base.slicer_paths, mine.slicer_paths, theirs.slicer_paths);
   return result;
 }
@@ -666,6 +844,10 @@ Settings WithSections(Settings base, const Settings& source, const ProfileSectio
   });
   if (sections.contains(ProfileSection::kInputs)) {
     base.controls.inputs = source.controls.inputs;
+  }
+  if (sections.contains(ProfileSection::kPlates)) {
+    base.plates.default_bed = source.plates.default_bed;
+    base.plates.own_beds = source.plates.own_beds;
   }
   if (sections.contains(ProfileSection::kPlugins)) {
     base.plugins = source.plugins;
@@ -734,6 +916,9 @@ std::variant<ImportedProfile, ProfileError> ReadProfileToImport(const fs::path& 
     });
     if (root.child("controls").child("action")) {
       result.sections.insert(ProfileSection::kInputs);
+    }
+    if (root.child("plates").first_child()) {
+      result.sections.insert(ProfileSection::kPlates);
     }
     if (root.child("plugins").first_child()) {
       result.sections.insert(ProfileSection::kPlugins);
@@ -808,6 +993,27 @@ std::vector<SettingChange> Differences(const Settings& before, const Settings& a
       }
     }
   });
+  if (before.plates.default_bed != after.plates.default_bed) {
+    result.push_back({ProfileSection::kPlates, "plate/default", InShort(before.plates.default_bed),
+                      InShort(after.plates.default_bed)});
+  }
+  std::map<std::string, Bed, std::less<>> own_beds = before.plates.own_beds;
+  own_beds.insert(after.plates.own_beds.begin(), after.plates.own_beds.end());
+  const auto bed_for = [](const Settings& settings, const std::string& name) {
+    const auto found = settings.plates.own_beds.find(name);
+    return found != settings.plates.own_beds.end() ? std::optional(found->second) : std::nullopt;
+  };
+  for (const auto& [name, unused] : own_beds) {
+    const std::optional<Bed> old_bed = bed_for(before, name);
+    const std::optional<Bed> new_bed = bed_for(after, name);
+    if (old_bed != new_bed) {
+      const auto text = [](const std::optional<Bed>& bed) {
+        return bed ? InShort(*bed) : std::vector<std::string>();
+      };
+      result.push_back(
+          {ProfileSection::kPlates, "plate/own/" + name, text(old_bed), text(new_bed)});
+    }
+  }
   const auto path_for = [](const Settings& settings, const std::string& system) {
     const auto found = settings.slicer_paths.find(system);
     return found != settings.slicer_paths.end() ? std::vector{found->second}

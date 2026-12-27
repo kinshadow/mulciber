@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -24,10 +25,12 @@
 
 #include "core/document/arrange.h"
 #include "core/document/document.h"
+#include "core/document/plates.h"
 #include "core/io/project_index.h"
 #include "core/io/project_reader.h"
 #include "core/io/project_writer.h"
 #include "mesh_checker.h"
+#include "plate_checker.h"
 #include "plugins.h"
 #include "plugins/import_file.h"
 #include "plugins/plugin_list.h"
@@ -56,6 +59,10 @@ class DocumentModel : public QObject {
   // Where to save at first. Empty if nothing fits.
   Q_PROPERTY(QUrl suggestedUrl READ suggestedUrl NOTIFY changed)
   Q_PROPERTY(int plateCount READ plateCount NOTIFY changed)
+  // How much of each is covered, from 0 to 1. Found in the background, so it can be a little late.
+  Q_PROPERTY(QList<double> plateUsage READ plateUsage NOTIFY platesChecked)
+  // False if there are as many as Bambu Studio can have.
+  Q_PROPERTY(bool canAddPlate READ canAddPlate NOTIFY changed)
   // True if another program changed the open file, until open(), keepVersion() or replaceFile().
   Q_PROPERTY(bool wasChangedOutside READ wasChangedOutside NOTIFY outsideChangeFound)
   // What the objects were imported from, if openAgain() can read it in another way. Otherwise
@@ -85,6 +92,10 @@ class DocumentModel : public QObject {
   Q_PROPERTY(QList<double> selectionSize READ selectionSize NOTIFY selectionBoundsChanged)
   // What turning and scaling goes around. A number from mulciber::Pivot.
   Q_PROPERTY(int pivot READ pivot WRITE setPivot NOTIFY arrangeOptionsChanged)
+  // True if numbers are measured from origin(), and false if from the corner of a plate.
+  Q_PROPERTY(bool measuresFromOrigin READ IsDesign NOTIFY originChanged)
+  // True if the user chose a point for it.
+  Q_PROPERTY(bool hasPlacedOrigin READ hasPlacedOrigin NOTIFY originChanged)
   // Whether objects are changed along their own axes, rather than those of the plate.
   Q_PROPERTY(
       bool usesObjectAxes READ usesObjectAxes WRITE setUsesObjectAxes NOTIFY arrangeOptionsChanged)
@@ -129,7 +140,7 @@ class DocumentModel : public QObject {
   static const PluginListPtr& shared_plugins() { return Plugins::Instance().list(); }
   int objectCount() const;
   qint64 triangleCount() const;
-  QSizeF plateSize() const { return {scene()->plate_width_mm, scene()->plate_depth_mm}; }
+  QSizeF plateSize() const { return {scene()->bed.width_mm, scene()->bed.depth_mm}; }
 
   // Copies that no longer exist, or are hidden or locked, are taken out. Not part of undo.
   const Selection& selection() const { return selection_; }
@@ -174,6 +185,15 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void scaleSelection(int axis, double factor, bool proportional);
   Q_INVOKABLE void mirrorSelection(int axis);
   Q_INVOKABLE void settleSelection();
+  // Spreads the selection, or everything if nothing is selected, over the plates. Adds plates if
+  // they are needed.
+  Q_INVOKABLE void arrangeOnPlates();
+  Q_INVOKABLE void addPlate();
+  // Counts from 0, and removes everything on the plate too. Emits arranged() with the reason if
+  // that isn't possible.
+  Q_INVOKABLE void removePlate(int plate);
+  // Plates count from 0.
+  Q_INVOKABLE void moveSelectionToPlate(int plate);
   // Turns an object so that a face lies on the plate, and selects it. See LaidOnFace().
   void LayOnFace(const InstanceId& instance, const Vec3d& normal);
   // Copies are kept until something else is copied, also when another file is opened.
@@ -264,6 +284,33 @@ class DocumentModel : public QObject {
   // The number of the plate nearest to a place in the world, counting from 1.
   Q_INVOKABLE int plateNear(const QPointF& spot) const;
   int plateCount() const { return static_cast<int>(scene()->plates.size()); }
+  bool canAddPlate() const;
+  QList<double> plateUsage() const;
+  // The copies that can't be printed where they are. As late as plateUsage().
+  const std::map<InstanceId, PlateFault>& plate_faults() const {
+    return plate_checker_.result().faults;
+  }
+
+  // One undo step. Objects stay in the middle, unless the document is a project for a printer. The
+  // settings of that are about places on its own plate, which the file keeps.
+  void SetBed(const Bed& bed);
+
+  // Whether the settings say that the document is shown on an endless ground instead of plates.
+  static bool IsDesign();
+  // In design, where the axes and all numbers begin, in the world.
+  const Vec3d& origin() const { return origin_; }
+  // Where numbers begin for something at this point of the world, or on this plate.
+  Vec3d ZeroNear(const Vec3d& point) const;
+  Vec3d ZeroOf(std::size_t plate) const;
+  bool hasPlacedOrigin() const { return placed_origin_.has_value(); }
+  // Until another document is opened. Isn't a change of the document.
+  void PlaceOrigin(const Vec3d& point);
+  // Uses the one from the settings again.
+  Q_INVOKABLE void resetOrigin();
+  // The plate of the printer that the open project is for, or nothing.
+  std::optional<Bed> PrinterBed() const;
+  void RenamePlate(std::size_t plate, const QString& name);
+  void SelectPlate(std::size_t plate);
   // Also stops add(), so that nothing is added.
   Q_INVOKABLE void cancelOpening();
   // Writes to the log how long it took until the opened file was visible. Does nothing if the user
@@ -337,6 +384,11 @@ class DocumentModel : public QObject {
   void selectedShapesChanged();
   void isolationChanged();
   void notSeparated(const QString& message);
+  void platesChecked();
+  // origin(), or whether it is used.
+  void originChanged();
+  // `notice` says what fits nowhere. Often empty.
+  void arranged(const QString& notice, bool has_new_plates);
   // reports() has more in it. Some time after changed(), since checking is done in the background.
   void meshesChecked();
   // `notice` says what the user should know about the file. Often empty.
@@ -363,6 +415,8 @@ class DocumentModel : public QObject {
   using OpenResult = std::variant<LoadedProject, ImportedFile, LoadError>;
 
   void SceneChanged();
+  void UpdateOrigin();
+  FreePlaceOptions PlaceOptions() const;
   void Select(Selection selection, std::optional<std::size_t> part);
   void UsePart(std::optional<std::size_t> part);
   // One undo step for a change to selection() in arranged_scene().
@@ -445,7 +499,11 @@ class DocumentModel : public QObject {
   ScenePtr copied_scene_;  // What copied_ is about. Null until something is copied.
   Selection copied_;
   bool is_part_copied_ = false;
+  std::optional<Vec3d> placed_origin_;
+  Vec3d origin_;
+  bool was_design_ = false;
   MeshChecker checker_;
+  PlateChecker plate_checker_;
   // The file whose unit is asked for, and where it is.
   std::optional<ImportedFile> imported_;
   std::filesystem::path imported_path_;

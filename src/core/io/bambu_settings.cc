@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <memory>
 #include <sstream>
 #include <system_error>
 
@@ -115,12 +116,12 @@ std::optional<BambuSettings> ParseModelSettings(std::string_view text) {
     }
     object.text = ToText(node);
   }
-  for (const pugi::xml_node node : config.children("plate")) {
+  for (pugi::xml_node node : config.children("plate")) {
     const std::size_t index = result.plates.size();
     if (index == kMaxPlates) {
       return std::nullopt;
     }
-    result.plates.push_back({std::string(Setting(node, "plater_name"))});
+    const std::string name(Setting(node, "plater_name"));
     result.gcode_files.push_back(FilesOf(node, index).slicing.front());
     for (const pugi::xml_node copy : node.children("model_instance")) {
       const auto object = ToNumber<std::uint32_t>(Setting(copy, "object_id"));
@@ -132,6 +133,14 @@ std::optional<BambuSettings> ParseModelSettings(std::string_view text) {
         entry.text = ToText(copy);
       }
     }
+    while (node.remove_child("model_instance")) {
+    }
+    for (const char* const key : kPlateFileKeys) {
+      node.remove_child(node.find_child_by_attribute("metadata", "key", key));
+    }
+    PlateFileData data;
+    data.settings = ToText(node);
+    result.plates.push_back({name, std::make_shared<const PlateFileData>(std::move(data))});
   }
   for (const pugi::xml_node item : config.child("assemble").children("assemble_item")) {
     const std::uint32_t object = item.attribute("object_id").as_uint();
@@ -158,6 +167,18 @@ PlateFiles FilesOf(const pugi::xml_node& plate, std::size_t index) {
            {name("thumbnail_no_light_file", "Metadata/plate_no_light_" + number + ".png"), 512}},
           {name("top_file", "Metadata/top_" + number + ".png"),
            name("pick_file", "Metadata/pick_" + number + ".png")}};
+}
+
+std::map<std::size_t, std::string> ParseCustomLayers(std::string_view text) {
+  std::map<std::size_t, std::string> result;
+  pugi::xml_document document;
+  document.load_buffer(text.data(), text.size());
+  for (const pugi::xml_node node : document.document_element().children("plate")) {
+    if (const unsigned int id = node.child("plate_info").attribute("id").as_uint(); id > 0) {
+      result.insert_or_assign(id - 1, ToText(node));
+    }
+  }
+  return result;
 }
 
 EntriesByPlace ParseLines(std::string_view text) {

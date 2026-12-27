@@ -103,7 +103,7 @@ Pane {
                 required property int depth
                 required property string detail
                 required property bool isFaulty
-                required property bool selectable
+                required property bool isPlate
                 required property bool selected
                 required property string ownName
                 required property bool isObject
@@ -120,7 +120,6 @@ Pane {
                 leftPadding: 8 + 16 * depth
                 rightPadding: 4
                 highlighted: selected
-                enabled: selectable
                 Accessible.name: state === "" ? name : qsTr("%1. %2").arg(name).arg(state)
                 Accessible.selected: selected
                 onClicked: {
@@ -209,7 +208,7 @@ Pane {
                             elide: Text.ElideRight
                             textFormat: Text.PlainText
                             color: row.textColor
-                            font.bold: !row.selectable
+                            font.bold: row.isPlate
                             text: row.name
                         }
                         Label {
@@ -224,6 +223,14 @@ Pane {
                     }
                     Mark {
                         visible: row.isFaulty
+                    }
+                    RowButton {
+                        objectName: "deletePlateButton"
+                        visible: row.isPlate && row.hovered
+                        picture: RowButton.Bin
+                        color: row.textColor
+                        ToolTip.text: qsTr("Delete the plate and everything on it")
+                        onClicked: objectModel.removePlate(row.index)
                     }
                     RowButton {
                         objectName: "lockButton"

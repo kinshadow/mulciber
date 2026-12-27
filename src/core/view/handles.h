@@ -52,7 +52,20 @@ struct Snapping {
   double distance_mm = 0;
   double angle_degrees = 0;
   double scale = 0;
+  // Moving goes to the lines of a grid instead, by the lower end, the middle or the upper end of
+  // `moved`. Only for handles along the axes of the world.
+  struct Grid {
+    Bounds moved;
+    Vec3d origin;
+    double step_mm = 0;
+  };
+  std::optional<Grid> grid = std::nullopt;
 };
+
+// Changes a movement so that the lower end, the middle or the upper end of what is moved comes to a
+// line of the grid, whichever is nearest. All are along one axis.
+[[nodiscard]] double SnappedToGrid(double low, double high, double movement, double origin,
+                                   double step);
 
 // One drag of a handle, from pressing the button to releasing it.
 class HandleDrag {

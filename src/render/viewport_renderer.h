@@ -14,7 +14,9 @@
 #include "core/document/document.h"
 #include "core/geometry/mesh_check.h"
 #include "core/view/camera.h"
+#include "core/view/ground.h"
 #include "core/view/handles.h"
+#include "core/view/plate_lines.h"
 #include "core/view/tilted_plane.h"
 #include "core/view/view_style.h"
 
@@ -36,12 +38,25 @@ struct Outline {
   std::vector<Vec3d> markers = {};  // Small diamonds.
 };
 
+// What is drawn instead of the plates.
+struct GroundFrame {
+  Vec3d origin;
+  bool shows_grid = true;
+  bool shows_front_grid = false;
+  bool shows_side_grid = false;
+  bool shows_axes = true;
+  double step_mm = 1;  // Between lines. Farther away or out, every tenth is left, and so on.
+  bool has_smaller_steps = true;  // Nearby, a tenth of it, and so on.
+};
+
 // Everything needed to draw one picture.
 struct ViewportFrame {
   ScenePtr scene;  // Never null.
   Camera camera;
   QColor background_color;
   QColor grid_color;
+  PlateLook plate_look;
+  std::optional<GroundFrame> ground;
   QColor object_color;    // For parts without a color of their own.
   QColor negative_color;  // For parts that are taken away from the others.
   QColor selection_color;

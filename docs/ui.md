@@ -150,8 +150,9 @@ place of the first selected object. Its parts are listed below it.
 
 ## Print preview and design
 
-Planned for M3 (PV1 to PV12). A switch at the top of the viewport and in the View tab chooses how the
-same document is shown.
+What the Object menu has works now: **Arrange on Plates** (A), **Add Plate**, **Move to Plate**,
+**Delete Plate** and **Plate Settings**. A switch at the top of the viewport, the View menu and the key
+G choose how the same document is shown. The work plane comes in M4.
 
 | | Print preview | Design |
 |---|---|---|
@@ -162,14 +163,41 @@ same document is shown.
 | Own tools | Arrange, add plate, move to plate | Work plane, upright grids |
 
 - **Switching** changes nothing in the document, and isn't an undo step. The mode is remembered.
-- **Plate settings:** a list of printers with their sizes, and own ones by name. Also shape, height,
-  margin, gap, and one plate or as many as needed.
-- A Bambu project brings its plate with it. Another size is then only for looking, and a notice says
-  that the project's printer stays the same.
+- **Plate Settings** has a list of printers with their sizes, and own ones by name. Also the shape,
+  the height, areas where nothing can be printed, the margin, the gap, and whether arranging may add
+  plates. Changes take effect at once, and closing the dialog keeps them.
+- The size belongs to the document, so changing it is an undo step, and objects stay in the middle.
+  **Use for New Documents** makes it the default, also for files that say nothing about plates.
+- A Bambu project brings its plate with it. Another size is then only for looking: objects keep their
+  distance to the corner, nothing is unsaved, the file keeps the plate of its printer, and the dialog
+  says so. One button shows that plate again.
+- **How plates look:** a grid with a step, names and numbers, the size, an outline of the height, and
+  the color of the lines. Each can be turned off. Labels hide when plates are small on the screen.
+- **Plates in the object list:** a click selects everything on a plate, a double click or F2 gives it
+  a name, and the bin deletes it. What is on it goes too, in one undo step. A plate with something
+  locked on it can't be deleted, and neither can the last one.
 - **Arrange** puts the selection or everything on plates. If they don't fit, it adds plates beside and
-  below the first ones, as Bambu Studio does. The status bar shows how full each plate is.
+  below the first ones, as Bambu Studio does. Locked objects stay, and a notice names what fits on no
+  plate.
+- The object list says how much of each plate is covered, seen from above. With one plate, the status
+  bar does. What lies beside a plate doesn't count.
+- An object belongs to the plate that is under its middle, also after it was dragged.
+- The object list says what is outside its plate, too high, or where the printer can't print. In the
+  view, it has a red box while faults are shown.
 - **Distances on the axes** use the chosen unit. Their steps are round numbers that follow the zoom,
-  such as 1, 5, 10 and 50 mm, or fractions and whole inches.
+  such as 1, 5, 10 and 50, or 0.1 and 0.5. In inches, too. They are left out where they would lie on each
+  other or under a bar.
+- **Below the plate:** in design, objects may also be below the ground. Print preview marks those that
+  have nothing above the plate. Of others, a slicer prints what is above it.
+- **The bar for moving** says what positions are measured from: "from the plate's corner" or "from the
+  origin". Measuring, cutting and splitting use the same.
+- **View → Ground Settings** turns the grid, the upright grids, the axes, their labels and the mark at
+  the origin on or off, and sets a fixed step. The origin is the corner or the middle of the first plate,
+  or a point that the user clicks, also with **View → Place Origin**. On an object, a corner near
+  the pointer is taken exactly. Such a point lasts until another document is opened.
+- **Settle** and **Lay Face** use the ground, which goes through the origin.
+- **Object → Snap to the Grid** makes dragging go to the lines of the grid: whichever of the two edges and
+  the middle is nearest. It works on plates too. The keys go on moving in steps.
 
 ## Section and measuring
 
@@ -320,6 +348,7 @@ macOS.
 | Front, right, top; the opposite | 1, 2, 3; Shift with the same |
 | Isometric | 4 |
 | Perspective or orthographic | 5 |
+| Print preview or design | G |
 | Isolate the selection, or show the rest again | I |
 | Hide; show everything | H; Shift+H |
 | Lock; unlock everything | L; Shift+L |

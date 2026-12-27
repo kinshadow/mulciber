@@ -174,6 +174,28 @@ So adding or removing a plate can change the number of columns, and move every o
 Positions are kept relative to the plate in the document, and turned into world positions when
 reading and writing.
 
+Bambu Studio can have 36 plates at most. In `project_settings.config`, `printable_area` has the
+corners of the plate (a round one has many), `printable_height` the height, and `bed_exclude_area`
+the corners of an area that can't be used.
+
+An added plate gets a `<plate>` with `plater_id`, `plater_name`, `locked` and `thumbnail_file`, and
+its pictures. Bambu Studio 2.5 fills in the rest, such as the place of the prime tower. Files that
+aren't Bambu projects keep plates and their size in `Metadata/mulciber.json`.
+
+When a plate is deleted, the later ones get other numbers, and what is about them follows:
+
+| Where | What changes |
+|---|---|
+| `model_settings.config` | `<plate>`: `plater_id` and the names of files in it. Everything else stays |
+| `plate_N.png` and the like | Drawn again for each plate with another number |
+| `plate_N.gcode`, `slice_info.config` | Removed for each plate with another number |
+| `custom_gcode_per_layer.xml` | `id` in `<plate_info>` |
+| `project_settings.config` | `wipe_tower_x` and `wipe_tower_y` have one value for each plate |
+| `filament_sequence.json` | Removed. Slicing makes it again |
+
+Bambu Studio 2.5 sliced a project with five plates after the first was deleted. The size of the plate in
+a Bambu project belongs to its printer, so Mulciber never changes it.
+
 ### Painting
 
 Painting is stored on each `<triangle>`, in attributes without a namespace:

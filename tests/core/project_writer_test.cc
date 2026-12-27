@@ -227,6 +227,23 @@ TEST_F(ProjectWriterTest, TellsWhatAPlainFileCannotHave) {
   EXPECT_EQ(project.scene.objects.at(0).parts.at(0).color, (Color{1, 2, 3, 255}));
 }
 
+TEST_F(ProjectWriterTest, KeepsPlatesAndTheirSize) {
+  Scene scene = BoxScene();
+  scene.bed = {.width_mm = 180, .depth_mm = 180, .height_mm = 170, .is_round = true};
+  scene.bed.blocked = {{{1, 2, 0}, {30, 40, 0}}};
+  scene.plates = {{"first"}, {}, {"数"}};
+  scene.objects.at(0).instances.at(0).plate = 2;
+  const fs::path path = folder() / "plates.3mf";
+  ASSERT_FALSE(WriteProject(scene, path, "1.0"));
+  const Scene read = MustLoad(path).scene;
+  EXPECT_EQ(read.bed, scene.bed);
+  ASSERT_EQ(read.plates.size(), 3U);
+  for (std::size_t i = 0; i < 3; ++i) {
+    EXPECT_EQ(read.plates[i].name, scene.plates[i].name);
+  }
+  EXPECT_EQ(read.objects.at(0).instances.at(0).plate, 2U);
+}
+
 TEST_F(ProjectWriterTest, KeepsHolesWhereOtherProgramsDoNotPrintThem) {
   Scene scene = BoxScene();
   Object& object = scene.objects.at(0);

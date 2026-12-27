@@ -135,8 +135,8 @@ TestCase {
         // Nothing yet.
         compare(UserSettings.appearance, 0);
         compare(changesOf(transfer, 0).changes, ["Colors: same as the system → dark"]);
-        compare(changesOf(transfer, 4).changes, ["Front: 1 → F", "Lay a face on the plate: F → nothing"]);
-        const slicer = changesOf(transfer, 6);
+        compare(changesOf(transfer, 5).changes, ["Front: 1 → F", "Lay a face on the plate: F → nothing"]);
+        const slicer = changesOf(transfer, 7);
         verify(!slicer.isChosen);
         verify(slicer.warning !== "");
         verify(slicer.changes[0].endsWith("Bambu Studio → /tmp/evil\uFFFD.exe"));
@@ -155,7 +155,7 @@ TestCase {
         // The boxes of the first import are removed now.
         waitForRendering(list);
         list.contentY = list.contentHeight - list.height;
-        const box = findChild(list, "sectionBox6");
+        const box = findChild(list, "sectionBox7");
         mouseClick(box, 10, box.height / 2);
         verify(findChild(window, "finishButton").enabled);
         dialog.accept();

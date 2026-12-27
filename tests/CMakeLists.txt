@@ -19,6 +19,7 @@ add_executable(
   core/colored_surface_test.cc
   core/combine_test.cc
   core/document_test.cc
+  core/ground_test.cc
   core/handles_test.cc
   core/input_map_test.cc
   core/libraries_test.cc
@@ -31,6 +32,7 @@ add_executable(
   core/nearest_test.cc
   core/organize_test.cc
   core/part_edit_test.cc
+  core/plates_test.cc
   core/package_test.cc
   core/picture_test.cc
   core/pieces_test.cc
@@ -38,6 +40,7 @@ add_executable(
   core/slicer_test.cc
   core/update_install_test.cc
   core/view_cube_test.cc
+  core/plate_lines_test.cc
   core/primitives_test.cc
   core/profile_test.cc
   core/project_reader_test.cc
@@ -58,7 +61,7 @@ target_link_libraries(
           meshoptimizer
           miniz
           pugixml
-          GTest::gtest_main)
+          GTest::gtest_main nlohmann_json::nlohmann_json)
 target_compile_definitions(mulciber_core_tests
                            PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 set_project_warnings(mulciber_core_tests)

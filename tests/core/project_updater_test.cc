@@ -8,6 +8,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <pugixml.hpp>
 #include <set>
@@ -20,6 +21,7 @@
 #include "core/document/combine.h"
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
+#include "core/document/plates.h"
 #include "core/geometry/primitives.h"
 #include "core/io/bambu_settings.h"
 #include "core/io/package.h"
@@ -589,6 +591,120 @@ TEST_F(ProjectUpdaterTest, NewObjectsGetSettingsAndStayPrimitives) {
   Save();
   EXPECT_FALSE(after().contains("Metadata/mulciber.json"));
   EXPECT_EQ(after().at("_rels/.rels").find("mulciber"), std::string::npos);
+}
+
+TEST_F(ProjectUpdaterTest, AddsPlatesAndTakesThemAwayAgain) {
+  Open(BambuParts());
+  const std::size_t old_count = scene().plates.size();
+  const Scene old_scene = scene();
+  while (scene().plates.size() < 5) {
+    scene() = WithPlateAdded(scene()).value_or(Scene{});
+  }
+  scene().objects[0].instances[0].plate = 4;  // At the same place on it.
+  const Vec3d corner = scene().objects[0].instances[0].transform.TransformPoint({});
+  Save();
+  ASSERT_EQ(saved().plates.size(), 5U);
+  EXPECT_EQ(saved().objects[0].instances[0].plate, 4U);
+  EXPECT_NEAR(Length(saved().objects[0].instances[0].transform.TransformPoint({}) - corner), 0,
+              1e-6);
+  EXPECT_TRUE(after().contains("Metadata/plate_5.png"));
+  EXPECT_NE(after().at("[Content_Types].xml").find("\"png\""), std::string::npos);
+  const auto once = after();
+  Save();
+  EXPECT_EQ(after(), once);
+
+  scene() = old_scene;
+  Save();
+  EXPECT_EQ(saved().plates.size(), old_count);
+  EXPECT_FALSE(after().contains("Metadata/plate_5.png"));
+}
+
+// What a file says about a plate goes with it when it gets another number.
+TEST_F(ProjectUpdaterTest, RemovingAPlateRenumbersTheOthers) {
+  Package::NewParts parts = BambuParts();
+  for (auto& [name, text] : parts) {
+    if (name == "Metadata/project_settings.config") {
+      text.insert(text.size() - 1,
+                  R"(, "wipe_tower_x": ["11", "22.5"], "wipe_tower_y" : ["33","44"])");
+    } else if (name == "Metadata/model_settings.config") {
+      const std::string second = R"(<metadata key="plater_id" value="2"/>)";
+      text.insert(text.find(second) + second.size(),
+                  R"(<metadata key="bed_type" value="Cool Plate"/>)");
+    }
+  }
+  for (auto& [name, text] : parts) {
+    if (name == "Metadata/custom_gcode_per_layer.xml") {
+      text = R"(<?xml version="1.0" encoding="utf-8"?><custom_gcodes_per_layer>
+<plate><plate_info id="1"/><layer top_z="1" type="1"/></plate>
+<plate><plate_info id="2"/><layer top_z="7" type="1"/><mode value="SingleExtruder"/></plate>
+</custom_gcodes_per_layer>)";
+    }
+  }
+  parts.emplace_back("Metadata/filament_sequence.json", "{}");
+  Open(parts);
+  const Scene old_scene = scene();
+  const auto without = WithoutPlate(scene(), 0);
+  ASSERT_TRUE(without);
+  scene() = *without;
+  scene().plates[0].name = "new & name";
+  Save();
+  ASSERT_EQ(saved().plates.size(), 1U);
+  EXPECT_EQ(saved().plates[0].name, "new & name");
+  ASSERT_EQ(saved().objects.size(), 2U);
+  EXPECT_EQ(saved().objects[0].instances.at(0).plate, 0U);
+  EXPECT_EQ(saved().objects[0].instances.at(0).transform,
+            old_scene.objects[0].instances[1].transform);
+  EXPECT_FALSE(after().contains("Metadata/plate_1.gcode"));
+  EXPECT_FALSE(after().contains("Metadata/plate_2.gcode"));
+  EXPECT_FALSE(after().contains("Metadata/filament_sequence.json"));
+  EXPECT_TRUE(after().contains("Metadata/plate_1.png"));
+  EXPECT_FALSE(after().contains("Metadata/plate_2.png"));
+  const std::string settings = after().at("Metadata/model_settings.config");
+  EXPECT_NE(settings.find(R"(key="bed_type" value="Cool Plate")"), std::string::npos);
+  EXPECT_NE(settings.find(R"(key="plater_id" value="1")"), std::string::npos);
+  EXPECT_EQ(settings.find(R"(key="plater_id" value="2")"), std::string::npos);
+  EXPECT_EQ(settings.find("plate_2"), std::string::npos);
+  const std::string layers = after().at("Metadata/custom_gcode_per_layer.xml");
+  EXPECT_NE(layers.find(R"(<plate_info id="1" />)"), std::string::npos) << layers;
+  EXPECT_NE(layers.find("top_z=\"7\""), std::string::npos);
+  EXPECT_EQ(layers.find("top_z=\"1\""), std::string::npos);
+  const auto project = nlohmann::json::parse(after().at("Metadata/project_settings.config"));
+  EXPECT_EQ(project.at("wipe_tower_x"), nlohmann::json({"22.5"}));
+  EXPECT_EQ(project.at("wipe_tower_y"), nlohmann::json({"44"}));
+  EXPECT_EQ(project.at("layer_height"), "0.2");
+  const auto once = after();
+  Save();
+  EXPECT_EQ(after(), once);
+
+  // Undone after saving.
+  scene() = old_scene;
+  Save();
+  EXPECT_EQ(saved().plates.size(), 2U);
+  EXPECT_EQ(saved().objects[0].instances.size(), 2U);
+  const std::string both = after().at("Metadata/custom_gcode_per_layer.xml");
+  EXPECT_LT(both.find("top_z=\"1\""), both.find("top_z=\"7\""));
+  EXPECT_EQ(
+      nlohmann::json::parse(after().at("Metadata/project_settings.config")).at("wipe_tower_x"),
+      nlohmann::json({"11", "22.5"}));
+}
+
+// Another plate is only for looking, since the printer stays the same.
+TEST_F(ProjectUpdaterTest, AnotherSizeOfThePlateIsNotSaved) {
+  Open(BambuParts());
+  scene() = WithBed(scene(), {300, 300, 300}, false);
+  EXPECT_TRUE(NoteKinds().empty());
+  Save();
+  EXPECT_EQ(Differences(), std::set<std::string>());
+  EXPECT_EQ(saved().bed.width_mm, 100);
+}
+
+// Its place in the world changes with the number of columns, but not that on its plate.
+TEST_F(ProjectUpdaterTest, AddingAPlateKeepsTheSlicingOfTheOthers) {
+  Open(BambuParts());
+  scene() = WithPlateAdded(scene()).value_or(Scene{});
+  EXPECT_EQ(std::ranges::count(NoteKinds(), SaveNote::Kind::kSlicing), 0);
+  Save();
+  EXPECT_TRUE(after().contains("Metadata/plate_1.gcode"));
 }
 
 // Bambu Studio cuts a hole only out of the parts before it.

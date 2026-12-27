@@ -81,6 +81,10 @@ unknown.
   AR15 to AR19, MO1 to MO8). Filling is flat so far, and a surface that crosses itself stays.
 - **Done:** shapes as holes that can be moved until they are cut, or left to the slicer (PR5), and
   arranging single parts of an object.
+- **Done:** plates: their size and looks, how full they are, arranging, and adding, naming, deleting
+  and moving to them (PV2 to PV6, BA9). Bambu Studio 2.5 sliced a project that was spread over five
+  plates, and the same after one was deleted.
+- **Done:** design mode (PV1, PV7 to PV12).
 - **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
   can be from 0.2.0 to the version after it.
 
@@ -100,7 +104,7 @@ Short experiments, before the code that depends on them:
 | S8 | M1 | Can a trackpad and a mouse wheel be told apart on all three platforms? | Rely on the "Scrolling means" setting |
 | S9 | M7 | Do real files from Cryengine Converter and a real `.p4k` match what [`game-assets.md`](game-assets.md) says? | Change the plan before building. Import only glTF |
 | S10 | M7 | How deep can painting split a triangle, and how many painted triangles stay usable in Bambu Studio? | Add triangles to the mesh instead, with a lower limit |
-| S11 | M3 | Can an endless grid with labels stay free of flicker from 1 mm to 1 km, on each graphics API? | Draw a large grid that moves with the view |
+| S11 | M3 | Can an endless grid with labels stay free of flicker from 1 mm to 1 km, on each graphics API? **Yes with OpenGL:** over 80 zoom steps, lines always cover about 3 % of the view, and never change by 1 % of it from one step to the next. The builds test it on the other systems | Draw a large grid that moves with the view |
 | S12 | M4 | How well can flat faces, round holes and cylinders be recognized in meshes, also in rough ones? DT3, DT5, DT8 and BO10 need it | Let the user mark the edge of the hole |
 | S13 | M6 | Can edges of a mesh be rounded well enough without exact surfaces? | Offer bevels only, or only on primitives and STEP models |
 | S14 | M4 | Can openings of different shapes be bridged without surfaces that cross each other? BO13 needs it | Join only those that are alike, and fill the others with the repair tools |
@@ -195,5 +199,5 @@ the test set for BA3 and BA4 must include larger, painted projects.
 | Q5 | Are the performance targets right? | M1 | Measure, then fix them |
 | Q6 | How will Windows releases be signed? It costs money or needs an application | M2 | Preview without, with a note; decide before M8 |
 | Q8 | Which other slicers matter: OrcaSlicer, PrusaSlicer? | M3 | After 1.0, except to open and not lose data |
-| Q10 | Should design mode have its own arrangement, so that a model can be put together there while its parts lie flat on the plates? | M3 | One arrangement at first, as PV1 says. Bambu Studio keeps a second one for its assembly view, which could be used for this later |
+| Q10 | Should design mode have its own arrangement, so that a model can be put together there while its parts lie flat on the plates? | M3 | One arrangement for now, as PV1 says. Bambu Studio keeps a second one for its assembly view, which could be used for this later |
 | Q9 | Do Star Citizen's terms allow reading its `.p4k` files and printing its models, and should the `p4k` plugin come with the app? | M7 | Read the terms first. Make it a separate download, so that the app itself doesn't depend on the answer |

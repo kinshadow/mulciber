@@ -216,18 +216,19 @@ std::optional<Scene> Transformed(const Scene& scene, const Selection& selection,
   return is_usable ? std::optional(std::move(result)) : std::nullopt;
 }
 
-Scene PlacedOnPlate(const Scene& scene, const Selection& selection) {
+Scene PlacedOnPlate(const Scene& scene, const Selection& selection, double ground_mm) {
   Scene result = scene;
   ForEachSelected(
-      result, selection, [&scene](const InstanceId&, const Object& object, Instance& instance) {
+      result, selection,
+      [&scene, ground_mm](const InstanceId&, const Object& object, Instance& instance) {
         const double lowest = ExactBounds(object, scene.WorldTransform(instance)).minimum.z;
-        instance.transform = Matrix4::Translation({0, 0, -lowest}) * instance.transform;
+        instance.transform = Matrix4::Translation({0, 0, ground_mm - lowest}) * instance.transform;
       });
   return result;
 }
 
-std::optional<Scene> LaidOnFace(const Scene& scene, const InstanceId& instance,
-                                const Vec3d& normal) {
+std::optional<Scene> LaidOnFace(const Scene& scene, const InstanceId& instance, const Vec3d& normal,
+                                double ground_mm) {
   const Selection selection{instance};
   const auto bounds = ExactBounds(scene, selection);
   if (!bounds || !(Length(normal) > 0)) {
@@ -237,7 +238,7 @@ std::optional<Scene> LaidOnFace(const Scene& scene, const InstanceId& instance,
   const Matrix4 turn = Matrix4::Translation(middle) * TurnBetween(Normalized(normal), {0, 0, -1}) *
                        Matrix4::Translation(middle * -1);
   const auto turned = Transformed(scene, selection, turn);
-  return turned ? std::optional(PlacedOnPlate(*turned, selection)) : std::nullopt;
+  return turned ? std::optional(PlacedOnPlate(*turned, selection, ground_mm)) : std::nullopt;
 }
 
 Scene Without(const Scene& scene, const Selection& selection) {
@@ -343,7 +344,7 @@ Added WithCopies(const Scene& target, const Scene& source, const Selection& sele
 }
 
 std::size_t NearestPlate(const Scene& scene, const Vec3d& point) {
-  const Vec3d plate_size{scene.plate_width_mm, scene.plate_depth_mm, 0};
+  const Vec3d plate_size{scene.bed.width_mm, scene.bed.depth_mm, 0};
   std::size_t plate = 0;
   const auto distance_to = [&](std::size_t index) {
     const Vec3d middle = scene.PlateOrigin(index) + plate_size * 0.5;
@@ -357,8 +358,9 @@ std::size_t NearestPlate(const Scene& scene, const Vec3d& point) {
   return plate;
 }
 
-Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target) {
-  const Vec3d plate_size{scene.plate_width_mm, scene.plate_depth_mm, 0};
+Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target,
+                   const FreePlaceOptions& options) {
+  const Vec3d plate_size{scene.bed.width_mm, scene.bed.depth_mm, 0};
   const std::size_t plate = NearestPlate(scene, target);
 
   // Everything from here on is about the middle of the new thing, from the corner of the plate.
@@ -370,14 +372,17 @@ Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target
   std::vector<Bounds> taken;
   for (const Object& object : scene.objects) {
     for (const Instance& instance : object.instances) {
-      if (instance.plate == plate) {
+      if (instance.plate == plate || !options.stays_on_plate) {
         const Bounds box = scene.WorldBounds(object, instance);
         taken.push_back({box.minimum - origin - margin, box.maximum - origin + margin});
       }
     }
   }
   // In the middle if it is larger than the plate.
-  const auto within = [](double value, double space, double length) {
+  const auto within = [&options](double value, double space, double length) {
+    if (!options.stays_on_plate) {
+      return value;
+    }
     return space >= length ? length / 2 : std::clamp(value, space / 2, length - space / 2);
   };
   const Vec3d wanted{within(target.x - origin.x, bounds.size().x, plate_size.x),
@@ -420,11 +425,12 @@ Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target
     }
   }
   const Vec3d middle = bounds.center();
-  return {plate, Matrix4::Translation(*best - Vec3d{middle.x, middle.y, bounds.minimum.z})};
+  return {plate, Matrix4::Translation(
+                     *best - Vec3d{middle.x, middle.y, bounds.minimum.z - options.ground_mm})};
 }
 
 Added WithModels(const Scene& scene, const std::vector<Model>& models,
-                 const std::function<ObjectId()>& new_id) {
+                 const std::function<ObjectId()>& new_id, const FreePlaceOptions& options) {
   constexpr double kGapMm = 5;
   Added result{scene, {}};
   for (const Model& model : models) {
@@ -453,7 +459,7 @@ Added WithModels(const Scene& scene, const std::vector<Model>& models,
       continue;
     }
     first_plate->minimum.z = whole->minimum.z;
-    const Instance place = FreePlace(result.scene, *first_plate, model.target);
+    const Instance place = FreePlace(result.scene, *first_plate, model.target, options);
     Matrix4 move = Matrix4::Translation(result.scene.PlateOrigin(place.plate)) * place.transform;
     // Something may still be in the way of the other plates.
     double farthest = -std::numeric_limits<double>::infinity();
@@ -473,7 +479,7 @@ Added WithModels(const Scene& scene, const std::vector<Model>& models,
     }
 
     const Scene& target = result.scene;
-    const Vec3d plate_size{target.plate_width_mm, target.plate_depth_mm, 0};
+    const Vec3d plate_size{target.bed.width_mm, target.bed.depth_mm, 0};
     std::vector<Object> objects;
     std::size_t box = 0;
     for (const Object& object : model.scene.objects) {

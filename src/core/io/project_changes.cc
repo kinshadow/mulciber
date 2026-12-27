@@ -117,6 +117,17 @@ struct Printed {
   friend bool operator==(const Printed&, const Printed&) = default;
 };
 
+// From the object to the corner of `plate`, which may be another than its own.
+Matrix4 OnPlate(const Scene& scene, const Instance& instance, std::size_t plate) {
+  return instance.plate == plate
+             ? instance.transform
+             : Matrix4::Translation(scene.PlateOrigin(plate) * -1) * scene.WorldTransform(instance);
+}
+
+bool IsAtSamePlace(const Instance& a, const Instance& b) {
+  return a.plate == b.plate && a.transform == b.transform;
+}
+
 std::map<std::size_t, std::vector<Printed>> ContentsOf(
     const Scene& scene, const std::vector<std::vector<std::size_t>>& plates) {
   std::map<std::size_t, std::vector<Printed>> result;
@@ -128,7 +139,7 @@ std::map<std::size_t, std::vector<Printed>> ContentsOf(
     }
     for (std::size_t j = 0; j < object.instances.size(); ++j) {
       result[plates[i][j]].push_back(
-          {parts, object.file_data.get(), scene.WorldTransform(object.instances[j])});
+          {parts, object.file_data.get(), OnPlate(scene, object.instances[j], plates[i][j])});
     }
   }
   return result;
@@ -219,7 +230,36 @@ ProjectMatches Match(const Scene& scene, const ProjectIndex& index) {
   return result;
 }
 
-std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const ProjectIndex& index) {
+std::vector<std::optional<std::size_t>> MatchPlates(const Scene& scene, const ProjectIndex& index) {
+  const std::vector<Plate>& old_plates = index.scene.plates;
+  std::vector<std::optional<std::size_t>> result(scene.plates.size());
+  for (std::size_t i = 0; i < scene.plates.size(); ++i) {
+    const PlateFileDataPtr& data = scene.plates[i].file_data;
+    if (data == nullptr) {
+      if (i < old_plates.size() && old_plates[i].file_data == nullptr) {
+        result[i] = i;
+      }
+      continue;
+    }
+    const auto found = std::ranges::find(old_plates, data, &Plate::file_data);
+    if (found != old_plates.end()) {
+      result[i] = static_cast<std::size_t>(found - old_plates.begin());
+    }
+  }
+  return result;
+}
+
+Scene WithBedOfFile(const Scene& scene, const ProjectIndex& index) {
+  Scene result = scene;
+  if (index.has_settings) {
+    result.bed = index.scene.bed;
+  }
+  return result;
+}
+
+std::vector<std::vector<std::size_t>> PlatesOf(const Scene& shown_scene,
+                                               const ProjectIndex& index) {
+  const Scene scene = WithBedOfFile(shown_scene, index);
   const ProjectMatches matches = Match(scene, index);
   std::vector<std::vector<std::size_t>> result;
   for (std::size_t i = 0; i < scene.objects.size(); ++i) {
@@ -228,8 +268,8 @@ std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const Project
     for (std::size_t j = 0; j < object.instances.size(); ++j) {
       const Instance& instance = object.instances[j];
       if (const auto& match = matches.copies[i][j];
-          match && index.scene.objects[match->object].instances[match->index].transform ==
-                       instance.transform) {
+          match &&
+          IsAtSamePlace(index.scene.objects[match->object].instances[match->index], instance)) {
         plates.push_back(index.copies[match->object][match->index].plate);
         continue;
       }
@@ -237,8 +277,8 @@ std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const Project
       std::size_t plate = instance.plate;
       for (std::size_t k = 0; k < scene.plates.size(); ++k) {
         const Vec3d corner = scene.PlateOrigin(k);
-        if (middle.x >= corner.x && middle.x <= corner.x + scene.plate_width_mm &&
-            middle.y >= corner.y && middle.y <= corner.y + scene.plate_depth_mm) {
+        if (middle.x >= corner.x && middle.x <= corner.x + scene.bed.width_mm &&
+            middle.y >= corner.y && middle.y <= corner.y + scene.bed.depth_mm) {
           plate = k;
         }
       }
@@ -260,17 +300,25 @@ Scene WithHolesAfterParts(Scene scene) {
 }
 
 std::set<std::size_t> ChangedPlates(const Scene& scene, const ProjectIndex& index) {
-  const auto now = ContentsOf(WithHolesAfterParts(scene), PlatesOf(scene, index));
+  const auto now =
+      ContentsOf(WithHolesAfterParts(WithBedOfFile(scene, index)), PlatesOf(scene, index));
   std::vector<std::vector<std::size_t>> old_plates;
   for (const std::vector<ProjectIndex::Copy>& copies : index.copies) {
     std::vector<std::size_t>& plates = old_plates.emplace_back();
     std::ranges::transform(copies, std::back_inserter(plates), &ProjectIndex::Copy::plate);
   }
   const auto before = ContentsOf(index.scene, old_plates);
+  const std::vector<std::optional<std::size_t>> matches = MatchPlates(scene, index);
   std::set<std::size_t> result;
-  for (std::size_t i = 0; i < index.scene.plates.size(); ++i) {
+  const std::size_t count = std::max(index.scene.plates.size(), scene.plates.size());
+  for (std::size_t i = 0; i < count; ++i) {
     const auto a = now.find(i);
     const auto b = before.find(i);
+    const bool has_both = i < index.scene.plates.size() && i < scene.plates.size();
+    if (has_both && matches[i] != i) {
+      result.insert(i);  // Another one has this number now.
+      continue;
+    }
     const bool is_same = a == now.end() || b == before.end()
                              ? (a == now.end()) == (b == before.end())
                              : a->second == b->second;

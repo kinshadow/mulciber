@@ -32,6 +32,15 @@
           <xs:complexType>
             <xs:attribute name="showFaults" type="YesOrNo" default="true"/>
             <xs:attribute name="showCube" type="YesOrNo" default="true"/>
+            <!-- On plates, or on an endless ground. -->
+            <xs:attribute name="mode" default="preview">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="preview"/>
+                  <xs:enumeration value="design"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
             <xs:attribute name="style" default="shaded">
               <xs:simpleType>
                 <xs:restriction base="xs:string">
@@ -91,11 +100,87 @@
             <xs:attribute name="showProgress" type="YesOrNo" default="true"/>
           </xs:complexType>
         </xs:element>
+        <!-- Lengths are in millimeters. -->
+        <xs:element name="plates" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <!-- Of new documents. -->
+              <xs:element name="default" type="Bed" minOccurs="0"/>
+              <!-- Those that the user added. -->
+              <xs:element name="plate" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:complexContent>
+                    <xs:extension base="Bed">
+                      <xs:attribute name="name" type="xs:string" use="required"/>
+                    </xs:extension>
+                  </xs:complexContent>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <!-- At the edge, and between objects. -->
+            <xs:attribute name="margin" type="PlateDistance" default="5"/>
+            <xs:attribute name="gap" type="PlateDistance" default="5"/>
+            <!-- When arranging, if one isn't enough. -->
+            <xs:attribute name="addPlates" type="YesOrNo" default="true"/>
+            <xs:attribute name="showGrid" type="YesOrNo" default="true"/>
+            <xs:attribute name="gridStep" default="10">
+              <xs:simpleType>
+                <xs:restriction base="xs:double">
+                  <xs:minInclusive value="1"/>
+                  <xs:maxInclusive value="1000"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="showNames" type="YesOrNo" default="true"/>
+            <xs:attribute name="showSize" type="YesOrNo" default="true"/>
+            <xs:attribute name="showHeight" type="YesOrNo" default="false"/>
+            <!-- Such as #1a2b3c. Empty means the usual one. -->
+            <xs:attribute name="color" default="">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:pattern value="(#[0-9a-fA-F]{6})?"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
+        <!-- In design. -->
+        <xs:element name="ground" minOccurs="0">
+          <xs:complexType>
+            <xs:attribute name="showGrid" type="YesOrNo" default="true"/>
+            <xs:attribute name="showAxes" type="YesOrNo" default="true"/>
+            <xs:attribute name="showLabels" type="YesOrNo" default="true"/>
+            <xs:attribute name="showOrigin" type="YesOrNo" default="true"/>
+            <!-- In millimeters: 0, which follows the zoom, or from 0.01. -->
+            <xs:attribute name="step" default="0">
+              <xs:simpleType>
+                <xs:restriction base="xs:double">
+                  <xs:minInclusive value="0"/>
+                  <xs:maxInclusive value="1000"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+            <!-- Upright grids through the origin. -->
+            <xs:attribute name="showFrontGrid" type="YesOrNo" default="false"/>
+            <xs:attribute name="showSideGrid" type="YesOrNo" default="false"/>
+            <!-- On the first plate. -->
+            <xs:attribute name="origin" default="corner">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="corner"/>
+                  <xs:enumeration value="middle"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
         <xs:element name="snapping" minOccurs="0">
           <xs:complexType>
             <!-- In millimeters and degrees. 0 turns it off. -->
             <xs:attribute name="distance" type="SnapStep" default="1"/>
             <xs:attribute name="angle" type="SnapStep" default="15"/>
+            <!-- Moves go to the lines of the grid instead of in steps. -->
+            <xs:attribute name="toGrid" type="YesOrNo" default="false"/>
           </xs:complexType>
         </xs:element>
         <xs:element name="controls" type="Controls" minOccurs="0"/>
@@ -250,6 +335,45 @@
     <xs:restriction base="xs:double">
       <xs:minInclusive value="0.1"/>
       <xs:maxInclusive value="10"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="Bed">
+    <xs:sequence>
+      <!-- Areas where nothing can be printed, from the front left corner. -->
+      <xs:element name="blocked" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="left" type="Length" use="required"/>
+          <xs:attribute name="front" type="Length" use="required"/>
+          <xs:attribute name="width" type="Length" use="required"/>
+          <xs:attribute name="depth" type="Length" use="required"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="width" type="BedLength" use="required"/>
+    <xs:attribute name="depth" type="BedLength" use="required"/>
+    <xs:attribute name="height" type="BedLength" use="required"/>
+    <xs:attribute name="round" type="YesOrNo" default="false"/>
+  </xs:complexType>
+
+  <xs:simpleType name="Length">
+    <xs:restriction base="xs:double">
+      <xs:minInclusive value="0"/>
+      <xs:maxInclusive value="100000"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="BedLength">
+    <xs:restriction base="xs:double">
+      <xs:minInclusive value="10"/>
+      <xs:maxInclusive value="10000"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="PlateDistance">
+    <xs:restriction base="xs:double">
+      <xs:minInclusive value="0"/>
+      <xs:maxInclusive value="100"/>
     </xs:restriction>
   </xs:simpleType>
 

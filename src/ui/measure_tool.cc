@@ -82,6 +82,7 @@ void MeasureTool::setDocument(DocumentModel* document) {
   if (document_) {
     connect(document_, &DocumentModel::changed, this, &MeasureTool::DocumentChanged);
     connect(document_, &DocumentModel::isolationChanged, this, &MeasureTool::clear);
+    connect(document_, &DocumentModel::originChanged, this, &MeasureTool::changed);
     connect(document_, &DocumentModel::selectionBoundsChanged, this, &MeasureTool::UpdateAmounts);
     connect(document_, &DocumentModel::selectionChanged, this, &MeasureTool::UpdateAmounts);
     connect(document_, &DocumentModel::meshesChecked, this, &MeasureTool::UpdateAmounts);
@@ -293,9 +294,8 @@ std::optional<NearestPoints> MeasureTool::line() const {
 }
 
 QString MeasureTool::PositionText(const Vec3d& point) const {
-  // From the corner of its plate, as elsewhere.
-  const Scene& scene = *document_->scene();
-  const Vec3d place = point - scene.PlateOrigin(NearestPlate(scene, point));
+  // From where all numbers begin.
+  const Vec3d place = point - document_->ZeroNear(point);
   const UserSettings& user = UserSettings::Instance();
   return tr("%1, %2, %3 %4")
       .arg(user.LengthNumber(place.x), user.LengthNumber(place.y), user.LengthNumber(place.z),

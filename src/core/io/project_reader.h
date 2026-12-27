@@ -23,6 +23,8 @@ struct LoadedProject {
   bool is_bambu_project = false;
   // Written by Mulciber itself, and holds nothing that WriteProject() would lose.
   bool is_own_project = false;
+  // The file says how large the plate is.
+  bool has_bed = false;
   bool is_from_newer_version = false;  // Of Bambu Studio than Mulciber was tested with.
   FileStamp stamp;
   ProjectIndexPtr index;  // Never null. For UpdateProject().

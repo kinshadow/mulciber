@@ -277,6 +277,9 @@ TestCase {
     }
 
     function cleanup() {
+        UserSettings.designMode = false;
+        UserSettings.snapsToGrid = false;
+        UserSettings.groundStep = 0;
         UserSettings.viewStyle = 0;
         UserSettings.orthographic = false;
         UserSettings.units = 0;
@@ -1243,5 +1246,88 @@ TestCase {
         view.trigger("arrange.nudge_left");
         compare(tool.mode, 3);
         compare(model.undoName, "Add Box");
+    }
+
+    // How dark the ground makes the view: 0 if there is nothing, and 1 if all is black.
+    function darknessOf(image: var, view: Viewport): real {
+        let sum = 0;
+        let count = 0;
+        for (let y = 1; y < view.height; y += 3) {
+            for (let x = 1; x < view.width; x += 3) {
+                sum += 255 - image.green(x, y);
+                ++count;
+            }
+        }
+        return sum / count / 255;
+    }
+
+    // From a view that is a millimeter high to one that is a kilometer high (roadmap, S11).
+    function test_the_ground_stays_the_same_at_every_zoom() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+
+        const model = createTemporaryObject(modelComponent, testCase);
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model,
+            gridColor: "black",
+            objectColor: "white",
+            xAxisColor: "white",
+            yAxisColor: "white",
+            zAxisColor: "white"
+        });
+        UserSettings.designMode = true;
+        verify(waitForRendering(view));
+        for (let i = 0; i < 40; ++i)
+            view.trigger("camera.zoom_in");
+        let last = -1;
+        // Of all pictures, so that both a gap and a sudden change are found.
+        for (let i = 0; i < 80; ++i) {
+            view.trigger("camera.zoom_out");
+            verify(waitForRendering(view));
+            const darkness = darknessOf(grabImage(view), view);
+            verify(darkness > 0.02 && darkness < 0.06, `step ${i}: ${darkness}`);
+            if (last >= 0)
+                verify(Math.abs(darkness - last) < 0.008, `step ${i}: from ${last} to ${darkness}`);
+            last = darkness;
+        }
+    }
+
+    function test_new_objects_go_where_the_user_looks_in_design() {
+        const model = createTemporaryObject(modelComponent, testCase);
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        UserSettings.designMode = true;
+        view.trigger("view.top");
+        for (let i = 0; i < 40; ++i)
+            view.trigger("camera.pan_left");
+        view.trigger("insert.box");
+        verify(model.selectionPosition[0] < -100, model.selectionPosition[0]);
+        compare(model.selectionPosition[2], 0);
+        // The same place on a plate isn't free to use.
+        UserSettings.designMode = false;
+        view.trigger("insert.box");
+        verify(model.selectionPosition[0] > 0);
+    }
+
+    function test_dragging_snaps_to_the_lines_of_the_grid() {
+        const model = createTemporaryObject(modelComponent, testCase);
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        UserSettings.designMode = true;
+        UserSettings.snapsToGrid = true;
+        UserSettings.groundStep = 25;
+        model.addBox();
+        model.moveSelectionTo(0, 103);
+        view.trigger("view.top");
+        const from = view.handlePosition(0);
+        mouseDrag(view, from.x, from.y, 30, 0, Qt.LeftButton, Qt.NoModifier, 50);
+        // An edge or the middle is on a line.
+        const middle = model.selectionPosition[0];
+        const half = model.selectionSize[0] / 2;
+        verify(middle > 103);
+        const away = [middle - half, middle, middle + half].map(x => Math.abs(x / 25 - Math.round(x / 25)));
+        verify(Math.min(...away) < 1e-6, middle);
     }
 }

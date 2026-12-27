@@ -14,6 +14,12 @@ TestCase {
         Main {}
     }
 
+    function cleanup() {
+        UserSettings.designMode = false;
+        UserSettings.originInMiddle = false;
+        UserSettings.groundStep = 0;
+    }
+
     function test_buttons_add_a_box_and_undo_it() {
         const window = createTemporaryObject(mainComponent, testCase);
         verify(waitForRendering(window.contentItem));
@@ -1084,7 +1090,9 @@ TestCase {
         saveAndOpen();
         const holes = () => {
             verify(waitForPolish(window));
-            return Array.from({ length: list.count }, (_, row) => row).filter(row => list.itemAtIndex(row).detail === "Hole (negative part)");
+            return Array.from({
+                length: list.count
+            }, (_, row) => row).filter(row => list.itemAtIndex(row).detail === "Hole (negative part)");
         };
         tryVerify(() => holes().length === 1);
         const rows = list.count;
@@ -1097,12 +1105,227 @@ TestCase {
         tryCompare(list, "count", rows + 1);
         compare(holes().length, 1);
         // The new object is the only one without a hole.
-        const solid = Array.from({ length: list.count }, (_, row) => row).filter(row => {
+        const solid = Array.from({
+            length: list.count
+        }, (_, row) => row).filter(row => {
             model.clearSelection();
             mouseClick(list.itemAtIndex(row));
             return model.selectedCount === 1 && !model.hasHoles;
         });
         compare(solid.length, 1);
+    }
+
+    function test_objects_are_arranged_on_plates() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const list = findChild(window, "objectList") as ListView;
+        const notice = findChild(window, "noticeBar");
+        const plateMenu = findChild(window, "plateMenu");
+        view.trigger("insert.box");
+        model.scaleSelection(0, 10, false);
+        view.trigger("edit.duplicate");
+        compare(model.plateCount, 1);
+        view.trigger("select.clear");
+        // Each is 200 mm wide, so one below the other.
+        keyClick(Qt.Key_A);
+        compare(model.plateCount, 1);
+        compare(model.undoName, "Arrange");
+        view.trigger("select.all");
+        model.scaleSelection(1, 10, false);
+        view.trigger("arrange.on_plates");
+        compare(model.plateCount, 2);
+        compare(plateMenu.count, 2);
+        const marked = () => Array.from({
+                length: list.count
+            }, (_, row) => list.itemAtIndex(row)).filter(row => row?.isFaulty).map(row => row.detail);
+        verify(waitForPolish(window));
+        compare(marked(), []);
+        compare(notice.text, "");
+
+        // Another plate than its own.
+        mouseClick(list.itemAtIndex(1));
+        compare(model.selectedCount, 1);
+        plateMenu.itemAt(1).triggered();
+        compare(model.undoName, "Move to Plate 2");
+        verify(waitForPolish(window));
+        compare(list.itemAtIndex(1).name, "Plate 2");
+        // Dragging it back over the first makes it belong to that again.
+        model.moveSelectionTo(0, model.selectionPosition[0] - 1.2 * model.plateSize.width);
+        verify(waitForPolish(window));
+        compare(list.itemAtIndex(2).name, "Plate 2");
+
+        model.scaleSelection(0, 2, false);
+        view.trigger("arrange.on_plates");
+        verify(notice.text.startsWith("There is no room on a plate for: “"), notice.text);
+        verify(waitForPolish(window));
+        compare(marked(), ["Outside the plate"]);
+        view.trigger("arrange.add_plate");
+        compare(model.plateCount, 3);
+        model.undo();
+        compare(model.plateCount, 2);
+        compare(plateMenu.count, 2);
+    }
+
+    function test_plates_are_renamed_selected_and_deleted() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        const view = findChild(window, "viewport") as Viewport;
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const model = view.document;
+        const list = findChild(window, "objectList") as ListView;
+        const notice = findChild(window, "noticeBar");
+        const deleteMenu = findChild(window, "deletePlateMenu");
+        const status = findChild(window, "statusText");
+        view.trigger("insert.box");
+        tryVerify(() => status.text.endsWith("Used: 1 %"), 5000, status.text);
+        view.trigger("arrange.add_plate");
+        view.trigger("edit.duplicate");
+        model.moveSelectionToPlate(1);
+        view.trigger("select.clear");
+        verify(waitForPolish(window));
+        compare(list.count, 4);
+        compare(list.itemAtIndex(2).name, "Plate 2");
+        tryCompare(list.itemAtIndex(2), "detail", "Used: 1 %");
+
+        // Everything on it.
+        mouseClick(list.itemAtIndex(2));
+        compare(model.selectedCount, 1);
+        verify(list.itemAtIndex(3).selected);
+        verify(!list.itemAtIndex(1).selected);
+
+        mouseDoubleClickSequence(list.itemAtIndex(2));
+        verify(waitForPolish(window));
+        keyClick(Qt.Key_B);
+        keyClick(Qt.Key_Return);
+        compare(model.undoName, "Rename Plate");
+        verify(waitForPolish(window));
+        compare(list.itemAtIndex(2).name, "Plate 2: b");
+        compare(view.plateLabels[1], "Plate 2: b");
+
+        // Not with something locked on it.
+        const lock = findChild(list.itemAtIndex(3), "lockButton");
+        lock.clicked();
+        compare(deleteMenu.count, 2);
+        deleteMenu.itemAt(1).triggered();
+        compare(model.plateCount, 2);
+        verify(notice.text.startsWith("Plate 2 wasn't deleted"), notice.text);
+        model.undo();
+
+        verify(waitForPolish(window));
+        const plate = list.itemAtIndex(0);
+        mouseMove(plate);
+        const button = findChild(plate, "deletePlateButton");
+        tryCompare(button, "visible", true);
+        mouseClick(button);
+        compare(model.undoName, "Delete Plate");
+        compare(model.plateCount, 1);
+        compare(model.objectCount, 1);
+        compare(view.plateLabels[0].split(" · ")[0], "Plate 1: b");
+        model.undo();
+        compare(model.plateCount, 2);
+        compare(model.objectCount, 2);
+    }
+
+    function test_the_size_and_looks_of_plates_can_be_changed() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        const view = findChild(window, "viewport") as Viewport;
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const model = view.document;
+        const dialog = findChild(window, "plateDialog");
+        const inDialog = name => findChild(dialog.contentItem, name);
+        const enter = (field, text) => {
+            field.forceActiveFocus();
+            field.selectAll();
+            for (const key of text)
+                keyClick(key);
+            keyClick(Qt.Key_Return);
+        };
+        window.windowActions["arrange.plate_settings"].trigger();
+        tryCompare(dialog, "opened", true);
+        compare(view.plateLabels, ["256 × 256 × 256 mm"]);
+        const box = inDialog("plateBox");
+        compare(box.currentIndex, 0);
+
+        enter(inDialog("plateWidthField"), "300");
+        compare(model.plateSize.width, 300);
+        compare(model.undoName, "Change Plate");
+        compare(box.displayText, "Own size");
+        verify(!model.hasChanges);
+        // Nothing that a printer could have, so the old size is shown again.
+        enter(inDialog("plateWidthField"), "0");
+        compare(model.plateSize.width, 300);
+        tryCompare(inDialog("plateWidthField"), "text", (300).toLocaleString(Qt.locale(), "f", 2));
+
+        inDialog("addAreaButton").clicked();
+        verify(waitForPolish(window));
+        const area = inDialog("areaRow0");
+        verify(area);
+        enter(findChild(area, "areaWidthField"), "50");
+        compare(area.place.width, 50);
+
+        inDialog("plateNameField").text = "Mine";
+        inDialog("savePlateSizeButton").clicked();
+        compare(box.displayText, "Mine");
+        inDialog("useAsDefaultButton").clicked();
+        findChild(area, "removeAreaButton").clicked();
+        compare(box.displayText, "Own size");
+
+        const looks = view.plateLabels.length;
+        inDialog("showSizeBox").click();
+        compare(view.plateLabels, [""]);
+        enter(inDialog("plateMarginField"), "2");
+        enter(inDialog("plateMarginField"), "500");
+        compare(UserSettings.unitMillimeters, 1);
+        dialog.close();
+        tryCompare(dialog, "visible", false);
+
+        // The plate that was chosen for new documents.
+        model.clear();
+        compare(model.plateSize.width, 300);
+        compare(box.displayText, "Mine");
+        inDialog("removePlateSizeButton").clicked();
+        compare(box.displayText, "Own size");
+
+        // All settings are those of the next test too.
+        inDialog("showSizeBox").click();
+        box.activated(0);
+        inDialog("useAsDefaultButton").clicked();
+        // While the dialog is closed, the keys would be shortcuts of the window.
+        dialog.open();
+        tryCompare(dialog, "opened", true);
+        enter(inDialog("plateMarginField"), "5");
+        verify(!UserSettings.orthographic);
+        compare(looks, 1);
+    }
+
+    function test_a_project_keeps_the_plate_of_its_printer() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const dialog = findChild(window, "plateDialog");
+        model.open(Qt.resolvedUrl("../data/two_plates.3mf"));
+        tryVerify(() => model.objectCount > 0);
+        const width = model.plateSize.width;
+        dialog.open();
+        tryCompare(dialog, "opened", true);
+        const box = findChild(dialog.contentItem, "plateBox");
+        const button = findChild(dialog.contentItem, "showPrinterButton");
+        verify(!button.visible);
+        const other = (box.currentIndex + 5) % box.count;
+        box.activated(other);
+        verify(model.plateSize.width !== width);
+        verify(!model.hasChanges);
+        verify(button.visible);
+        button.clicked();
+        compare(model.plateSize.width, width);
     }
 
     function test_a_hole_is_in_the_list_and_is_saved() {
@@ -1299,5 +1522,113 @@ TestCase {
         verify(measureBar.width <= view.width, `${measureBar.width} is wider than ${view.width}`);
         mouseClick(findChild(measureBar, "measureCloseButton"));
         verify(!measureBar.visible);
+    }
+
+    function test_switches_between_print_preview_and_design() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const zeroLabel = findChild(findChild(window, "transformBar"), "zeroLabel");
+        const design = findChild(window, "designButton");
+        const preview = findChild(window, "previewButton");
+        model.addBox();
+        model.moveSelectionTo(0, 60);
+        model.moveSelectionTo(1, 70);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        verify(waitForPolish(window));
+        const steps = model.undoText;
+        verify(preview.checked && !design.checked);
+        verify(findChild(view, "plateLabel0").visible);
+        compare(zeroLabel.text, "from the plate's corner");
+
+        mouseClick(design);
+        verify(UserSettings.designMode && design.checked && !preview.checked);
+        compare(view.plateLabels.length, 0);
+        verify(view.axisLabels.rowCount() > 0);
+        compare(zeroLabel.text, "from the origin");
+        compare(findChild(findChild(window, "transformBar"), "numberX").text, "60.00");
+        verify(!findChild(window, "plateMenu").enabled);
+
+        // The document is the same.
+        compare(model.undoText, steps);
+
+        // Its key, and what shows the mode follows.
+        view.forceActiveFocus();
+        keyClick("G");
+        verify(!UserSettings.designMode && preview.checked && !design.checked);
+        compare(view.axisLabels.rowCount(), 0);
+        keyClick("G");
+        verify(UserSettings.designMode && design.checked);
+        UserSettings.designMode = false;
+    }
+
+    function test_ground_settings_choose_the_origin_and_the_step() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const dialog = findChild(window, "groundDialog");
+        const inside = name => findChild(dialog.contentItem, name);
+        UserSettings.designMode = true;
+        model.addBox();
+        model.moveSelectionTo(0, 60);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        dialog.open();
+        tryVerify(() => dialog.opened);
+
+        mouseClick(inside("middleButton"));
+        verify(UserSettings.originInMiddle);
+        compare(model.selectionPosition[0], 60 - model.plateSize.width / 2);
+
+        mouseClick(inside("fixedStepBox"));
+        compare(UserSettings.groundStep, 10);
+        const field = inside("groundStepField");
+        mouseClick(field);
+        keyClick("A", Qt.ControlModifier);
+        for (const key of ["2", ".", "5"])
+            keyClick(key);
+        keyClick(Qt.Key_Return);
+        compare(UserSettings.groundStep, 2.5);
+        mouseClick(inside("fixedStepBox"));
+        compare(UserSettings.groundStep, 0);
+
+        // Above the box, the point is on the box.
+        mouseClick(inside("placeButton"));
+        tryVerify(() => !dialog.visible);
+        compare(view.picking, 3);
+        view.trigger("view.top");
+        view.trigger("view.zoom_to_selection");
+        mouseClick(view, view.width / 2, view.height / 2);
+        compare(view.picking, 0);
+        verify(model.hasPlacedOrigin);
+        fuzzyCompare(model.selectionPosition[0], 0, 0.5);
+        fuzzyCompare(model.selectionPosition[2], -model.selectionSize[2], 1e-6);
+        // Plates don't care.
+        UserSettings.designMode = false;
+        compare(model.selectionPosition[0], 60);
+        compare(model.selectionPosition[2], 0);
+        UserSettings.designMode = true;
+        dialog.open();
+        tryVerify(() => dialog.opened);
+        verify(inside("placedButton").checked);
+        mouseClick(inside("cornerButton"));
+        verify(!model.hasPlacedOrigin && inside("cornerButton").checked && !inside("middleButton").checked);
+        compare(model.selectionPosition[0], 60);
+        dialog.close();
+        UserSettings.designMode = false;
+    }
+
+    function test_the_list_says_what_is_below_the_plate_only_in_print_preview() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const list = findChild(window, "objectList");
+        model.addBox();
+        model.moveSelectionTo(2, -100);
+        tryVerify(() => list.itemAtIndex(0)?.Accessible.name.includes("Below the plate"));
+        UserSettings.designMode = true;
+        tryVerify(() => list.itemAtIndex(0) && !list.itemAtIndex(0).Accessible.name.includes("Below the plate"));
+        UserSettings.designMode = false;
     }
 }

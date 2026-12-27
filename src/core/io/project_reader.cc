@@ -53,9 +53,41 @@ std::optional<Number> ToNumber(std::string_view text) {
                                                                   : std::nullopt;
 }
 
-// Reads filament colors and the size of the plate. What is missing or odd keeps its default, since
-// the shapes can be shown without it.
-void ApplyProjectSettings(const std::string& text, Scene& scene) {
+double NumberIn(const std::string& text) {
+  const auto matrix = ParseTransform("0 0 0 0 0 0 0 0 0 " + text + " 0 0");
+  return matrix ? matrix->at(0, 3) : 0;
+}
+
+// Text such as "0x0", "256x0", "256x256" and "0x256".
+std::vector<Vec3d> ToCorners(const std::vector<std::string>& texts) {
+  std::vector<Vec3d> result;
+  for (const std::string& text : texts) {
+    if (const std::size_t separator = text.find('x'); separator != std::string::npos) {
+      result.push_back(
+          {NumberIn(text.substr(0, separator)), NumberIn(text.substr(separator + 1)), 0});
+    }
+  }
+  return result;
+}
+
+// Whether the corners are those of a round plate.
+bool IsRound(const std::vector<Vec3d>& corners, const Vec3d& middle) {
+  constexpr std::size_t kFewest = 8;
+  const double radius = std::min(middle.x, middle.y);
+  return corners.size() >= kFewest && std::ranges::all_of(corners, [&](const Vec3d& corner) {
+           return std::abs(Length(corner - middle) - radius) < radius / 50;
+         });
+}
+
+// Where the prime tower is on each plate.
+struct TowerPlaces {
+  std::vector<std::string> x;
+  std::vector<std::string> y;
+};
+
+// Reads filament colors and the plate. What is missing or odd keeps its default, since the shapes
+// can be shown without it.
+void ApplyProjectSettings(const std::string& text, Scene& scene, TowerPlaces& towers) {
   const nlohmann::json settings = nlohmann::json::parse(text, nullptr, false);
   if (!settings.is_object()) {
     return;
@@ -73,25 +105,33 @@ void ApplyProjectSettings(const std::string& text, Scene& scene) {
   for (const std::string& color : strings("filament_colour")) {
     scene.filaments.push_back(ParseColor(color).value_or(Color{128, 128, 128, 255}));
   }
-  // The corners of the plate, such as "0x0", "256x0", "256x256" and "0x256".
-  double width = 0;
-  double depth = 0;
-  for (const std::string& corner : strings("printable_area")) {
-    const std::size_t separator = corner.find('x');
-    const auto matrix = separator == std::string::npos
-                            ? std::nullopt
-                            : ParseTransform("0 0 0 0 0 0 0 0 0 " + corner.substr(0, separator) +
-                                             " " + corner.substr(separator + 1) + " 0");
-    if (matrix) {
-      width = std::max(width, matrix->at(0, 3));
-      depth = std::max(depth, matrix->at(1, 3));
+  towers = {strings("wipe_tower_x"), strings("wipe_tower_y")};
+  const std::vector<Vec3d> corners = ToCorners(strings("printable_area"));
+  Bed bed{0, 0};
+  for (const Vec3d& corner : corners) {
+    bed.width_mm = std::max(bed.width_mm, corner.x);
+    bed.depth_mm = std::max(bed.depth_mm, corner.y);
+  }
+  bed.is_round = IsRound(corners, {bed.width_mm / 2, bed.depth_mm / 2, 0});
+  if (const auto height = settings.find("printable_height");
+      height != settings.end() && height->is_string()) {
+    if (const double value = NumberIn(height->get<std::string>()); value > 0) {
+      bed.height_mm = value;
     }
   }
-  constexpr double kSmallestMm = 10;
-  constexpr double kLargestMm = 10'000;
-  if (std::min(width, depth) >= kSmallestMm && std::max(width, depth) <= kLargestMm) {
-    scene.plate_width_mm = width;
-    scene.plate_depth_mm = depth;
+  // The box around them may be larger, but is on the safe side.
+  if (const std::vector<Vec3d> blocked = ToCorners(strings("bed_exclude_area"));
+      blocked.size() >= 3) {
+    Bounds area{blocked.front(), blocked.front()};
+    for (const Vec3d& corner : blocked) {
+      area = area.MergedWith({corner, corner});
+    }
+    if (area.size().x > 0 && area.size().y > 0) {
+      bed.blocked.push_back(area);
+    }
+  }
+  if (IsUsable(bed)) {
+    scene.bed = bed;
   }
 }
 
@@ -325,7 +365,7 @@ std::size_t Loader::PlateFor(const Scene& scene, const std::vector<Shape>& shape
   }
   Vec3d middle = bounds.center();
   middle.z = 0;
-  const Vec3d plate_middle{scene.plate_width_mm / 2, scene.plate_depth_mm / 2, 0};
+  const Vec3d plate_middle{scene.bed.width_mm / 2, scene.bed.depth_mm / 2, 0};
   std::size_t nearest = 0;
   for (std::size_t i = 1; i < scene.plates.size(); ++i) {
     if (Length(scene.PlateOrigin(i) + plate_middle - middle) <
@@ -421,8 +461,24 @@ void Loader::ReadBambuSettings(LoadedProject& project, std::string_view version)
     bambu_ = *std::move(settings);
     index_->has_settings = true;
   }
+  TowerPlaces towers;
   if (const auto text = package_.Read(kProjectSettings)) {
-    ApplyProjectSettings(*text, project.scene);
+    ApplyProjectSettings(*text, project.scene, towers);
+  }
+  const auto place = [](const std::vector<std::string>& places, std::size_t plate) {
+    const bool is_number = plate < places.size() &&
+                           places[plate].find_first_not_of("0123456789.+-eE") == std::string::npos;
+    return is_number ? places[plate] : std::string();
+  };
+  const auto layers = ParseCustomLayers(package_.Read(kCustomLayers).value_or(""));
+  for (std::size_t i = 0; i < bambu_.plates.size(); ++i) {
+    PlateFileData data = *bambu_.plates[i].file_data;
+    data.tower_x = place(towers.x, i);
+    data.tower_y = place(towers.y, i);
+    if (const auto found = layers.find(i); found != layers.end()) {
+      data.custom_layers = found->second;
+    }
+    bambu_.plates[i].file_data = std::make_shared<const PlateFileData>(std::move(data));
   }
   places_ = {ParseLines(package_.Read(kLayerHeights).value_or("")),
              ParseElements(package_.Read(kLayerRanges).value_or("")),
@@ -481,7 +537,13 @@ LoadedProject Loader::Load() {
   Scene& scene = result.scene;
   if (!bambu_.plates.empty()) {
     scene.plates = bambu_.plates;
+  } else if (!index_->has_settings) {
+    scene.plates = own_.plates;
+    scene.bed = own_.bed;
   }
+  // What Mulciber leaves out is the usual one.
+  result.has_bed =
+      index_->has_settings || result.is_own_project || own_.bed != Bed{} || own_.HasPlates();
 
   // Copies of an object are items that refer to the same one.
   struct Entry {

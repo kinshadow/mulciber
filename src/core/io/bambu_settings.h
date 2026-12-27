@@ -1,6 +1,7 @@
 #ifndef MULCIBER_CORE_IO_BAMBU_SETTINGS_H_
 #define MULCIBER_CORE_IO_BAMBU_SETTINGS_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -23,6 +24,9 @@ inline constexpr std::string_view kSliceInfo = "Metadata/slice_info.config";
 // These refer to objects by their place in the list, counting from 1.
 inline constexpr std::string_view kLayerHeights = "Metadata/layer_heights_profile.txt";
 inline constexpr std::string_view kLayerRanges = "Metadata/layer_config_ranges.xml";
+inline constexpr std::string_view kCustomLayers = "Metadata/custom_gcode_per_layer.xml";
+// The order of filaments that slicing found, by plate.
+inline constexpr std::string_view kFilamentSequence = "Metadata/filament_sequence.json";
 inline constexpr std::string_view kBrimEars = "Metadata/brim_ear_points.txt";
 inline constexpr std::string_view kCutInformation = "Metadata/cut_information.xml";
 
@@ -62,7 +66,7 @@ struct BambuSettings {
   };
 
   std::map<std::uint32_t, Object> objects;
-  std::vector<Plate> plates;
+  std::vector<Plate> plates;             // With their settings as file_data.
   std::vector<std::string> gcode_files;  // Of each plate. They may not exist.
   std::map<std::pair<std::uint32_t, std::size_t>, Copy> copies;  // By object and number.
 
@@ -80,8 +84,15 @@ struct PlateFiles {
   std::vector<std::pair<std::string, int>> pictures;
   std::vector<std::string> maps;  // Pictures that tell the printer where each object is.
 };
+// The settings that name such files.
+inline constexpr std::array kPlateFileKeys = {"gcode_file",     "pattern_bbox_file",
+                                              "top_file",       "pick_file",
+                                              "thumbnail_file", "thumbnail_no_light_file"};
 // `plate` is its element in kModelSettings, and `index` counts from 0.
 PlateFiles FilesOf(const pugi::xml_node& plate, std::size_t index);
+
+// The element of each plate in kCustomLayers, counting from 0.
+std::map<std::size_t, std::string> ParseCustomLayers(std::string_view text);
 
 // The entry of each object in one of the parts that go by place.
 using EntriesByPlace = std::map<std::size_t, std::string>;

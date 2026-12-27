@@ -72,35 +72,57 @@ class ProfileTest : public testing::Test {
 
 // Nothing has its default.
 Settings AllChanged() {
-  return {.appearance = Appearance::kDark,
-          .units = LengthUnit::kInches,
-          .show_faults = false,
-          .show_cube = false,
-          .view_style = ViewStyle::kWireframe,
-          .projection = Projection::kOrthographic,
-          .undo_memory_mib = 256,
-          .repair = {.memory_limit = {4096}, .warn_about_memory = false, .show_progress = false},
-          .snap_distance_mm = {0.5},
-          .snap_angle_degrees = {0},
-          .controls = {.orbit_center = OrbitCenter::kPointer,
-                       .orbit_speed = 1.25,
-                       .pan_speed = 0.5,
-                       .zoom_speed = 2,
-                       .reverse_orbit_horizontal = true,
-                       .reverse_orbit_vertical = true,
-                       .reverse_pan = true,
-                       .reverse_zoom = true,
-                       .scroll_means = ScrollMeans::kTrackpad,
-                       .inputs = {{"camera.pan", {"Alt+Left+Drag", "Middle+Drag"}},
-                                  {"view.isometric", {}}}},
-          .updates = {.check = CheckForUpdates::kNo,
-                      .channel = UpdateChannel::kStable,
-                      .download = true,
-                      .skipped_version = "0.2.0"},
-          .plugins = {.enabled = {{"io.github.example.foo", false}},
-                      .to_open = {{"ply", "io.github.example.bar"}},
-                      .to_export = {{"stl", "io.github.example.bar"}}},
-          .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
+  return {
+      .appearance = Appearance::kDark,
+      .units = LengthUnit::kInches,
+      .show_faults = false,
+      .show_cube = false,
+      .view_style = ViewStyle::kWireframe,
+      .projection = Projection::kOrthographic,
+      .undo_memory_mib = 256,
+      .repair = {.memory_limit = {4096}, .warn_about_memory = false, .show_progress = false},
+      .snap_distance_mm = {0.5},
+      .snap_angle_degrees = {0},
+      .controls = {.orbit_center = OrbitCenter::kPointer,
+                   .orbit_speed = 1.25,
+                   .pan_speed = 0.5,
+                   .zoom_speed = 2,
+                   .reverse_orbit_horizontal = true,
+                   .reverse_orbit_vertical = true,
+                   .reverse_pan = true,
+                   .reverse_zoom = true,
+                   .scroll_means = ScrollMeans::kTrackpad,
+                   .inputs = {{"camera.pan", {"Alt+Left+Drag", "Middle+Drag"}},
+                              {"view.isometric", {}}}},
+      .updates = {.check = CheckForUpdates::kNo,
+                  .channel = UpdateChannel::kStable,
+                  .download = true,
+                  .skipped_version = "0.2.0"},
+      .plugins = {.enabled = {{"io.github.example.foo", false}},
+                  .to_open = {{"ply", "io.github.example.bar"}},
+                  .to_export = {{"stl", "io.github.example.bar"}}},
+      .plates = {.default_bed = {180, 170.5, 160, true, {}},
+                 .own_beds = {{"Größe \"1\"", {300, 200, 100, false, {{{1, 2, 0}, {31, 42, 0}}}}}},
+                 .margin = {2.5},
+                 .gap = {0},
+                 .add_plates = false,
+                 .show_grid = false,
+                 .grid_step = {25},
+                 .show_names = false,
+                 .show_size = false,
+                 .show_height = true,
+                 .color = {"#1a2b3c"}},
+      .view_mode = ViewMode::kDesign,
+      .ground = {.show_grid = false,
+                 .show_axes = false,
+                 .show_labels = false,
+                 .show_origin = false,
+                 .step = {2.5},
+                 .show_front_grid = true,
+                 .show_side_grid = true,
+                 .origin = GroundOrigin::kMiddle},
+      .snaps_to_grid = true,
+      .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
 }
 
 TEST_F(ProfileTest, ANewProfileHasTheDefaults) {
@@ -139,6 +161,24 @@ TEST_F(ProfileTest, KeepsWhatItDoesNotKnow) {
         "<input>Ctrl+K</input>", "appearance=\"light\"", "showFaults=\"false\""}) {
     EXPECT_NE(text.find(kept), std::string::npos) << kept;
   }
+}
+
+TEST_F(ProfileTest, WrongPlatesAreLeftOutWithANote) {
+  WriteProfile(R"(<plates margin="-1" gridStep="0" color="red">
+<default width="5" depth="200" height="200"/>
+<plate name="good" width="200" depth="200" height="200"/>
+<plate name="odd" width="200" depth="200" height="200" round="maybe"/>
+<plate width="200" depth="200" height="200"/></plates>)");
+  const Profile profile = MustOpen();
+  Settings expected;
+  expected.plates.own_beds = {{"good", {200, 200, 200}}};
+  EXPECT_EQ(profile.settings, expected);
+  EXPECT_EQ(profile.notes, (std::vector<ProfileNote>{{"plates margin", "-1"},
+                                                     {"plates gridStep", "0"},
+                                                     {"plates color", "red"},
+                                                     {"plates/default", ""},
+                                                     {"plates/plate", "odd"},
+                                                     {"plates/plate", ""}}));
 }
 
 TEST_F(ProfileTest, WrongValuesBecomeDefaultsWithANoteAndStayInTheFile) {
@@ -340,6 +380,7 @@ TEST_F(ProfileTest, ExportsAndImportsOnlySomeSections) {
   expected.controls.inputs = AllChanged().controls.inputs;
   expected.snap_distance_mm = AllChanged().snap_distance_mm;
   expected.snap_angle_degrees = AllChanged().snap_angle_degrees;
+  expected.snaps_to_grid = AllChanged().snaps_to_grid;
   EXPECT_EQ(ImportInto({}, *imported, true), expected);
 }
 

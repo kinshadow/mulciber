@@ -57,13 +57,15 @@ using Frames = std::map<InstanceId, Matrix4>;
 [[nodiscard]] std::optional<Scene> Transformed(const Scene& scene, const Selection& selection,
                                                const Matrix4& change);
 
-// Moves each selected copy up or down until it stands on the plate.
-[[nodiscard]] Scene PlacedOnPlate(const Scene& scene, const Selection& selection);
+// Moves each selected copy up or down until it stands on the plate, or on a ground at another
+// height.
+[[nodiscard]] Scene PlacedOnPlate(const Scene& scene, const Selection& selection,
+                                  double ground_mm = 0);
 
 // Turns one copy so that a face of it lies on the plate. `normal` points out of the face, in the
 // world. Nothing if there is no such copy.
 [[nodiscard]] std::optional<Scene> LaidOnFace(const Scene& scene, const InstanceId& instance,
-                                              const Vec3d& normal);
+                                              const Vec3d& normal, double ground_mm = 0);
 
 // Without the selected copies. An object goes when its last copy does.
 [[nodiscard]] Scene Without(const Scene& scene, const Selection& selection);
@@ -84,7 +86,15 @@ struct Added {
 // Where to put something new with these bounds: standing on the plate that is nearest to `target`,
 // and as near to that point of the world as possible without touching anything there. If the plate
 // is full, to the right of everything on it.
-[[nodiscard]] Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target);
+//
+// Without plates, it stands on `ground_mm`, and may be anywhere. It still belongs to the nearest
+// plate.
+struct FreePlaceOptions {
+  bool stays_on_plate = true;
+  double ground_mm = 0;
+};
+[[nodiscard]] Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target,
+                                 const FreePlaceOptions& options = {});
 
 // What another file has.
 struct Model {
@@ -95,7 +105,8 @@ struct Model {
 // are on several plates. Each model goes to the free place that is nearest to its target, or to the
 // right of everything if there is none. Filaments go by their number, as in WithCopies().
 [[nodiscard]] Added WithModels(const Scene& scene, const std::vector<Model>& models,
-                               const std::function<ObjectId()>& new_id);
+                               const std::function<ObjectId()>& new_id,
+                               const FreePlaceOptions& options = {});
 
 }  // namespace mulciber
 

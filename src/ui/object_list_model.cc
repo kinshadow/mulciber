@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "core/document/plates.h"
 #include "core/geometry/mesh_check.h"
 #include "core/input/input_map.h"
 
@@ -80,7 +81,13 @@ void ObjectListModel::setDocument(DocumentModel* document) {
   if (document_) {
     connect(document_, &DocumentModel::changed, this, &ObjectListModel::Rebuild);
     connect(document_, &DocumentModel::meshesChecked, this, &ObjectListModel::Rebuild);
+    connect(document_, &DocumentModel::platesChecked, this, [this] {
+      if (!rows_.empty()) {
+        emit dataChanged(index(0), index(count() - 1), {kDetail});
+      }
+    });
     connect(document_, &DocumentModel::isolationChanged, this, &ObjectListModel::Rebuild);
+    connect(document_, &DocumentModel::originChanged, this, &ObjectListModel::Rebuild);
     connect(document_, &DocumentModel::selectionChanged, this, [this] {
       if (!rows_.empty()) {
         emit dataChanged(index(0), index(count() - 1), {kSelected});
@@ -107,11 +114,17 @@ QVariant ObjectListModel::data(const QModelIndex& index, int role) const {
     case kDepth:
       return row.depth;
     case kDetail:
+      if (row.plate) {
+        const QList<double> usage = document_ ? document_->plateUsage() : QList<double>();
+        return std::cmp_less(*row.plate, usage.size())
+                   ? tr("Used: %1 %").arg(std::lround(usage[static_cast<int>(*row.plate)] * 100))
+                   : QString();
+      }
       return row.detail;
     case kIsFaulty:
       return row.is_faulty;
-    case kSelectable:
-      return row.instance.has_value();
+    case kIsPlate:
+      return row.plate.has_value();
     case kSelected:
       return IsSelected(row);
     case kOwnName:
@@ -144,6 +157,15 @@ void ObjectListModel::rename(int row, const QString& name) {
   if (found != nullptr && found->instance && document_) {
     const InstanceId id = *found->instance;
     document_->Rename(id.object, found->part, name);
+  } else if (found != nullptr && found->plate && document_) {
+    document_->RenamePlate(*found->plate, name);
+  }
+}
+
+void ObjectListModel::removePlate(int row) {
+  const Row* const found = RowAt(row);
+  if (found != nullptr && found->plate && document_) {
+    document_->removePlate(static_cast<int>(*found->plate));
   }
 }
 
@@ -179,9 +201,9 @@ int ObjectListModel::firstSelected() const {
 }
 
 QHash<int, QByteArray> ObjectListModel::roleNames() const {
-  return {{kName, "name"},         {kDepth, "depth"},           {kDetail, "detail"},
-          {kIsFaulty, "isFaulty"}, {kSelectable, "selectable"}, {kSelected, "selected"},
-          {kOwnName, "ownName"},   {kIsObject, "isObject"},     {kIsShown, "isShown"},
+  return {{kName, "name"},         {kDepth, "depth"},       {kDetail, "detail"},
+          {kIsFaulty, "isFaulty"}, {kIsPlate, "isPlate"},   {kSelected, "selected"},
+          {kOwnName, "ownName"},   {kIsObject, "isObject"}, {kIsShown, "isShown"},
           {kIsLocked, "isLocked"}};
 }
 
@@ -192,7 +214,10 @@ void ObjectListModel::activate(int row, const QString& action) {
   const std::optional<InstanceId> instance = rows_[static_cast<std::size_t>(row)].instance;
   const std::optional<std::size_t> part = rows_[static_cast<std::size_t>(row)].part;
   const std::string id = action.toStdString();
-  if (instance && id == action::kToggleSelected) {
+  const std::optional<std::size_t> plate = rows_[static_cast<std::size_t>(row)].plate;
+  if (plate && id == action::kSelect) {
+    document_->SelectPlate(*plate);
+  } else if (instance && id == action::kToggleSelected) {
     document_->ToggleSelected(*instance);
   } else if (instance && id == action::kSelect) {
     if (part) {
@@ -214,6 +239,8 @@ void ObjectListModel::Rebuild() {
         const QString name = QString::fromStdString(scene.plates[plate].name);
         Row row;
         row.name = name.isEmpty() ? number : tr("%1: %2").arg(number, name);
+        row.own_name = name;
+        row.plate = plate;
         rows_.push_back(std::move(row));
       }
       for (const Object& object : scene.objects) {
@@ -288,8 +315,24 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
                      .is_locked = row.is_locked});
   }
   QStringList words = all.Words();
-  if (document_->scene()->IsOutsidePlate(object, object.instances[index])) {
-    words.append(tr("Outside the plate"));
+  // Design has no plates.
+  switch (DocumentModel::IsDesign()
+              ? PlateFault::kNone
+              : FaultOf(*document_->scene(), object, object.instances[index])) {
+    case PlateFault::kNone:
+      break;
+    case PlateFault::kOutside:
+      words.append(tr("Outside the plate"));
+      break;
+    case PlateFault::kBlockedArea:
+      words.append(tr("Where the printer can't print"));
+      break;
+    case PlateFault::kBelow:
+      words.append(tr("Below the plate"));
+      break;
+    case PlateFault::kTooHigh:
+      words.append(tr("Too high for the printer"));
+      break;
   }
   row.detail = words.join(QStringLiteral(" · "));
   row.is_faulty = !words.isEmpty();

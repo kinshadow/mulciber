@@ -9,6 +9,8 @@
 #include <optional>
 #include <utility>
 
+#include "core/document/plates.h"
+
 namespace mulciber {
 namespace {
 
@@ -103,6 +105,27 @@ std::optional<OtherPartRecord> ToOtherPart(const nlohmann::json& entry) {
                          place.get<std::size_t>(),    *transform};
 }
 
+std::optional<Bed> ToBed(const nlohmann::json& entry) {
+  if (!entry.is_object()) {
+    return std::nullopt;
+  }
+  const nlohmann::json& size = Value(entry, "size");
+  if (!size.is_array() || size.size() != 3) {
+    return std::nullopt;
+  }
+  Bed result{NumberOr0(size[0]), NumberOr0(size[1]), NumberOr0(size[2])};
+  result.is_round = Value(entry, "round") == true;
+  if (const nlohmann::json& areas = Value(entry, "blocked"); areas.is_array()) {
+    for (const nlohmann::json& area : areas) {
+      if (area.is_array() && area.size() == 4) {
+        result.blocked.push_back({{NumberOr0(area[0]), NumberOr0(area[1]), 0},
+                                  {NumberOr0(area[2]), NumberOr0(area[3]), 0}});
+      }
+    }
+  }
+  return IsUsable(result) ? std::optional(std::move(result)) : std::nullopt;
+}
+
 PrimitiveRecords ToPrimitives(const nlohmann::json& list) {
   PrimitiveRecords result;
   if (!list.is_array()) {
@@ -188,6 +211,21 @@ std::string ToJson(const OwnData& data) {
                         {"transform", ToNumbers(record.transform)}});
     }
   }
+  if (data.HasPlates()) {
+    for (const Plate& plate : data.plates) {
+      root["plates"].push_back({{"name", plate.name}});
+    }
+  }
+  if (data.bed != Bed{}) {
+    nlohmann::json& bed = root["bed"];
+    bed = {{"size", {data.bed.width_mm, data.bed.depth_mm, data.bed.height_mm}}};
+    if (data.bed.is_round) {
+      bed["round"] = true;
+    }
+    for (const Bounds& area : data.bed.blocked) {
+      bed["blocked"].push_back({area.minimum.x, area.minimum.y, area.maximum.x, area.maximum.y});
+    }
+  }
   return root.dump(1) + "\n";
 }
 
@@ -204,6 +242,19 @@ OwnData ParseOwnData(std::string_view json) {
         result.other_parts.push_back(*std::move(record));
       }
     }
+  }
+  if (const nlohmann::json& plates = Value(root, "plates"); plates.is_array() && !plates.empty()) {
+    result.plates.clear();
+    for (const nlohmann::json& entry : plates) {
+      if (result.plates.size() < kMostPlates) {
+        const auto name = entry.is_object() ? Value(entry, "name") : nlohmann::json();
+        result.plates.push_back({name.is_string() ? name.get<std::string>() : std::string(),
+                                 std::make_shared<const PlateFileData>()});
+      }
+    }
+  }
+  if (const auto bed = ToBed(Value(root, "bed"))) {
+    result.bed = *bed;
   }
   return result;
 }

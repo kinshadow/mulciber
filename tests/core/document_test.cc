@@ -168,8 +168,8 @@ TEST(SceneTest, BoundsIncludeWhereObjectsAre) {
 
 TEST(SceneTest, PlatesLieInRowsWithGaps) {
   Scene scene;
-  scene.plate_width_mm = 100;
-  scene.plate_depth_mm = 50;
+  scene.bed.width_mm = 100;
+  scene.bed.depth_mm = 50;
   scene.plates.resize(5);  // So three columns.
   EXPECT_EQ(scene.PlateOrigin(0), (Vec3d{0, 0, 0}));
   EXPECT_EQ(scene.PlateOrigin(2), (Vec3d{240, 0, 0}));
