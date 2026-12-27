@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <map>
@@ -215,6 +216,45 @@ TEST_F(RepairTest, MergesShellsThatCross) {
             0);
 }
 
+TEST_F(RepairTest, RemovesSpecksWithoutMergingThem) {
+  // Flat specks that cross each other and the box, as merging solids leaves them in some files.
+  Shape shape = BoxShape({0, 0, 0}, {100, 100, 100});
+  constexpr std::size_t kSpecks = 300;
+  for (std::size_t i = 0; i < kSpecks; ++i) {
+    const float place = 50 + static_cast<float>(i % 17) * 0.01F;
+    const float height = 99.8F + static_cast<float>(i % 13) * 0.01F;
+    shape.Add(BoxShape({place, 50, height}, {place + 0.0002F, 50.5F, height + 0.5F}));
+  }
+  // Small, but it could be printed. The other is thin, but not small.
+  shape.Add(BoxShape({120, 0, 0}, {120.3F, 0.3F, 0.3F}));
+  shape.Add(BoxShape({0, 120, 0}, {50, 170, 0.0002F}));
+  const RepairOutcome outcome = Repaired(shape.ToMesh());
+  EXPECT_EQ(FixedBy(outcome), (Counts{{"remove_shells", kSpecks}}));
+  EXPECT_EQ(outcome.mesh->triangles().size(), 36U);
+  EXPECT_EQ(outcome.after.fault_count(), 0U);
+}
+
+TEST_F(RepairTest, EndsForShellsThatLieOnEachOther) {
+  Shape shape = BoxShape({0, 0, 0}, {10, 10, 10});
+  shape.Add(BoxShape({0, 0, 0}, {10, 10, 10}));
+  shape.Add(BoxShape({0, 0, 0}, {10, 10, 10}));
+  Shape turned = shape;
+  turned.TurnOver();
+  for (const Shape& each : {shape, turned}) {
+    const RepairOutcome outcome = Repaired(each.ToMesh());
+    // All face out. They aren't made into one so far.
+    EXPECT_NEAR(VolumeOf(*outcome.mesh), 3000, kTolerance);
+  }
+}
+
+TEST_F(RepairTest, KeepsAModelInTheWrongUnit) {
+  // A box of 5 cm in meters, beside one of 1 mm.
+  Shape shape = BoxShape({0, 0, 0}, {0.05F, 0.05F, 0.05F});
+  shape.Add(BoxShape({0.06F, 0, 0}, {0.061F, 0.001F, 0.001F}));
+  const MeshPtr mesh = shape.ToMesh();
+  EXPECT_EQ(Repaired(mesh).mesh, mesh);
+}
+
 TEST_F(RepairTest, RepairsManyFaultsAtOnce) {
   Shape shape = BoxShape({0, 0, 0}, {10, 10, 10});
   shape.triangles.erase(shape.triangles.begin() + 3);
@@ -280,6 +320,39 @@ TEST_F(RepairTest, ProgressShowsWhatIsDone) {
   EXPECT_EQ(status.original, mesh);
   EXPECT_EQ(status.mesh, std::get<RepairOutcome>(result).mesh);
   EXPECT_EQ(status.faults_left, 0U);
+}
+
+TEST_F(RepairTest, ProgressNeverGoesBack) {
+  // Several shells for the library to merge, which counts its own work anew.
+  const MeshPtr ball = MakeSphere(10, 100, 50);
+  Shape shape;
+  for (int i = 0; i < 6; ++i) {
+    Shape one;
+    one.vertices.assign(ball->vertices().begin(), ball->vertices().end());
+    one.triangles.assign(ball->triangles().begin(), ball->triangles().end());
+    for (Vec3f& vertex : one.vertices) {
+      vertex.x += static_cast<float>(i) * 7;
+    }
+    shape.Add(one);
+  }
+  const MeshPtr mesh = shape.ToMesh();
+  RepairProgress progress;
+  std::atomic<bool> is_done = false;
+  std::thread worker([&] {
+    MemoryBudget memory;
+    EXPECT_TRUE(std::holds_alternative<RepairOutcome>(
+        RepairMesh({.mesh = mesh, .script = &StandardRepair()}, progress, memory)));
+    is_done = true;
+  });
+  double last = 0;
+  while (!is_done) {
+    const double fraction = progress.Look().fraction;
+    EXPECT_GE(fraction, last);
+    last = fraction;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  worker.join();
+  EXPECT_EQ(progress.Look().fraction, 1);
 }
 
 TEST_F(RepairTest, StaysWithinTheMemoryLimit) {
@@ -360,6 +433,7 @@ class OperationContractTest : public testing::TestWithParam<const MeshOperation*
     balls.triangles.erase(balls.triangles.begin() + 100, balls.triangles.begin() + 103);
     balls.Add(moved);
     balls.Add(BoxShape({3, 3, 3}, {30, 5, 5}));
+    balls.Add(BoxShape({40, 0, 0}, {40.1F, 0.1F, 0.00001F}));
     result.push_back(balls.ToMesh());
     return result;
   }

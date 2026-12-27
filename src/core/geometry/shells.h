@@ -45,6 +45,10 @@ struct Shells {
                                 std::span<const Triangle> triangles, std::span<const Side> across,
                                 MemoryBudget& budget, const std::function<void()>& check);
 
+// True for a closed shell that encloses almost nothing for its area, such as a sheet that is folded
+// flat. `whole_mm` is the size of all shells together.
+[[nodiscard]] bool IsPaperThin(const Shells::Shell& shell, double whole_mm);
+
 [[nodiscard]] std::uint64_t EstimateShellsBytes(std::size_t triangle_count);
 
 }  // namespace mulciber

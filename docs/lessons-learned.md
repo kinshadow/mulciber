@@ -33,6 +33,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | An app sends more about the user than was meant | [What Qt adds to a request](#what-qt-adds-to-a-request) |
 | Finding the shortest distance is quick for most shapes and takes minutes for a few | [Surfaces with an even gap](#surfaces-with-an-even-gap) |
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
+| One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
 | A test that compares pixels fails although the picture is right | [Pixels that aren't what was meant](#pixels-that-arent-what-was-meant) |
 | A server in a Qt test never gets a request | [Things made before the application](#things-made-before-the-application) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
@@ -471,6 +472,20 @@ Qt 6.8.
   and divide an edge that can't be separated. Try damage of one kind at a time to find the step, and
   no damage at all to check the test.
 - **Code:** `src/core/mesh_ops/split_shared/`, `StandardRepair` in `src/core/mesh_ops/runner/repair.cc`
+
+### Specks that nobody sees
+
+- **Seen:** repairing a real helmet of 4.5 million triangles ran for over 6 minutes and used 5.9 GB, more
+  than estimated. The progress went back and then stood still. Our own test of 2.5 million took 13 s.
+- **Cause:** the file had 5,900 closed shells, nearly all under 0.1 mm, that enclose almost nothing, left over
+  from merging solids in another program. They cross each other so often that merging them made 684,000
+  triangles out of 84,000. The first guess, that cutting out cavities was slow, was wrong. Looking at
+  where the running program was, and timing each part, showed the real cause.
+- **Fix:** take such specks out before merging, and don't merge anything that thin. A bar takes the
+  largest value it has shown.
+- **Also found:** the test with specks never ended. Two shells that lie on each other were each around
+  the other. What is around something must enclose more, with the number deciding between equal ones.
+- **Code:** `src/core/mesh_ops/remove_shells/`, `FindAround` in `src/core/geometry/shells.cc`
 
 ## Working
 

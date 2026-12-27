@@ -70,7 +70,7 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 | `remove_faulty` | Removes double and zero-area triangles | Triangles, part | AR5 |
 | `split_shared` | Separates edges and vertices shared by too many triangles | Part | AR6 |
 | `resolve_intersections` | Cuts surfaces where they cross, and removes the inside | Shells, part | AR7 |
-| `remove_shells` | Removes small, hidden or inside-out shells | Shells, part | AR8 |
+| `remove_shells` | Removes small, hidden or inside-out shells. So far only specks | Shells, part | AR8 |
 | `wrap` | Builds a new closed skin around everything | Part | AR9 |
 
 **Edges of a partial edit:** `simplify`, `smooth` and `remesh` must leave the outline of the
@@ -105,7 +105,7 @@ Pulling can push a surface through another. That counts as a fault as usual, and
 
 **Hollow shells:** a shell inside another may be a cavity made on purpose. `remove_shells` tells
 cavities (facing inwards) from leftover fragments, lists what it will remove, and keeps cavities
-unless told otherwise.
+unless told otherwise. That comes in M5. Specks are the exception, see [below](#repair-scripts).
 
 ## Repair scripts
 
@@ -116,13 +116,19 @@ kept in the [user profile](user-profile.md):
 | Script | Steps | Changes the shape |
 |---|---|---|
 | **Simple** | `stitch`, `remove_faulty`, `fix_facing`, `fill_holes`, `remove_faulty`, `fix_facing` | Hardly |
-| **Standard** | `stitch`, `remove_faulty`, `fix_facing`, `split_shared`, `fill_holes`, `remove_faulty`, `split_shared`, `fix_facing`, `resolve_intersections` | A little |
+| **Standard** | `stitch`, `remove_faulty`, `fix_facing`, `split_shared`, `fill_holes`, `remove_faulty`, `split_shared`, `fix_facing`, `remove_shells`, `resolve_intersections` | A little |
 | **Rebuild** | `wrap` | Yes. Loses fine detail |
 
 Some steps come twice. Filling a hole can add a triangle that is already there on the other side, and
 only a closed shell has an outside. `resolve_intersections` is last, since it needs closed shells.
 Before the first step, corners in the same place are joined, unless the mesh is closed as it is: then
 solids that only touch stay separate.
+
+**Specks** are closed shells up to 1 mm in size that are thinner than a thousandth of a millimeter, so
+no printer can make them. Merging solids leaves thousands of them in some files. `remove_shells` takes
+them out before `resolve_intersections`, and the report says how many. For small models the limits are
+lower: 1% of the size of the model, and a hundred-thousandth of it for the thickness. Larger shells
+that are as thin stay as they are, and aren't merged.
 
 The one-click Repair of RE3 runs Standard. If the result still isn't a solid, it offers Rebuild,
 from M5. A script can be run on several objects, and from the command line. A script file names
@@ -323,7 +329,7 @@ and no module knows about Bambu Studio.
 | Check of CMake links and `#include` lines | Rule 1, on every change |
 
 Random damage to the ten primitives is a good source of cases: triangles removed, turned and doubled,
-corners shaken, shells that cross. In 3,200 of them, Standard always gave a solid. In about 1 of 100,
+corners shaken, shells that cross. In 17,000 of them, Standard always gave a solid. In about 1 of 100,
 a surface still crosses itself, which `resolve_intersections` can't resolve within one shell before
 M5. The report then says so.
 

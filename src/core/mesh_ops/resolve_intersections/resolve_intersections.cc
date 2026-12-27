@@ -70,7 +70,8 @@ class ResolveIntersections : public MeshOperation {
     const Shells found = FindShells(mesh.vertices(), mesh.triangles(), across, memory,
                                     [&context] { context.Check(); });
     context.ReportProgress(0.1);
-    const std::vector<std::uint32_t> groups = GroupsOf(found);
+    const std::vector<std::uint32_t> groups =
+        GroupsOf(found, Length(mesh.bounds().maximum - mesh.bounds().minimum));
     if (std::ranges::count(groups, Shells::kNone) == std::ssize(groups)) {
       return {};
     }
@@ -95,19 +96,21 @@ class ResolveIntersections : public MeshOperation {
   static constexpr std::uint64_t kManifoldBytes = 600;
 
   // For each shell, the number of the solid that it belongs to: itself, or the one around it if it
-  // is a cavity. Shells::kNone for those that stay as they are, since nothing can overlap them.
-  static std::vector<std::uint32_t> GroupsOf(const Shells& found) {
+  // is a cavity. Shells::kNone for those that stay as they are: nothing can overlap them, or they
+  // enclose almost nothing. Many thin ones that cross would be cut into ever more triangles.
+  static std::vector<std::uint32_t> GroupsOf(const Shells& found, double whole_mm) {
     std::vector<std::uint32_t> solids(found.shells.size(), Shells::kNone);
     std::vector<std::uint32_t> numbers;
     std::vector<Box> boxes;
     for (std::uint32_t i = 0; i < found.shells.size(); ++i) {
       const Shells::Shell& shell = found.shells[i];
-      if (!shell.is_closed || !shell.is_even || shell.volume_mm3 == 0) {
+      if (!shell.is_closed || !shell.is_even || IsPaperThin(shell, whole_mm)) {
         continue;
       }
       if (shell.volume_mm3 > 0) {
         solids[i] = i;
-      } else if (shell.around != Shells::kNone && found.shells[shell.around].volume_mm3 > 0) {
+      } else if (shell.around != Shells::kNone && found.shells[shell.around].volume_mm3 > 0 &&
+                 !IsPaperThin(found.shells[shell.around], whole_mm)) {
         solids[i] = shell.around;
       } else {
         continue;

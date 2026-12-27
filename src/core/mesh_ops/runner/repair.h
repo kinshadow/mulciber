@@ -63,6 +63,7 @@ class RepairProgress {
   std::atomic<bool> wants_area_ = true;
   std::mutex mutex_;  // For what follows.
   Status status_;
+  double farthest_ = 0;
   const LibraryWork* library_work_ = nullptr;
 };
 

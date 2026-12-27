@@ -121,6 +121,13 @@ class Nesting {
       }
     });
     std::ranges::sort(hits);
+    // What is around another shell encloses more. The number decides between equal ones, or two
+    // that lie on each other would each be around the other.
+    const auto is_larger = [&](std::uint32_t outer) {
+      const double outside = std::abs(shells_.shells[outer].volume_mm3);
+      const double inside = std::abs(shells_.shells[inner].volume_mm3);
+      return outside > inside || (outside == inside && outer < inner);
+    };
     std::uint32_t result = Shells::kNone;
     double smallest = 0;
     for (std::size_t i = 0; i < hits.size();) {
@@ -130,7 +137,8 @@ class Nesting {
       }
       const Shells::Shell& outer = shells_.shells[hits[i]];
       const double volume = std::abs(outer.volume_mm3);
-      if ((end - i) % 2 == 1 && Contains(outer.bounds, shells_.shells[inner].bounds) &&
+      if ((end - i) % 2 == 1 && is_larger(hits[i]) &&
+          Contains(outer.bounds, shells_.shells[inner].bounds) &&
           (result == Shells::kNone || volume < smallest)) {
         result = hits[i];
         smallest = volume;
@@ -215,6 +223,15 @@ Shells FindShells(std::span<const Vec3f> vertices, std::span<const Triangle> tri
     Nesting(vertices, triangles, result, budget, check).Find();
   }
   return result;
+}
+
+bool IsPaperThin(const Shells::Shell& shell, double whole_mm) {
+  constexpr double kThinnest = 1e-3;
+  constexpr double kThinnestPart = 1e-5;  // For models that are tiny, or in the wrong unit.
+  // Of a wide and thin box, this is the height.
+  return shell.is_closed && !shell.is_one_sided &&
+         2 * std::abs(shell.volume_mm3) <=
+             std::min(kThinnest, whole_mm * kThinnestPart) * shell.area_mm2;
 }
 
 std::uint64_t EstimateShellsBytes(std::size_t triangle_count) {

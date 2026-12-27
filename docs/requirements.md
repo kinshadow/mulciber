@@ -289,7 +289,7 @@ Works on the triangles of one part. The normal tools above act on whole objects.
 | AR5 | Must remove double and zero-area triangles. | M3 | Tests |
 | AR6 | Must separate edges and vertices shared by too many triangles. | M3 | Tests |
 | AR7 | Must find self-intersections, and resolve them into one outer surface: between shells in M3, and within one shell in M5. | M3; M5 | Tests |
-| AR8 | Must remove small, hidden or inside-out shells, after listing them, and must not remove a cavity unless asked. | M5 | Tests |
+| AR8 | Must remove small, hidden or inside-out shells, after listing them, and must not remove a cavity unless asked. The one-click repair must remove specks that are too thin and small to print, and say how many. | M5; specks M3 | Tests |
 | AR9 | Must rebuild a badly broken part by wrapping it in a new closed surface of a chosen precision. | M5 | Tests: always a solid, and within the precision |
 | AR10 | Must run repairs as scripts: included ones, and ones that the user makes, saves and shares. | M5 | Tests |
 | AR11 | Must run a repair script on several objects, and from the command line. | M5 | Tests |

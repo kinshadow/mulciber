@@ -92,9 +92,9 @@ const RepairScript& SimpleRepair() {
 
 const RepairScript& StandardRepair() {
   static const RepairScript script = {
-      {"stitch"},       {"remove_faulty"}, {"fix_facing"},
-      {"split_shared"}, {"fill_holes"},    {"remove_faulty"},
-      {"split_shared"}, {"fix_facing"},    {"resolve_intersections"}};
+      {"stitch"},        {"remove_faulty"},        {"fix_facing"},   {"split_shared"},
+      {"fill_holes"},    {"remove_faulty"},        {"split_shared"}, {"fix_facing"},
+      {"remove_shells"}, {"resolve_intersections"}};
   return script;
 }
 
@@ -114,9 +114,12 @@ RepairProgress::Status RepairProgress::Look() {
     // What came before the library started stays.
     within += (1 - within) * std::clamp(library_work_->progress(), 0.0, 1.0);
   }
-  result.fraction =
+  // A library may find more to do while it works, but the bar should never go back.
+  farthest_ = std::max(
+      farthest_,
       std::min(1.0, (static_cast<double>(status_.step) + within) /
-                        static_cast<double>(std::max<std::size_t>(status_.step_count, 1)));
+                        static_cast<double>(std::max<std::size_t>(status_.step_count, 1))));
+  result.fraction = farthest_;
   wants_area_ = true;
   return result;
 }

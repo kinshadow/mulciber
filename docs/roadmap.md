@@ -75,7 +75,7 @@ unknown.
 - **Done:** installing, turning off and removing plugins, choosing between plugins for a format, and turning
   off one that keeps crashing (PL6, PL7, DO15 for plugins).
 - **Done:** a section view with the cut filled in (VI4), and measuring (VI6, DT1).
-- **Done:** the framework for mesh operations with its first six, and repairing with one click or one hole
+- **Done:** the framework for mesh operations with its first seven, and repairing with one click or one hole
   at a time: progress on the model, cancel, memory limit, and a report (RE3, BO5, AR2 to AR7, AR13,
   AR15 to AR19, MO1 to MO8). Filling is flat so far, and a surface that crosses itself stays.
 - **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
@@ -106,7 +106,9 @@ Short experiments, before the code that depends on them:
 
 **S7: close enough, on the high side.** Repairing 2.5 million triangles was estimated at 2.9 GB and
 really took 1.2 GB. Manifold needed about 470 bytes for each triangle, and 600 are assumed. Wrapping
-is still to be measured.
+is still to be measured. The first real file, a helmet of 4.5 million triangles, took over 6 minutes and
+5.9 GB at first, because of 5,900 specks that cross each other. Without the specks it takes 40 s and
+0.7 GB.
 
 **S8: yes, but not with Qt alone.** On macOS and Linux, Qt says which device it was. On Windows it
 reports a trackpad as a wheel (seen on a real one), so the app reads the message from Windows. On that

@@ -6,6 +6,7 @@ set(MULCIBER_MESH_OPERATIONS
     fix_facing
     split_shared
     fill_holes
+    remove_shells
     resolve_intersections
     CACHE STRING "The mesh operations to build")
 
