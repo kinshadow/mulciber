@@ -64,6 +64,11 @@ bool NeedsNewFilaments(const Part& part, const Scene& scene, const ProjectIndex&
 // it is moved.
 std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const ProjectIndex& index);
 
+// Bambu Studio cuts a negative part only out of the parts before it, though it always shows it. So
+// holes go after the last normal part of their object. Objects where they are already stay the
+// same.
+[[nodiscard]] Scene WithHolesAfterParts(Scene scene);
+
 // Those on which something would be printed in another way than in the file.
 std::set<std::size_t> ChangedPlates(const Scene& scene, const ProjectIndex& index);
 

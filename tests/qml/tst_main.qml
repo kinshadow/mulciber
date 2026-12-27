@@ -1052,6 +1052,59 @@ TestCase {
         verify(!panel.visible);
     }
 
+    function test_a_hole_pasted_by_itself_is_saved_as_an_object() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const model = view.document;
+        const list = findChild(window, "objectList") as ListView;
+        const dialog = findChild(window, "saveNotesDialog") as SaveNotesDialog;
+        const file = testFiles.url("pasted_hole.3mf");
+        watch(model);
+        openedSpy.target = model;
+        const saveAndOpen = () => {
+            savedSpy.clear();
+            model.saveAs(file);
+            // It may first say what is lost.
+            tryVerify(() => dialog.opened || savedSpy.count === 1);
+            if (dialog.opened)
+                dialog.accept();
+            tryCompare(savedSpy, "count", 1);
+            tryCompare(dialog, "visible", false);
+            openedSpy.clear();
+            model.open(file);
+            tryCompare(openedSpy, "count", 1);
+        };
+        openedSpy.clear();
+        model.open(Qt.resolvedUrl("../data/two_plates.3mf"));
+        tryCompare(openedSpy, "count", 1);
+        view.trigger("select.all");
+        view.trigger("insert.hole_box");
+        saveAndOpen();
+        const holes = () => {
+            verify(waitForPolish(window));
+            return Array.from({ length: list.count }, (_, row) => row).filter(row => list.itemAtIndex(row).detail === "Hole (negative part)");
+        };
+        tryVerify(() => holes().length === 1);
+        const rows = list.count;
+        mouseClick(list.itemAtIndex(holes()[0]));
+        view.trigger("edit.copy");
+        view.trigger("select.clear");
+        view.trigger("edit.paste");
+        tryCompare(list, "count", rows + 1);
+        saveAndOpen();
+        tryCompare(list, "count", rows + 1);
+        compare(holes().length, 1);
+        // The new object is the only one without a hole.
+        const solid = Array.from({ length: list.count }, (_, row) => row).filter(row => {
+            model.clearSelection();
+            mouseClick(list.itemAtIndex(row));
+            return model.selectedCount === 1 && !model.hasHoles;
+        });
+        compare(solid.length, 1);
+    }
+
     function test_a_hole_is_in_the_list_and_is_saved() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

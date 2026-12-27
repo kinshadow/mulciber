@@ -591,6 +591,31 @@ TEST_F(ProjectUpdaterTest, NewObjectsGetSettingsAndStayPrimitives) {
   EXPECT_EQ(after().at("_rels/.rels").find("mulciber"), std::string::npos);
 }
 
+// Bambu Studio cuts a hole only out of the parts before it.
+TEST_F(ProjectUpdaterTest, HolesComeAfterThePartsTheyCut) {
+  Open(BambuParts());
+  const InstanceId first{scene().objects[0].id, 0};
+  const InstanceId second{scene().objects[1].id, 0};
+  auto added = WithHole(scene(), first, PrimitiveShape::kCylinder, "Cylinder");
+  ASSERT_TRUE(added);
+  auto group = Grouped(added->scene, {first, second}, "Group", ObjectId{100});
+  ASSERT_TRUE(group);
+  scene() = std::move(group->scene);
+  Save();
+  const auto object = std::ranges::find(saved().objects, "Group", &Object::name);
+  ASSERT_NE(object, saved().objects.end());
+  std::vector<PartRole> roles;
+  std::ranges::transform(object->parts, std::back_inserter(roles), &Part::role);
+  const auto hole = std::ranges::find(roles, PartRole::kNegative);
+  ASSERT_NE(hole, roles.end());
+  EXPECT_GT(std::ranges::count(roles, PartRole::kNormal), 1);
+  EXPECT_EQ(std::find(hole, roles.end(), PartRole::kNormal), roles.end());
+  // Saving again changes nothing.
+  const auto once = after();
+  Save();
+  EXPECT_EQ(after(), once);
+}
+
 TEST_F(ProjectUpdaterTest, HolesBecomeNegativeParts) {
   Open(BambuParts());
   const InstanceId copy{scene().objects[1].id, 0};

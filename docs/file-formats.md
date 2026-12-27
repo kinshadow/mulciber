@@ -147,6 +147,8 @@ says `Mulciber-<version>`.
 | `modifier_part` | Modifier | See-through |
 | `support_blocker`, `support_enforcer` | Support blocker or enforcer | See-through |
 
+- **A negative part cuts only the parts before it in its object.** Bambu Studio always shows it, also
+  when it cuts nothing. So holes are written after the last normal part.
 - The `extruder` key gives the filament, counting from 1. A part without one uses its object's.
 - Settings that apply to one object or part are other keys in the same place. They are kept, and
   copied when an object is duplicated or split.

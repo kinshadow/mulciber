@@ -1271,6 +1271,7 @@ void DocumentModel::paste() {
   Scene alone = *copied_scene_;
   Object& object = alone.objects[static_cast<std::size_t>(source - copied_scene_->objects.begin())];
   object.parts.front().role = PartRole::kNormal;
+  object.parts.front().file_data = nullptr;  // It says that this is a hole.
   object.name = object.parts.front().name;
   object.file_data = nullptr;
   AddCopies(alone, copied_, tr("Paste"));
