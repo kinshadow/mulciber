@@ -111,6 +111,7 @@ unknown.
 - **Done:** snapping to other objects while dragging (DT7), and pushing until something touches (DT4).
   Corners and edges inside a slanted or curved shape aren't snapped to. For those there is Place Against.
 - **Done:** holes for screws, inserts and nuts (DT8), and typing a measured distance (DT2).
+- **Done:** a toolbar with tabs, icons and toggles (U9, U10).
 
 ## Try these first
 

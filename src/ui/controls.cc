@@ -55,8 +55,9 @@ constexpr std::array kOfWindow = {action::kNew,           action::kOpen,
                                   action::kSettings,      action::kCustomizeControls,
                                   action::kPlugins,       action::kCheckForUpdates,
                                   action::kShowLog,       action::kAbout,
-                                  action::kShowCube,      action::kShowFaults,
-                                  action::kPlateSettings, action::kGroundSettings};
+                                  action::kShowCube,      action::kShowToolNames,
+                                  action::kShowFaults,    action::kPlateSettings,
+                                  action::kGroundSettings};
 
 bool IsOfWindow(std::string_view id) { return std::ranges::find(kOfWindow, id) != kOfWindow.end(); }
 

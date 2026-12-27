@@ -31,6 +31,7 @@ class UserSettings : public QObject {
   Q_PROPERTY(double unitMillimeters READ unitMillimeters NOTIFY unitsChanged)
   // Enough decimals of that unit for a hundredth of a millimeter or so.
   Q_PROPERTY(int unitDecimals READ unitDecimals NOTIFY unitsChanged)
+  Q_PROPERTY(bool showToolNames READ showToolNames WRITE setShowToolNames NOTIFY changed)
   Q_PROPERTY(bool showCube READ showCube WRITE setShowCube NOTIFY changed)
   Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
   // A number from mulciber::ViewStyle.
@@ -141,6 +142,8 @@ class UserSettings : public QObject {
   QString LengthText(double millimeters) const;
   bool showCube() const { return settings_.show_cube; }
   void setShowCube(bool value);
+  bool showToolNames() const { return settings_.show_tool_names; }
+  void setShowToolNames(bool value);
 
   bool designMode() const { return settings_.view_mode == ViewMode::kDesign; }
   void setDesignMode(bool value);

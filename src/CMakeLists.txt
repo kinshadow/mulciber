@@ -122,7 +122,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/GroundDialog.qml ui/InputDialog.qml ui/Main.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/GroundDialog.qml ui/IconButton.qml ui/InputDialog.qml ui/Main.qml ui/MainToolBar.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/MeasureBar.qml ui/NumberField.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/ScrewBar.qml ui/SectionBar.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
@@ -178,6 +178,8 @@ set(UI_SOURCES
     ui/place_tool.h
     ui/screw_tool.cc
     ui/screw_tool.h
+    ui/tool_icon.cc
+    ui/tool_icon.h
     ui/solid_tool.cc
     ui/solid_tool.h
     ui/updates.cc

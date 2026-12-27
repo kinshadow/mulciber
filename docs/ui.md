@@ -9,8 +9,8 @@ above a big viewport, a list on the side, and numbers at the bottom.
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ File  Edit  View  Tools  Help                         (macOS: at the top)│
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Insert │ Object │ Edit │ Paint │ View                       Undo  Redo   │
-│ [Open] [Box] [Cylinder] [Cone] [Sphere] [More ▾]  [Text] [SVG]           │
+│ Open  Save  │ Insert │ Object │ Edit │ View │             Undo  Redo     │
+│ [Box] [Cylinder] [Cone] [Sphere] …  [Add Files]  [Screw Hole] [As a Hole]│
 ├───────────────────────────────────────────────────────────┬──────────────┤
 │                                                           │ Objects      │
 │                                                   ┌─────┐ │ ▾ Plate 1    │
@@ -30,24 +30,31 @@ above a big viewport, a list on the side, and numbers at the bottom.
 
 | Tab | Commands |
 |---|---|
-| **Insert** | Open, add file; primitives; text; SVG; hole |
-| **Object** | Move, rotate, scale; mirror, duplicate, grid of copies; align; settle, lay face down; group, ungroup, separate; move to plate |
-| **Edit** | Merge, subtract, intersect, split; emboss, extrude down, hollow; simplify, smooth; repair; **edit mesh** |
-| **Paint** | Filament list; color object, faces, fill, brush; clear |
-| **View** | Shaded, edges, wireframe, X-ray, section; measure; overhangs; holes and faults; standard views; perspective; print preview or design |
+| **Insert** | The ten shapes, add files, screw hole, shape as a hole. Later text and SVG |
+| **Object** | Move, rotate, scale; duplicate, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
+| **Edit** | Merge, subtract, intersect, split; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
+| **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure; only the selection; faults, view cube |
+| **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
 
 - Every command is in a menu as well, with its shortcut.
-- A command that can't be used now is dimmed, and its tooltip says why: "Select two or more solids."
-- Tabs scroll or collapse into "More" when the window is narrow. The smallest size is 960 × 600.
+- A command that can't be used now is dimmed, and its tooltip says why: "Select two or more objects."
+- Open, Save, Undo and Redo are always there, beside the tabs.
+- If the window is too narrow for a tab, arrows at both ends scroll it. The smallest size is 960 × 600.
 - The side panel can be hidden.
 
-**Icons and toggles** come in M4 (U9, U10). Until then the toolbar has only words:
+**Icons and toggles** (U9, U10):
 
 - Merge, subtract, intersect and split have icons that show two shapes and what is left of them.
-- Ways of drawing (shaded, edges, wireframe, X-ray) are a row of buttons, of which one is pressed. So
-  are perspective and orthographic, and print preview and design.
-- Section, measure, faults, overhangs and the view cube are buttons that stay pressed while on.
-- Every icon is our own drawing, made for light and dark, and has its name beside or below it.
+- Ways of drawing (shaded, edges, wireframe, X-ray) are in a frame, and one of them is pressed. So
+  are perspective and orthographic, and move, rotate and scale. Print preview and design are the
+  same, in the corner of the view.
+- Section, measure, place against, screw hole, snapping, faults and the view cube stay pressed while
+  they are on.
+- What is on has a frame and a bar below it, so that the color isn't the only sign (U8).
+- Every icon is our own drawing (`src/ui/tool_icon.cc`). It is made of lines in the colors of the
+  window, so it fits light and dark, and is sharp at every scaling.
+- **View → Show Names in the Toolbar** turns the names off, which makes the toolbar lower. The
+  tooltips have them then.
 
 ## How a tool works
 
@@ -88,7 +95,7 @@ is selected, the side panel shows its size, wall and smoothness, which can be ch
 The size is the real one, also after scaling. A number that would give no solid is replaced with the
 nearest one that does.
 
-**Booleans** are in the Combine menu, also in the toolbar. The first object selected is the one that is
+**Booleans** are in the Combine menu, and on the Edit tab. The first object selected is the one that is
 kept and cut. The others are the cutters, outlined differently and listed by name in the bar, with a
 Swap button (BO3). A choice of "keep the cutters" leaves them in place. The view shows the result.
 Apply makes it one undo step; Cancel, Escape, or any other change to the document or the selection
@@ -216,7 +223,7 @@ Both change nothing in the document.
   how far the plane leans. While nothing is selected, the plane has handles as well.
 - What is cut away can't be clicked, but what is behind it can. So a hole inside a part can be measured.
 - A mesh that isn't closed has no inside, so its cut stays empty.
-- **Measure** (View menu and toolbar, M) shows what is under the pointer before it is clicked. The bar
+- **Measure** (View menu and tab, M) shows what is under the pointer before it is clicked. The bar
   says what was clicked, with the diameter of a hole, and then the distance: the shortest one, along each
   axis, and between the planes and the angle where there are such.
 - For round holes, distances count from the middle of the hole.

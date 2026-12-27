@@ -324,10 +324,10 @@ TestCase {
         model.add("view.xray", "Ctrl+J");
         const text = Controls.inputTexts["view.xray"];
         verify(text !== "");
-        const menu = findChild(window, "styleMenu");
+        const menu = findChild(window, "viewMenu");
         let shown = "";
         for (let i = 0; i < menu.count; ++i)
-            if (menu.itemAt(i).actionId === "view.xray")
+            if (menu.itemAt(i)?.actionId === "view.xray")
                 shown = menu.itemAt(i).inputText;
         compare(shown, text);
         compare(Controls.withInput("X", text), `X (${text})`);
