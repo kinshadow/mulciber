@@ -190,7 +190,7 @@ module.
 |---|---|
 | Apple Clang | An unused lambda capture |
 | Apple Clang | Removed a `malloc` that nobody read, so a test that fills the memory ran forever. Keep the pointer in a `void* volatile` |
-| MSVC | `const auto*` for an iterator of `std::array`. It isn't a pointer there. clang-tidy asks for this spelling, so use a loop instead of keeping the iterator |
+| MSVC | `const auto*` for an iterator of `std::array`. It isn't a pointer there. clang-tidy asks for this spelling, so use a loop instead of keeping the iterator. After it happened twice, `tests/array_iterator_test.py` looks for it |
 | MSVC | `near`, `far` and `interface` as names. Windows headers define them |
 | MSVC | Text in the source that isn't ASCII, without `/utf-8` |
 | GCC | Struct members left out of `{.a = 1}`. Give every member a default value |

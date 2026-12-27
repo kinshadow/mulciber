@@ -24,6 +24,24 @@ constexpr std::array<std::pair<std::string_view, PartRole>, 4> kRoles = {
      {"support_blocker", PartRole::kSupportBlocker},
      {"support_enforcer", PartRole::kSupportEnforcer}}};
 
+std::string_view NameOf(PartRole role) {
+  for (const auto& [name, named_role] : kRoles) {
+    if (named_role == role) {
+      return name;
+    }
+  }
+  return {};
+}
+
+std::optional<PartRole> RoleFor(std::string_view text) {
+  for (const auto& [name, role] : kRoles) {
+    if (name == text) {
+      return role;
+    }
+  }
+  return std::nullopt;
+}
+
 const nlohmann::json& Value(const nlohmann::json& object, const char* key) {
   static const nlohmann::json none;
   const auto found = object.find(key);
@@ -76,14 +94,12 @@ std::optional<OtherPartRecord> ToOtherPart(const nlohmann::json& entry) {
       !role.is_string() || !place.is_number_unsigned() || !transform) {
     return std::nullopt;
   }
-  const auto* const found =
-      std::ranges::find(kRoles, std::string_view(role.get_ref<const std::string&>()),
-                        &std::pair<std::string_view, PartRole>::first);
-  if (found == kRoles.end()) {
+  const std::optional<PartRole> known_role = RoleFor(role.get_ref<const std::string&>());
+  if (!known_role) {
     return std::nullopt;
   }
   return OtherPartRecord{object.get<std::uint32_t>(), mesh_object.get<std::uint32_t>(),
-                         mesh.get<std::string>(),     found->second,
+                         mesh.get<std::string>(),     *known_role,
                          place.get<std::size_t>(),    *transform};
 }
 
@@ -164,12 +180,10 @@ std::string ToJson(const OwnData& data) {
   if (!data.other_parts.empty()) {
     nlohmann::json& others = root["other_parts"];
     for (const OtherPartRecord& record : data.other_parts) {
-      const auto* const role =
-          std::ranges::find(kRoles, record.role, &std::pair<std::string_view, PartRole>::second);
       others.push_back({{"object", record.object},
                         {"mesh_object", record.mesh_object},
                         {"mesh", record.mesh_hash},
-                        {"role", role != kRoles.end() ? role->first : std::string_view()},
+                        {"role", NameOf(record.role)},
                         {"place", record.place},
                         {"transform", ToNumbers(record.transform)}});
     }
