@@ -22,6 +22,7 @@
 #include "document_model.h"
 #include "fault_list_model.h"
 #include "measure_tool.h"
+#include "place_tool.h"
 #include "render/viewport_renderer.h"
 #include "repair_tool.h"
 #include "section_view.h"
@@ -50,6 +51,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Gets the clicks while it is active. May be null.
   Q_PROPERTY(mulciber::MeasureTool* measureTool READ measureTool WRITE setMeasureTool NOTIFY
                  measureToolChanged)
+  Q_PROPERTY(
+      mulciber::PlaceTool* placeTool READ placeTool WRITE setPlaceTool NOTIFY placeToolChanged)
   // Shows what is being repaired. May be null.
   Q_PROPERTY(
       mulciber::RepairTool* repairTool READ repairTool WRITE setRepairTool NOTIFY repairToolChanged)
@@ -112,6 +115,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   MeasureTool* measureTool() const { return measure_tool_; }
   void setMeasureTool(MeasureTool* tool);
+  PlaceTool* placeTool() const { return place_tool_; }
+  void setPlaceTool(PlaceTool* tool);
   QPointF measureSpot() const;
   const QStringList& plateLabels() const { return plate_labels_; }
   QList<QPointF> plateSpots() const;
@@ -165,6 +170,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void solidToolChanged();
   void sectionChanged();
   void measureToolChanged();
+  void placeToolChanged();
   void repairToolChanged();
   void measureSpotChanged();
   void plateLabelsChanged();
@@ -230,6 +236,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // The nearest thing that can be seen.
   std::optional<PickHit> PickFrom(const Ray& ray) const;
   bool IsMeasuring() const { return measure_tool_ && measure_tool_->isActive(); }
+  bool IsPlacing() const { return place_tool_ && place_tool_->isActive(); }
   bool IsRepairing() const { return repair_tool_ && repair_tool_->is_active(); }
   void AddRepair(ViewportFrame& frame) const;
   // Boxes around what can't be printed where it is.
@@ -243,8 +250,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // The corner of the triangle that was hit if that is under the pointer too.
   Vec3d PreciseSpot(const PickHit& hit) const;
   void AddMeasuring(ViewportFrame& frame) const;
-  // Shows what a click at the pointer would measure.
-  void HoverForMeasuring();
+  void AddPlacing(ViewportFrame& frame) const;
+  void AddFeature(ViewportFrame& frame, const Feature& feature, const QColor& color) const;
+  // Shows what a click at the pointer would measure or place.
+  void HoverForTool();
   // How far from a point of the model something is that is still under the pointer.
   double ReachAt(const Vec3d& point) const;
   void UpdateCursor();
@@ -302,6 +311,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<SolidTool> solid_tool_;
   QPointer<SectionView> section_;
   QPointer<MeasureTool> measure_tool_;
+  QPointer<PlaceTool> place_tool_;
   QPointer<RepairTool> repair_tool_;
   QTimer hover_timer_;
   std::optional<QPointF> hover_position_;

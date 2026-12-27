@@ -12,7 +12,7 @@ add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tr
                  core/geometry/mesh_check.cc core/geometry/mesh_edges.cc
                  core/geometry/memory_budget.cc core/geometry/mesh_features.cc
                  core/geometry/nearest.cc core/geometry/shells.cc core/geometry/sides.cc
-                 core/geometry/pieces.cc core/geometry/plane_section.cc core/geometry/primitives.cc
+                 core/geometry/pieces.cc core/geometry/plane_section.cc core/geometry/primitives.cc core/geometry/surface_fit.cc
                  core/geometry/solids.cc core/geometry/vector.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold)
 
@@ -20,7 +20,7 @@ add_subdirectory(core/mesh_ops)
 
 add_core_library(mulciber_document core/document/arrange.cc
                  core/document/carried_surface.cc core/document/combine.cc core/document/split_view.cc
-                 core/document/document.cc core/document/measure.cc
+                 core/document/document.cc core/document/measure.cc core/document/place.cc
                  core/document/paint_tree.cc
                  core/document/organize.cc core/document/part_edit.cc core/document/plates.cc core/document/printers.cc
                  core/document/repair_objects.cc)
@@ -123,7 +123,7 @@ qt_add_shaders(
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
 set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/GroundDialog.qml ui/InputDialog.qml ui/Main.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
-    ui/MeasureBar.qml ui/NumberField.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/SectionBar.qml ui/TransformBar.qml ui/UnitDialog.qml)
+    ui/MeasureBar.qml ui/NumberField.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/SectionBar.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
     ui/about_info.h
@@ -165,12 +165,17 @@ set(UI_SOURCES
     ui/scroll_input.h
     ui/profile_transfer.cc
     ui/profile_transfer.h
+    ui/background.h
+    ui/feature_cache.cc
+    ui/feature_cache.h
     ui/measure_tool.cc
     ui/measure_tool.h
     ui/section_view.cc
     ui/section_view.h
     ui/slicer.cc
     ui/slicer.h
+    ui/place_tool.cc
+    ui/place_tool.h
     ui/solid_tool.cc
     ui/solid_tool.h
     ui/updates.cc

@@ -247,7 +247,7 @@ see the preview, apply.
 | Tool | How it works |
 |---|---|
 | **Measure** | Click two corners, edges, faces or holes, two points, or two objects. The line stays until the tool is closed. From M4, typing another number moves one of them |
-| **Place against** | Click a face on the object to move, then one on the other. The bar has gap, shift, angle and "same side" |
+| **Place against** | See [below](#placing-objects-against-each-other) |
 | **Push together** | Moves the selection along an axis until it touches something |
 | **Align** | Buttons for left, middle, right and so on, equal gaps, and "by hole", which lines up round holes |
 | **Screw hole** | Click a face, and choose the size and kind. The bar says how large it will be with the allowance |
@@ -257,6 +257,24 @@ see the preview, apply.
 | **Check fit** | Shows overlaps, and gaps smaller than a chosen one |
 | **Outline** (M6) | Draw on the work plane, then raise, cut or turn it |
 | **Round edges**, **offset**, **thread** (M6) | Choose edges, a part or a hole, and type the size |
+
+### Placing objects against each other
+
+**Object → Place Against** (T). Click a flat face of what should move, then the face that it should touch.
+The view shows the result at once, and **Apply** makes it one undo step.
+
+- If several objects are selected and the first click is on one of them, all of them move together.
+  Otherwise, the object that was clicked becomes the selection.
+- **Middle on middle** puts the middles of the two faces together. **Where I clicked** lets the two clicked
+  points meet. **Only move up to the face** closes the distance and changes nothing else.
+- The bar has numbers for a gap, for shifting on the face, and for turning on it. **Same side** makes the
+  faces look the same way, so that they end in one plane.
+- Two round holes, pins or cylinders are put in line instead. They keep their height unless **Middle on
+  middle** is on. **Other way round** turns the object end over end.
+- A face doesn't go with a hole. The bar then says what to click.
+- Escape goes back by one click, and at last closes the tool.
+- Faces and holes are also found if their corners are a little off, as in files with few digits
+  ([S12](roadmap.md#try-these-first)).
 
 **Join** is in the Combine menu, beside Merge (BO9 to BO13). It is for objects that lie directly
 against each other:

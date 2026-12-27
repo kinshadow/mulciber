@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -626,6 +626,13 @@ ApplicationWindow {
         id: measureTool
 
         objectName: "measureTool"
+        document: documentModel
+    }
+
+    PlaceTool {
+        id: placeTool
+
+        objectName: "placeTool"
         document: documentModel
     }
 
@@ -1319,6 +1326,15 @@ ApplicationWindow {
                 view: viewport
                 enabled: view.visible && documentModel.objectCount > 0
             }
+            ActionItem {
+                objectName: "placeAgainstItem"
+                text: qsTr("Place A&gainst…")
+                actionId: "arrange.place_against"
+                checkable: true
+                checked: placeTool.isActive
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("arrange.place_against")
+            }
             MenuSeparator {}
             ViewItem {
                 text: documentModel.selectedCount > 0 ? qsTr("&Arrange Selection on Plates") : qsTr("&Arrange All on Plates")
@@ -1958,6 +1974,7 @@ ApplicationWindow {
         solidTool: solidTool
         section: sectionView
         measureTool: measureTool
+        placeTool: placeTool
         repairTool: repairTool
         onRenameRequested: objectPanel.rename()
         onWindowActionRequested: action => {
@@ -2126,7 +2143,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2165,6 +2182,18 @@ ApplicationWindow {
         tool: measureTool
     }
 
+    PlaceBar {
+        id: placeBar
+
+        objectName: "placeBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && placeTool.isActive
+        tool: placeTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
     SectionBar {
         id: sectionBar
 
@@ -2179,7 +2208,7 @@ ApplicationWindow {
 
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : repairBar.visible ? repairBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : repairBar.visible ? repairBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -2208,6 +2237,7 @@ ApplicationWindow {
         onHoleChosen: row => {
             solidTool.cancel();
             measureTool.isActive = false;
+            placeTool.isActive = false;
             repairTool.startHole(faults, row);
         }
     }

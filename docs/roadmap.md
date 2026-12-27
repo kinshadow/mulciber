@@ -105,6 +105,8 @@ unknown.
 
 - **Done:** a clear view of where a split will cut (BO15). Finding the line takes 2 ms with a million
   triangles, so it follows the plane while that is dragged.
+- **Done:** placing objects against each other by two faces (DT3), and putting two holes or pins in line
+  (DT5). Round holes and flat faces are now also found in rough meshes (S12).
 
 ## Try these first
 
@@ -123,7 +125,7 @@ Short experiments, before the code that depends on them:
 | S9 | M7 | Do real files from Cryengine Converter and a real `.p4k` match what [`game-assets.md`](game-assets.md) says? | Change the plan before building. Import only glTF |
 | S10 | M7 | How deep can painting split a triangle, and how many painted triangles stay usable in Bambu Studio? | Add triangles to the mesh instead, with a lower limit |
 | S11 | M3 | Can an endless grid with labels stay free of flicker from 1 mm to 1 km, on each graphics API? **Yes with OpenGL:** over 80 zoom steps, lines always cover about 3 % of the view, and never change by 1 % of it from one step to the next. The builds test it on the other systems | Draw a large grid that moves with the view |
-| S12 | M4 | How well can flat faces, round holes and cylinders be recognized in meshes, also in rough ones? DT3, DT5, DT8 and BO10 need it | Let the user mark the edge of the hole |
+| S12 | M4 | How well can flat faces, round holes and cylinders be recognized in meshes, also in rough ones? DT3, DT5, DT8 and BO10 need it. **Well, up to 0.01 mm of roughness,** see below | Let the user mark the edge of the hole |
 | S13 | M6 | Can edges of a mesh be rounded well enough without exact surfaces? | Offer bevels only, or only on primitives and STEP models |
 | S14 | M4 | Can openings of different shapes be bridged without surfaces that cross each other? BO13 needs it | Join only those that are alike, and fill the others with the repair tools |
 | S15 | M6.5 | Can text be laid on a rough, curved mesh with letters that keep their size, and stay solid? ME8 needs it | Project it straight onto the surface, which stretches letters on steep places |
@@ -211,6 +213,23 @@ smoothly, also with edges and in X-ray.
 Bambu Studio, and copied every other part as it is. Bambu Studio opened the copy without a warning,
 and the print settings appeared to be there. The sample has no painting and only small meshes, so
 the test set for BA3 and BA4 must include larger, painted projects.
+
+**S12: yes, for files, but not for rough scans.** The trial clicked on every wall and face of a plate with
+holes and pins with radii from 1.5 to 10 mm. Part of the walls and faces that were found:
+
+| Mesh | Round | Flat |
+|---|---|---|
+| Exact, 12 to 360 sides | 100 % | 100 % |
+| Coordinates rounded to 0.01 or 0.05 mm | 100 % | 100 % |
+| 32,000 triangles, each corner off by up to 0.01 mm | 100 % | 100 % |
+| The same, off by up to 0.02 mm | 85 % | 100 % |
+| The same, off by up to 0.05 mm | 0 % | None whole |
+
+- Before the trial, no hole was found once coordinates were rounded to 0.01 mm, which many programs do.
+- Axes were right to 0.01 mm and 0.1°. So the result of placing is as exact as the file.
+- Finding what is under the pointer took up to 0.15 s with 32,000 rough triangles, and under 0.01 s with
+  exact ones. It is only done when the pointer rests. If rough scans turn out to matter, it should move to
+  another thread.
 
 **S3: yes, use 4.0.0.** Measured on Linux with 4 processor cores, without oneTBB:
 

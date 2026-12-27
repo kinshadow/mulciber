@@ -97,6 +97,7 @@ inline constexpr std::string_view kNudgeFrontSmall = "arrange.nudge_front_small"
 inline constexpr std::string_view kNudgeUpSmall = "arrange.nudge_up_small";
 inline constexpr std::string_view kNudgeDownSmall = "arrange.nudge_down_small";
 inline constexpr std::string_view kLayFace = "arrange.lay_face";
+inline constexpr std::string_view kPlaceAgainst = "arrange.place_against";
 inline constexpr std::string_view kArrange = "arrange.on_plates";
 inline constexpr std::string_view kAddPlate = "arrange.add_plate";
 inline constexpr std::string_view kPlateSettings = "arrange.plate_settings";

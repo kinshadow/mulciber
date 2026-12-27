@@ -1,39 +1,15 @@
 #include "measure_tool.h"
 
-#include <QFuture>
-#include <QPromise>
-#include <QThreadPool>
 #include <algorithm>
 #include <cmath>
-#include <iterator>
 #include <utility>
 
+#include "background.h"
 #include "core/document/arrange.h"
 #include "user_settings.h"
 
 namespace mulciber {
 namespace {
-
-// Runs `calculate` on another thread, and then `receive` with the result on this one, unless
-// `owner` is gone by then.
-template <typename Result, typename Calculate, typename Receive>
-void RunInBackground(QObject* owner, Calculate calculate, Receive receive) {
-  auto promise = std::make_shared<QPromise<Result>>();
-  promise->future().then(owner, std::move(receive));
-  promise->start();
-  QThreadPool::globalInstance()->start([promise, calculate = std::move(calculate)] {
-    promise->addResult(calculate());
-    promise->finish();
-  });
-}
-
-// The mesh that was hit. Null if it is gone.
-MeshPtr MeshOf(const Scene& scene, const PickHit& hit) {
-  const auto object = std::ranges::find(scene.objects, hit.instance.object, &Object::id);
-  return object != scene.objects.end() && hit.part < object->parts.size()
-             ? object->parts[hit.part].mesh
-             : nullptr;
-}
 
 QString AngleText(double degrees) {
   return MeasureTool::tr("%1°").arg(UserSettings::FormatNumber(degrees, 1));
@@ -66,6 +42,7 @@ QString LengthText(double millimeters) { return UserSettings::Instance().LengthT
 
 MeasureTool::MeasureTool(QObject* parent) : QObject(parent) {
   connect(&UserSettings::Instance(), &UserSettings::unitsChanged, this, &MeasureTool::changed);
+  connect(&features_, &FeatureCache::ready, this, &MeasureTool::FeaturesReady);
 }
 
 MeasureTool::~MeasureTool() { StopMeasuring(); }
@@ -95,7 +72,7 @@ void MeasureTool::setActive(bool active) {
     return;
   }
   is_active_ = active;
-  features_.clear();
+  features_.Clear();
   UpdateAmounts();
   clear();
 }
@@ -126,16 +103,7 @@ void MeasureTool::DocumentChanged() {
   if (!is_active_) {
     return;
   }
-  // Meshes that are still there keep what is known about them.
-  std::map<MeshPtr, Features> kept;
-  for (const Object& object : document_->scene()->objects) {
-    for (const Part& part : object.parts) {
-      if (auto known = features_.extract(part.mesh)) {
-        kept.insert(std::move(known));
-      }
-    }
-  }
-  features_ = std::move(kept);
+  features_.KeepOnly(*document_->scene());
   UpdateAmounts();
   clear();
 }
@@ -164,7 +132,7 @@ void MeasureTool::UpdateAmounts() {
   emit changed();
 }
 
-std::optional<MeasuredThing> MeasureTool::ThingAt(const Place& place) {
+std::optional<MeasuredThing> MeasureTool::ThingAt(const PickedPlace& place) {
   const Scene& scene = *document_->scene();
   const PickHit& hit = place.hit;
   if (target_ == Target::kObjects) {
@@ -176,35 +144,11 @@ std::optional<MeasuredThing> MeasureTool::ThingAt(const Place& place) {
     point.surface = {{hit.point, hit.point, hit.point}};
     return MeasuredThing{point, {}};
   }
-  const auto object = std::ranges::find(scene.objects, hit.instance.object, &Object::id);
-  const MeshPtr mesh = MeshOf(scene, hit);
-  if (!mesh) {
-    return std::nullopt;
-  }
-  const auto [entry, is_new] = features_.try_emplace(mesh);
-  if (is_new) {
-    RunInBackground<Features>(
-        this, [mesh] { return std::make_shared<const MeshFeatures>(mesh); },
-        [this, mesh](const Features& features) { FeaturesReady(mesh, features); });
-  }
-  if (!entry->second) {
-    return std::nullopt;
-  }
-  const Matrix4 world = scene.WorldTransform(object->instances.at(hit.instance.index)) *
-                        object->parts[hit.part].transform;
-  const MeshFeatures& features = *entry->second;
-  return MeasuredThing{target_ == Target::kPoints
-                           ? features.PointAt(hit.triangle, hit.point, world, place.reach_mm)
-                           : features.At(hit.triangle, hit.point, world, place.reach_mm),
-                       {}};
+  const auto feature = features_.At(scene, place, target_ == Target::kPoints);
+  return feature ? std::optional(MeasuredThing{*feature, {}}) : std::nullopt;
 }
 
-void MeasureTool::FeaturesReady(const MeshPtr& mesh, const Features& features) {
-  const auto entry = features_.find(mesh);
-  if (entry == features_.end()) {
-    return;  // No longer needed.
-  }
-  entry->second = features;
+void MeasureTool::FeaturesReady() {
   UseWaitingClicks();
   if (hovered_place_ && !hovered_) {
     hovered_ = ThingAt(*hovered_place_);
@@ -216,7 +160,7 @@ void MeasureTool::Hover(const std::optional<PickHit>& hit, double reach_mm) {
   if (!is_active_ || (!hit && !hovered_place_)) {
     return;
   }
-  hovered_place_ = hit ? std::optional(Place{*hit, reach_mm}) : std::nullopt;
+  hovered_place_ = hit ? std::optional(PickedPlace{*hit, reach_mm}) : std::nullopt;
   hovered_ = hovered_place_ ? ThingAt(*hovered_place_) : std::nullopt;
   emit changed();
 }
@@ -234,10 +178,10 @@ void MeasureTool::Click(const PickHit& hit, double reach_mm) {
 
 void MeasureTool::UseWaitingClicks() {
   while (!waiting_clicks_.empty()) {
-    const Place& place = waiting_clicks_.front();
+    const PickedPlace& place = waiting_clicks_.front();
     if (const auto thing = ThingAt(place)) {
       Add(*thing);
-    } else if (MeshOf(*document_->scene(), place.hit)) {
+    } else if (FeatureCache::MeshOf(*document_->scene(), place.hit)) {
       return;
     }
     waiting_clicks_.erase(waiting_clicks_.begin());

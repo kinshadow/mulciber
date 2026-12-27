@@ -1565,6 +1565,39 @@ TestCase {
         verify(model.hasChanges);
     }
 
+    function test_places_an_object_against_another() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "placeBar");
+        const tool = findChild(window, "placeTool");
+        const item = findChild(window, "placeAgainstItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        view.trigger("insert.box");
+        verify(item.enabled);
+        const transformBar = findChild(window, "transformBar");
+        verify(transformBar.visible);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_T);
+        verify(tool.isActive && item.checked);
+        verify(bar.visible && !transformBar.visible);
+        view.trigger("view.top");
+        const middle = view.height / 2;
+        mouseClick(view, view.width / 2 - 100, middle);
+        tryCompare(tool, "step", 1);
+        mouseClick(view, view.width / 2 + 100, middle);
+        tryCompare(tool, "step", 2);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "placeApply"));
+        compare(model.undoName, "Place Against");
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive && transformBar.visible);
+    }
+
     function test_bars_for_the_section_and_measuring_fit_beside_the_objects() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

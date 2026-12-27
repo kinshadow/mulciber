@@ -28,6 +28,8 @@ add_executable(
   core/measure_test.cc
   core/mesh_edges_test.cc
   core/mesh_features_test.cc
+  core/place_test.cc
+  core/surface_fit_test.cc
   core/mesh_test.cc
   core/nearest_test.cc
   core/organize_test.cc

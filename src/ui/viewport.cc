@@ -113,7 +113,7 @@ Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
   constexpr int kRestMs = 40;
   hover_timer_.setInterval(kRestMs);
   hover_timer_.setSingleShot(true);
-  connect(&hover_timer_, &QTimer::timeout, this, &Viewport::HoverForMeasuring);
+  connect(&hover_timer_, &QTimer::timeout, this, &Viewport::HoverForTool);
   connect(&UserSettings::Instance(), &UserSettings::changed, this, &Viewport::SettingsChanged);
   SettingsChanged();
 }
@@ -358,6 +358,25 @@ void Viewport::setMeasureTool(MeasureTool* tool) {
   emit measureSpotChanged();
 }
 
+void Viewport::setPlaceTool(PlaceTool* tool) {
+  if (tool == place_tool_) {
+    return;
+  }
+  if (place_tool_) {
+    disconnect(place_tool_, nullptr, this, nullptr);
+  }
+  place_tool_ = tool;
+  if (place_tool_) {
+    connect(place_tool_, &PlaceTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit placeToolChanged();
+}
+
 void Viewport::setRepairTool(RepairTool* tool) {
   if (tool == repair_tool_) {
     return;
@@ -421,16 +440,7 @@ void Viewport::AddMeasuring(ViewportFrame& frame) const {
       }
       return;
     }
-    const Feature& feature = thing.feature;
-    Outline outline{feature.outline, color};
-    if (feature.outline.empty()) {
-      outline.markers.push_back(feature.point);
-    } else if (feature.uses_middle()) {
-      const Vec3d half = feature.direction * (feature.length / 2);
-      outline.lines.push_back({feature.point - half, feature.point + half});
-      outline.markers.push_back(feature.point);
-    }
-    frame.outlines.push_back(std::move(outline));
+    AddFeature(frame, thing.feature, color);
   };
   if (const auto& hovered = measure_tool_->hovered()) {
     add(*hovered, active_handle_color_);
@@ -444,10 +454,39 @@ void Viewport::AddMeasuring(ViewportFrame& frame) const {
   }
 }
 
-void Viewport::HoverForMeasuring() {
+void Viewport::AddFeature(ViewportFrame& frame, const Feature& feature, const QColor& color) const {
+  Outline outline{feature.outline, color};
+  if (feature.outline.empty()) {
+    outline.markers.push_back(feature.point);
+  } else if (feature.uses_middle()) {
+    const Vec3d half = feature.direction * (feature.length / 2);
+    outline.lines.push_back({feature.point - half, feature.point + half});
+    outline.markers.push_back(feature.point);
+  }
+  frame.outlines.push_back(std::move(outline));
+}
+
+void Viewport::AddPlacing(ViewportFrame& frame) const {
+  if (const auto& hovered = place_tool_->hovered()) {
+    AddFeature(frame, *hovered, active_handle_color_);
+  }
+  if (const ScenePtr& preview = place_tool_->preview()) {
+    frame.scene = preview;
+  } else if (const auto& moving = place_tool_->moving()) {
+    AddFeature(frame, *moving, selection_color_);
+  }
+  if (const auto& target = place_tool_->target()) {
+    AddFeature(frame, *target, cutter_color_);
+  }
+}
+
+void Viewport::HoverForTool() {
   if (IsMeasuring() && document_ && hover_position_ && !press_) {
     const auto hit = PickFrom(RayAt(*hover_position_));
     measure_tool_->Hover(hit, hit ? ReachAt(hit->point) : 0);
+  }
+  if (IsPlacing() && document_ && hover_position_ && !press_) {
+    place_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
 }
 
@@ -458,7 +497,7 @@ double Viewport::ReachAt(const Vec3d& point) const {
 }
 
 void Viewport::UpdateCursor() {
-  if (picking_ != Picking::kNone || IsMeasuring()) {
+  if (picking_ != Picking::kNone || IsMeasuring() || IsPlacing()) {
     setCursor(Qt::CrossCursor);
   } else {
     unsetCursor();
@@ -493,7 +532,8 @@ Viewport::PlaneUse Viewport::plane_use() const {
                                                                             : PlaneUse::kNone;
   }
   // What is selected has its own handles.
-  const bool is_free = (!document_ || document_->selection().empty()) && !IsMeasuring();
+  const bool is_free =
+      (!document_ || document_->selection().empty()) && !IsMeasuring() && !IsPlacing();
   return section_ && section_->isActive() && is_free && picking_ == Picking::kNone
              ? PlaneUse::kSection
              : PlaneUse::kNone;
@@ -626,7 +666,7 @@ void Viewport::trigger(const QString& action) {
   std::string id = action.toStdString();
   anchor_position_.reset();
   if (!document_ || document_->selection().empty() || IsCombining() || IsMeasuring() ||
-      IsRepairing()) {
+      IsPlacing() || IsRepairing()) {
     // There is nothing to move, so the same keys move the view.
     for (const auto& [nudge, pan] : kPansInstead) {
       if (id == nudge) {
@@ -666,6 +706,8 @@ void Viewport::trigger(const QString& action) {
       repair_tool_->cancel();
     } else if (IsCombining()) {
       solid_tool_->cancel();
+    } else if (IsPlacing()) {
+      place_tool_->back();
     } else if (IsMeasuring()) {
       // First what was clicked goes, and then the tool.
       if (measure_tool_->clicked().empty()) {
@@ -688,13 +730,17 @@ void Viewport::trigger(const QString& action) {
       if (measure_tool_) {
         measure_tool_->setActive(false);
       }
+      if (place_tool_) {
+        place_tool_->setActive(false);
+      }
       hovered_.reset();
       repair_tool_->start();
     }
     return;
   }
-  constexpr std::array kToolActions = {action::kMerge, action::kSubtract, action::kIntersect,
-                                       action::kSplit, action::kCutHoles, action::kMeasure};
+  constexpr std::array kToolActions = {action::kMerge,       action::kSubtract, action::kIntersect,
+                                       action::kSplit,       action::kCutHoles, action::kMeasure,
+                                       action::kPlaceAgainst};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -714,6 +760,9 @@ void Viewport::trigger(const QString& action) {
         if (IsCombining() && measure_tool_) {
           measure_tool_->setActive(false);
         }
+        if (IsCombining() && place_tool_) {
+          place_tool_->setActive(false);
+        }
       }
       return;
     }
@@ -727,9 +776,30 @@ void Viewport::trigger(const QString& action) {
         if (IsCombining()) {
           solid_tool_->cancel();
         }
+        if (place_tool_) {
+          place_tool_->setActive(false);
+        }
       }
       hovered_.reset();
       measure_tool_->setActive(is_starting);
+    }
+    return;
+  }
+  if (id == action::kPlaceAgainst) {
+    if (place_tool_) {
+      const bool is_starting = !place_tool_->isActive();
+      CancelHandleDrag();
+      if (is_starting) {
+        SetPicking(Picking::kNone);
+        if (IsCombining()) {
+          solid_tool_->cancel();
+        }
+        if (measure_tool_) {
+          measure_tool_->setActive(false);
+        }
+      }
+      hovered_.reset();
+      place_tool_->setActive(is_starting);
     }
     return;
   }
@@ -887,7 +957,8 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   } else if (press.handle) {
     FinishHandleDrag();
     SetHovered(HandleUnder(event->position()));
-  } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining()) {
+  } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
+             !IsPlacing()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -916,7 +987,7 @@ void Viewport::mouseUngrabEvent() {
 }
 
 void Viewport::hoverMoveEvent(QHoverEvent* event) {
-  if (IsMeasuring()) {
+  if (IsMeasuring() || IsPlacing()) {
     // Only when the pointer rests, since looking for what is there takes time.
     hover_position_ = event->position();
     hover_timer_.start();
@@ -932,6 +1003,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   hover_position_.reset();
   if (IsMeasuring()) {
     measure_tool_->Hover(std::nullopt, 0);
+  }
+  if (IsPlacing()) {
+    place_tool_->Hover(std::nullopt);
   }
   if (!press_) {
     SetHovered(std::nullopt);
@@ -973,7 +1047,7 @@ std::vector<HandleLine> Viewport::Handles() const {
     }
     return lines;
   }
-  if (IsCombining() || IsMeasuring() || IsRepairing()) {
+  if (IsCombining() || IsMeasuring() || IsPlacing() || IsRepairing()) {
     return {};
   }
   if (!handle_frame_ || picking_ != Picking::kNone) {
@@ -1307,6 +1381,12 @@ void Viewport::Click(const Press& press) {
     }
     return;
   }
+  if (document_ && IsPlacing() && Controls::IsHandleButton(press.button)) {
+    if (const auto hit = PickFrom(RayAt(press.start))) {
+      place_tool_->Click(*hit);
+    }
+    return;
+  }
   if (!document_ || !action) {
     return;
   }
@@ -1579,6 +1659,9 @@ ViewportFrame Viewport::frame() const {
   }
   if (IsMeasuring()) {
     AddMeasuring(result);
+  }
+  if (IsPlacing()) {
+    AddPlacing(result);
   }
   if (IsRepairing()) {
     AddRepair(result);
