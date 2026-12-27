@@ -930,6 +930,16 @@ ApplicationWindow {
     }
 
     Action {
+        id: snapToObjectsAction
+
+        text: qsTr("Snap to Other Ob&jects")
+        checkable: true
+        checked: UserSettings.snapsToObjects
+        enabled: window.viewportAvailable
+        onTriggered: UserSettings.snapsToObjects = checked
+    }
+
+    Action {
         id: snapToGridAction
 
         text: qsTr("Snap to the Grid")
@@ -1335,6 +1345,11 @@ ApplicationWindow {
                 enabled: window.viewportAvailable && documentModel.objectCount > 0
                 onTriggered: viewport.trigger("arrange.place_against")
             }
+            PushMenu {
+                objectName: "pushMenu"
+                view: viewport
+                enabled: viewport.visible && documentModel.selectedCount > 0
+            }
             AlignMenu {
                 objectName: "alignMenu"
                 view: viewport
@@ -1396,6 +1411,10 @@ ApplicationWindow {
             ActionItem {
                 action: plateSettingsAction
                 actionId: "arrange.plate_settings"
+            }
+            ActionItem {
+                action: snapToObjectsAction
+                actionId: "arrange.snap_to_objects"
             }
             ActionItem {
                 action: snapToGridAction

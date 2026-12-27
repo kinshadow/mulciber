@@ -248,7 +248,7 @@ see the preview, apply.
 |---|---|
 | **Measure** | Click two corners, edges, faces or holes, two points, or two objects. The line stays until the tool is closed. From M4, typing another number moves one of them |
 | **Place against** | See [below](#placing-objects-against-each-other) |
-| **Push together** | Moves the selection along an axis until it touches something |
+| **Push together** | See [below](#snapping-and-pushing-together) |
 | **Align** | See [below](#aligning) |
 | **Screw hole** | Click a face, and choose the size and kind. The bar says how large it will be with the allowance |
 | **Move face** | Drag the arrow on a flat face, or type how far |
@@ -285,6 +285,20 @@ The view shows the result at once, and **Apply** makes it one undo step.
 - **Equal gaps** needs three objects or more. The outermost two stay. If there is too little space, the
   objects overlap evenly.
 - Holes are lined up with [Place Against](#placing-objects-against-each-other).
+
+### Snapping and pushing together
+
+- **Snapping:** while an object is moved by its handles, its sides go to the sides of other objects, and its
+  middle to their middles, when they are near on the screen. The largest flat steps of the others count as
+  sides too. A frame around both objects shows where they are in line.
+- Other objects come first, then the grid if that is on, and then the usual steps. The key that turns
+  snapping off (Alt) works for all of them. **Object → Snap to Other Objects** turns this one off.
+- Along the object's own axes, nothing snaps to others.
+- **Object → Push Together** moves the selection left, right, to the front, to the back, down or up, until it
+  touches something. It goes by the real shape, not by the box around it. Down also stops at the ground.
+- If nothing is in the way, or it touches already, nothing moves and a message says so. It passes what it is
+  already inside of.
+- Only what will be printed counts, and hidden objects don't.
 
 **Join** is in the Combine menu, beside Merge (BO9 to BO13). It is for objects that lie directly
 against each other:

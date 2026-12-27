@@ -202,7 +202,8 @@ struct Settings {
   PlateSettings plates;
   ViewMode view_mode = ViewMode::kPreview;
   GroundSettings ground;
-  bool snaps_to_grid = false;  // When moving, instead of going in steps.
+  bool snaps_to_objects = true;  // When moving, to the sides and middles of others.
+  bool snaps_to_grid = false;    // When moving, instead of going in steps.
   CuttingSettings cutting;
   // Programs to open models in, if not Bambu Studio. In UTF-8, by the name of the system:
   // "windows", "macos" or "linux".

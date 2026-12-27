@@ -188,6 +188,8 @@ class DocumentModel : public QObject {
   // Lines up what is selected with what was selected first. `side` is a number from AlignSide.
   Q_INVOKABLE void alignSelection(int axis, int side);
   Q_INVOKABLE void spaceSelectionEvenly(int axis);
+  // Moves the selection until it touches something, or else emits arranged() with the reason.
+  void PushSelection(const Vec3d& direction);
   // Spreads the selection, or everything if nothing is selected, over the plates. Adds plates if
   // they are needed.
   Q_INVOKABLE void arrangeOnPlates();

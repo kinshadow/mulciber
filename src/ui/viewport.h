@@ -247,6 +247,11 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Between the lines of the grid that is shown, which in design may depend on the zoom.
   double GridStepNow() const;
   std::optional<Snapping::Grid> GridToSnapTo() const;
+  // For the drag that begins. Large models take a moment, during which nothing snaps to others.
+  void FindLevelsToSnapTo();
+  std::optional<Snapping::Others> ObjectsToSnapTo() const;
+  // Shows what the drag snapped to.
+  void AddSnaps(ViewportFrame& frame) const;
   // The corner of the triangle that was hit if that is under the pointer too.
   Vec3d PreciseSpot(const PickHit& hit) const;
   void AddMeasuring(ViewportFrame& frame) const;
@@ -350,9 +355,12 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Picking picking_ = Picking::kNone;
   std::optional<Matrix4> handle_frame_;  // Where the handles are. Nothing if there are none.
   std::optional<HandleDrag> handle_drag_;
-  Frames drag_frames_;  // Of what is being dragged.
-  Matrix4 drag_plane_;  // Where the plane was, if that is what is being dragged.
-  ScenePtr preview_;    // Shown in place of the document while a handle is dragged. May be null.
+  // Of the other objects while something is moved. Null until they are found.
+  std::shared_ptr<const SnapLevels> snap_levels_;
+  int drag_number_ = 0;  // So that levels for an earlier drag aren't used.
+  Frames drag_frames_;   // Of what is being dragged.
+  Matrix4 drag_plane_;   // Where the plane was, if that is what is being dragged.
+  ScenePtr preview_;     // Shown in place of the document while a handle is dragged. May be null.
   QString drag_text_;
 };
 

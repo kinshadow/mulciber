@@ -108,6 +108,8 @@ unknown.
 - **Done:** placing objects against each other by two faces (DT3), and putting two holes or pins in line
   (DT5). Round holes and flat faces are now also found in rough meshes (S12).
 - **Done:** aligning sides and middles, and equal gaps (DT6).
+- **Done:** snapping to other objects while dragging (DT7), and pushing until something touches (DT4).
+  Corners and edges inside a slanted or curved shape aren't snapped to. For those there is Place Against.
 
 ## Try these first
 

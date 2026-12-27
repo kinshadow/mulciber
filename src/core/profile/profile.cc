@@ -75,6 +75,7 @@ void ForEachSetting(const Visit& visit) {
   visit({"snapping"}, "distance", [](auto& s) -> auto& { return s.snap_distance_mm; });
   visit({"snapping"}, "angle", [](auto& s) -> auto& { return s.snap_angle_degrees; });
   visit({"snapping"}, "toGrid", [](auto& s) -> auto& { return s.snaps_to_grid; });
+  visit({"snapping"}, "toObjects", [](auto& s) -> auto& { return s.snaps_to_objects; });
   visit({"plates"}, "margin", [](auto& s) -> auto& { return s.plates.margin; });
   visit({"plates"}, "gap", [](auto& s) -> auto& { return s.plates.gap; });
   visit({"plates"}, "addPlates", [](auto& s) -> auto& { return s.plates.add_plates; });

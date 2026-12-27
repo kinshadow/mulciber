@@ -23,6 +23,7 @@
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
 #include "core/document/plates.h"
+#include "core/document/push.h"
 #include "core/geometry/primitives.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_updater.h"
@@ -1272,6 +1273,23 @@ void DocumentModel::alignSelection(int axis, int side) {
 void DocumentModel::spaceSelectionEvenly(int axis) {
   if (selection_.size() >= 3 && axis >= 0 && axis < 3) {
     CommitChange(tr("Equal Gaps"), WithEqualGaps(*scene(), selection_, static_cast<Axis>(axis)));
+  }
+}
+
+void DocumentModel::PushSelection(const Vec3d& direction) {
+  if (selection_.empty()) {
+    return;
+  }
+  const Scene& scene = *arranged_scene();
+  const auto distance = DistanceToPush(
+      scene, selection_,
+      {.direction = direction, .hidden = Hidden(scene), .ground_mm = PlaceOptions().ground_mm});
+  if (!distance) {
+    emit arranged(tr("Nothing is in the way there, so nothing was moved."), false);
+  } else if (*distance == 0) {
+    emit arranged(tr("It already touches something there."), false);
+  } else {
+    TransformSelection(Matrix4::Translation(direction * *distance), tr("Push Together"));
   }
 }
 

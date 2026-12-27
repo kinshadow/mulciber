@@ -353,6 +353,7 @@ void UserSettings::setOriginInMiddle(bool value) {
   Set(settings_.ground.origin, value ? GroundOrigin::kMiddle : GroundOrigin::kCorner);
 }
 
+void UserSettings::setSnapsToObjects(bool value) { Set(settings_.snaps_to_objects, value); }
 void UserSettings::setSnapsToGrid(bool value) { Set(settings_.snaps_to_grid, value); }
 
 void UserSettings::SetCutting(const CuttingSettings& value) { Set(settings_.cutting, value); }

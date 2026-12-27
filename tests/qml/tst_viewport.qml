@@ -279,6 +279,7 @@ TestCase {
     function cleanup() {
         UserSettings.designMode = false;
         UserSettings.snapsToGrid = false;
+        UserSettings.snapsToObjects = true;
         UserSettings.groundStep = 0;
         UserSettings.viewStyle = 0;
         UserSettings.orthographic = false;
@@ -1524,6 +1525,97 @@ TestCase {
         UserSettings.designMode = false;
         view.trigger("insert.box");
         verify(model.selectionPosition[0] > 0);
+    }
+
+    // Two boxes, of which the second is selected and 40.3 mm to the right and 7.3 mm behind.
+    function twoBoxesFromAbove() {
+        const model = createTemporaryObject(modelComponent, testCase);
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        model.addBox();
+        const first = Array.from(model.selectionPosition);
+        model.addBox();
+        model.moveSelectionTo(0, first[0] + 40.3);
+        model.moveSelectionTo(1, first[1] + 7.3);
+        view.trigger("view.top");
+        return [model, view, first];
+    }
+
+    function test_dragging_snaps_to_other_objects() {
+        const [model, view, first] = twoBoxesFromAbove();
+        // A few steps back and forth, always near the same place as the other one.
+        const drag = held => {
+            const from = view.handlePosition(1);
+            mousePress(view, from.x, from.y, Qt.LeftButton, held);
+            let pixels = 0;
+            // Until it is about in line with the first one.
+            while (pixels < 100 && Math.abs(parseFloat(view.dragText.replace("−", "-")) || 0) < 7)
+                mouseMove(view, from.x, from.y + ++pixels, -1, Qt.LeftButton, held);
+            return () => mouseRelease(view, from.x, from.y + pixels, Qt.LeftButton, held);
+        };
+        drag(Qt.NoModifier)();
+        near(model.selectionPosition[1], first[1]);
+        compare(model.undoName, "Move");
+
+        // Not with the key that turns snapping off, and not if the user doesn't want it.
+        model.undo();
+        drag(Qt.AltModifier)();
+        verify(Math.abs(model.selectionPosition[1] - first[1]) > 1e-6);
+        model.undo();
+        view.trigger("arrange.snap_to_objects");
+        verify(!UserSettings.snapsToObjects);
+        drag(Qt.NoModifier)();
+        // In steps of a millimeter, it can't get there.
+        near(Math.abs(model.selectionPosition[1] - first[1]) % 1, 0.3);
+    }
+
+    function test_shows_what_a_drag_snaps_to() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const [model, view, first] = twoBoxesFromAbove();
+        view.activeHandleColor = "#00ffff";
+        // Between the two boxes, where only the frame around both is.
+        const lines = () => {
+            view.update();
+            verify(waitForRendering(view));
+            const image = grabImage(view);
+            const x = Math.round(view.width / 2);
+            let count = 0;
+            for (let y = 0; y < view.height; ++y) {
+                for (let near = x - 3; near <= x + 3; ++near) {
+                    if (image.red(near, y) < 120 && image.green(near, y) > 150 && image.blue(near, y) > 150)
+                        ++count;
+                }
+            }
+            return count;
+        };
+        compare(lines(), 0);
+        const from = view.handlePosition(1);
+        mousePress(view, from.x, from.y);
+        for (let pixels = 1; pixels < 100 && Math.abs(parseFloat(view.dragText.replace("−", "-")) || 0) < 7; ++pixels)
+            mouseMove(view, from.x, from.y + pixels);
+        verify(lines() > 0);
+        view.trigger("select.clear");
+        compare(lines(), 0);
+        mouseRelease(view, from.x, from.y);
+    }
+
+    function test_pushes_until_it_touches() {
+        const [model, view, first] = twoBoxesFromAbove();
+        let notice = "";
+        model.arranged.connect(text => notice = text);
+        view.trigger("arrange.push_left");
+        compare(model.undoName, "Push Together");
+        near(model.selectionPosition[0], first[0] + 20);
+        near(model.selectionPosition[1], first[1] + 7.3);
+        compare(notice, "");
+        view.trigger("arrange.push_left");
+        verify(notice.includes("already"), notice);
+        view.trigger("arrange.push_back");
+        verify(notice.includes("Nothing"), notice);
+        model.undo();
+        compare(model.undoName, "Move");
     }
 
     function test_dragging_snaps_to_the_lines_of_the_grid() {

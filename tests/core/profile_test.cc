@@ -121,6 +121,7 @@ Settings AllChanged() {
                  .show_front_grid = true,
                  .show_side_grid = true,
                  .origin = GroundOrigin::kMiddle},
+      .snaps_to_objects = false,
       .snaps_to_grid = true,
       .cutting = {.keeps_painting = false, .surfaces = CutSurfaces::kFilament, .filament = {3}},
       .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
@@ -381,6 +382,7 @@ TEST_F(ProfileTest, ExportsAndImportsOnlySomeSections) {
   expected.controls.inputs = AllChanged().controls.inputs;
   expected.snap_distance_mm = AllChanged().snap_distance_mm;
   expected.snap_angle_degrees = AllChanged().snap_angle_degrees;
+  expected.snaps_to_objects = AllChanged().snaps_to_objects;
   expected.snaps_to_grid = AllChanged().snaps_to_grid;
   EXPECT_EQ(ImportInto({}, *imported, true), expected);
 }

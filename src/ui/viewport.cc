@@ -17,6 +17,7 @@
 #include <string>
 #include <utility>
 
+#include "background.h"
 #include "controls.h"
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
@@ -841,6 +842,10 @@ void Viewport::trigger(const QString& action) {
     setPaintLayer(static_cast<int>(next == paint_layers_.end() ? PaintLayer::kColors : *next));
     return;
   }
+  if (id == action::kSnapToObjects) {
+    settings.setSnapsToObjects(!settings.snapsToObjects());
+    return;
+  }
   if (id == action::kSnapToGrid) {
     settings.setSnapsToGrid(!settings.snapsToGrid());
     return;
@@ -1118,6 +1123,7 @@ void Viewport::StartHandleDrag(Handle handle, const QPointF& position) {
     handle_drag_.emplace(tool_, handle, frame,
                          HandleLength(camera_, frame.TransformPoint({}), Size()), RayAt(position));
     hovered_ = handle;
+    FindLevelsToSnapTo();
   }
 }
 
@@ -1131,7 +1137,8 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
     snapping = {.distance_mm = settings.snap_distance_mm.value,
                 .angle_degrees = settings.snap_angle_degrees.value,
                 .scale = 0.01,
-                .grid = settings.snaps_to_grid ? GridToSnapTo() : std::nullopt};
+                .grid = settings.snaps_to_grid ? GridToSnapTo() : std::nullopt,
+                .others = ObjectsToSnapTo()};
   }
   HandleDrag moved = *handle_drag_;
   moved.MoveTo(RayAt(position), snapping);
@@ -1177,6 +1184,73 @@ std::optional<Snapping::Grid> Viewport::GridToSnapTo() const {
   return Snapping::Grid{*bounds, document_->ZeroNear(bounds->center()), GridStepNow()};
 }
 
+void Viewport::FindLevelsToSnapTo() {
+  snap_levels_.reset();
+  ++drag_number_;
+  if (tool_ != ArrangeTool::kMove || document_->usesObjectAxes() ||
+      !UserSettings::Instance().snapsToObjects()) {
+    return;
+  }
+  const ScenePtr scene = document_->scene();
+  Selection left_out = document_->Hidden(*scene);
+  left_out.insert(document_->selection().begin(), document_->selection().end());
+  constexpr qint64 kFewTriangles = 200000;
+  if (document_->triangleCount() <= kFewTriangles) {
+    snap_levels_ = std::make_shared<const SnapLevels>(FindSnapLevels(*scene, left_out));
+    return;
+  }
+  RunInBackground<std::shared_ptr<const SnapLevels>>(
+      this,
+      [scene, left_out] {
+        return std::make_shared<const SnapLevels>(FindSnapLevels(*scene, left_out));
+      },
+      [this, number = drag_number_](const std::shared_ptr<const SnapLevels>& levels) {
+        if (handle_drag_ && number == drag_number_) {
+          snap_levels_ = levels;
+        }
+      });
+}
+
+std::optional<Snapping::Others> Viewport::ObjectsToSnapTo() const {
+  const std::optional<Bounds>& bounds = document_->selection_bounds();
+  if (HasPlane() || !snap_levels_ || !bounds) {
+    return std::nullopt;
+  }
+  return Snapping::Others{snap_levels_.get(), *bounds, ReachAt(bounds->center())};
+}
+
+void Viewport::AddSnaps(ViewportFrame& frame) const {
+  const std::optional<Bounds>& bounds = document_->selection_bounds();
+  if (!handle_drag_ || !snap_levels_ || !bounds) {
+    return;
+  }
+  const Vec3d& movement = handle_drag_->movement();
+  const Bounds moved{bounds->minimum + movement, bounds->maximum + movement};
+  for (const Axis axis : {Axis::kX, Axis::kY, Axis::kZ}) {
+    const auto& snap = handle_drag_->snaps().at(static_cast<std::size_t>(axis));
+    if (!snap) {
+      continue;
+    }
+    // A frame around both, in the plane where they are in line.
+    const Bounds both = moved.MergedWith(snap_levels_->others[snap->level.other]);
+    const Vec3d along = Direction(axis);
+    const Vec3d first = Direction(axis == Axis::kX ? Axis::kY : Axis::kX);
+    const Vec3d second = Direction(axis == Axis::kZ ? Axis::kY : Axis::kZ);
+    const auto corner = [&](const Vec3d& a, const Vec3d& b) {
+      return along * snap->level.place + first * Dot(a, first) + second * Dot(b, second);
+    };
+    const Vec3d& low = both.minimum;
+    const Vec3d& high = both.maximum;
+    const std::array corners = {corner(low, low), corner(high, low), corner(high, high),
+                                corner(low, high)};
+    Outline outline{{}, active_handle_color_};
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+      outline.lines.push_back({corners.at(i), corners.at((i + 1) % corners.size())});
+    }
+    frame.outlines.push_back(std::move(outline));
+  }
+}
+
 void Viewport::MovePlane(const HandleDrag& moved) {
   if (handle_drag_ && moved.Change(false) != handle_drag_->Change(false)) {
     handle_drag_ = moved;
@@ -1205,6 +1279,7 @@ void Viewport::FinishHandleDrag() {
 void Viewport::CancelHandleDrag() {
   if (handle_drag_) {
     handle_drag_.reset();
+    snap_levels_.reset();
     if (HasPlane()) {
       SetPlaneFrame(drag_plane_);
     }
@@ -1270,6 +1345,18 @@ bool Viewport::Arrange(std::string_view action) {
   constexpr std::array kAligns = {action::kAlignLeft,   action::kAlignMiddleX, action::kAlignRight,
                                   action::kAlignFront,  action::kAlignMiddleY, action::kAlignBack,
                                   action::kAlignBottom, action::kAlignMiddleZ, action::kAlignTop};
+  constexpr std::array kPushes = {
+      std::pair(action::kPushLeft, Vec3d{-1, 0, 0}),  std::pair(action::kPushRight, Vec3d{1, 0, 0}),
+      std::pair(action::kPushFront, Vec3d{0, -1, 0}), std::pair(action::kPushBack, Vec3d{0, 1, 0}),
+      std::pair(action::kPushDown, Vec3d{0, 0, -1}),  std::pair(action::kPushUp, Vec3d{0, 0, 1})};
+  for (const auto& [push, direction] : kPushes) {
+    if (action == push) {
+      if (document_) {
+        document_->PushSelection(direction);
+      }
+      return true;
+    }
+  }
   constexpr std::array kEvenly = {action::kEqualGapsX, action::kEqualGapsY, action::kEqualGapsZ};
   const auto align = std::ranges::find(kAligns, action);
   const auto evenly = std::ranges::find(kEvenly, action);
@@ -1674,6 +1761,9 @@ ViewportFrame Viewport::frame() const {
   }
   if (IsPlacing()) {
     AddPlacing(result);
+  }
+  if (document_) {
+    AddSnaps(result);
   }
   if (IsRepairing()) {
     AddRepair(result);
