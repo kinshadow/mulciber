@@ -11,6 +11,8 @@ layout(std140, binding = 0) uniform Block {
     // Width, height, 1 for an orthographic view, and the pixels in a point.
     vec4 view;
     vec4 cut;
+    // 1 for stripes with gaps, 2 for dots.
+    vec4 pattern;
 };
 
 void main() {

@@ -12,14 +12,14 @@ add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tr
                  core/geometry/mesh_check.cc core/geometry/mesh_edges.cc
                  core/geometry/memory_budget.cc core/geometry/mesh_features.cc
                  core/geometry/nearest.cc core/geometry/shells.cc core/geometry/sides.cc
-                 core/geometry/pieces.cc core/geometry/primitives.cc
+                 core/geometry/pieces.cc core/geometry/plane_section.cc core/geometry/primitives.cc
                  core/geometry/solids.cc core/geometry/vector.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold)
 
 add_subdirectory(core/mesh_ops)
 
 add_core_library(mulciber_document core/document/arrange.cc
-                 core/document/carried_surface.cc core/document/combine.cc
+                 core/document/carried_surface.cc core/document/combine.cc core/document/split_view.cc
                  core/document/document.cc core/document/measure.cc
                  core/document/paint_tree.cc
                  core/document/organize.cc core/document/part_edit.cc core/document/plates.cc core/document/printers.cc

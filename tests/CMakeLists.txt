@@ -43,6 +43,7 @@ add_executable(
   core/slicer_test.cc
   core/update_install_test.cc
   core/view_cube_test.cc
+  core/plane_section_test.cc
   core/plate_lines_test.cc
   core/primitives_test.cc
   core/profile_test.cc

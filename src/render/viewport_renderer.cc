@@ -33,8 +33,12 @@ struct Uniforms {
   std::array<float, 4> view;
   // For a point p in the view, the height above the cut is dot(cut, p).
   std::array<float, 4> cut;
+  std::array<float, 4> pattern;  // The first is a number from Pattern.
 };
-static_assert(sizeof(Uniforms) == 176);
+static_assert(sizeof(Uniforms) == 192);
+
+// Matches mesh.frag and colored.frag.
+enum class Pattern { kNone, kStripes, kDots };
 
 // A corner of a strip with a fixed width on the screen, whatever the distance.
 struct OverlayVertex {
@@ -79,7 +83,7 @@ QMatrix4x4 ToQt(const Matrix4& matrix) {
 
 Uniforms MakeUniforms(const QMatrix4x4& clip_from_view, const Matrix4& view_from_model,
                       const QColor& color, const std::array<float, 4>& view_info,
-                      const std::array<float, 4>& cut) {
+                      const std::array<float, 4>& cut, Pattern pattern) {
   Uniforms result{};
   const QMatrix4x4 view = ToQt(view_from_model);
   std::ranges::copy(std::span(view.constData(), 16), result.view_from_model.begin());
@@ -88,6 +92,7 @@ Uniforms MakeUniforms(const QMatrix4x4& clip_from_view, const Matrix4& view_from
   result.color = {color.redF(), color.greenF(), color.blueF(), color.alphaF()};
   result.view = view_info;
   result.cut = cut;
+  result.pattern = {static_cast<float>(pattern), 0, 0, 0};
   return result;
 }
 
@@ -239,6 +244,15 @@ struct HandleOverlay {
 struct OverlayItem {
   const GpuOverlay* overlay = nullptr;
   quint32 slot = 0;
+  bool is_hidden_behind = false;  // By what is in front of it. Otherwise it is on top.
+};
+// What is drawn of an object. There are two for one that is being split.
+struct Piece {
+  Matrix4 shift;
+  std::optional<Cut> cut;
+  Pattern pattern = Pattern::kNone;
+  bool is_removed = false;
+  const SplitLook* split = nullptr;  // If it is a side of one.
 };
 
 class ViewportRenderer : public QQuickRhiItemRenderer {
@@ -256,6 +270,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     edges_.clear();
     overlays_.clear();
     handle_overlays_.clear();
+    split_lines_ = {};
+    split_lines_source_.reset();
     grid_.reset();
     box_.reset();
     square_.reset();
@@ -265,6 +281,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     see_through_pipeline_.reset();
     colored_see_through_pipeline_.reset();
     overlay_pipeline_.reset();
+    surface_line_pipeline_.reset();
     ground_pipeline_.reset();
     counting_pipeline_.reset();
     cap_pipeline_.reset();
@@ -293,6 +310,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         CreatePipeline(QStringLiteral("colored"), colored, Depth::kTest);
     // Seen through everything.
     overlay_pipeline_ = CreatePipeline(QStringLiteral("overlay"), overlay, Depth::kIgnore);
+    surface_line_pipeline_ = CreatePipeline(QStringLiteral("overlay"), overlay, Depth::kTest);
     ground_pipeline_ = CreatePipeline(QStringLiteral("ground"), plain, Depth::kTest);
     line_pipeline_ = CreatePipeline(QStringLiteral("line"), plain, Depth::kTestAndWrite,
                                     QRhiGraphicsPipeline::Lines);
@@ -314,8 +332,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     QRhiResourceUpdateBatch* updates = rhi_->nextResourceUpdateBatch();
     const bool ready = frame_.scene != nullptr && mesh_pipeline_ && colored_pipeline_ &&
                        see_through_pipeline_ && colored_see_through_pipeline_ &&
-                       overlay_pipeline_ && ground_pipeline_ && line_pipeline_ &&
-                       counting_pipeline_ && cap_pipeline_ && see_through_cap_pipeline_;
+                       overlay_pipeline_ && surface_line_pipeline_ && ground_pipeline_ &&
+                       line_pipeline_ && counting_pipeline_ && cap_pipeline_ &&
+                       see_through_cap_pipeline_;
     if (ready) {
       UpdateLines(*updates);
       UpdateMeshes(*updates);
@@ -345,8 +364,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       UsePipeline(*commands, *line_pipeline_);
       DrawEdges(*commands);
       DrawLines(*commands, *box_, kBoxPoints, box_slots_);
-      UsePipeline(*commands, *overlay_pipeline_);
       for (const OverlayItem& item : overlay_items_) {
+        UsePipeline(*commands,
+                    item.is_hidden_behind ? *surface_line_pipeline_ : *overlay_pipeline_);
         BindUniforms(*commands, item.slot);
         const QRhiCommandBuffer::VertexInput vertices(item.overlay->vertices.get(), 0);
         commands->setVertexInput(0, 1, &vertices);
@@ -605,7 +625,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
           KeepOrMake(edges_, used_edges, part.mesh,
                      [&] { return UploadEdges(updates, *part.mesh); });
         }
-        if (!key || ShowsEdges() || frame_.cut) {
+        if (!key || ShowsEdges() || frame_.cut || frame_.split) {
           KeepOrMake(meshes_, used, part.mesh, [&] {
             return UploadMesh(updates, std::as_bytes(part.mesh->vertices()),
                               part.mesh->triangles());
@@ -697,9 +717,6 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
   // Lists what to draw, and writes the uniforms for each.
   void UpdateItems(QRhiResourceUpdateBatch& updates) {
-    constexpr float kSeeThroughAlpha = 0.35F;
-    constexpr float kXrayAlpha = 0.25F;
-    constexpr float kCapAlpha = 0.6F;
     const Scene& scene = *frame_.scene;
     grid_slots_.clear();
     ground_slots_.clear();
@@ -718,6 +735,10 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       // The part, its edges, its three kinds of faults, and two for where it is cut.
       slots_needed += object.instances.size() * object.parts.size() * 7;
     }
+    if (frame_.split) {
+      // Twice as much, as there are two pieces, and two lines for each.
+      slots_needed = slots_needed * 2 + 4;
+    }
     ReserveUniforms(static_cast<quint32>(slots_needed));
 
     Bounds visible = scene.PlateBounds();
@@ -727,7 +748,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     if (const auto bounds = scene.WorldBounds()) {
       visible = visible.MergedWith(*bounds);
     }
-    double radius = Length(visible.center() - frame_.camera.target) + Length(visible.size()) / 2;
+    double radius = Length(visible.center() - frame_.camera.target) + Length(visible.size()) / 2 +
+                    (frame_.split ? frame_.split->gap_mm : 0);
     const std::vector<GroundItem> patches = GroundItems();
     for (const GroundItem& item : patches) {
       const Vec3d middle = item.patch.place.TransformPoint({0.5, 0.5, 0});
@@ -743,11 +765,12 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         static_cast<float>(size.width()), static_cast<float>(size.height()),
         frame_.camera.projection == Projection::kOrthographic ? 1.0F : 0.0F,
         frame_.pixels_per_point};
-    const std::array<float, 4> scene_cut = frame_.cut ? CutInView(*frame_.cut, view) : kNoCut;
     quint32 slot = 0;
     const auto write = [&](const Matrix4& world, const QColor& color,
-                           const std::array<float, 4>& cut = kNoCut) {
-      const Uniforms uniforms = MakeUniforms(projection, view * world, color, view_info, cut);
+                           const std::array<float, 4>& cut = kNoCut,
+                           Pattern pattern = Pattern::kNone) {
+      const Uniforms uniforms =
+          MakeUniforms(projection, view * world, color, view_info, cut, pattern);
       updates.updateDynamicBuffer(uniforms_.get(), slot * uniform_stride_, sizeof(Uniforms),
                                   &uniforms);
       return slot++;
@@ -765,36 +788,11 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
           continue;
         }
         const Matrix4 world = scene.WorldTransform(object.instances[i]);
+        const std::vector<Piece> pieces = PiecesOf({object.id, i});
         for (const Part& part : object.parts) {
-          const Matrix4 transform = world * part.transform;
-          QColor color = ColorOf(part);
-          const bool is_solid = part.role == PartRole::kNormal && frame_.style != ViewStyle::kXray;
-          if (!is_solid) {
-            color.setAlphaF(frame_.style == ViewStyle::kXray ? kXrayAlpha : kSeeThroughAlpha);
+          for (const Piece& piece : pieces) {
+            AddPart(part, piece, piece.shift * world * part.transform, view, write);
           }
-          if (frame_.style != ViewStyle::kWireframe) {
-            const auto key = ColoredKeyOf(part);
-            const MeshItem item{key ? &colored_.at(*key) : &meshes_.at(part.mesh),
-                                write(transform, color, scene_cut)};
-            if (is_solid) {
-              (key ? colored_items_ : plain_items_).push_back(item);
-            } else {
-              const Vec3d middle = part.mesh->bounds().center();
-              see_through_items_.push_back(
-                  {item, key.has_value(), (view * transform).TransformPoint(middle).z});
-            }
-          }
-          if (const auto cap = CapTransform(part, transform)) {
-            color.setAlphaF(is_solid ? 1 : kCapAlpha);
-            cap_items_.push_back(
-                {{&meshes_.at(part.mesh), write(transform, color, scene_cut)}, write(*cap, color)});
-          }
-          if (ShowsEdges()) {
-            edge_items_.push_back({&meshes_.at(part.mesh), &edges_.at(part.mesh),
-                                   write(transform, frame_.edge_color, scene_cut)});
-          }
-          AddOverlays(part.mesh,
-                      [&](const QColor& shown) { return write(transform, shown, scene_cut); });
         }
         if (frame_.selection.contains({object.id, i})) {
           box_slots_.push_back(write(BoxTransform(scene.WorldBounds(object, object.instances[i])),
@@ -806,6 +804,19 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       box_slots_.push_back(write(BoxTransform(box.bounds), box.color));
     }
     std::ranges::stable_sort(see_through_items_, {}, &SeeThroughItem::depth);
+    if (frame_.split && split_lines_.vertex_count > 0) {
+      constexpr float kHiddenLineAlpha = 0.35F;
+      QColor hidden = frame_.split->line_color;
+      hidden.setAlphaF(kHiddenLineAlpha);
+      for (const Piece& piece : SplitPieces(*frame_.split)) {
+        overlay_items_.push_back({&split_lines_, write(piece.shift, hidden)});
+        overlay_items_.push_back(
+            {&split_lines_, write(piece.shift, frame_.split->line_color), true});
+        if (frame_.split->gap_mm == 0) {
+          break;  // The other is at the same place.
+        }
+      }
+    }
     for (std::size_t i = 0; i < outlines_.size(); ++i) {
       if (outlines_[i].vertex_count > 0) {
         overlay_items_.push_back({&outlines_[i], write(Matrix4(), frame_.outlines[i].color)});
@@ -817,6 +828,85 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         overlay_items_.push_back({&entry.lines, write(Matrix4(), HandleColor(entry.handle))});
       }
     }
+  }
+
+  // The two sides of what is being split.
+  static std::array<Piece, 2> SplitPieces(const SplitLook& split) {
+    const auto piece = [&](double side, bool is_kept) {
+      // Only one side moves, so that the other doesn't sink into the plate.
+      const Vec3d shift = split.plane.normal * (side > 0 ? split.gap_mm : 0);
+      Piece result{.shift = Matrix4::Translation(shift),
+                   .cut = Cut{split.plane.point + shift, split.plane.normal * -side},
+                   .is_removed = !is_kept,
+                   .split = &split};
+      if (!is_kept) {
+        result.pattern = Pattern::kStripes;
+      } else if (side > 0 && split.keeps_below) {
+        result.pattern = Pattern::kDots;
+      }
+      return result;
+    };
+    return {piece(1, split.keeps_above), piece(-1, split.keeps_below)};
+  }
+
+  std::vector<Piece> PiecesOf(const InstanceId& id) const {
+    if (frame_.split && frame_.split->objects.contains(id)) {
+      const std::array<Piece, 2> pieces = SplitPieces(*frame_.split);
+      return {pieces.begin(), pieces.end()};
+    }
+    return {Piece{.shift = {}, .cut = frame_.cut}};
+  }
+
+  // Lists what to draw for a piece of a part. `write` writes uniforms, and returns their slot.
+  template <typename Write>
+  void AddPart(const Part& part, const Piece& piece, const Matrix4& transform, const Matrix4& view,
+               const Write& write) {
+    constexpr float kSeeThroughAlpha = 0.35F;
+    constexpr float kXrayAlpha = 0.25F;
+    constexpr float kCapAlpha = 0.6F;
+    constexpr float kRemovedAlpha = 0.3F;
+    const std::array<float, 4> cut = piece.cut ? CutInView(*piece.cut, view) : kNoCut;
+    const bool is_xray = frame_.style == ViewStyle::kXray;
+    const bool is_solid = part.role == PartRole::kNormal && !is_xray && !piece.is_removed;
+    QColor color = ColorOf(part);
+    if (!is_solid) {
+      color.setAlphaF(is_xray ? kXrayAlpha : piece.is_removed ? kRemovedAlpha : kSeeThroughAlpha);
+    }
+    if (frame_.style != ViewStyle::kWireframe) {
+      const bool shows_painting = piece.split == nullptr || piece.split->shows_painting;
+      const auto key = shows_painting ? ColoredKeyOf(part) : std::nullopt;
+      const MeshItem item{key ? &colored_.at(*key) : &meshes_.at(part.mesh),
+                          write(transform, color, cut, piece.pattern)};
+      if (is_solid) {
+        (key ? colored_items_ : plain_items_).push_back(item);
+      } else {
+        const Vec3d middle = part.mesh->bounds().center();
+        see_through_items_.push_back(
+            {item, key.has_value(), (view * transform).TransformPoint(middle).z});
+      }
+    }
+    // Both sides of a split without a gap hide each other's.
+    const bool is_open = piece.split == nullptr || piece.split->gap_mm > 0 ||
+                         piece.split->keeps_above != piece.split->keeps_below;
+    if (const auto cap = is_open && !piece.is_removed ? CapTransform(part, piece.cut, transform)
+                                                      : std::nullopt) {
+      if (piece.split != nullptr && piece.split->inside_color &&
+          frame_.paint_layer == PaintLayer::kColors) {
+        color = *piece.split->inside_color;
+      }
+      color.setAlphaF(is_solid ? 1 : kCapAlpha);
+      cap_items_.push_back(
+          {{&meshes_.at(part.mesh), write(transform, color, cut)}, write(*cap, color)});
+    }
+    if (ShowsEdges()) {
+      QColor edge_color = frame_.edge_color;
+      if (piece.is_removed) {
+        edge_color.setAlphaF(edge_color.alphaF() * kRemovedAlpha);
+      }
+      edge_items_.push_back(
+          {&meshes_.at(part.mesh), &edges_.at(part.mesh), write(transform, edge_color, cut)});
+    }
+    AddOverlays(part.mesh, [&](const QColor& shown) { return write(transform, shown, cut); });
   }
 
   QColor HandleColor(Handle handle) const {
@@ -838,6 +928,19 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
   // They are few, and handles change with the camera.
   void UpdateHandles(QRhiResourceUpdateBatch& updates) {
+    const auto lines = frame_.split ? frame_.split->lines : nullptr;
+    if (lines != split_lines_source_) {
+      // These can be many, so they are only made when they change.
+      std::vector<OverlayVertex> vertices;
+      if (lines) {
+        for (const auto& [from, to] :
+             std::span(*lines).first(std::min(lines->size(), kMaxOverlayLines))) {
+          AddLine(vertices, ToFloat(from), ToFloat(to));
+        }
+      }
+      split_lines_ = UploadOverlay(updates, vertices);
+      split_lines_source_ = lines;
+    }
     outlines_.clear();
     for (const Outline& outline : frame_.outlines) {
       std::vector<OverlayVertex> vertices;
@@ -883,8 +986,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
   // From a square with corners at 0 and 1 to one that covers where the cut goes through a part.
   // Nothing if there is nothing to fill.
-  std::optional<Matrix4> CapTransform(const Part& part, const Matrix4& world) const {
-    if (!frame_.cut || part.role != PartRole::kNormal || frame_.style == ViewStyle::kWireframe) {
+  std::optional<Matrix4> CapTransform(const Part& part, const std::optional<Cut>& cut,
+                                      const Matrix4& world) const {
+    if (!cut || part.role != PartRole::kNormal || frame_.style == ViewStyle::kWireframe) {
       return std::nullopt;
     }
     if (frame_.reports) {
@@ -894,8 +998,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         return std::nullopt;
       }
     }
-    TiltedPlane plane{.point = frame_.cut->point};
-    plane.SetArrow(frame_.cut->normal);
+    TiltedPlane plane{.point = cut->point};
+    plane.SetArrow(cut->normal);
     const Matrix4 frame = plane.Frame();
     const std::optional<Matrix4> plane_from_world = frame.Inverse();
     if (!plane_from_world) {
@@ -968,6 +1072,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::map<std::shared_ptr<const MeshReport>, Overlay> overlays_;
   std::vector<HandleOverlay> handle_overlays_;
   std::vector<GpuOverlay> outlines_;  // For frame_.outlines.
+  GpuOverlay split_lines_;            // Made from split_lines_source_.
+  std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> split_lines_source_;
   std::unique_ptr<QRhiBuffer> box_;
   std::unique_ptr<QRhiBuffer> square_;
   std::unique_ptr<QRhiGraphicsPipeline> ground_pipeline_;
@@ -997,6 +1103,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::unique_ptr<QRhiGraphicsPipeline> see_through_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> colored_see_through_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> overlay_pipeline_;
+  std::unique_ptr<QRhiGraphicsPipeline> surface_line_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> line_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> counting_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> cap_pipeline_;

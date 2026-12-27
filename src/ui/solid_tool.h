@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/document/combine.h"
+#include "core/document/split_view.h"
 #include "core/profile/settings.h"
 #include "core/view/tilted_plane.h"
 #include "document_model.h"
@@ -57,6 +58,8 @@ class SolidTool : public QObject {
   // Where the arrow of the plane leans to, in degrees. It points up if both are 0.
   Q_PROPERTY(double leanBack READ leanBack WRITE setLeanBack NOTIFY requestChanged)
   Q_PROPERTY(double leanRight READ leanRight WRITE setLeanRight NOTIFY requestChanged)
+  // How far the two sides are shown from each other, from 0 to 1. Only for looking inside.
+  Q_PROPERTY(double pullApart READ pullApart WRITE setPullApart NOTIFY pullApartChanged)
   // True while the result is being worked out.
   Q_PROPERTY(bool isWorking READ isWorking NOTIFY stateChanged)
   // From 0 to 1, or -1 if it isn't taking long.
@@ -102,6 +105,8 @@ class SolidTool : public QObject {
   void setLeanBack(double degrees);
   double leanRight() const { return plane_.lean_right; }
   void setLeanRight(double degrees);
+  double pullApart() const { return pull_apart_; }
+  void setPullApart(double part);
   bool isWorking() const { return running_ != nullptr; }
   double progress() const { return progress_; }
   bool canApply() const { return result_ != nullptr && running_ == nullptr; }
@@ -125,6 +130,14 @@ class SolidTool : public QObject {
   // Keeps the next of the selected objects instead.
   Q_INVOKABLE void swap();
 
+  // For Mode::kSplit: where the plane cuts now, even if there is no result. Null otherwise.
+  const std::shared_ptr<const SplitView>& split_view() const { return split_view_; }
+  // The normal is the arrow.
+  Cut split_plane() const { return {plane_.point, plane_.Arrow()}; }
+  // Between the two sides, in millimeters. 0 unless both are kept.
+  double SplitGap() const;
+  KeptSide kept_side() const { return kept_side_; }
+
   // The document with the result, or null while there is none.
   ScenePtr preview() const;
   // What is kept, and what cuts it. There is a document.
@@ -143,6 +156,7 @@ class SolidTool : public QObject {
   void requestChanged();
   void stateChanged();
   void progressChanged();
+  void pullApartChanged();
   // preview() is another one.
   void previewChanged();
 
@@ -151,6 +165,7 @@ class SolidTool : public QObject {
 
   // `may_wait` lets work that is running finish first, so that dragging shows something.
   void RequestChanged(bool may_wait);
+  void UpdateSplitView();
   void StopWork();
   void UseSettings();
   PaintingChoice painting() const;
@@ -174,6 +189,8 @@ class SolidTool : public QObject {
   Bounds selection_bounds_;
   Vec3d plane_corner_;  // Where its position is measured from, in the world.
   TiltedPlane plane_;
+  double pull_apart_ = 0;
+  std::shared_ptr<const SplitView> split_view_;
 
   std::shared_ptr<SolidProgress> running_;  // Null while nothing is being worked out.
   bool is_outdated_ = false;                // What is running is no longer what is wanted.

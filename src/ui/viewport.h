@@ -248,6 +248,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // How far from a point of the model something is that is still under the pointer.
   double ReachAt(const Vec3d& point) const;
   void UpdateCursor();
+  // Of the surfaces that a split makes, or nothing if they are as the object.
+  std::optional<QColor> InsideColor() const;
   void AddCombining(ViewportFrame& frame) const;
   void MovePlane(const HandleDrag& moved);
   // Of the selection, or of the plane. Empty if there is neither.

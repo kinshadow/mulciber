@@ -15,6 +15,8 @@ layout(std140, binding = 0) uniform Block {
     // The step, or 0 for a patch that has only the line of an axis; the smallest power of 10 to
     // multiply it with; and where the middle of the patch is on the grid.
     vec4 cut;
+    // 1 for stripes with gaps, 2 for dots.
+    vec4 pattern;
 };
 
 void main() {

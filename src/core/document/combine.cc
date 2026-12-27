@@ -6,6 +6,7 @@
 
 #include "core/document/arrange.h"
 #include "core/document/carried_surface.h"
+#include "core/geometry/plane_section.h"
 
 namespace mulciber {
 namespace {
@@ -430,28 +431,14 @@ std::variant<CombineResult, CombineError> SplitObjects(const Scene& scene,
     for (const Part& part : found->object->parts) {
       progress.StartStep(step++, step_count);
       const Matrix4 world = found->world * part.transform;
-      const std::optional<Matrix4> to_local = world.Inverse();
-      if (!to_local) {
+      const std::optional<MeshPlane> plane = PlaneForMesh(world, request.point, request.normal);
+      if (!plane) {
         return CombineError{};
       }
-      // The plane inside the part. A normal follows the inverse of a transform the other way
-      // around, so that it stays square to the plane also after uneven scaling.
-      const Vec3d normal{Dot(world.TransformVector({1, 0, 0}), request.normal),
-                         Dot(world.TransformVector({0, 1, 0}), request.normal),
-                         Dot(world.TransformVector({0, 0, 1}), request.normal)};
-      const Vec3d point = to_local->TransformPoint(request.point);
       // Parts on one side don't have to be solid, and stay as they are.
-      bool has_above = false;
-      bool has_below = false;
-      const double height = Dot(normal, point);
-      const double tolerance = Length(normal) * 1e-6 * (1 + Length(part.mesh->bounds().size()));
-      for (const Vec3f& vertex : part.mesh->vertices()) {
-        const double distance = Dot(normal, ToDouble(vertex)) - height;
-        has_above = has_above || distance > tolerance;
-        has_below = has_below || distance < -tolerance;
-      }
-      if (!has_above || !has_below) {
-        (has_above ? above : below).parts.push_back(part);
+      const PlaneSides sides = SidesOf(*part.mesh, *plane);
+      if (!sides.is_cut()) {
+        (sides.has_above ? above : below).parts.push_back(part);
         continue;
       }
       Ingredients ingredients(scene, request.painting);
@@ -461,8 +448,9 @@ std::variant<CombineResult, CombineError> SplitObjects(const Scene& scene,
       if (!sources.empty()) {
         sources.push_back(ingredients.NewSurface());  // On the plane.
       }
-      auto split =
-          SplitByPlane(ingredients.groups().front().added.front(), point, normal, progress);
+      auto split = SplitByPlane(ingredients.groups().front().added.front(),
+                                plane->normal * (plane->height / Dot(plane->normal, plane->normal)),
+                                plane->normal, progress);
       if (const auto* error = std::get_if<SolidError>(&split)) {
         return ToCombineError(*error, found->object->id);
       }

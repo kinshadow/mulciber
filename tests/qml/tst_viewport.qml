@@ -1292,6 +1292,84 @@ TestCase {
         model.undo();
     }
 
+    // How many pixels of a picture `isWanted` returns true for. It takes red, green and blue.
+    function pixelsOf(image: var, view: Viewport, isWanted: var): int {
+        let count = 0;
+        for (let y = 0; y < view.height; ++y) {
+            for (let x = 0; x < view.width; ++x) {
+                if (isWanted(image.red(x, y), image.green(x, y), image.blue(x, y)))
+                    ++count;
+            }
+        }
+        return count;
+    }
+
+    function test_shows_where_a_split_will_cut() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+
+        const model = createTemporaryObject(modelComponent, testCase);
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model,
+            backgroundColor: "white",
+            gridColor: "white",
+            objectColor: "#00ff00",
+            selectionColor: "white",
+            cutterColor: "#ff0000",
+            xAxisColor: "white",
+            yAxisColor: "white",
+            zAxisColor: "white",
+            edgeColor: "white"
+        });
+        view.trigger("insert.box");
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        view.solidTool = tool;
+        view.trigger("view.zoom_to_selection");
+        // Leaves room for pulling the sides apart.
+        for (let i = 0; i < 4; ++i)
+            view.trigger("camera.zoom_out");
+        const isLine = (red, green, blue) => red > 200 && green < 60 && blue < 60;
+        const isGreen = (red, green, blue) => green > 60 && red < 20 && blue < 20;
+        const isFaint = (red, green, blue) => green > red + 15 && red > 60;
+        const picture = () => {
+            view.update();  // The last picture may already be up to date, and no other would come.
+            verify(waitForRendering(view));
+            return grabImage(view);
+        };
+
+        view.trigger("edit.split");
+        tryVerify(() => tool.canApply);
+        const both = picture();
+        verify(pixelsOf(both, view, isLine) > 200);
+        const whole = pixelsOf(both, view, isGreen);
+
+        // Its position changes, and the picture with it, before there is a new result.
+        tool.planePosition = 4;
+        verify(tool.isWorking);
+        verify(!both.equals(picture()));
+
+        // The part that will be removed can still be seen, but is faint.
+        tool.planePosition = 10;
+        tool.keptSide = 2;
+        const removed = picture();
+        verify(pixelsOf(removed, view, isFaint) > 500);
+        verify(pixelsOf(removed, view, isGreen) < whole * 0.9);
+
+        // The two sides cover more of the view when they are apart, and nothing of the document moves.
+        tool.keptSide = 0;
+        tool.pullApart = 1;
+        const height = model.selectionSize[2];
+        const apart = picture();
+        verify(pixelsOf(apart, view, isGreen) > whole * 1.2);
+        near(model.selectionSize[2], height);
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        compare(model.objectCount, 2);
+        near(model.selectionSize[2], height);
+    }
+
     function test_dragging_moves_and_turns_the_plane() {
         const [model, view] = boxAndView();
         const tool = createTemporaryObject(toolComponent, testCase, {

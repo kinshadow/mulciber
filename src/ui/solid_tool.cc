@@ -70,6 +70,8 @@ void SolidTool::Start(Mode mode) {
     plane_corner_ = document_->ZeroOf(object->instances.at(objects_.front().index).plate);
     selection_bounds_ = *bounds;
     plane_ = {.point = bounds->center()};
+    pull_apart_ = 0;
+    emit pullApartChanged();
   }
   result_.reset();
   preview_.reset();
@@ -87,6 +89,7 @@ void SolidTool::cancel() {
   StopWork();
   mode_ = Mode::kNone;
   objects_.clear();
+  split_view_.reset();
   result_.reset();
   preview_.reset();
   problem_.clear();
@@ -172,12 +175,38 @@ void SolidTool::setLeanRight(double degrees) {
   }
 }
 
+void SolidTool::setPullApart(double part) {
+  if (std::isfinite(part) && part != pull_apart_) {
+    pull_apart_ = std::clamp(part, 0.0, 1.0);
+    emit pullApartChanged();
+  }
+}
+
+double SolidTool::SplitGap() const {
+  if (mode_ != Mode::kSplit || kept_side_ != KeptSide::kBoth) {
+    return 0;
+  }
+  const Vec3d arrow = plane_.Arrow();
+  const Vec3d size = selection_bounds_.size();
+  return pull_apart_ *
+         (std::abs(arrow.x) * size.x + std::abs(arrow.y) * size.y + std::abs(arrow.z) * size.z);
+}
+
+void SolidTool::UpdateSplitView() {
+  split_view_ = mode_ == Mode::kSplit && document_
+                    ? std::make_shared<const SplitView>(
+                          FindSplit(*document_->scene(), {objects_.begin(), objects_.end()},
+                                    plane_.point, plane_.Arrow()))
+                    : nullptr;
+}
+
 std::vector<Vec3d> SolidTool::PlaneOutline() const {
   const std::array<Vec3d, 4> corners = plane_.OutlineAround(selection_bounds_);
   return {corners.begin(), corners.end()};
 }
 
 void SolidTool::RequestChanged(bool may_wait) {
+  UpdateSplitView();
   emit requestChanged();
   if (running_ && may_wait) {
     is_outdated_ = true;
