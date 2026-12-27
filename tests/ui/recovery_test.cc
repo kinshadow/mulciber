@@ -298,8 +298,6 @@ int ChangeAndWait(const QString& recovery, const QString& file) {
 int main(int argc, char** argv) {
   const QCoreApplication app(argc, argv);
   const QStringList arguments = QCoreApplication::arguments();
-  mulciber::DocumentModel::UsePlugins(
-      std::make_shared<const mulciber::PluginList>(mulciber::PluginPlaces{}));
   if (arguments.size() == 4 && arguments[1] == mulciber::kCrashOption) {
     // On macOS, QProcess divides letters such as "é" into two characters.
     const auto normal = [](const QString& path) {

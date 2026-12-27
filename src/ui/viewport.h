@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QQuickRhiItem>
 #include <QRectF>
+#include <QTimer>
 #include <QtQmlIntegration>
 #include <optional>
 #include <string_view>
@@ -12,10 +13,13 @@
 
 #include "core/view/camera.h"
 #include "core/view/handles.h"
+#include "core/view/pick.h"
 #include "core/view/view_cube.h"
 #include "document_model.h"
 #include "fault_list_model.h"
+#include "measure_tool.h"
 #include "render/viewport_renderer.h"
+#include "section_view.h"
 #include "solid_tool.h"
 
 namespace mulciber {
@@ -36,6 +40,13 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Shows its result, and the handles of its plane. May be null.
   Q_PROPERTY(
       mulciber::SolidTool* solidTool READ solidTool WRITE setSolidTool NOTIFY solidToolChanged)
+  // Leaves out what it says. May be null.
+  Q_PROPERTY(mulciber::SectionView* section READ section WRITE setSection NOTIFY sectionChanged)
+  // Gets the clicks while it is active. May be null.
+  Q_PROPERTY(mulciber::MeasureTool* measureTool READ measureTool WRITE setMeasureTool NOTIFY
+                 measureToolChanged)
+  // Where the middle of the measured line is in this item. Negative if there is none.
+  Q_PROPERTY(QPointF measureSpot READ measureSpot NOTIFY measureSpotChanged)
   Q_PROPERTY(double azimuth READ azimuth WRITE setAzimuth NOTIFY azimuthChanged)
   Q_PROPERTY(QColor backgroundColor MEMBER background_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor gridColor MEMBER grid_color_ NOTIFY colorsChanged)
@@ -71,6 +82,13 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   SolidTool* solidTool() const { return solid_tool_; }
   void setSolidTool(SolidTool* tool);
+
+  SectionView* section() const { return section_; }
+  void setSection(SectionView* section);
+
+  MeasureTool* measureTool() const { return measure_tool_; }
+  void setMeasureTool(MeasureTool* tool);
+  QPointF measureSpot() const;
 
   // Which side the camera is on, in degrees around the vertical axis.
   double azimuth() const { return camera_.azimuth_degrees; }
@@ -111,6 +129,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
  signals:
   void documentChanged();
   void solidToolChanged();
+  void sectionChanged();
+  void measureToolChanged();
+  void measureSpotChanged();
   void azimuthChanged();
   void cameraChanged();
   void colorsChanged();
@@ -161,8 +182,21 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Frames ToolFrames() const;
   // Whether the selection is being merged, cut or split.
   bool IsCombining() const { return solid_tool_ && solid_tool_->is_active(); }
-  // Whether the handles are those of a plane.
-  bool HasPlane() const;
+  // What the handles belong to, if that is a plane.
+  enum class PlaneUse { kNone, kSplit, kSection };
+  PlaneUse plane_use() const;
+  bool HasPlane() const { return plane_use() != PlaneUse::kNone; }
+  Matrix4 PlaneFrame() const;
+  void SetPlaneFrame(const Matrix4& frame);
+  // The nearest thing that can be seen.
+  std::optional<PickHit> PickFrom(const Ray& ray) const;
+  bool IsMeasuring() const { return measure_tool_ && measure_tool_->isActive(); }
+  void AddMeasuring(ViewportFrame& frame) const;
+  // Shows what a click at the pointer would measure.
+  void HoverForMeasuring();
+  // How far from a point of the model something is that is still under the pointer.
+  double ReachAt(const Vec3d& point) const;
+  void UpdateCursor();
   void AddCombining(ViewportFrame& frame) const;
   void MovePlane(const HandleDrag& moved);
   // Of the selection, or of the plane. Empty if there is neither.
@@ -210,6 +244,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   QPointer<DocumentModel> document_;
   QPointer<SolidTool> solid_tool_;
+  QPointer<SectionView> section_;
+  QPointer<MeasureTool> measure_tool_;
+  QTimer hover_timer_;
+  std::optional<QPointF> hover_position_;
   Camera camera_;
   std::optional<Press> press_;
   QRectF selection_box_;

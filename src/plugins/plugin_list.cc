@@ -6,8 +6,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLoggingCategory>
+#include <QStandardPaths>
 #include <algorithm>
+#include <cstddef>
+#include <iterator>
+#include <map>
 #include <optional>
+#include <set>
 #include <system_error>
 #include <utility>
 
@@ -21,7 +26,67 @@ Q_LOGGING_CATEGORY(lcPlugins, "mulciber.plugins")
 
 std::filesystem::path ToPath(const QString& text) { return {text.toStdU16String()}; }
 
-std::optional<PluginInfo> ReadManifest(const std::filesystem::path& folder) {
+// Without characters that could make it look like something else, or fill the window.
+std::string SafeText(QString text) {
+  constexpr qsizetype kMaxLength = 200;
+  for (QChar& c : text) {
+    if (!c.isPrint()) {
+      c = ' ';
+    }
+  }
+  return text.simplified().left(kMaxLength).toStdString();
+}
+
+// Such as "io.github.example.foo". It is also the name of a folder, and the same on systems that
+// ignore case.
+bool IsId(std::string_view id) {
+  constexpr std::size_t kMaxLength = 100;
+  constexpr std::string_view kAllowed = "abcdefghijklmnopqrstuvwxyz0123456789-_.";
+  return !id.empty() && id.size() <= kMaxLength &&
+         id.find_first_not_of(kAllowed) == std::string_view::npos && !id.starts_with('.') &&
+         !id.ends_with('.');
+}
+
+// It becomes part of the name of a file.
+bool IsExtension(std::string_view extension) {
+  constexpr std::size_t kMaxLength = 20;
+  constexpr std::string_view kAllowed = "abcdefghijklmnopqrstuvwxyz0123456789-_+";
+  return !extension.empty() && extension.size() <= kMaxLength &&
+         extension.find_first_not_of(kAllowed) == std::string_view::npos;
+}
+
+std::optional<PluginInfo::Format> ReadFormat(const QJsonObject& object) {
+  PluginInfo::Format result;
+  // Parentheses have a meaning in lists of formats.
+  QString name = object.value(QLatin1StringView("name")).toString();
+  result.name = SafeText(name.remove('(').remove(')'));
+  for (const auto& [key, extensions] :
+       {std::pair{"extensions", &result.extensions}, std::pair{"companions", &result.companions}}) {
+    for (const auto& value : object.value(QLatin1StringView(key)).toArray()) {
+      std::string extension = value.toString().toLower().toStdString();
+      if (!IsExtension(extension)) {
+        return std::nullopt;
+      }
+      extensions->push_back(std::move(extension));
+    }
+  }
+  return result;
+}
+
+// The chosen one first.
+std::vector<const PluginInfo*> WithChosenFirst(
+    std::vector<const PluginInfo*> plugins,
+    const std::map<std::string, std::string, std::less<>>& choices, std::string_view extension) {
+  if (const auto choice = choices.find(extension); choice != choices.end()) {
+    std::ranges::stable_partition(
+        plugins, [&choice](const PluginInfo* plugin) { return plugin->id == choice->second; });
+  }
+  return plugins;
+}
+
+}  // namespace
+
+std::optional<PluginInfo> ReadPluginInfo(const std::filesystem::path& folder, bool is_included) {
   constexpr qint64 kMaxSize = 1 << 20;
   QFile file(folder / "plugin.json");
   if (!file.open(QIODevice::ReadOnly)) {
@@ -29,43 +94,41 @@ std::optional<PluginInfo> ReadManifest(const std::filesystem::path& folder) {
   }
   const QJsonObject root = QJsonDocument::fromJson(file.read(kMaxSize)).object();
   const auto text = [&root](const char* key) {
-    return root.value(QLatin1StringView(key)).toString().toStdString();
+    return root.value(QLatin1StringView(key)).toString();
   };
   const std::string version =
       std::to_string(MULCIBER_INTERFACE_MAJOR) + "." + std::to_string(MULCIBER_INTERFACE_MINOR);
-  const std::string entry = text("entry");
-  if (text("id").empty() || text("name").empty() || text("interface") != version ||
-      text("kind") != "native" || entry.empty() ||
+  const std::string entry = text("entry").toStdString();
+  PluginInfo info{.id = text("id").toStdString(),
+                  .name = SafeText(text("name")),
+                  .version = SafeText(text("version")),
+                  .author = SafeText(text("author")),
+                  .license = SafeText(text("license")),
+                  .formats = {},
+                  .imports = false,
+                  .exports = false,
+                  .folder = folder,
+                  .library = {},
+                  .is_included = is_included};
+  if (!IsId(info.id) || info.name.empty() || entry.empty() ||
       entry.find_first_of("/\\:.") != std::string::npos) {
     return std::nullopt;
   }
+  info.fits = text("interface").toStdString() == version && text("kind") == "native";
+  const std::filesystem::path binaries = is_included ? folder : folder / "bin" / PluginSystem();
+  info.library = binaries / ToPath(QString::fromStdString(SharedLibraryName(entry)));
   const QJsonArray provides = root.value(QLatin1StringView("provides")).toArray();
-  PluginInfo info{.id = text("id"),
-                  .name = text("name"),
-                  .version = text("version"),
-                  .author = text("author"),
-                  .license = text("license"),
-                  .formats = {},
-                  .imports = provides.contains(QLatin1StringView("importer")),
-                  .exports = provides.contains(QLatin1StringView("exporter")),
-                  .library = folder / SharedLibraryName(entry)};
+  info.imports = provides.contains(QLatin1StringView("importer"));
+  info.exports = provides.contains(QLatin1StringView("exporter"));
   for (const auto& value : root.value(QLatin1StringView("formats")).toArray()) {
-    const QJsonObject object = value.toObject();
-    const auto extensions = [&object](const char* key) {
-      std::vector<std::string> result;
-      for (const auto& extension : object.value(QLatin1StringView(key)).toArray()) {
-        result.push_back(extension.toString().toLower().toStdString());
-      }
-      return result;
-    };
-    PluginInfo::Format format{object.value(QLatin1StringView("name")).toString().toStdString(),
-                              extensions("extensions"), extensions("companions")};
-    info.formats.push_back(std::move(format));
+    auto format = ReadFormat(value.toObject());
+    if (!format) {
+      return std::nullopt;
+    }
+    info.formats.push_back(*std::move(format));
   }
   return info;
 }
-
-}  // namespace
 
 bool PluginInfo::Reads(std::string_view extension) const {
   return imports && std::ranges::any_of(formats, [extension](const Format& format) {
@@ -86,28 +149,93 @@ PluginPlaces PluginPlaces::Standard() {
   worker += ToPath(QCoreApplication::applicationFilePath()).extension();
   // In a macOS app, only programs may be beside the app.
   const std::filesystem::path in_bundle = app.parent_path() / "Resources" / "plugins";
+  // The same for every program of Mulciber, whatever its name is.
+  const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
   std::error_code error;
   return {worker,
-          std::filesystem::is_directory(in_bundle, error) ? in_bundle : app / "mulciber_plugins"};
+          std::filesystem::is_directory(in_bundle, error) ? in_bundle : app / "mulciber_plugins",
+          data.isEmpty() ? std::filesystem::path()
+                         : ToPath(data) / "io.github.kinshadow" / "mulciber" / "plugins"};
 }
 
-PluginList::PluginList(const PluginPlaces& places) : worker_(places.worker) {
-  std::error_code error;
-  for (std::filesystem::directory_iterator entry(places.folder, error), end; !error && entry != end;
-       entry.increment(error)) {
-    std::error_code type_error;
-    if (!entry->is_directory(type_error)) {
-      continue;
+PluginList::PluginList(const PluginPlaces& places, PluginSettings settings, Observer observer)
+    : worker_(places.worker), settings_(std::move(settings)), observer_(std::move(observer)) {
+  for (const bool is_included : {true, false}) {
+    const std::filesystem::path& root = is_included ? places.included : places.installed;
+    std::error_code error;
+    std::vector<PluginInfo> found;
+    for (std::filesystem::directory_iterator entry(root, error), end; !error && entry != end;
+         entry.increment(error)) {
+      std::error_code type_error;
+      // What is only being installed or removed begins with a dot.
+      if (!entry->is_directory(type_error) ||
+          entry->path().filename().u8string().starts_with(u8'.')) {
+        continue;
+      }
+      auto info = ReadPluginInfo(entry->path(), is_included);
+      if (!info) {
+        qCWarning(lcPlugins) << "a plugin has no usable plugin.json";
+      } else if (std::ranges::find(all_, info->id, &PluginInfo::id) != all_.end()) {
+        // Otherwise it could pretend to be the included one.
+        qCWarning(lcPlugins) << "a plugin has the ID of an included one";
+      } else {
+        const auto enabled = settings_.enabled.find(info->id);
+        info->is_enabled = enabled == settings_.enabled.end() || enabled->second;
+        found.push_back(*std::move(info));
+      }
     }
-    if (auto info = ReadManifest(entry->path())) {
-      plugins_.push_back(*std::move(info));
-    } else {
-      qCWarning(lcPlugins) << "a plugin has no usable plugin.json";
-    }
+    std::ranges::sort(found, {}, &PluginInfo::id);
+    std::ranges::move(found, std::back_inserter(all_));
   }
-  std::ranges::sort(plugins_, {}, &PluginInfo::id);
+  std::ranges::copy_if(all_, std::back_inserter(plugins_),
+                       [](const PluginInfo& plugin) { return plugin.is_enabled && plugin.fits; });
   if (plugins_.empty()) {
     qCWarning(lcPlugins) << "no plugins were found";
+  }
+}
+
+std::vector<const PluginInfo*> PluginList::Readers(std::string_view extension) const {
+  std::vector<const PluginInfo*> result;
+  for (const PluginInfo& plugin : plugins_) {
+    if (plugin.Reads(extension)) {
+      result.push_back(&plugin);
+    }
+  }
+  return WithChosenFirst(std::move(result), settings_.to_open, extension);
+}
+
+std::vector<const PluginInfo*> PluginList::Writers(std::string_view extension) const {
+  std::vector<const PluginInfo*> result;
+  for (const PluginInfo& plugin : plugins_) {
+    if (plugin.FormatToWrite(extension) != nullptr) {
+      result.push_back(&plugin);
+    }
+  }
+  return WithChosenFirst(std::move(result), settings_.to_export, extension);
+}
+
+std::vector<PluginList::Contest> PluginList::Contests() const {
+  std::set<std::string> extensions;
+  for (const PluginInfo& plugin : plugins_) {
+    for (const PluginInfo::Format& format : plugin.formats) {
+      extensions.insert(format.extensions.begin(), format.extensions.end());
+    }
+  }
+  std::vector<Contest> result;
+  for (const bool is_export : {false, true}) {
+    for (const std::string& extension : extensions) {
+      auto plugins = is_export ? Writers(extension) : Readers(extension);
+      if (plugins.size() > 1) {
+        result.push_back({is_export, extension, std::move(plugins)});
+      }
+    }
+  }
+  return result;
+}
+
+void PluginList::Report(const std::string& id, bool crashed) const {
+  if (observer_) {
+    observer_(id, crashed);
   }
 }
 

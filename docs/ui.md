@@ -141,6 +141,23 @@ same document is shown.
 - **Distances on the axes** use the chosen unit. Their steps are round numbers that follow the zoom,
   such as 1, 5, 10 and 50 mm, or fractions and whole inches.
 
+## Section and measuring
+
+Both change nothing in the document.
+
+- **Section** (View menu, C) hides what is on one side of a plane, and fills the cut with stripes. The
+  bar has **Front**, **Right**, **Top** and **Other side**, a slider, and numbers for the position and
+  how far the plane leans. While nothing is selected, the plane has handles as well.
+- What is cut away can't be clicked, but what is behind it can. So a hole inside a part can be measured.
+- A mesh that isn't closed has no inside, so its cut stays empty.
+- **Measure** (View menu and toolbar, M) shows what is under the pointer before it is clicked. The bar
+  says what was clicked, with the diameter of a hole, and then the distance: the shortest one, along each
+  axis, and between the planes and the angle where there are such.
+- For round holes, distances count from the middle of the hole.
+- Clicking a third thing starts again. Escape forgets what was clicked, and then closes the tool.
+- For the selection, the bar shows size, volume and surface. Objects are counted one by one, so volume
+  that two of them share counts twice.
+
 ## Design tools
 
 Planned for M3 (measuring), M4, and M6 (DT1 to DT18). They work like the other tools: choose, click,
@@ -148,7 +165,7 @@ see the preview, apply.
 
 | Tool | How it works |
 |---|---|
-| **Measure** | Click two objects, or corners, edges, faces or holes. The line stays until the tool is closed. From M4, typing another number moves one of them |
+| **Measure** | Click two corners, edges, faces or holes, two points, or two objects. The line stays until the tool is closed. From M4, typing another number moves one of them |
 | **Place against** | Click a face on the object to move, then one on the other. The bar has gap, shift, angle and "same side" |
 | **Push together** | Moves the selection along an axis until it touches something |
 | **Align** | Buttons for left, middle, right and so on, equal gaps, and "by hole", which lines up round holes |
@@ -272,7 +289,7 @@ With the defaults, no action needs a right click, a hover or a middle button.
 
 ```
 ┌ Settings ────────────────────────────────────────────────────────────────┐
-│ General │ Moving the View │ Controls │ Profile                           │
+│ General │ Moving the View │ Controls │ Profile │ Updates │ Plugins       │
 │ [ Search for an action or an input    ] [Find by Input…] [Reset All…]    │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ Camera                                                     Reset Group   │
@@ -391,7 +408,9 @@ for undo, memory limit for repairs (off at first), showing repairs on the model,
 path to the slicer, plugins, updates, and language.
 
 All of it is kept in the [user profile](user-profile.md). A **Profile** page shows which file is in
-use and why, with Export, Import and Reset.
+use and why, with Export, Import and Reset. A **Plugins** page lists the [plugins](plugins.md) with name,
+version, author, license and formats, with a box to turn each off. Those that the user installed can be
+removed. **Install…** asks first, with a warning (PL7).
 
 ## Accessibility
 

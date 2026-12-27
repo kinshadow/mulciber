@@ -28,6 +28,7 @@
 #include "core/io/project_reader.h"
 #include "core/io/project_writer.h"
 #include "mesh_checker.h"
+#include "plugins.h"
 #include "plugins/import_file.h"
 #include "plugins/plugin_list.h"
 #include "recovery_folder.h"
@@ -65,7 +66,7 @@ class DocumentModel : public QObject {
   Q_PROPERTY(int importedUp READ importedUp NOTIFY changed)
   Q_PROPERTY(double importedSize READ importedSize NOTIFY changed)
   // For choosing a file to open.
-  Q_PROPERTY(QStringList nameFilters READ nameFilters CONSTANT)
+  Q_PROPERTY(QStringList nameFilters READ nameFilters NOTIFY pluginsChanged)
   // The largest side of the files that unitNeeded() was about, in their own units.
   Q_PROPERTY(double unitlessSize READ unitlessSize NOTIFY unitNeeded)
   // True if closing the document would lose something.
@@ -110,16 +111,15 @@ class DocumentModel : public QObject {
   explicit DocumentModel(QObject* parent = nullptr);
   ~DocumentModel() override;
 
-  // For all models that are created afterwards.
-  static void UsePlugins(PluginListPtr plugins);
   // Keeps recovery copies in this folder. The first is made `delay` after a change. Without this
   // call, there are none.
   static void UseRecovery(std::filesystem::path folder,
                           std::chrono::milliseconds delay = std::chrono::seconds(10));
 
   const ScenePtr& scene() const { return document_.scene(); }
-  const PluginList& plugins() const { return *plugins_; }
-  const PluginListPtr& shared_plugins() const { return plugins_; }
+  // Changes when the user turns plugins on or off, or installs them.
+  static const PluginList& plugins() { return *Plugins::Instance().list(); }
+  static const PluginListPtr& shared_plugins() { return Plugins::Instance().list(); }
   int objectCount() const;
   qint64 triangleCount() const;
   QSizeF plateSize() const { return {scene()->plate_width_mm, scene()->plate_depth_mm}; }
@@ -303,6 +303,7 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void redo();
 
  signals:
+  void pluginsChanged();
   void changed();
   void selectionChanged();
   void selectionBoundsChanged();
@@ -407,7 +408,6 @@ class DocumentModel : public QObject {
   ScenePtr copied_scene_;  // What copied_ is about. Null until something is copied.
   Selection copied_;
   MeshChecker checker_;
-  PluginListPtr plugins_;  // Never null.
   // The file whose unit is asked for, and where it is.
   std::optional<ImportedFile> imported_;
   std::filesystem::path imported_path_;

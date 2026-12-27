@@ -1149,4 +1149,32 @@ TestCase {
         view.trigger("edit.group");
         verify(model.hasChanges);
     }
+
+    function test_bars_for_the_section_and_measuring_fit_beside_the_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const measureBar = findChild(window, "measureBar");
+        const sectionBar = findChild(window, "sectionBar");
+        const tool = findChild(window, "measureTool");
+        view.document.addBox();
+        view.zoomToFit();
+        verify(findChild(window, "transformBar").visible);
+        view.trigger("view.section");
+        view.trigger("view.measure");
+        verify(sectionBar.visible && measureBar.visible);
+        verify(!findChild(window, "transformBar").visible);
+        verify(tool.selectionText !== "");
+        view.trigger("view.section");
+        // Two sides of it give the most numbers.
+        for (const side of ["left", "right"]) {
+            view.trigger("view." + side);
+            waitForItemPolished(view);
+            mouseClick(view, view.width / 2, view.height / 2);
+        }
+        tryVerify(() => tool.names.length === 6);
+        waitForItemPolished(measureBar);
+        verify(measureBar.width <= view.width, `${measureBar.width} is wider than ${view.width}`);
+        mouseClick(findChild(measureBar, "measureCloseButton"));
+        verify(!measureBar.visible);
+    }
 }

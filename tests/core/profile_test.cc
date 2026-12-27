@@ -96,6 +96,9 @@ Settings AllChanged() {
                       .channel = UpdateChannel::kStable,
                       .download = true,
                       .skipped_version = "0.2.0"},
+          .plugins = {.enabled = {{"io.github.example.foo", false}},
+                      .to_open = {{"ply", "io.github.example.bar"}},
+                      .to_export = {{"stl", "io.github.example.bar"}}},
           .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
 }
 
@@ -382,12 +385,16 @@ TEST_F(ProfileTest, TellsWhatIsDifferent) {
   changed.controls.zoom_speed = 2;
   changed.controls.inputs = {{"view.front", {"2"}}};
   changed.slicer_paths = {{"linux", "/bin/slicer"}};
+  changed.plugins.enabled = {{"a.b", false}};
+  changed.plugins.to_open = {{"ply", "a.c"}};
   // 2 was the default of another view, which loses it.
   EXPECT_EQ(
       Differences({}, changed),
       (std::vector<SettingChange>{{ProfileSection::kMovement, "controls/zoom/speed", {"1"}, {"2"}},
                                   {ProfileSection::kInputs, "view.front", {"1"}, {"2"}},
                                   {ProfileSection::kInputs, "view.right", {"2"}, {}},
+                                  {ProfileSection::kPlugins, "plugin/a.b", {}, {"false"}},
+                                  {ProfileSection::kPlugins, "open/ply", {}, {"a.c"}},
                                   {ProfileSection::kSlicer, "slicer/linux", {}, {"/bin/slicer"}}}));
 }
 
@@ -401,10 +408,27 @@ TEST_F(ProfileTest, MergingKeepsTheChangesOfBothSides) {
   theirs.appearance = Appearance::kLight;
   theirs.show_faults = false;
   theirs.controls.inputs["view.front"] = {"G"};
+  mine.plugins.enabled = {{"a.b", false}};
+  theirs.plugins.enabled = {{"a.c", false}};
   const Settings merged = Merge(base, mine, theirs);
   EXPECT_EQ(merged.appearance, Appearance::kDark);
   EXPECT_FALSE(merged.show_faults);
   EXPECT_EQ(merged.controls.inputs, (CustomInputs{{"view.front", {"G"}}}));
+  EXPECT_EQ(merged.plugins.enabled.size(), 2U);
+}
+
+TEST_F(ProfileTest, PluginEntriesThatAreNotUnderstoodAreReportedAndKept) {
+  WriteProfile(R"(<plugins><plugin id="a.b" enabled="maybe"/><plugin id="a.c" enabled="false"/>
+<open extension="" plugin="a.c"/></plugins>)");
+  const Profile profile = MustOpen();
+  EXPECT_EQ(profile.settings.plugins.enabled.size(), 1U);
+  EXPECT_TRUE(profile.settings.plugins.to_open.empty());
+  EXPECT_EQ(profile.notes.size(), 2U);
+  Settings changed = profile.settings;
+  changed.plugins.enabled.erase("a.c");
+  MustSave(profile.settings, changed);
+  EXPECT_NE(Read(path()).find("maybe"), std::string::npos);
+  EXPECT_EQ(Read(path()).find("a.c\" enabled"), std::string::npos);
 }
 
 #ifdef __linux__

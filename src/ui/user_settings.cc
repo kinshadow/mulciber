@@ -7,12 +7,14 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QJSEngine>
+#include <QLocale>
 #include <QPalette>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QUrl>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <utility>
 #include <variant>
@@ -261,6 +263,8 @@ void UserSettings::SetSlicerPath(const QString& path) {
   Set(settings_.slicer_paths, paths);
 }
 
+void UserSettings::SetPlugins(const PluginSettings& plugins) { Set(settings_.plugins, plugins); }
+
 void UserSettings::setUnits(int value) {
   const auto units = static_cast<LengthUnit>(std::clamp(value, 0, 1));
   if (units != settings_.units) {
@@ -271,6 +275,19 @@ void UserSettings::setUnits(int value) {
 
 QString UserSettings::unitName() const {
   return settings_.units == LengthUnit::kInches ? tr("in") : tr("mm");
+}
+
+QString UserSettings::FormatNumber(double value, int decimals) {
+  const double scale = std::pow(10, decimals);
+  return QLocale().toString(std::round(value * scale) / scale + 0.0, 'f', decimals);
+}
+
+QString UserSettings::LengthNumber(double millimeters) const {
+  return FormatNumber(millimeters / unitMillimeters(), unitDecimals());
+}
+
+QString UserSettings::LengthText(double millimeters) const {
+  return tr("%1 %2").arg(LengthNumber(millimeters), unitName());
 }
 
 void UserSettings::setSnapDistance(double value) {

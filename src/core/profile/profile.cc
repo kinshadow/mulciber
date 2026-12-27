@@ -17,6 +17,7 @@
 #include <sstream>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 
 #include "core/io/replacement_file.h"
@@ -47,7 +48,7 @@ constexpr std::array<const char*, 3> NamesOf(ScrollMeans) {
 }
 
 // Calls `visit` with the element, the attribute, and a function that finds the value in Settings,
-// for everything except the inputs and the slicers. This is the only list of them.
+// for everything except the inputs, the plugins and the slicers. This is the only list of them.
 template <typename Visit>
 void ForEachSetting(const Visit& visit) {
   visit({"general"}, "appearance", [](auto& s) -> auto& { return s.appearance; });
@@ -163,6 +164,29 @@ std::string ToText(Enum value) {
   return NamesOf(value)[static_cast<std::size_t>(value)];
 }
 
+// An ID or an extension.
+bool IsName(std::string_view text) {
+  constexpr std::size_t kMaxLength = 200;
+  return !text.empty() && text.size() <= kMaxLength &&
+         std::ranges::all_of(text, [](char c) { return static_cast<unsigned char>(c) > ' '; });
+}
+
+bool ParseEntry(std::string_view text, bool& value) { return Parse(text, value); }
+
+bool ParseEntry(std::string_view text, std::string& value) {
+  value = text;
+  return IsName(text);
+}
+
+// Calls `visit` with the element, the attributes with the key and the value, and a function that
+// finds the map in PluginSettings.
+template <typename Visit>
+void ForEachPluginMap(const Visit& visit) {
+  visit("plugin", "id", "enabled", [](auto& p) -> auto& { return p.enabled; });
+  visit("open", "extension", "plugin", [](auto& p) -> auto& { return p.to_open; });
+  visit("export", "extension", "plugin", [](auto& p) -> auto& { return p.to_export; });
+}
+
 // What the document has, and otherwise what `defaults` has.
 Profile ReadSettings(const pugi::xml_document& document, const Settings& defaults = {}) {
   Profile result;
@@ -200,6 +224,20 @@ Profile ReadSettings(const pugi::xml_document& document, const Settings& default
       }
     }
   }
+  ForEachPluginMap(
+      [&](const char* element, const char* key_name, const char* value_name, const auto& find) {
+        for (const pugi::xml_node node : root.child("plugins").children(element)) {
+          const std::string key = node.attribute(key_name).value();
+          const std::string text = node.attribute(value_name).value();
+          auto& map = find(result.settings.plugins);
+          typename std::decay_t<decltype(map)>::mapped_type value{};
+          if (IsName(key) && ParseEntry(text, value)) {
+            map.insert_or_assign(key, value);
+          } else {
+            result.notes.push_back({"plugins/" + std::string(element) + " " + key, text});
+          }
+        }
+      });
   for (const pugi::xml_node path : root.child("slicer").children("path")) {
     const std::string system = path.attribute("os").value();
     if (const std::string text = path.text().get(); !system.empty() && !text.empty()) {
@@ -260,6 +298,32 @@ void WriteChanges(pugi::xml_document& document, const Settings& before, const Se
       node.append_child("input").text().set(input.c_str());
     }
   }
+
+  ForEachPluginMap(
+      [&](const char* element, const char* key_name, const char* value_name, const auto& find) {
+        const auto& old_map = find(before.plugins);
+        const auto& new_map = find(after.plugins);
+        const auto node_for = [&](const std::string& key) {
+          return root.child("plugins").find_child_by_attribute(element, key_name, key.c_str());
+        };
+        for (const auto& [key, value] : old_map) {
+          if (!new_map.contains(key)) {
+            root.child("plugins").remove_child(node_for(key));
+          }
+        }
+        for (const auto& [key, value] : new_map) {
+          const auto old = old_map.find(key);
+          if (old != old_map.end() && old->second == value) {
+            continue;
+          }
+          pugi::xml_node node = node_for(key);
+          if (!node) {
+            node = ChildOrNew(root, "plugins").append_child(element);
+            node.append_attribute(key_name).set_value(key.c_str());
+          }
+          SetAttribute(node, {}, value_name, ToText(value));
+        }
+      });
 
   const auto path_node = [&root](const std::string& system) {
     return root.child("slicer").find_child_by_attribute("path", "os", system.c_str());
@@ -422,6 +486,7 @@ constexpr std::array kSections = {SectionName{ProfileSection::kGeneral, "general
                                   SectionName{ProfileSection::kSnapping, "snapping"},
                                   SectionName{ProfileSection::kMovement, "movement"},
                                   SectionName{ProfileSection::kInputs, "inputs"},
+                                  SectionName{ProfileSection::kPlugins, "plugins"},
                                   SectionName{ProfileSection::kSlicer, "slicer"}};
 
 // Of a setting that is in an attribute.
@@ -560,6 +625,10 @@ Settings Merge(const Settings& base, const Settings& mine, const Settings& their
   });
   result.controls.inputs =
       MergeMaps(base.controls.inputs, mine.controls.inputs, theirs.controls.inputs);
+  ForEachPluginMap([&](const char* /*element*/, const char* /*key*/, const char* /*value*/,
+                       const auto& find) {
+    find(result.plugins) = MergeMaps(find(base.plugins), find(mine.plugins), find(theirs.plugins));
+  });
   result.slicer_paths = MergeMaps(base.slicer_paths, mine.slicer_paths, theirs.slicer_paths);
   return result;
 }
@@ -583,6 +652,9 @@ Settings WithSections(Settings base, const Settings& source, const ProfileSectio
   });
   if (sections.contains(ProfileSection::kInputs)) {
     base.controls.inputs = source.controls.inputs;
+  }
+  if (sections.contains(ProfileSection::kPlugins)) {
+    base.plugins = source.plugins;
   }
   if (sections.contains(ProfileSection::kSlicer)) {
     base.slicer_paths = source.slicer_paths;
@@ -649,6 +721,9 @@ std::variant<ImportedProfile, ProfileError> ReadProfileToImport(const fs::path& 
     if (root.child("controls").child("action")) {
       result.sections.insert(ProfileSection::kInputs);
     }
+    if (root.child("plugins").first_child()) {
+      result.sections.insert(ProfileSection::kPlugins);
+    }
     if (root.child("slicer").child("path")) {
       result.sections.insert(ProfileSection::kSlicer);
     }
@@ -703,6 +778,22 @@ std::vector<SettingChange> Differences(const Settings& before, const Settings& a
                         std::move(new_inputs)});
     }
   }
+  ForEachPluginMap([&](const char* element, const char* /*key*/, const char* /*value*/,
+                       const auto& find) {
+    auto all = find(before.plugins);
+    all.insert(find(after.plugins).begin(), find(after.plugins).end());
+    const auto text_for = [](const auto& map, const std::string& key) {
+      const auto found = map.find(key);
+      return found != map.end() ? std::vector{ToText(found->second)} : std::vector<std::string>();
+    };
+    for (const auto& [key, value] : all) {
+      SettingChange change{ProfileSection::kPlugins, std::string(element) + "/" + key,
+                           text_for(find(before.plugins), key), text_for(find(after.plugins), key)};
+      if (change.before != change.after) {
+        result.push_back(std::move(change));
+      }
+    }
+  });
   const auto path_for = [](const Settings& settings, const std::string& system) {
     const auto found = settings.slicer_paths.find(system);
     return found != settings.slicer_paths.end() ? std::vector{found->second}

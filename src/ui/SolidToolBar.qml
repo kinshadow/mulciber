@@ -1,5 +1,3 @@
-pragma ComponentBehavior: Bound
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -26,35 +24,6 @@ Pane {
         color: bar.palette.window
         border.color: bar.palette.mid
         radius: 4
-    }
-
-    component PlaneField: RowLayout {
-        id: planeField
-
-        property alias text: label.text
-        property alias unit: unitLabel.text
-        property alias value: field.value
-        property alias decimals: field.decimals
-        property alias fieldName: field.objectName
-
-        signal entered(double number)
-
-        spacing: 4
-
-        Label {
-            id: label
-        }
-        NumberField {
-            id: field
-
-            name: label.text
-            value: 0
-            onEntered: number => planeField.entered(number)
-            onEscaped: bar.escaped()
-        }
-        Label {
-            id: unitLabel
-        }
     }
 
     ColumnLayout {
@@ -122,6 +91,7 @@ Pane {
                     decimals: UserSettings.unitDecimals
                     unit: UserSettings.unitName
                     onEntered: number => bar.tool.planePosition = number * UserSettings.unitMillimeters
+                    onEscaped: bar.escaped()
                 }
                 PlaneField {
                     text: qsTr("Lean back")
@@ -130,6 +100,7 @@ Pane {
                     decimals: 1
                     unit: "°"
                     onEntered: number => bar.tool.leanBack = number
+                    onEscaped: bar.escaped()
                 }
                 PlaneField {
                     text: qsTr("Lean right")
@@ -138,6 +109,7 @@ Pane {
                     decimals: 1
                     unit: "°"
                     onEntered: number => bar.tool.leanRight = number
+                    onEscaped: bar.escaped()
                 }
             }
         }

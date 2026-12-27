@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -260,7 +260,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -282,6 +282,7 @@ ApplicationWindow {
             "edit.redo": redoAction,
             "edit.settings": settingsAction,
             "edit.controls": customizeAction,
+            "edit.plugins": pluginsAction,
             "help.check_for_updates": checkForUpdatesAction,
             "help.show_log": showLogAction,
             "help.about": aboutAction,
@@ -531,6 +532,16 @@ ApplicationWindow {
 
         objectName: "settingsDialog"
         profileDialog: profileDialog
+        pluginDialog: pluginDialog
+    }
+
+    PluginDialog {
+        id: pluginDialog
+
+        objectName: "pluginDialog"
+        onFailed: message => window.showMessage(qsTr("Plugins"), message)
+        onInstalled: name => noticeBar.text = qsTr("“%1” is installed.").arg(name)
+        onTurnedOff: name => window.showMessage(qsTr("A plugin was turned off"), qsTr("“%1” crashed three times in a row, so it isn't used any more. You can turn it on again in Settings, Plugins.").arg(name))
     }
 
     ProfileDialog {
@@ -563,6 +574,20 @@ ApplicationWindow {
         id: solidTool
 
         objectName: "solidTool"
+        document: documentModel
+    }
+
+    SectionView {
+        id: sectionView
+
+        objectName: "sectionView"
+        document: documentModel
+    }
+
+    MeasureTool {
+        id: measureTool
+
+        objectName: "measureTool"
         document: documentModel
     }
 
@@ -692,6 +717,15 @@ ApplicationWindow {
     }
 
     Action {
+        id: pluginsAction
+
+        text: qsTr("Plu&gins…")
+        shortcut: window.firstShortcut("edit.plugins")
+        enabled: settingsAction.enabled
+        onTriggered: settingsDialog.openPlugins()
+    }
+
+    Action {
         id: zoomToFitAction
 
         text: qsTr("&Zoom to Fit")
@@ -784,6 +818,26 @@ ApplicationWindow {
         enabled: window.viewportAvailable
         ActionGroup.group: styleGroup
         onTriggered: viewport.trigger("view.xray")
+    }
+
+    Action {
+        id: sectionAction
+
+        text: qsTr("Sec&tion View")
+        checkable: true
+        checked: sectionView.isActive
+        enabled: window.viewportAvailable && documentModel.objectCount > 0
+        onTriggered: viewport.trigger("view.section")
+    }
+
+    Action {
+        id: measureAction
+
+        text: qsTr("&Measure")
+        checkable: true
+        checked: measureTool.isActive
+        enabled: window.viewportAvailable && documentModel.objectCount > 0
+        onTriggered: viewport.trigger("view.measure")
     }
 
     Action {
@@ -1053,6 +1107,10 @@ ApplicationWindow {
             ActionItem {
                 action: customizeAction
                 actionId: "edit.controls"
+            }
+            ActionItem {
+                action: pluginsAction
+                actionId: "edit.plugins"
             }
             ActionItem {
                 action: settingsAction
@@ -1370,6 +1428,15 @@ ApplicationWindow {
             }
             MenuSeparator {}
             ActionItem {
+                action: sectionAction
+                actionId: "view.section"
+            }
+            ActionItem {
+                action: measureAction
+                actionId: "view.measure"
+            }
+            MenuSeparator {}
+            ActionItem {
                 action: orthographicAction
                 actionId: "view.switch_projection"
             }
@@ -1490,6 +1557,11 @@ ApplicationWindow {
                 action: zoomToFitAction
                 actionId: "view.zoom_to_fit"
             }
+            ActionButton {
+                objectName: "measureButton"
+                action: measureAction
+                actionId: "view.measure"
+            }
             ToolButton {
                 objectName: "viewStyleButton"
                 text: qsTr("View Style")
@@ -1517,6 +1589,11 @@ ApplicationWindow {
                     ActionItem {
                         action: xrayAction
                         actionId: "view.xray"
+                    }
+                    MenuSeparator {}
+                    ActionItem {
+                        action: sectionAction
+                        actionId: "view.section"
                     }
                     MenuSeparator {}
                     ActionItem {
@@ -1616,6 +1693,8 @@ ApplicationWindow {
         visible: window.viewportAvailable
         document: documentModel
         solidTool: solidTool
+        section: sectionView
+        measureTool: measureTool
         onRenameRequested: objectPanel.rename()
         onWindowActionRequested: action => {
             const target = window.windowActions[action];
@@ -1649,6 +1728,22 @@ ApplicationWindow {
             color: Qt.alpha(systemPalette.highlight, 0.2)
             border.color: systemPalette.highlight
         }
+
+        Label {
+            objectName: "distanceLabel"
+            x: viewport.measureSpot.x + 10
+            y: viewport.measureSpot.y - height / 2
+            visible: viewport.measureSpot.x >= 0 && text !== ""
+            padding: 3
+            textFormat: Text.PlainText
+            text: measureTool.distance
+
+            background: Rectangle {
+                color: systemPalette.window
+                border.color: viewport.cutterColor
+                radius: 3
+            }
+        }
     }
 
     ViewCube {
@@ -1676,7 +1771,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive
         view: viewport
     }
 
@@ -1692,9 +1787,32 @@ ApplicationWindow {
         onEscaped: viewport.forceActiveFocus()
     }
 
+    MeasureBar {
+        id: measureBar
+
+        objectName: "measureBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && measureTool.isActive
+        tool: measureTool
+    }
+
+    SectionBar {
+        id: sectionBar
+
+        objectName: "sectionBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.top: noticeBar.visible ? noticeBar.bottom : viewport.top
+        anchors.topMargin: 12
+        visible: window.viewportAvailable && sectionView.isActive
+        section: sectionView
+        onEscaped: viewport.forceActiveFocus()
+    }
+
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -1798,6 +1916,8 @@ ApplicationWindow {
 
         // A user profile, if it is dropped alone.
         property url settingsFile
+        // The same for a plugin.
+        property url pluginFile
         property int unknownCount: 0
         property bool hasProject: false
         // Where they would go.
@@ -1807,6 +1927,8 @@ ApplicationWindow {
         readonly property string description: {
             if (settingsFile.toString() !== "")
                 return qsTr("Import settings from “%1”").arg(window.fileNameOf(settingsFile));
+            if (pluginFile.toString() !== "")
+                return qsTr("Install the plugin “%1”").arg(window.fileNameOf(pluginFile));
             if (files.length === 0)
                 return qsTr("Mulciber can't open this kind of file");
             const name = window.fileNameOf(files[0]);
@@ -1827,6 +1949,7 @@ ApplicationWindow {
             files = urls.filter(url => documentModel.canOpen(url));
             unknownCount = urls.length - files.length;
             settingsFile = urls.length === 1 && files.length === 0 && profileDialog.isProfile(urls[0]) ? urls[0] : "";
+            pluginFile = urls.length === 1 && Plugins.isPackage(urls[0]) ? urls[0] : "";
             hasProject = files.some(url => documentModel.isProject(url));
         }
 
@@ -1839,6 +1962,10 @@ ApplicationWindow {
             offer(urls);
             if (settingsFile.toString() !== "") {
                 profileDialog.importFrom(settingsFile);
+                return true;
+            }
+            if (pluginFile.toString() !== "") {
+                Plugins.lookAt(pluginFile);
                 return true;
             }
             if (files.length > 0)

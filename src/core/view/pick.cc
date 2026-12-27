@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <span>
 #include <utility>
@@ -10,10 +11,31 @@
 namespace mulciber {
 namespace {
 
-// Distances are in lengths of `ray.direction`, which doesn't have length 1 inside a scaled part.
-bool Meets(const Ray& ray, const Bounds& bounds, double nearest) {
-  double enter = 0;
-  double leave = nearest;
+// Part of a ray. Distances are in lengths of its direction, which doesn't have length 1 inside a
+// scaled part.
+struct Stretch {
+  double start = 0;
+  double end = std::numeric_limits<double>::infinity();
+};
+
+// What `cut` leaves of a ray. The end is before the start if that is nothing.
+Stretch LeftOf(const Ray& ray, const Cut& cut) {
+  Stretch result;
+  const double height = cut.HeightOf(ray.origin);
+  const double climb = Dot(cut.normal, ray.direction);
+  if (climb < 0) {
+    result.start = std::max(0.0, -height / climb);
+  } else if (climb > 0) {
+    result.end = -height / climb;
+  } else if (height > 0) {
+    result.end = -1;
+  }
+  return result;
+}
+
+bool Meets(const Ray& ray, const Bounds& bounds, const Stretch& allowed) {
+  double enter = allowed.start;
+  double leave = allowed.end;
   const std::array origin = {ray.origin.x, ray.origin.y, ray.origin.z};
   const std::array direction = {ray.direction.x, ray.direction.y, ray.direction.z};
   const std::array minimum = {bounds.minimum.x, bounds.minimum.y, bounds.minimum.z};
@@ -38,14 +60,19 @@ bool Meets(const Ray& ray, const Bounds& bounds, double nearest) {
 
 struct TriangleHit {
   double distance = 0;
-  Triangle triangle{};
+  std::size_t triangle = 0;
+  bool is_from_inside = false;
 };
 
-// The nearest triangle that is nearer than `nearest`, if there is one.
-std::optional<TriangleHit> NearestTriangle(const Ray& ray, const Mesh& mesh, double nearest) {
+// The nearest triangle in `allowed`, if there is one.
+std::optional<TriangleHit> NearestTriangle(const Ray& ray, const Mesh& mesh,
+                                           const Stretch& allowed) {
   std::optional<TriangleHit> result;
+  double nearest = allowed.end;
   const std::span<const Vec3f> vertices = mesh.vertices();
-  for (const Triangle& triangle : mesh.triangles()) {
+  const std::span<const Triangle> triangles = mesh.triangles();
+  for (std::size_t i = 0; i < triangles.size(); ++i) {
+    const Triangle& triangle = triangles[i];
     const Vec3d a = ToDouble(vertices[triangle[0]]);
     const Vec3d ab = ToDouble(vertices[triangle[1]]) - a;
     const Vec3d ac = ToDouble(vertices[triangle[2]]) - a;
@@ -66,9 +93,9 @@ std::optional<TriangleHit> NearestTriangle(const Ray& ray, const Mesh& mesh, dou
       continue;
     }
     const double t = Dot(ac, q) / determinant;
-    if (t > 0 && t < nearest) {
+    if (t > allowed.start && t < nearest) {
       nearest = t;
-      result = {t, triangle};
+      result = {t, i, determinant < 0};
     }
   }
   return result;
@@ -76,43 +103,67 @@ std::optional<TriangleHit> NearestTriangle(const Ray& ray, const Mesh& mesh, dou
 
 }  // namespace
 
-std::optional<PickHit> Pick(const Scene& scene, const Ray& ray, const Selection& hidden) {
-  double nearest = std::numeric_limits<double>::infinity();
-  InstanceId hit;
-  Vec3d normal;
+std::optional<PickHit> Pick(const Scene& scene, const Ray& ray, const Selection& hidden,
+                            const std::optional<Cut>& cut) {
+  const Stretch allowed = cut ? LeftOf(ray, *cut) : Stretch{};
+  // Only then can a cut be seen: it is between the start of the ray and what is left.
+  const bool meets_cut = cut && allowed.start > 0;
+  double nearest = allowed.end;
+  PickHit hit;
+  bool is_found = false;
   for (const Object& object : scene.objects) {
     for (std::size_t i = 0; i < object.instances.size(); ++i) {
       if (hidden.contains({object.id, i})) {
         continue;
       }
       const Matrix4 world = scene.WorldTransform(object.instances[i]);
-      for (const Part& part : object.parts) {
+      for (std::size_t j = 0; j < object.parts.size(); ++j) {
+        const Part& part = object.parts[j];
         const std::optional<Matrix4> part_from_world = (world * part.transform).Inverse();
         if (!part_from_world) {
           continue;
         }
         const Ray local{part_from_world->TransformPoint(ray.origin),
                         part_from_world->TransformVector(ray.direction)};
-        if (Meets(local, part.mesh->bounds(), nearest)) {
-          if (const auto found = NearestTriangle(local, *part.mesh, nearest)) {
-            nearest = found->distance;
-            hit = {object.id, i};
-            const auto corner = [&](std::size_t index) {
-              return (world * part.transform)
-                  .TransformPoint(ToDouble(part.mesh->vertices()[found->triangle.at(index)]));
-            };
-            normal = Cross(corner(1) - corner(0), corner(2) - corner(0));
-          }
+        // To know whether the cut goes through this part, its first surface is needed, even if
+        // another part is nearer.
+        const bool may_be_cut = meets_cut && part.role == PartRole::kNormal;
+        const Stretch searched{allowed.start, may_be_cut ? allowed.end : nearest};
+        if (!Meets(local, part.mesh->bounds(), searched)) {
+          continue;
         }
+        const auto found = NearestTriangle(local, *part.mesh, searched);
+        if (!found) {
+          continue;
+        }
+        const bool is_on_cut = may_be_cut && found->is_from_inside;
+        const double distance = is_on_cut ? allowed.start : found->distance;
+        if (distance >= nearest) {
+          continue;
+        }
+        nearest = distance;
+        is_found = true;
+        const auto corner = [&](std::size_t index) {
+          const std::uint32_t vertex = part.mesh->triangles()[found->triangle].at(index);
+          return (world * part.transform).TransformPoint(ToDouble(part.mesh->vertices()[vertex]));
+        };
+        hit = {
+            .point = {},
+            .instance = {object.id, i},
+            .normal = is_on_cut ? cut->normal : Cross(corner(1) - corner(0), corner(2) - corner(0)),
+            .part = j,
+            .triangle = found->triangle,
+            .is_on_cut = is_on_cut};
       }
     }
   }
-  if (!std::isfinite(nearest)) {
+  if (!is_found) {
     return std::nullopt;
   }
+  hit.point = ray.origin + ray.direction * nearest;
   // Mirrored objects and faulty meshes have triangles that face the other way.
-  normal = Normalized(normal) * (Dot(normal, ray.direction) > 0 ? -1 : 1);
-  return PickHit{ray.origin + ray.direction * nearest, hit, normal};
+  hit.normal = Normalized(hit.normal) * (Dot(hit.normal, ray.direction) > 0 ? -1 : 1);
+  return hit;
 }
 
 Selection FindInside(const Scene& scene, const Camera& camera, double aspect_ratio,

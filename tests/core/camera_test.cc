@@ -222,6 +222,54 @@ TEST(PickTest, TellsWhichCopyWasHit) {
   EXPECT_EQ(hit.value_or(PickHit{}).instance, (InstanceId{ObjectId{7}, 1}));
 }
 
+TEST(PickTest, CutTakesAwayWhatIsOnItsSide) {
+  Scene scene;
+  Part part;
+  part.mesh = MakeBox({10, 10, 10});
+  // One that stands in the other, and one that is cut away completely.
+  Part inner;
+  inner.mesh = MakeBox({2, 2, 6});
+  scene.objects.push_back({ObjectId{1}, "A", {part}, {{}}});
+  scene.objects.push_back({ObjectId{2}, "B", {inner}, {{0, Matrix4::Translation({0, 0, 3})}}});
+  scene.objects.push_back({ObjectId{3}, "C", {part}, {{0, Matrix4::Translation({0, 0, 20})}}});
+  const Cut cut{{0, 0, 4}, {0, 0, 1}};
+
+  // Inside the solid, the cut is what is seen.
+  const PickHit filled = Pick(scene, {{4, 1, 100}, {0, 0, -1}}, {}, cut).value_or(PickHit{});
+  EXPECT_TRUE(filled.is_on_cut);
+  EXPECT_EQ(filled.instance.object, ObjectId{1});
+  ExpectNear(filled.point, {4, 1, 4});
+  ExpectNear(filled.normal, {0, 0, 1});
+  // From below it is in the way of nothing.
+  const PickHit bottom = Pick(scene, {{4, 1, -100}, {0, 0, 1}}, {}, cut).value_or(PickHit{});
+  EXPECT_FALSE(bottom.is_on_cut);
+  ExpectNear(bottom.point, {4, 1, 0});
+  // From the side, there is nothing above it.
+  EXPECT_FALSE(Pick(scene, {{4, -100, 5}, {0, 1, 0}}, {}, cut).has_value());
+  EXPECT_TRUE(Pick(scene, {{4, -100, 3}, {0, 1, 0}}, {}, cut).has_value());
+  // Without what is around it, the inner one is cut too.
+  const PickHit inside =
+      Pick(scene, {{0.5, 0.2, 100}, {0, 0, -1}}, {{ObjectId{1}, 0}}, cut).value_or(PickHit{});
+  EXPECT_TRUE(inside.is_on_cut);
+  EXPECT_EQ(inside.instance.object, ObjectId{2});
+}
+
+TEST(TiltedPlaneTest, KeepsItsArrowThroughAFrame) {
+  for (const Vec3d& arrow :
+       {Vec3d{0, 0, 1}, Vec3d{0, -1, 0}, Vec3d{1, 0, 0}, Vec3d{0.6, 0, -0.8}, Vec3d{0, 0.6, 0.8}}) {
+    TiltedPlane plane{.point = {1, 2, 3}};
+    plane.SetArrow(arrow);
+    ExpectNear(plane.Arrow(), arrow);
+    TiltedPlane copy;
+    copy.SetFrame(plane.Frame());
+    ExpectNear(copy.Arrow(), arrow);
+    ExpectNear(copy.point, {1, 2, 3});
+    for (const Vec3d& corner : plane.OutlineAround({{0, 0, 0}, {10, 10, 10}})) {
+      EXPECT_NEAR(Dot(corner - plane.point, arrow), 0, 1e-9);
+    }
+  }
+}
+
 TEST(PickTest, FindsOnlyWhatIsCompletelyInsideABox) {
   Scene scene;
   Part part;

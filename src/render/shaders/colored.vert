@@ -10,8 +10,9 @@ layout(std140, binding = 0) uniform Block {
     mat4 clipFromModel;
     mat4 viewFromModel;
     vec4 color;
-    // Width, height, and 1 for an orthographic view.
+    // Width, height, 1 for an orthographic view, and the pixels in a point.
     vec4 view;
+    vec4 cut;
 };
 
 void main() {

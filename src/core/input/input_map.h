@@ -28,6 +28,7 @@ inline constexpr std::string_view kUndo = "edit.undo";
 inline constexpr std::string_view kRedo = "edit.redo";
 inline constexpr std::string_view kSettings = "edit.settings";
 inline constexpr std::string_view kCustomizeControls = "edit.controls";
+inline constexpr std::string_view kPlugins = "edit.plugins";
 inline constexpr std::string_view kAbout = "help.about";
 inline constexpr std::string_view kCheckForUpdates = "help.check_for_updates";
 inline constexpr std::string_view kShowLog = "help.show_log";
@@ -60,6 +61,8 @@ inline constexpr std::string_view kShaded = "view.shaded";
 inline constexpr std::string_view kEdges = "view.edges";
 inline constexpr std::string_view kWireframe = "view.wireframe";
 inline constexpr std::string_view kXray = "view.xray";
+inline constexpr std::string_view kSection = "view.section";
+inline constexpr std::string_view kMeasure = "view.measure";
 inline constexpr std::string_view kShowCube = "view.show_cube";
 inline constexpr std::string_view kShowFaults = "view.show_faults";
 

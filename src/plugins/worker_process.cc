@@ -29,10 +29,10 @@ std::uint64_t DefaultMemoryLimit() {
   return all > 0 ? all / 2 : kIfUnknown;
 }
 
-WorkerProcess::WorkerProcess(const std::filesystem::path& program, const PluginInfo& plugin,
+WorkerProcess::WorkerProcess(const PluginList& plugins, const PluginInfo& plugin,
                              LoadProgress& progress)
-    : plugin_(plugin), progress_(progress) {
-  process_.setProgram(QString::fromStdU16String(program.u16string()));
+    : plugins_(plugins), plugin_(plugin), progress_(progress) {
+  process_.setProgram(QString::fromStdU16String(plugins.worker().u16string()));
 }
 
 void WorkerProcess::Start(std::span<const std::string> fields) {
@@ -121,6 +121,7 @@ void WorkerProcess::ReadEnd(std::uint64_t length) {
   std::string message = ReadShortText(length - sizeof(status));
   switch (status) {
     case MULCIBER_OK:
+      plugins_.Report(plugin_.id, false);
       return;
     case MULCIBER_CANNOT_READ:
       throw PluginFailure(Kind::kCannotOpen);
@@ -144,6 +145,7 @@ void WorkerProcess::ThrowEnd() const {
         break;
     }
   }
+  plugins_.Report(plugin_.id, true);
   throw PluginFailure(Kind::kPluginCrashed, plugin_.name);
 }
 

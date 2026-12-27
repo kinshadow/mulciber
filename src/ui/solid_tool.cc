@@ -4,11 +4,9 @@
 #include <QPromise>
 #include <QThreadPool>
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <numbers>
 #include <utility>
-
-#include "core/document/arrange.h"
 
 namespace mulciber {
 
@@ -60,9 +58,7 @@ void SolidTool::Start(Mode mode) {
     const auto object = std::ranges::find(scene.objects, objects_.front().object, &Object::id);
     plane_corner_ = scene.PlateOrigin(object->instances.at(objects_.front().index).plate);
     selection_bounds_ = *bounds;
-    plane_point_ = bounds->center();
-    lean_back_ = 0;
-    lean_right_ = 0;
+    plane_ = {.point = bounds->center()};
   }
   result_.reset();
   preview_.reset();
@@ -124,61 +120,40 @@ void SolidTool::setKeptSide(int side) {
   }
 }
 
-Matrix4 SolidTool::plane_frame() const {
-  return Matrix4::Translation(plane_point_) * RotationAround(Axis::kY, lean_right_, {}) *
-         RotationAround(Axis::kX, -lean_back_, {});
-}
-
 void SolidTool::SetPlaneFrame(const Matrix4& frame) {
-  constexpr double kDegreesPerRadian = 180 / std::numbers::pi;
-  const Vec3d arrow = Normalized(frame.TransformVector({0, 0, 1}));
-  plane_point_ = frame.TransformPoint({});
-  lean_back_ = std::asin(std::clamp(arrow.y, -1.0, 1.0)) * kDegreesPerRadian;
-  // Leaning fully to the back or the front, it doesn't lean to a side.
-  lean_right_ =
-      std::hypot(arrow.x, arrow.z) > 1e-9 ? std::atan2(arrow.x, arrow.z) * kDegreesPerRadian : 0;
+  plane_.SetFrame(frame);
   RequestChanged(true);
 }
 
 double SolidTool::planePosition() const {
-  return Dot(plane_frame().TransformVector({0, 0, 1}), plane_point_ - plane_corner_);
+  return Dot(plane_.Arrow(), plane_.point - plane_corner_);
 }
 
 void SolidTool::setPlanePosition(double millimeters) {
   const double change = millimeters - planePosition();
   if (std::isfinite(change) && change != 0) {
-    plane_point_ = plane_point_ + plane_frame().TransformVector({0, 0, 1}) * change;
+    plane_.point = plane_.point + plane_.Arrow() * change;
     RequestChanged(true);
   }
 }
 
 void SolidTool::setLeanBack(double degrees) {
-  if (std::isfinite(degrees) && degrees != lean_back_) {
-    lean_back_ = std::clamp(degrees, -90.0, 90.0);
+  if (std::isfinite(degrees) && degrees != plane_.lean_back) {
+    plane_.lean_back = std::clamp(degrees, -90.0, 90.0);
     RequestChanged(true);
   }
 }
 
 void SolidTool::setLeanRight(double degrees) {
-  if (std::isfinite(degrees) && degrees != lean_right_) {
-    lean_right_ = std::remainder(degrees, 360.0);
+  if (std::isfinite(degrees) && degrees != plane_.lean_right) {
+    plane_.lean_right = std::remainder(degrees, 360.0);
     RequestChanged(true);
   }
 }
 
 std::vector<Vec3d> SolidTool::PlaneOutline() const {
-  const Matrix4 frame = plane_frame();
-  const Vec3d arrow = frame.TransformVector({0, 0, 1});
-  const Vec3d center = selection_bounds_.center();
-  const Vec3d middle = center + arrow * Dot(arrow, plane_point_ - center);
-  // Goes around what is cut, whatever the angle.
-  const double reach = Length(selection_bounds_.size()) * 0.55;
-  std::vector<Vec3d> corners;
-  for (const auto& [x, y] :
-       {std::pair(-1, -1), std::pair(1, -1), std::pair(1, 1), std::pair(-1, 1)}) {
-    corners.push_back(middle + frame.TransformVector({x * reach, y * reach, 0}));
-  }
-  return corners;
+  const std::array<Vec3d, 4> corners = plane_.OutlineAround(selection_bounds_);
+  return {corners.begin(), corners.end()};
 }
 
 void SolidTool::RequestChanged(bool may_wait) {
@@ -224,8 +199,8 @@ void SolidTool::StartWork() {
   };
   if (mode_ == Mode::kSplit) {
     SplitRequest request{.objects = {objects_.begin(), objects_.end()},
-                         .point = plane_point_,
-                         .normal = plane_frame().TransformVector({0, 0, 1}),
+                         .point = plane_.point,
+                         .normal = plane_.Arrow(),
                          .kept = kept_side_,
                          .new_ids = {}};
     for (std::size_t i = 0; i < objects_.size() * 2; ++i) {

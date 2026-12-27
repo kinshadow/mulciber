@@ -158,15 +158,27 @@ window, and decides which files can be dropped. `provides` can also have `export
 `companions`: extensions of other files that an export writes, with the same name. The app writes only
 those, and asks before it replaces one.
 
-- Installed for one user, in the folder that `StandardPaths` gives for app data. Included plugins
-  are beside the app and can be disabled but not removed.
+`id` has only lowercase letters, digits, `.`, `-` and `_`. Extensions are lowercase letters, digits, `-`,
+`_` and `+`, without the dot. Names of files must be possible on every system, so not `aux.txt` or `a?`.
+
+- **Settings → Plugins**, also in the Edit menu, lists the plugins. There they are installed, turned on
+  and off, and removed. Dropping a package on the window also starts an installation.
+- Installed for one user, in `plugins` in the app's local data folder: `%LOCALAPPDATA%`,
+  `~/Library/Application Support` or `~/.local/share`, then `io.github.kinshadow/mulciber`. Included
+  plugins are beside the app and can be disabled but not removed. A plugin with the ID of an included
+  one is refused.
 - The manifest is read without starting the plugin.
-- Installing shows the name, author, license and warning. Mulciber never looks for plugins in the
-  folder of a model (SC4).
+- Installing shows the name, version, author, license and warning. The package is unpacked before that,
+  into a folder that is deleted if the user cancels. So what is installed is what was shown. Mulciber
+  never looks for plugins in the folder of a model (SC4).
+- A plugin for another version of the interface is refused. One that was installed before Mulciber
+  changed is listed but not used.
+- `mulciber-cli` uses the same plugins and the same settings.
 - The plugins that name a file's extension are asked first, then all others, until one is at least 50
-  sure. So a file with the wrong extension still opens. If two plugins read the same format, the user
-  can choose between them (M3).
-- A plugin that crashes three times in a row is disabled, with a message.
+  sure. So a file with the wrong extension still opens. If several plugins open or export the same
+  format, included ones come first, and the user can choose another below the list.
+- A plugin that crashes three times in a row is disabled, with a message. The count is kept until it
+  works again, or is turned on again.
 
 ## Included plugins
 

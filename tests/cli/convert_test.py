@@ -1,12 +1,14 @@
 """Runs mulciber-cli as a user would. Its only argument is the program."""
 
 import json
+import os
 import pathlib
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 PROGRAM = sys.argv.pop(1)
 
@@ -53,6 +55,18 @@ class ConvertTest(unittest.TestCase):
         result = self.run_program("convert", *arguments)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stderr
+
+    def test_a_plugin_that_the_user_turned_off_is_not_used(self) -> None:
+        profile = self.folder / "profile.xml"
+        self.write(
+            "profile.xml",
+            '<mulciberProfile version="1"><plugins>'
+            '<plugin id="io.github.kinshadow.stl" enabled="false"/></plugins></mulciberProfile>',
+        )
+        with unittest.mock.patch.dict(os.environ, MULCIBER_PROFILE=str(profile)):
+            self.fail_to_convert("corner.off", "corner.stl")
+        self.assertFalse((self.folder / "corner.stl").exists())
+        self.convert("corner.off", "corner.stl")
 
     def fail_to_convert(self, *arguments: str) -> str:
         result = self.run_program("convert", *arguments)
