@@ -8,7 +8,6 @@
 #include <QtQmlIntegration>
 #include <array>
 #include <atomic>
-#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -17,6 +16,7 @@
 #include "core/geometry/mesh_features.h"
 #include "core/view/pick.h"
 #include "document_model.h"
+#include "feature_cache.h"
 
 namespace mulciber {
 
@@ -81,17 +81,11 @@ class MeasureTool : public QObject {
   void changed();
 
  private:
-  struct Place {
-    PickHit hit;
-    double reach_mm = 0;
-  };
-  using Features = std::shared_ptr<const MeshFeatures>;
   using StopFlag = std::shared_ptr<std::atomic<bool>>;
 
-  // Nothing if the mesh was not looked at yet. Then that is started, and FeaturesReady() is called
-  // later.
-  std::optional<MeasuredThing> ThingAt(const Place& place);
-  void FeaturesReady(const MeshPtr& mesh, const Features& features);
+  // Nothing if the mesh was not looked at yet. FeaturesReady() is called later.
+  std::optional<MeasuredThing> ThingAt(const PickedPlace& place);
+  void FeaturesReady();
   // Those that needn't wait any more, in the order of the clicks.
   void UseWaitingClicks();
   void Add(const MeasuredThing& thing);
@@ -105,12 +99,12 @@ class MeasureTool : public QObject {
   QPointer<DocumentModel> document_;
   bool is_active_ = false;
   Target target_ = Target::kFeatures;
-  std::map<MeshPtr, Features> features_;  // Null while it is being made.
-  std::vector<MeasuredThing> clicked_;    // At most two.
+  FeatureCache features_;
+  std::vector<MeasuredThing> clicked_;  // At most two.
   std::optional<MeasuredThing> hovered_;
-  std::optional<Place> hovered_place_;
-  std::vector<Place> waiting_clicks_;  // Until the features are ready. The oldest is first.
-  StopFlag running_;                   // Null while nothing is being measured.
+  std::optional<PickedPlace> hovered_place_;
+  std::vector<PickedPlace> waiting_clicks_;  // Until the features are ready. The oldest is first.
+  StopFlag running_;                         // Null while nothing is being measured.
   std::optional<Measurement> measurement_;
   std::optional<Amounts> amounts_;  // Of the selection.
   bool is_closed_ = true;           // All of what is selected, as far as it is known.

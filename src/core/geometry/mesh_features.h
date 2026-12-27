@@ -29,7 +29,7 @@ struct Feature {
   double radius = 0;         // For kCircle and kRound.
   double sweep_degrees = 0;  // The same. 360 if it goes all around.
   double length = 0;         // For kEdge, and along the axis for kRound.
-  double area = 0;           // For kFace.
+  double area = 0;           // For kFace. May be 0 for the others.
   bool is_hole = false;      // For kRound: material is around it, and not inside.
 
   std::vector<std::array<Vec3d, 2>> outline;  // To show what is meant.

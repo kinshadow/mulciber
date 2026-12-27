@@ -129,6 +129,7 @@ constexpr std::array kTexts = {
     ActionText{action::kWithoutSnapping, kArranging,
                QT_TRANSLATE_NOOP("Actions", "Without snapping while held")},
     ActionText{action::kSettle, kArranging, QT_TRANSLATE_NOOP("Actions", "Settle on the plate")},
+    ActionText{action::kPlaceAgainst, kArranging, QT_TRANSLATE_NOOP("Actions", "Place against")},
     ActionText{action::kLayFace, kArranging,
                QT_TRANSLATE_NOOP("Actions", "Lay a face on the plate")},
     ActionText{action::kArrange, kArranging, QT_TRANSLATE_NOOP("Actions", "Arrange on the plates")},

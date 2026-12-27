@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 #include <utility>
 #include <variant>
@@ -201,6 +202,62 @@ TEST(MeshFeaturesTest, WorksOnMeshesWithHolesAndFlatFaces) {
       EXPECT_FALSE(feature.surface.empty());
     }
   }
+}
+
+// As files have them that were written with few digits, or made by a scanner.
+MeshPtr Changed(const MeshPtr& mesh, double step, double noise) {
+  std::vector<Vec3f> vertices(mesh->vertices().begin(), mesh->vertices().end());
+  std::uint32_t random = 1;
+  const auto change = [&](float value) {
+    random = random * 1664525 + 1013904223;  // The same numbers everywhere.
+    const double part = static_cast<double>(random >> 16U) / 65535 * 2 - 1;
+    const double moved = value + part * noise;
+    return static_cast<float>(step > 0 ? std::round(moved / step) * step : moved);
+  };
+  for (Vec3f& vertex : vertices) {
+    vertex = {change(vertex.x), change(vertex.y), change(vertex.z)};
+  }
+  return std::get<MeshPtr>(
+      Mesh::Create(std::move(vertices), {mesh->triangles().begin(), mesh->triangles().end()}));
+}
+
+TEST(MeshFeaturesTest, FindsHolesAndFacesInFilesWithFewDigits) {
+  for (const double step : {0.001, 0.01, 0.05}) {
+    const MeshPtr tube = Changed(Tube(30, 5, 12, 48), step, 0);
+    const Feature hole = FeatureNear(tube, {2.4, 0.1, 6}, {}, 0.05);
+    ASSERT_EQ(hole.kind, Kind::kRound) << step;
+    EXPECT_TRUE(hole.uses_middle()) << step;
+    EXPECT_TRUE(hole.is_hole);
+    EXPECT_NEAR(hole.radius, 2.5, step);
+    ExpectNear(hole.point, {0, 0, 6}, step);
+
+    const Feature top = FeatureNear(tube, {9, 1, 12}, {}, 0.05);
+    ASSERT_EQ(top.kind, Kind::kFace) << step;
+    EXPECT_NEAR(top.area, std::numbers::pi * (225 - 6.25), 5);
+  }
+}
+
+TEST(MeshFeaturesTest, FindsARoughFace) {
+  // A grid of 40 × 40 squares that are all a little uneven.
+  constexpr std::uint32_t kSquares = 40;
+  std::vector<Vec3f> vertices;
+  std::vector<Triangle> triangles;
+  for (std::uint32_t y = 0; y <= kSquares; ++y) {
+    for (std::uint32_t x = 0; x <= kSquares; ++x) {
+      vertices.push_back({static_cast<float>(x), static_cast<float>(y), 0});
+      if (x < kSquares && y < kSquares) {
+        const std::uint32_t here = y * (kSquares + 1) + x;
+        const std::uint32_t above = here + kSquares + 1;
+        triangles.push_back({here, here + 1, above + 1});
+        triangles.push_back({here, above + 1, above});
+      }
+    }
+  }
+  const MeshPtr sheet = Changed(std::get<MeshPtr>(Mesh::Create(vertices, triangles)), 0, 0.01);
+  const Feature face = FeatureNear(sheet, {20.3, 20.4, 0}, {}, 0.05);
+  ASSERT_EQ(face.kind, Kind::kFace);
+  EXPECT_NEAR(face.area, 1600, 2);
+  ExpectNear(face.direction, {0, 0, 1}, 1e-3);
 }
 
 }  // namespace

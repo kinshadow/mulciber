@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "core/geometry/joined_vertices.h"
+#include "core/geometry/surface_fit.h"
 
 namespace mulciber {
 namespace {
@@ -19,7 +20,8 @@ constexpr double kDegreesPerRadian = 180 / std::numbers::pi;
 
 // Where a surface bends by more than this, there is an edge. Rounder things than 12 sides count as
 // round.
-const double kCosineOfEdge = std::cos(29.9 / kDegreesPerRadian);
+constexpr double kEdge = 29.9 / kDegreesPerRadian;
+const double kCosineOfEdge = std::cos(kEdge);
 // By less than this, it is flat, or straight.
 const double kCosineOfFlat = std::cos(0.5 / kDegreesPerRadian);
 // Two edges of a round wall point the same way.
@@ -179,11 +181,28 @@ class FeatureFinder {
     const Vec3d z = world.TransformVector({0, 0, 1});
     outside_ = Dot(Cross(x, y), z) < 0 ? -1 : 1;
     // Files often have only a few digits.
-    tolerance_ = 1e-3 + 1e-5 * Length(mesh_.bounds().Transformed(world).size());
+    exact_tolerance_ = 1e-3 + 1e-5 * Length(mesh_.bounds().Transformed(world).size());
+    tolerance_ = exact_tolerance_;
   }
 
-  Feature At(std::uint32_t face, const Vec3d& point, double reach, bool only_points) const {
-    const Region region = FlatRegion(face);
+  Feature At(std::uint32_t face, const Vec3d& point, double reach, bool only_points) {
+    Region region = FlatRegion(face);
+    if (!only_points && !EndsAtEdges(region)) {
+      // The corners may not be exact, as in files with few digits, or in scans. Then the exact way
+      // finds only a small piece of what is there.
+      constexpr double kMuchLarger = 3;
+      bool is_settled = IsSettled(region);
+      double area = AreaOf(region);
+      for (const double rough : kRoughTolerances) {
+        std::optional<Region> wider = RoughFace(face, rough);
+        if (wider && IsSettled(*wider) && (!is_settled || AreaOf(*wider) > area * kMuchLarger)) {
+          region = *std::move(wider);
+          is_settled = true;
+          area = AreaOf(region);
+        }
+      }
+      tolerance_ = region.tolerance;
+    }
     if (const auto corner = CornerNear(region, point, reach)) {
       return *corner;
     }
@@ -193,7 +212,16 @@ class FeatureFinder {
     if (const auto edge = EdgeNear(region, point, reach)) {
       return *edge;
     }
-    if (const auto round = RoundAt(region)) {
+    const std::optional<Feature> round = RoundAt(region);
+    if (round && round->sweep_degrees >= 359) {
+      return *round;
+    }
+    const std::optional<Feature> rough = RoughRound(face, region);
+    constexpr double kMoreDegrees = 10;
+    if (rough && (!round || rough->sweep_degrees > round->sweep_degrees + kMoreDegrees)) {
+      return *rough;
+    }
+    if (round) {
       return *round;
     }
     return FlatFace(region, point);
@@ -210,7 +238,11 @@ class FeatureFinder {
     std::vector<std::uint32_t> faces;
     std::vector<Side> border;
     Vec3d normal;
+    double tolerance = 0;  // How far from the plane its corners may be.
   };
+
+  // In millimeters, after the exact one.
+  static constexpr std::array<double, 4> kRoughTolerances = {0.01, 0.025, 0.05, 0.1};
 
   Vec3d Place(std::uint32_t vertex) const {
     return world_.TransformPoint(ToDouble(mesh_.vertices()[vertex]));
@@ -232,13 +264,430 @@ class FeatureFinder {
     return length > 1e-9 * Length(ab) * Length(ac) ? normal * (outside_ / length) : Vec3d{};
   }
 
+  // How far the surface bends at a side, in radians, and by how much that can be wrong because the
+  // corners are. Looks only at the direction around the side. That of a long narrow face is right
+  // there, even if its normal isn't.
+  struct Bend {
+    double angle = 0;
+    double doubt = 0;
+  };
+  Bend BendAt(const Side& side) const {
+    const Vec3d from = Place(From(side));
+    const Vec3d along = Place(To(side)) - from;
+    const double square = Dot(along, along);
+    // From the side to the third corner of a face, square to the side.
+    const auto away = [&](std::uint32_t face) {
+      Vec3d farthest;
+      for (const Vec3d& corner : FacetOf(face)) {
+        const Vec3d here = corner - from;
+        const Vec3d across = square > 0 ? here - along * (Dot(here, along) / square) : here;
+        if (Dot(across, across) > Dot(farthest, farthest)) {
+          farthest = across;
+        }
+      }
+      return farthest;
+    };
+    const Vec3d a = away(side.face);
+    const Vec3d b = away(Beyond(side)) * -1;
+    return {std::atan2(Length(Cross(a, b)), Dot(a, b)),
+            std::atan2(tolerance_, Length(a)) + std::atan2(tolerance_, Length(b))};
+  }
+
   bool IsEdge(const Side& side) const {
-    const std::uint32_t beyond = Beyond(side);
-    return beyond == kNone || Dot(Normal(side.face), Normal(beyond)) < kCosineOfEdge;
+    if (Beyond(side) == kNone) {
+      return true;
+    }
+    const Bend bend = BendAt(side);
+    return bend.angle > kEdge + bend.doubt;
+  }
+  // False if it may be an edge.
+  bool IsSmooth(const Side& side) const {
+    constexpr double kMostDoubt = 20 / kDegreesPerRadian;
+    if (Beyond(side) == kNone) {
+      return false;
+    }
+    const Bend bend = BendAt(side);
+    return bend.doubt < kMostDoubt && bend.angle <= kEdge + bend.doubt;
+  }
+
+  // By how many radians the direction of a face can be wrong, if its corners are.
+  double Doubt(std::uint32_t face) const {
+    const Facet corners = FacetOf(face);
+    const double longest =
+        std::max({Length(corners[1] - corners[0]), Length(corners[2] - corners[1]),
+                  Length(corners[0] - corners[2])});
+    const double across =
+        Length(Cross(corners[1] - corners[0], corners[2] - corners[0])) / std::max(longest, 1e-12);
+    return std::atan2(2 * tolerance_, across);
+  }
+
+  // Goes from `seed` to all faces that `belongs` is true for.
+  template <typename Belongs>
+  Region Grow(std::uint32_t seed, const Belongs& belongs) const {
+    Region result{{seed}, {}, {}, tolerance_};
+    std::unordered_set<std::uint32_t> seen = {seed};
+    for (std::size_t i = 0; i < result.faces.size(); ++i) {
+      for (std::size_t number = 0; number < 3; ++number) {
+        const Side side{result.faces[i], number};
+        const std::uint32_t beyond = Beyond(side);
+        if (beyond != kNone && !seen.contains(beyond) && belongs(side, beyond)) {
+          seen.insert(beyond);
+          result.faces.push_back(beyond);
+        }
+      }
+    }
+    for (const std::uint32_t face : result.faces) {
+      for (std::size_t number = 0; number < 3; ++number) {
+        const std::uint32_t beyond = Beyond({face, number});
+        if (beyond == kNone || !seen.contains(beyond)) {
+          result.border.push_back({face, number});
+        }
+      }
+    }
+    return result;
+  }
+
+  // The corners of faces, each as often as it is used, so that small faces don't count for more
+  // than they are.
+  std::vector<Vec3d> CornersOf(std::span<const std::uint32_t> faces) const {
+    std::vector<Vec3d> result;
+    result.reserve(faces.size() * 3);
+    for (const std::uint32_t face : faces) {
+      const Facet corners = FacetOf(face);
+      result.insert(result.end(), corners.begin(), corners.end());
+    }
+    return result;
+  }
+
+  bool EndsAtEdges(const Region& region) const {
+    return std::ranges::all_of(region.border, [&](const Side& side) { return IsEdge(side); });
+  }
+  double AreaOf(const Region& region) const {
+    double result = 0;
+    for (const std::uint32_t face : region.faces) {
+      const Facet corners = FacetOf(face);
+      result += Length(Cross(corners[1] - corners[0], corners[2] - corners[0])) / 2;
+    }
+    return result;
+  }
+
+  // False if a surface seems to go on beyond the border, only a little too far from the plane. Then
+  // it isn't the surface that ends there, but the tolerance that is too small.
+  bool IsSettled(const Region& region) const {
+    const Vec3d origin = Middle(region);
+    return IsSettled(
+        region, [&](const Vec3d& corner) { return std::abs(Dot(corner - origin, region.normal)); },
+        [](const Side&) { return true; });
+  }
+  // `may_go_on` is false for sides where the surface turns away, however near it is.
+  template <typename DistanceTo, typename MayGoOn>
+  bool IsSettled(const Region& region, const DistanceTo& distance_to,
+                 const MayGoOn& may_go_on) const {
+    double sum = 0;
+    for (const std::uint32_t face : region.faces) {
+      for (const Vec3d& corner : FacetOf(face)) {
+        sum += std::pow(distance_to(corner), 2);
+      }
+    }
+    // What is cut off at the tolerance fills all the room up to it.
+    const double usual = std::sqrt(sum / static_cast<double>(region.faces.size() * 3));
+    if (usual > region.tolerance * 0.45) {
+      return false;
+    }
+    double border = 0;
+    double almost = 0;
+    for (const Side& side : region.border) {
+      const double length = Length(Place(To(side)) - Place(From(side)));
+      border += length;
+      if (IsEdge(side) || !may_go_on(side)) {
+        continue;
+      }
+      double farthest = 0;
+      for (const Vec3d& corner : FacetOf(Beyond(side))) {
+        farthest = std::max(farthest, distance_to(corner));
+      }
+      almost += farthest < region.tolerance * 4 ? length : 0;
+    }
+    return almost <= border * 0.25;
+  }
+  Vec3d Middle(const Region& region) const {
+    Vec3d sum;
+    for (const Vec3d& corner : CornersOf(region.faces)) {
+      sum = sum + corner;
+    }
+    return sum * (1 / static_cast<double>(region.faces.size() * 3));
+  }
+
+  // The faces around `seed` that no edge separates from it, the nearest first. If `is_sure`, also
+  // none that may be an edge.
+  std::vector<std::uint32_t> Around(std::uint32_t seed, std::size_t count, bool is_sure) const {
+    std::vector<std::uint32_t> result = {seed};
+    std::unordered_set<std::uint32_t> seen = {seed};
+    for (std::size_t i = 0; i < result.size() && result.size() < count; ++i) {
+      for (std::size_t number = 0; number < 3; ++number) {
+        const Side side{result[i], number};
+        const std::uint32_t beyond = Beyond(side);
+        if (beyond != kNone && !seen.contains(beyond) &&
+            (is_sure ? IsSmooth(side) : !IsEdge(side))) {
+          seen.insert(beyond);
+          result.push_back(beyond);
+        }
+      }
+    }
+    return result;
+  }
+
+  bool PointsTheSameWay(std::uint32_t face, const Vec3d& direction) const {
+    const Vec3d normal = Normal(face);
+    constexpr double kAllowed = 12 / kDegreesPerRadian;
+    const double allowed = kAllowed + Doubt(face);
+    return normal == Vec3d{} || allowed >= std::numbers::pi / 2 ||
+           Dot(normal, direction) >= std::cos(allowed);
+  }
+
+  // A flat face whose corners are up to `tolerance` beside its plane. Nothing if there is none.
+  std::optional<Region> RoughFace(std::uint32_t seed, double tolerance) {
+    const double exact = std::exchange(tolerance_, tolerance);
+    std::optional<Region> result;
+    const std::vector<std::uint32_t> around = Around(seed, 64, false);
+    // A small part tells the plane badly, and a large one may go around a corner.
+    for (std::size_t count = around.size(); count >= 2 && !result; count /= 2) {
+      const auto part = std::span(around).first(count);
+      std::vector<Vec3d> corners = CornersOf(part);
+      auto plane = FitPlane(corners);
+      const auto fits = [&](const Vec3d& corner) {
+        return std::abs(plane->DistanceTo(corner)) <= tolerance;
+      };
+      if (!plane || !std::ranges::all_of(corners, fits)) {
+        continue;
+      }
+      constexpr int kPasses = 4;
+      for (int pass = 0; pass < kPasses && plane; ++pass) {
+        if (Dot(plane->normal, SumOfNormals(result ? result->faces : around)) < 0) {
+          plane->normal = plane->normal * -1;
+        }
+        Region grown = Grow(seed, [&](const Side&, std::uint32_t face) {
+          return std::ranges::all_of(FacetOf(face), fits) && PointsTheSameWay(face, plane->normal);
+        });
+        grown.normal = plane->normal;
+        const bool is_same = result && result->faces.size() == grown.faces.size();
+        result = std::move(grown);
+        if (is_same) {
+          break;
+        }
+        corners = CornersOf(result->faces);
+        plane = FitPlane(corners);
+      }
+    }
+    tolerance_ = exact;
+    return result;
+  }
+
+  Vec3d SumOfNormals(std::span<const std::uint32_t> faces) const {
+    Vec3d sum;
+    for (const std::uint32_t face : faces) {
+      const Facet corners = FacetOf(face);
+      sum = sum + Cross(corners[1] - corners[0], corners[2] - corners[0]) * outside_;
+    }
+    return sum;
+  }
+
+  // The wall of a round hole or pin whose corners aren't exact. Nothing if it isn't one, or if it
+  // is smaller than `flat`.
+  std::optional<Feature> RoughRound(std::uint32_t seed, const Region& flat) {
+    if (EndsAtEdges(flat)) {
+      return std::nullopt;
+    }
+    const double exact = tolerance_;
+    std::optional<Feature> result;
+    constexpr std::size_t kMostAround = 4096;
+    std::size_t last_count = 0;
+    for (std::size_t count = 16; count <= kMostAround && !result; count *= 4) {
+      // With a larger one, narrow faces could be anything.
+      tolerance_ = exact_tolerance_;
+      const std::vector<std::uint32_t> around = Around(seed, count, true);
+      if (around.size() == last_count) {
+        break;
+      }
+      last_count = around.size();
+      std::vector<Vec3d> normals;
+      for (const std::uint32_t face : around) {
+        const Facet corners = FacetOf(face);
+        normals.push_back(Cross(corners[1] - corners[0], corners[2] - corners[0]));
+      }
+      const auto fitted = FitMostly(CornersOf(around), SquareToAll(normals));
+      if (!fitted) {
+        continue;
+      }
+      const FittedCylinder& cylinder = *fitted;
+      for (const double tolerance : kRoughTolerances) {
+        // Otherwise, anything small would be round.
+        constexpr double kMostOfRadius = 0.05;
+        if (tolerance > cylinder.radius * kMostOfRadius) {
+          continue;
+        }
+        tolerance_ = tolerance;
+        result = RoundWall(seed, cylinder);
+        if (result) {
+          break;
+        }
+      }
+    }
+    tolerance_ = exact;
+    if (result && result->area <= AreaOf(flat)) {
+      return std::nullopt;
+    }
+    return result;
+  }
+
+  // A cylinder through most of the points. The rest may belong to something else.
+  static std::optional<FittedCylinder> FitMostly(std::vector<Vec3d> points, const Vec3d& axis) {
+    std::optional<FittedCylinder> result = FitCylinder(points, axis);
+    constexpr int kPasses = 3;
+    for (int pass = 0; pass < kPasses && result; ++pass) {
+      const FittedCylinder last = *result;
+      const auto distance = [&](const Vec3d& point) { return std::abs(last.DistanceTo(point)); };
+      const auto middle = points.begin() + static_cast<std::ptrdiff_t>(points.size() * 4 / 5);
+      std::ranges::nth_element(points, middle, {}, distance);
+      points.erase(middle, points.end());
+      result = FitCylinder(points, last.axis);
+    }
+    return result;
+  }
+
+  // The wall around `seed` that is on about this cylinder.
+  std::optional<Feature> RoundWall(std::uint32_t seed, FittedCylinder cylinder) const {
+    const Facet corners = FacetOf(seed);
+    const Vec3d middle = (corners[0] + corners[1] + corners[2]) * (1.0 / 3);
+    const bool is_hole = Dot(Normal(seed), cylinder.Outward(middle)) < 0;
+    Region region;
+    constexpr int kPasses = 4;
+    for (int pass = 0; pass < kPasses; ++pass) {
+      const std::size_t old_size = region.faces.size();
+      region = Grow(seed, [&](const Side&, std::uint32_t face) {
+        const Facet places = FacetOf(face);
+        const Vec3d out =
+            Normalized(cylinder.Outward((places[0] + places[1] + places[2]) * (1.0 / 3)));
+        // A flat side has its middle inside the circle, so its corners are what counts.
+        return std::ranges::all_of(places,
+                                   [&](const Vec3d& corner) {
+                                     return std::abs(cylinder.DistanceTo(corner)) <= tolerance_;
+                                   }) &&
+               PointsTheSameWay(face, is_hole ? out * -1 : out);
+      });
+      if (region.faces.size() == old_size) {
+        break;
+      }
+      const auto better = FitCylinder(CornersOf(region.faces), cylinder.axis);
+      if (!better) {
+        return std::nullopt;
+      }
+      cylinder = *better;
+    }
+    const auto distance_to = [&](const Vec3d& corner) {
+      return std::abs(cylinder.DistanceTo(corner));
+    };
+    const auto may_go_on = [&](const Side& side) {
+      return PointsTheSameWay(Beyond(side),
+                              Normalized(cylinder.Outward(Place(From(side)))) * (is_hole ? -1 : 1));
+    };
+    if (!IsSettled(region, distance_to, may_go_on) || !EndsLikeAWall(region, cylinder)) {
+      return std::nullopt;
+    }
+    return RoughRoundFeature(region, cylinder, is_hole);
+  }
+
+  // A ring on a ball, or on a cone, is also almost a cylinder. But a wall ends at edges, or goes on
+  // beside it in lines along the axis.
+  bool EndsLikeAWall(const Region& region, const FittedCylinder& cylinder) const {
+    const Vec3d& axis = cylinder.axis;
+    double around = 0;
+    double at_edges = 0;
+    for (const Side& side : region.border) {
+      const Vec3d along = Place(To(side)) - Place(From(side));
+      const double length = Length(along - axis * Dot(along, axis));
+      around += length;
+      at_edges += IsEdge(side) || TurnsAway(side, cylinder) ? length : 0;
+    }
+    return at_edges >= around * 0.7;
+  }
+
+  // True if the surface leaves the cylinder steeply beyond this side.
+  bool TurnsAway(const Side& side, const FittedCylinder& cylinder) const {
+    constexpr double kSteep = 0.6;
+    const Vec3d from = Place(From(side));
+    const Vec3d to = Place(To(side));
+    return std::ranges::any_of(FacetOf(Beyond(side)), [&](const Vec3d& corner) {
+      const double away = std::abs(cylinder.DistanceTo(corner));
+      return away > tolerance_ && away > kSteep * DistanceToSegment(corner, from, to);
+    });
+  }
+
+  std::optional<Feature> RoughRoundFeature(const Region& region, const FittedCylinder& cylinder,
+                                           bool is_hole) const {
+    constexpr double kLeastSweep = 59;
+    // Which degrees around the axis the wall covers.
+    std::array<bool, 360> covered{};
+    const Vec3d& z = cylinder.axis;
+    const Vec3d x =
+        Normalized(std::abs(z.x) < 0.7 ? Cross(z, Vec3d{1, 0, 0}) : Cross(z, Vec3d{0, 1, 0}));
+    const Vec3d y = Cross(z, x);
+    Feature result;
+    result.kind = Feature::Kind::kRound;
+    double lowest = std::numeric_limits<double>::infinity();
+    double highest = -lowest;
+    for (const std::uint32_t face : region.faces) {
+      const Facet corners = FacetOf(face);
+      result.surface.push_back(corners);
+      result.area += Length(Cross(corners[1] - corners[0], corners[2] - corners[0])) / 2;
+      std::array<double, 3> angles{};
+      for (std::size_t i = 0; i < 3; ++i) {
+        const Vec3d out = cylinder.Outward(corners.at(i));
+        angles.at(i) = std::atan2(Dot(out, y), Dot(out, x)) * kDegreesPerRadian;
+        const double height = Dot(corners.at(i) - cylinder.point, z);
+        lowest = std::min(lowest, height);
+        highest = std::max(highest, height);
+      }
+      double from = 0;
+      double to = 0;
+      for (const double angle : angles) {
+        const double turn = std::remainder(angle - angles[0], 360);
+        from = std::min(from, turn);
+        to = std::max(to, turn);
+      }
+      const int half_degrees = static_cast<int>((to - from) * 2);
+      for (int i = 0; i <= half_degrees; ++i) {
+        const double degrees = std::fmod(angles[0] + from + i * 0.5 + 720, 360);
+        covered.at(static_cast<std::size_t>(degrees) % 360) = true;
+      }
+    }
+    result.sweep_degrees = static_cast<double>(std::ranges::count(covered, true));
+    if (result.sweep_degrees < kLeastSweep) {
+      return std::nullopt;
+    }
+    result.direction = z;
+    result.radius = cylinder.radius;
+    result.length = highest - lowest;
+    result.point = cylinder.point + z * ((lowest + highest) / 2);
+    result.is_hole = is_hole;
+    const auto on_wall = [&](std::size_t degrees, double height) {
+      const double angle = static_cast<double>(degrees) / kDegreesPerRadian;
+      return cylinder.point + z * height +
+             (x * std::cos(angle) + y * std::sin(angle)) * cylinder.radius;
+    };
+    constexpr std::size_t kStep = 5;
+    for (std::size_t degrees = 0; degrees < 360; degrees += kStep) {
+      if (covered.at(degrees) && covered.at((degrees + kStep) % 360)) {
+        for (const double height : {lowest, highest}) {
+          result.outline.push_back({on_wall(degrees, height), on_wall(degrees + kStep, height)});
+        }
+      }
+    }
+    return result;
   }
 
   Region FlatRegion(std::uint32_t seed) const {
-    Region result{{seed}, {}, Normal(seed)};
+    Region result{{seed}, {}, Normal(seed), tolerance_};
     const Vec3d origin = Place(faces_[seed][0]);
     std::unordered_set<std::uint32_t> seen = {seed};
     const auto belongs = [&](std::uint32_t face) {
@@ -669,7 +1118,8 @@ class FeatureFinder {
   const std::vector<std::array<std::uint32_t, 3>>& neighbors_;
   Matrix4 world_;
   double outside_ = 1;  // -1 if `world` mirrors.
-  double tolerance_ = 0;
+  double exact_tolerance_ = 0;
+  double tolerance_ = 0;  // Larger while looking at a rough surface.
 };
 
 MeshFeatures::MeshFeatures(MeshPtr mesh) : mesh_(std::move(mesh)) {

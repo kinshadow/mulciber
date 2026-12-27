@@ -40,6 +40,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A server in a Qt test never gets a request | [Things made before the application](#things-made-before-the-application) |
 | Bambu Studio shows a hole, but prints through it | [Slicing without a window](#slicing-without-a-window) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
+| Holes and flat faces are recognized in some files and not in others that look the same | [Shapes in files with few digits](#shapes-in-files-with-few-digits) |
 | A step works in the app but not alone, and all tests pass | [Look at results before storing them as right](#look-at-results-before-storing-them-as-right) |
 
 ## Input
@@ -476,6 +477,19 @@ Qt 6.8.
 - **Fix:** a cheap lower limit for each pair of triangles before the exact distance. It is still the slow
   case, so it runs in the background and can be canceled. Try such shapes on purpose.
 - **Code:** `LeastBetween` in `src/core/geometry/nearest.cc`
+
+### Shapes in files with few digits
+
+- **Seen:** holes were recognized in our own shapes, and in no file whose coordinates were rounded to
+  0.01 mm.
+- **Cause:** the normal of a long narrow triangle depends on its shortest side. On the wall of a small
+  hole with many sides, rounding turns it by several degrees, so smooth walls seem to have edges.
+- **Fix:** ask how far a normal can be wrong, given how far a corner can be off, and allow that much. At a
+  side that two triangles share, compare the directions square to it, not the normals. Fit a plane or
+  cylinder to many corners, and accept it only if the surface ends there: at edges, or by turning away.
+  Otherwise, small flat pieces of any curved surface are taken for faces.
+- Test with rounded coordinates and with noise from the beginning. Exact shapes hide all of this.
+- **Code:** `src/core/geometry/mesh_features.cc`, `src/core/geometry/surface_fit.cc`
 
 ### Repairs that make new faults
 
