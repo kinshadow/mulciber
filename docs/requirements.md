@@ -1,14 +1,14 @@
 # Requirements
 
 Mulciber runs on Windows, macOS and Linux from one source. "Must" is required for 1.0. "Should" is
-wanted, and may move to a later release if the roadmap says so. The milestone (M0–M8) is when it is
-first due; see [`roadmap.md`](roadmap.md).
+wanted, and may move to a later release if the roadmap says so. The milestone (M0–M8, with M6.5
+between M6 and M7) is when it is first due; see [`roadmap.md`](roadmap.md).
 
 Numbers are never reused. Refer to them in reviews, commits and tests.
 
 - [Portability](#portability): P, U, G, F
 - [Features](#features): DO, VI, PV, SE, TR, DT, CT, PR, BO, ME, RE, AE, AR, MO, CO, IO, BA, PL,
-  GA, BK, CF, IN, UP
+  GA, BK, DW, CF, IN, UP
 - [Quality](#quality): PE, RO, SC, LI
 
 # Portability
@@ -43,6 +43,8 @@ These come from the project template. Changes from it:
 | U6 | Must be usable by keyboard alone, and every control must have a name for screen readers. Every viewport drag must have a number box or command that does the same. | Release checklist |
 | U7 | Text shown to users must be translatable (`qsTr`), and layouts must allow for text 40% longer. | Review |
 | U8 | Must not use color alone to show meaning, such as an error or which axis is which. | Review |
+| U9 | From M4, every command in the toolbar must have an icon with its name, in one style of our own that stays clear in light and dark and at every scaling (U5). Showing names can be turned off, and the tooltip then has them. | Release checklist; image comparison |
+| U10 | From M4, whatever is on or off, or one of several modes, must be a button that shows its state by its shape as well as its color (U8). Modes that exclude each other must be grouped, such as shaded, edges, wireframe and X-ray. | UI test |
 
 ## Graphics
 
@@ -207,6 +209,7 @@ Details are in [`ui.md`](ui.md#customizing-controls).
 | PR3 | Must keep this ability after saving and opening in Mulciber. | M2 | Round-trip test |
 | PR4 | New primitives must rest on the plate, in a free place in view, and be selected. | M2 | Tests |
 | PR5 | Must allow a primitive to be inserted as a hole: a negative part of the selected object, which can be moved before it is applied. | M3 | Round-trip test with Bambu Studio |
+| PR6 | Must insert text as an object of its own, which stands or lies on the plate: several lines, with a choice of font, bold, italic, size, depth, spacing and alignment. It must be a solid that can be used like any other primitive, and stay editable (ME7). | M4 | Tests: solid, also for letters that overlap; letters with holes |
 
 ## Boolean operations
 
@@ -217,9 +220,11 @@ Details are in [`ui.md`](ui.md#customizing-controls).
 | BO3 | For subtract, must make clear which object is cut and which are the cutters, and allow swapping. | M2 | UI test |
 | BO4 | Must show the result before it is applied. | M2 | UI test |
 | BO5 | Must offer to repair an input that is not a solid. Must never use it silently. | M2 | Tests |
-| BO6 | Must carry colors and painting over from both inputs, following [`file-formats.md`](file-formats.md#painting). | M3 | Tests |
+| BO6 | Must be able to carry colors and painting over from both inputs, following [`file-formats.md`](file-formats.md#painting). BO14 makes it a choice. | M3 | Tests |
 | BO7 | Must split by a plane at any position and angle, keeping either side or both, with the cut closed. Should add pins and matching holes. | M2; M6 | Tests |
 | BO8 | Must run in the background, show progress, and be cancelable without changing the document. | M2 | Tests |
+| BO14 | Must let the user choose, for each boolean and split, whether painting is kept. If it is, must also offer a filament for the new surfaces inside a cut: none, that of the cutter, or a chosen one. Must show the painting in the preview, and remember the last choice. | M3 | Tests; UI test |
+| BO15 | Before a split is applied, must show where it will cut: a line on the surface wherever the plane meets it, also visible through the model, the cut faces filled in, and the two sides told apart by more than color. Should pull the sides apart in the view, to look inside. Must follow the plane while it is dragged. | M4 | Image comparison; benchmark with 1 million triangles |
 
 Joining objects that lie directly against each other:
 
@@ -238,10 +243,11 @@ Joining objects that lie directly against each other:
 | ME1 | Must reduce the number of triangles to a chosen count or a chosen maximum change in shape. | M4 | Tests on distance from the original |
 | ME2 | Must smooth, with a chosen strength. | M4 | Tests |
 | ME3 | Must hollow to a chosen wall thickness, and optionally add drain holes. | M4 | Tests on wall thickness |
-| ME4 | Must emboss text, raised or cut, on flat surfaces, with a choice of font, size and depth. Should follow curved surfaces. | M4; M6 | Tests |
+| ME4 | Must emboss text, raised or cut, on flat surfaces, with a choice of font, size and depth. ME8 adds curved ones. | M4 | Tests |
 | ME5 | Must make solids from SVG shapes. Should make a relief from an image. | M4; M6 | Tests |
 | ME6 | Must extrude down: remove what is below a height and extend the outline there to the plate. | M4 | Tests |
 | ME7 | Text must stay editable, including after saving and opening in Mulciber, and must look the same on a computer without the font. | M4 | Round-trip test |
+| ME8 | Must lay text on any surface, also a curved one: raised, cut in, or only as painting. Dragging must move it over the surface, and it can be turned and resized. Letters must keep their size measured along the surface. Must say so if the surface bends too sharply for the text, and must never give a mesh that crosses itself. | M6.5 | Tests on plane, cylinder, sphere and a rough mesh: solid, size of letters |
 
 ## Checking and repair
 
@@ -328,6 +334,9 @@ ME2, RE3) in the normal tools, which use the same modules.
 | CO4 | Should paint freely with a brush whose edge doesn't follow the triangles. | M6 | Tests |
 | CO5 | Must show support, seam and fuzzy-skin painting. Should edit it. | M3; after 1.0 | Image comparison |
 | CO6 | Should show textures, and convert them to a chosen number of filaments. | M6 | Tests |
+| CO7 | Must put an image (PNG or JPEG) on an object or on selected faces: flat, around a cylinder, around a sphere, or as a box from six sides. Must allow moving, turning, scaling and repeating it in the view, and must show the result at once. | M6.5 | Image comparison; UI test |
+| CO8 | An image put on in Mulciber must be the same kind of texture as an imported one, so that CO6 and baking (BK1) turn it into painting with no extra step. It must be kept when the project is saved and opened again, without disturbing Bambu Studio. | M6.5 | Round-trip tests; release checklist |
+| CO9 | Should keep the image in place on what is left of a surface after a boolean, a split or a repair. | M6.5 | Tests |
 
 ## Import and export
 
@@ -369,7 +378,7 @@ Details are in [`plugins.md`](plugins.md).
 | PL2 | Every importer except 3MF must use the same interface that others get. | M1 | Review |
 | PL3 | Must run Python plugins with a Python that comes with Mulciber. | M6 | Workflow, with no Python installed |
 | PL4 | A plugin that crashes, hangs or uses too much memory must not harm the open document. | M1 | Tests with plugins that do each |
-| PL5 | Must support importers and exporters. Must support tools that change the selection, from M6, and browsers of archives, from M7. | M1; M6; M7 | Tests |
+| PL5 | Must support importers and exporters. Must support tools that change the selection, from M6, tools that make drawings, from M6.5, and browsers of archives, from M7. | M1; M6; M6.5; M7 | Tests |
 | PL6 | Must list plugins with name, version, author and license, and allow installing, disabling and removing them. | M3 | UI test |
 | PL7 | Must tell the user, before installing a plugin, that it can do anything the user can. | M3 | UI test |
 | PL8 | A plugin built for interface 1.x must work in every Mulciber that supports interface 1. | M8 | Workflow: run plugins built for older versions |
@@ -398,6 +407,21 @@ Details are in [`game-assets.md`](game-assets.md).
 | BK6 | Must show a preview, progress and the expected number of triangles, allow canceling, and be one undo step. | M7 | UI test |
 | BK7 | Should bake from one object onto another, such as from a textured original onto its repaired or wrapped copy. | M7 | Tests |
 | BK8 | Should mix two filaments in a fine pattern for shades in between. | M7 | Image comparison |
+
+## Drawings
+
+A plugin that makes a sheet with views and measurements of an object, like a technical drawing. Details
+are in [`ui.md`](ui.md#drawings).
+
+| ID | Requirement | Due | Checked by |
+|---|---|---|---|
+| DW1 | Must make a drawing of the selected object with the views the user chooses: front, back, left, right, top, bottom and isometric. Views must line up with each other, by the European (first-angle) or American (third-angle) order. | M6.5 | Image comparison |
+| DW2 | Must draw outlines and sharp edges as clean lines, not the triangles. Hidden edges must be dashed, and can be left out. | M6.5 | Image comparison, on flat, round and rough shapes |
+| DW3 | Must add measurements by itself: the size along each axis, and the diameter and place of round holes. The user must be able to add, move and remove measurements. They must not cover each other or the lines of the object. | M6.5 | Tests against known shapes; image comparison |
+| DW4 | Must use a chosen paper size and a usual scale, such as 1:2, and state the scale and the unit. Must have a title block with name, date and notes. | M6.5 | Tests |
+| DW5 | Must save as PDF, SVG and PNG, and print. On paper, lengths must be right for the stated scale. | M6.5 | Tests on lengths in the files; release checklist |
+| DW6 | Must be a plugin that uses only what other plugins can use too. | M6.5 | Review |
+| DW7 | Should add a section through the object, and an enlarged view of a detail. | After 1.0 | Image comparison |
 
 ## User profile
 
