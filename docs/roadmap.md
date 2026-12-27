@@ -37,7 +37,7 @@ unknown.
   PR4).
 - **Done:** merging, subtracting, intersecting, and splitting along a plane, with the result shown
   before it is applied (BO1 to BO4, BO7, BO8). BO5 is half done: an object that isn't a solid is
-  refused by name, but the offer to repair it has to wait for RE3 in M3.
+  refused by name, and the offer to repair it came with RE3 in M3.
 - **Done:** saving changed Bambu projects. Only what changed is written again. The app first lists what
   is lost, and saving can be canceled (BA4, BA6 to BA8). A project with a
   duplicated, cut and moved object opened in Bambu Studio without an error (BA5).
@@ -75,6 +75,9 @@ unknown.
 - **Done:** installing, turning off and removing plugins, choosing between plugins for a format, and turning
   off one that keeps crashing (PL6, PL7, DO15 for plugins).
 - **Done:** a section view with the cut filled in (VI4), and measuring (VI6, DT1).
+- **Done:** the framework for mesh operations with its first six, and repairing with one click or one hole
+  at a time: progress on the model, cancel, memory limit, and a report (RE3, BO5, AR2 to AR7, AR13,
+  AR15 to AR19, MO1 to MO8). Filling is flat so far, and a surface that crosses itself stays.
 - **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
   can be from 0.2.0 to the version after it.
 
@@ -100,6 +103,10 @@ Short experiments, before the code that depends on them:
 | S14 | M4 | Can openings of different shapes be bridged without surfaces that cross each other? BO13 needs it | Join only those that are alike, and fill the others with the repair tools |
 
 ### Results
+
+**S7: close enough, on the high side.** Repairing 2.5 million triangles was estimated at 2.9 GB and
+really took 1.2 GB. Manifold needed about 470 bytes for each triangle, and 600 are assumed. Wrapping
+is still to be measured.
 
 **S8: yes, but not with Qt alone.** On macOS and Linux, Qt says which device it was. On Windows it
 reports a trackpad as a wheel (seen on a real one), so the app reads the message from Windows. On that

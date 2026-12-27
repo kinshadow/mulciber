@@ -35,10 +35,16 @@ struct MeshReport {
     return holes.empty() && crowded_edges.empty() && misfacing_edges == 0 && !is_inside_out &&
            duplicate_faces == 0;
   }
+  // How many there are of all kinds, as far as they were looked for.
+  std::size_t fault_count() const {
+    return holes.size() + crowded_edges.size() + misfacing_edges + (is_inside_out ? 1 : 0) +
+           duplicate_faces + flat_faces + (crossings ? crossings->lines.size() : 0);
+  }
 };
 
-// Looks for faults. Corners at the same position count as joined, as they must for STL. Doesn't
-// look for crossings, which FindCrossings() does. Can be called from any thread.
+// Looks for faults. Corners at the same position count as joined, as they must for STL, unless the
+// mesh is closed without that. So two solids in one mesh may touch at an edge. Doesn't look for
+// crossings, which FindCrossings() does. Can be called from any thread.
 [[nodiscard]] MeshReport CheckMesh(const Mesh& mesh);
 
 }  // namespace mulciber

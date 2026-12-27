@@ -79,6 +79,7 @@ Settings AllChanged() {
           .view_style = ViewStyle::kWireframe,
           .projection = Projection::kOrthographic,
           .undo_memory_mib = 256,
+          .repair = {.memory_limit = {4096}, .warn_about_memory = false, .show_progress = false},
           .snap_distance_mm = {0.5},
           .snap_angle_degrees = {0},
           .controls = {.orbit_center = OrbitCenter::kPointer,

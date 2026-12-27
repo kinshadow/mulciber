@@ -63,6 +63,7 @@ void SolidTool::Start(Mode mode) {
   result_.reset();
   preview_.reset();
   problem_.clear();
+  broken_object_.reset();
   emit modeChanged();
   emit previewChanged();
   RequestChanged(false);
@@ -78,6 +79,7 @@ void SolidTool::cancel() {
   result_.reset();
   preview_.reset();
   problem_.clear();
+  broken_object_.reset();
   emit modeChanged();
   emit requestChanged();
   emit stateChanged();
@@ -227,8 +229,12 @@ void SolidTool::Receive(const std::shared_ptr<SolidProgress>& work, const Result
   result_.reset();
   preview_.reset();
   problem_.clear();
+  broken_object_.reset();
   if (const auto* error = std::get_if<CombineError>(result.get())) {
     problem_ = Describe(*error);
+    if (error->kind == CombineError::Kind::kNotSolid) {
+      broken_object_ = error->object;
+    }
   } else {
     result_ = result;
     // Shares the ownership.

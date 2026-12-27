@@ -9,6 +9,10 @@ namespace mulciber {
 // The memory of this computer in bytes, or 0 if that isn't known.
 std::uint64_t PhysicalMemory();
 
+// How much of it programs can still get without slowing the computer down, or 0 if that isn't
+// known.
+std::uint64_t FreeMemory();
+
 // The memory that this program uses now in bytes, or 0 if that isn't known.
 std::uint64_t MemoryInUse();
 

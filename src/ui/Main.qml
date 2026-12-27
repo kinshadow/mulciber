@@ -260,7 +260,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -588,6 +588,13 @@ ApplicationWindow {
         id: measureTool
 
         objectName: "measureTool"
+        document: documentModel
+    }
+
+    RepairTool {
+        id: repairTool
+
+        objectName: "repairTool"
         document: documentModel
     }
 
@@ -943,6 +950,13 @@ ApplicationWindow {
             actionId: "edit.split"
             view: viewport
             selectionNeeded: 1
+        }
+        MenuSeparator {}
+        ViewItem {
+            text: documentModel.selectedCount > 0 ? qsTr("&Repair") : qsTr("&Repair Everything")
+            actionId: "edit.repair"
+            view: viewport
+            enabled: view.visible && documentModel.objectCount > 0
         }
     }
 
@@ -1526,7 +1540,7 @@ ApplicationWindow {
             ToolButton {
                 objectName: "combineButton"
                 text: qsTr("Combine")
-                enabled: window.viewportAvailable && documentModel.selectedCount > 0
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
                 down: pressed || combineMenu.visible
                 onClicked: combineMenu.popup(this, 0, height)
 
@@ -1695,6 +1709,7 @@ ApplicationWindow {
         solidTool: solidTool
         section: sectionView
         measureTool: measureTool
+        repairTool: repairTool
         onRenameRequested: objectPanel.rename()
         onWindowActionRequested: action => {
             const target = window.windowActions[action];
@@ -1708,6 +1723,7 @@ ApplicationWindow {
         holeColor: "#e00000"
         crowdedEdgeColor: "#c000c0"
         crossingColor: "#00a8a8"
+        repairColor: "#1e9e3a"
         backgroundColor: systemPalette.window
         gridColor: Qt.alpha(systemPalette.windowText, 0.35)
         objectColor: "#e08a3c"
@@ -1771,7 +1787,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -1785,6 +1801,18 @@ ApplicationWindow {
         visible: window.viewportAvailable && solidTool.mode >= 0
         tool: solidTool
         onEscaped: viewport.forceActiveFocus()
+        onRepairChosen: repairTool.startFor(solidTool)
+    }
+
+    RepairBar {
+        id: repairBar
+
+        objectName: "repairBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && repairTool.isShown
+        tool: repairTool
     }
 
     MeasureBar {
@@ -1812,7 +1840,7 @@ ApplicationWindow {
 
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : repairBar.visible ? repairBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -1835,6 +1863,13 @@ ApplicationWindow {
         document: documentModel
         onEscaped: viewport.forceActiveFocus()
         onFaultChosen: row => viewport.zoomToFault(faults, row)
+        canRepair: window.viewportAvailable && !window.hasOpenDialog && repairTool.state !== 2
+        onRepairChosen: viewport.trigger("edit.repair")
+        onHoleChosen: row => {
+            solidTool.cancel();
+            measureTool.isActive = false;
+            repairTool.startHole(faults, row);
+        }
     }
 
     ColumnLayout {

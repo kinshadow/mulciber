@@ -11,6 +11,9 @@ Pane {
     // The user is done with the keyboard here.
     signal escaped
 
+    // The user wants to repair the object that isn't a solid.
+    signal repairChosen
+
     // True while a number is being typed, so that keys belong to it.
     readonly property bool hasKeyboard: numbers.activeFocus
 
@@ -147,6 +150,16 @@ Pane {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: bar.tool.problem || (bar.tool.losesPainting ? qsTr("Painting on what is cut or merged will be lost.") : "")
+            }
+            Button {
+                objectName: "solidToolRepair"
+                visible: bar.tool.needsRepair
+                text: qsTr("Repair")
+                onClicked: bar.repairChosen()
+
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Repairs that object. After that, you can combine again.")
             }
             Button {
                 objectName: "solidToolCancel"

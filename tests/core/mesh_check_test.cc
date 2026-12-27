@@ -42,6 +42,28 @@ TEST(MeshCheckTest, FindsNothingWrongWithSolids) {
   }
 }
 
+TEST(MeshCheckTest, AcceptsSolidsThatTouch) {
+  // Two boxes that share a whole side, each with corners of its own.
+  Lists boxes = BoxLists();
+  const std::size_t corners = boxes.vertices.size();
+  const std::size_t count = boxes.triangles.size();
+  for (std::size_t i = 0; i < corners; ++i) {
+    const Vec3f corner = boxes.vertices[i];
+    boxes.vertices.push_back({corner.x + 2, corner.y, corner.z});
+  }
+  const auto first = static_cast<std::uint32_t>(corners);
+  for (std::size_t i = 0; i < count; ++i) {
+    const Triangle t = boxes.triangles[i];
+    boxes.triangles.push_back({t[0] + first, t[1] + first, t[2] + first});
+  }
+  EXPECT_TRUE(Check(boxes).is_solid());
+  // A second copy of the same box in the same place is a fault.
+  for (std::size_t i = 0; i < count; ++i) {
+    boxes.triangles.push_back(boxes.triangles[i]);
+  }
+  EXPECT_FALSE(Check(boxes).is_solid());
+}
+
 TEST(MeshCheckTest, FindsAMissingTriangle) {
   Lists box = BoxLists();
   box.triangles.pop_back();

@@ -65,6 +65,32 @@
             </xs:attribute>
           </xs:complexType>
         </xs:element>
+        <xs:element name="repair" minOccurs="0">
+          <xs:complexType>
+            <!-- What repairs may use beyond the open document. 0 means no limit. -->
+            <xs:attribute name="memoryLimitMiB" default="0">
+              <xs:simpleType>
+                <xs:union>
+                  <xs:simpleType>
+                    <xs:restriction base="xs:integer">
+                      <xs:enumeration value="0"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                  <xs:simpleType>
+                    <xs:restriction base="xs:integer">
+                      <xs:minInclusive value="256"/>
+                      <xs:maxInclusive value="1048576"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                </xs:union>
+              </xs:simpleType>
+            </xs:attribute>
+            <!-- Before a repair that may need more than is free. -->
+            <xs:attribute name="warnAboutMemory" type="YesOrNo" default="true"/>
+            <!-- On the model, while a repair runs. -->
+            <xs:attribute name="showProgress" type="YesOrNo" default="true"/>
+          </xs:complexType>
+        </xs:element>
         <xs:element name="snapping" minOccurs="0">
           <xs:complexType>
             <!-- In millimeters and degrees. 0 turns it off. -->

@@ -158,6 +158,21 @@ Both change nothing in the document.
 - For the selection, the bar shows size, volume and surface. Objects are counted one by one, so volume
   that two of them share counts twice.
 
+## Repairing
+
+- **Repair** (Combine menu, Ctrl+Shift+R, or the button above the list of faults) repairs what is
+  selected. If nothing is, it repairs everything that has a fault.
+- **Fill** beside a hole in that list closes only that one.
+- If an object can't be combined since it isn't a solid, the bar offers to repair it.
+- While it runs, the bar shows the step, how many faults are left, and the memory in use. The view can be
+  turned meanwhile. Escape cancels.
+- Then the bar says what each step fixed, and the changed triangles are outlined in green until it is
+  closed. **Undo** in it takes the repair back.
+- Before a repair that may need more memory than is free, or than the limit in the settings, the app
+  asks.
+
+More is in [`mesh-editing.md`](mesh-editing.md#while-a-repair-runs).
+
 ## Design tools
 
 Planned for M3 (measuring), M4, and M6 (DT1 to DT18). They work like the other tools: choose, click,

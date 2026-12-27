@@ -24,6 +24,7 @@ class FaultListModel : public QAbstractListModel {
   enum Role {
     kText = Qt::UserRole,
     kHasPlace,  // True if the view can be moved to it.
+    kIsHole,    // True if it can be filled by itself.
   };
 
   explicit FaultListModel(QObject* parent = nullptr);
@@ -36,6 +37,14 @@ class FaultListModel : public QAbstractListModel {
   QVariant data(const QModelIndex& index, int role) const override;
   QHash<int, QByteArray> roleNames() const override;
 
+  struct Hole {
+    ObjectId object{};
+    MeshPtr mesh;
+    std::vector<Vec3f> outline;
+  };
+  // Nothing if the row isn't about one hole.
+  std::optional<Hole> HoleOf(int row) const;
+
   // Where the fault of a row is in the world, or nothing.
   std::optional<Bounds> PlaceOf(int row) const;
 
@@ -47,10 +56,13 @@ class FaultListModel : public QAbstractListModel {
   struct Row {
     QString text;
     std::optional<Bounds> place;
+    ObjectId object{};
+    MeshPtr mesh;          // Null if it isn't about one hole.
+    std::size_t hole = 0;  // In the report of the mesh.
   };
 
   void Rebuild();
-  void AddPart(const Part& part, const Matrix4& world, const MeshReport& report);
+  void AddPart(ObjectId object, const Part& part, const Matrix4& world, const MeshReport& report);
 
   QPointer<DocumentModel> document_;
   std::vector<Row> rows_;

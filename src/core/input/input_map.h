@@ -94,6 +94,7 @@ inline constexpr std::string_view kNudgeDownSmall = "arrange.nudge_down_small";
 inline constexpr std::string_view kLayFace = "arrange.lay_face";
 inline constexpr std::string_view kSwitchAxes = "arrange.switch_axes";
 inline constexpr std::string_view kPlacePivot = "arrange.place_pivot";
+inline constexpr std::string_view kRepair = "edit.repair";
 inline constexpr std::string_view kMerge = "edit.merge";
 inline constexpr std::string_view kSubtract = "edit.subtract";
 inline constexpr std::string_view kIntersect = "edit.intersect";

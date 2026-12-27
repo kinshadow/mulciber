@@ -19,6 +19,7 @@
 #include "fault_list_model.h"
 #include "measure_tool.h"
 #include "render/viewport_renderer.h"
+#include "repair_tool.h"
 #include "section_view.h"
 #include "solid_tool.h"
 
@@ -45,6 +46,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Gets the clicks while it is active. May be null.
   Q_PROPERTY(mulciber::MeasureTool* measureTool READ measureTool WRITE setMeasureTool NOTIFY
                  measureToolChanged)
+  // Shows what is being repaired. May be null.
+  Q_PROPERTY(
+      mulciber::RepairTool* repairTool READ repairTool WRITE setRepairTool NOTIFY repairToolChanged)
   // Where the middle of the measured line is in this item. Negative if there is none.
   Q_PROPERTY(QPointF measureSpot READ measureSpot NOTIFY measureSpotChanged)
   Q_PROPERTY(double azimuth READ azimuth WRITE setAzimuth NOTIFY azimuthChanged)
@@ -58,6 +62,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(QColor holeColor MEMBER hole_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor crowdedEdgeColor MEMBER crowded_edge_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor crossingColor MEMBER crossing_color_ NOTIFY colorsChanged)
+  // Of what is being repaired, and what was changed.
+  Q_PROPERTY(QColor repairColor MEMBER repair_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor xAxisColor MEMBER x_axis_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor yAxisColor MEMBER y_axis_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor zAxisColor MEMBER z_axis_color_ NOTIFY colorsChanged)
@@ -89,6 +95,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   MeasureTool* measureTool() const { return measure_tool_; }
   void setMeasureTool(MeasureTool* tool);
   QPointF measureSpot() const;
+
+  RepairTool* repairTool() const { return repair_tool_; }
+  void setRepairTool(RepairTool* tool);
 
   // Which side the camera is on, in degrees around the vertical axis.
   double azimuth() const { return camera_.azimuth_degrees; }
@@ -131,6 +140,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void solidToolChanged();
   void sectionChanged();
   void measureToolChanged();
+  void repairToolChanged();
   void measureSpotChanged();
   void azimuthChanged();
   void cameraChanged();
@@ -191,6 +201,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // The nearest thing that can be seen.
   std::optional<PickHit> PickFrom(const Ray& ray) const;
   bool IsMeasuring() const { return measure_tool_ && measure_tool_->isActive(); }
+  bool IsRepairing() const { return repair_tool_ && repair_tool_->is_active(); }
+  void AddRepair(ViewportFrame& frame) const;
   void AddMeasuring(ViewportFrame& frame) const;
   // Shows what a click at the pointer would measure.
   void HoverForMeasuring();
@@ -246,6 +258,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<SolidTool> solid_tool_;
   QPointer<SectionView> section_;
   QPointer<MeasureTool> measure_tool_;
+  QPointer<RepairTool> repair_tool_;
   QTimer hover_timer_;
   std::optional<QPointF> hover_position_;
   Camera camera_;
@@ -263,6 +276,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QColor hole_color_ = Qt::red;
   QColor crowded_edge_color_ = Qt::magenta;
   QColor crossing_color_ = Qt::cyan;
+  QColor repair_color_ = Qt::darkGreen;
   QColor x_axis_color_ = Qt::red;
   QColor y_axis_color_ = Qt::green;
   QColor z_axis_color_ = Qt::blue;

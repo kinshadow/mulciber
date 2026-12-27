@@ -76,6 +76,23 @@ struct PluginSettings {
   friend bool operator==(const PluginSettings&, const PluginSettings&) = default;
 };
 
+// In MiB. 0 means that there is no limit.
+struct RepairMemory {
+  int mib = 0;
+
+  friend bool operator==(const RepairMemory&, const RepairMemory&) = default;
+};
+inline constexpr int kMinimumRepairMemory = 256;
+inline constexpr int kMaximumRepairMemory = 1 << 20;
+
+struct RepairSettings {
+  RepairMemory memory_limit;
+  bool warn_about_memory = true;  // Before using more than is free.
+  bool show_progress = true;      // On the model.
+
+  friend bool operator==(const RepairSettings&, const RepairSettings&) = default;
+};
+
 // Everything that the user can configure. The defaults are those of a new user.
 struct Settings {
   Appearance appearance = Appearance::kSystem;
@@ -85,6 +102,7 @@ struct Settings {
   ViewStyle view_style = ViewStyle::kShaded;
   Projection projection = Projection::kPerspective;
   int undo_memory_mib = 1024;  // From kMinimumUndoMemory to kMaximumUndoMemory.
+  RepairSettings repair;
   SnapStep snap_distance_mm{1};
   SnapStep snap_angle_degrees{15};
   ControlSettings controls;

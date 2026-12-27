@@ -1,0 +1,23 @@
+// Made by CMake from src/core/mesh_ops/runner/operations.cc.in.
+#include "core/mesh_ops/runner/operations.h"
+
+#include <algorithm>
+#include <array>
+
+namespace mulciber {
+
+@OPERATION_DECLARATIONS@
+std::span<const MeshOperation* const> AllOperations() {
+  static const std::array<const MeshOperation*, @OPERATION_COUNT@> kOperations = {
+@OPERATION_ENTRIES@  };
+  return kOperations;
+}
+
+const MeshOperation* FindOperation(std::string_view id) {
+  const auto operations = AllOperations();
+  const auto found = std::ranges::find_if(
+      operations, [id](const MeshOperation* operation) { return operation->info().id == id; });
+  return found == operations.end() ? nullptr : *found;
+}
+
+}  // namespace mulciber

@@ -19,6 +19,11 @@ Pane {
     // The user chose a fault to look at.
     signal faultChosen(int row)
 
+    // The user wants to repair what is selected, or only one hole.
+    signal repairChosen
+    signal holeChosen(int row)
+    property bool canRepair: true
+
     readonly property alias faults: faultModel
 
     // Lets the user type another name for the selected object, or for the row with the keyboard.
@@ -255,11 +260,21 @@ Pane {
             onEscaped: panel.escaped()
         }
 
-        Label {
+        RowLayout {
             Layout.margins: 8
             visible: faultList.visible
-            font.bold: true
-            text: qsTr("Faults of the selection")
+
+            Label {
+                Layout.fillWidth: true
+                font.bold: true
+                text: qsTr("Faults of the selection")
+            }
+            Button {
+                objectName: "repairButton"
+                enabled: panel.canRepair
+                text: qsTr("Repair")
+                onClicked: panel.repairChosen()
+            }
         }
 
         ListView {
@@ -289,6 +304,7 @@ Pane {
                 required property int index
                 required property string description
                 required property bool hasPlace
+                required property bool isHole
 
                 width: ListView.view.width
                 enabled: hasPlace
@@ -299,10 +315,21 @@ Pane {
                     panel.faultChosen(index);
                 }
 
-                contentItem: Label {
-                    wrapMode: Text.Wrap
-                    color: fault.highlighted ? fault.palette.highlightedText : fault.palette.text
-                    text: fault.description
+                contentItem: RowLayout {
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: fault.highlighted ? fault.palette.highlightedText : fault.palette.text
+                        text: fault.description
+                    }
+                    Button {
+                        objectName: "fillButton"
+                        visible: fault.isHole
+                        enabled: panel.canRepair
+                        text: qsTr("Fill")
+                        Accessible.name: qsTr("Fill: %1").arg(fault.description)
+                        onClicked: panel.holeChosen(fault.index)
+                    }
                 }
             }
         }

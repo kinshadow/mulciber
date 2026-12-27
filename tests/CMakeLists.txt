@@ -40,6 +40,8 @@ add_executable(
   core/primitives_test.cc
   core/profile_test.cc
   core/project_reader_test.cc
+  core/repair_objects_test.cc
+  core/repair_test.cc
   core/project_updater_test.cc
   core/project_writer_test.cc
   update/manifest_test.cc)
@@ -91,6 +93,9 @@ if(Python3_FOUND)
                                     ${CMAKE_CURRENT_SOURCE_DIR}/update/sign_update_test.py)
   add_test(NAME network_use COMMAND Python3::Interpreter
                                     ${CMAKE_CURRENT_SOURCE_DIR}/update/network_use_test.py)
+  add_test(NAME mesh_op_independence
+           COMMAND Python3::Interpreter
+                   ${CMAKE_CURRENT_SOURCE_DIR}/mesh_ops/independence_test.py)
   add_test(NAME cli COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/cli/convert_test.py
                             $<TARGET_FILE:mulciber_cli>)
   set_tests_properties(cli PROPERTIES TIMEOUT 120)

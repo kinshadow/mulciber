@@ -32,6 +32,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Testing a Windows installer costs a long build each time | [Trying an installer without Windows](#trying-an-installer-without-windows) |
 | An app sends more about the user than was meant | [What Qt adds to a request](#what-qt-adds-to-a-request) |
 | Finding the shortest distance is quick for most shapes and takes minutes for a few | [Surfaces with an even gap](#surfaces-with-an-even-gap) |
+| A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
 | A test that compares pixels fails although the picture is right | [Pixels that aren't what was meant](#pixels-that-arent-what-was-meant) |
 | A server in a Qt test never gets a request | [Things made before the application](#things-made-before-the-application) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
@@ -455,6 +456,20 @@ Qt 6.8.
 - **Fix:** a cheap lower limit for each pair of triangles before the exact distance. It is still the slow
   case, so it runs in the background and can be canceled. Try such shapes on purpose.
 - **Code:** `LeastBetween` in `src/core/geometry/nearest.cc`
+
+### Repairs that make new faults
+
+- **Seen:** each repair step worked in its own tests. With random damage to simple shapes, about 1 of 6
+  results wasn't a solid.
+- **Cause:** three of ours, and one of the test. Giving each group of triangles a corner of its own joined
+  two holes that touch at a corner into one, whose filling crossed itself. Filling a hole could add a
+  triangle that was already there on the other side. A solid that touches itself at an edge can't be
+  separated by copying corners alone. And the test itself moved each corner by another random
+  distance, so it made shapes that no repair can know.
+- **Fix:** leave corners at holes joined until the holes are filled, look for faults again after filling,
+  and divide an edge that can't be separated. Try damage of one kind at a time to find the step, and
+  no damage at all to check the test.
+- **Code:** `src/core/mesh_ops/split_shared/`, `StandardRepair` in `src/core/mesh_ops/runner/repair.cc`
 
 ## Working
 

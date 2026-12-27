@@ -53,12 +53,40 @@ class BoxTree {
 
   explicit BoxTree(std::span<const Box> boxes);
 
+  // While it is made, with the list that it is made from.
+  static std::uint64_t EstimateBytes(std::size_t box_count) {
+    return std::uint64_t{box_count} * 4 * sizeof(Item);
+  }
+
   // Around everything below it. Empty if there is nothing.
   const Box& node(std::size_t node) const { return nodes_[node]; }
   bool IsLeaf(std::size_t node) const { return node >= first_leaf_; }
   std::span<const Item> Items(std::size_t leaf) const {
     const std::size_t start = std::min((leaf - first_leaf_) * kLeafSize, items_.size());
     return std::span(items_).subspan(start, std::min(kLeafSize, items_.size() - start));
+  }
+
+  // Calls `visit` with the number of each box that meets `box`.
+  template <typename Visit>
+  void ForEachMeeting(const Box& box, Visit visit) const {
+    std::vector<std::size_t> waiting = {1};
+    while (!waiting.empty()) {
+      const std::size_t node = waiting.back();
+      waiting.pop_back();
+      if (!nodes_[node].Meets(box)) {
+        continue;
+      }
+      if (!IsLeaf(node)) {
+        waiting.push_back(2 * node);
+        waiting.push_back(2 * node + 1);
+        continue;
+      }
+      for (const Item& item : Items(node)) {
+        if (item.box.Meets(box)) {
+          visit(item.number);
+        }
+      }
+    }
   }
 
  private:

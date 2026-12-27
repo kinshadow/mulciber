@@ -40,6 +40,14 @@ class UserSettings : public QObject {
   Q_PROPERTY(int undoMemoryMib READ undoMemoryMib WRITE setUndoMemoryMib NOTIFY undoMemoryChanged)
   Q_PROPERTY(int minimumUndoMemoryMib READ minimumUndoMemoryMib CONSTANT)
   Q_PROPERTY(int maximumUndoMemoryMib READ maximumUndoMemoryMib CONSTANT)
+  // How much memory a repair may need, or 0 for any amount.
+  Q_PROPERTY(int repairMemoryMib READ repairMemoryMib WRITE setRepairMemoryMib NOTIFY changed)
+  Q_PROPERTY(int minimumRepairMemoryMib READ minimumRepairMemoryMib CONSTANT)
+  // As much as this computer has.
+  Q_PROPERTY(int maximumRepairMemoryMib READ maximumRepairMemoryMib CONSTANT)
+  Q_PROPERTY(bool warnAboutRepairMemory READ warnAboutRepairMemory WRITE setWarnAboutRepairMemory
+                 NOTIFY changed)
+  Q_PROPERTY(bool showRepairs READ showRepairs WRITE setShowRepairs NOTIFY changed)
   // The steps for moving, in millimeters, and turning, in degrees. 0 turns snapping off.
   Q_PROPERTY(double snapDistance READ snapDistance WRITE setSnapDistance NOTIFY changed)
   Q_PROPERTY(double snapAngle READ snapAngle WRITE setSnapAngle NOTIFY changed)
@@ -127,6 +135,14 @@ class UserSettings : public QObject {
   void setUndoMemoryMib(int value);
   static int minimumUndoMemoryMib() { return kMinimumUndoMemory; }
   static int maximumUndoMemoryMib() { return kMaximumUndoMemory; }
+  int repairMemoryMib() const { return settings_.repair.memory_limit.mib; }
+  void setRepairMemoryMib(int value);
+  static int minimumRepairMemoryMib() { return kMinimumRepairMemory; }
+  static int maximumRepairMemoryMib();
+  bool warnAboutRepairMemory() const { return settings_.repair.warn_about_memory; }
+  void setWarnAboutRepairMemory(bool value);
+  bool showRepairs() const { return settings_.repair.show_progress; }
+  void setShowRepairs(bool value);
   double snapDistance() const { return settings_.snap_distance_mm.value; }
   void setSnapDistance(double value);
   double snapAngle() const { return settings_.snap_angle_degrees.value; }

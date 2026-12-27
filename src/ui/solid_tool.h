@@ -47,6 +47,8 @@ class SolidTool : public QObject {
   Q_PROPERTY(bool canApply READ canApply NOTIFY stateChanged)
   // Why there is no result. Often empty.
   Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)
+  // True if that is an object that isn't a solid.
+  Q_PROPERTY(bool needsRepair READ needsRepair NOTIFY stateChanged)
   // True if an object is painted, since that isn't carried over.
   Q_PROPERTY(bool losesPainting READ losesPainting NOTIFY requestChanged)
 
@@ -78,6 +80,8 @@ class SolidTool : public QObject {
   double progress() const { return progress_; }
   bool canApply() const { return result_ != nullptr && running_ == nullptr; }
   QString problem() const { return problem_; }
+  bool needsRepair() const { return broken_object_.has_value(); }
+  std::optional<ObjectId> broken_object() const { return broken_object_; }
   bool losesPainting() const;
 
   // Begins with what is selected. The first object that was selected is the one that is kept.
@@ -139,6 +143,7 @@ class SolidTool : public QObject {
   Result result_;     // Null unless it succeeded.
   ScenePtr preview_;  // From result_.
   QString problem_;
+  std::optional<ObjectId> broken_object_;
 };
 
 }  // namespace mulciber
