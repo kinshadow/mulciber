@@ -7,11 +7,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <variant>
@@ -20,6 +22,7 @@
 #include "core/document/arrange.h"
 #include "core/geometry/mesh_check.h"
 #include "core/geometry/primitives.h"
+#include "core/view/colored_surface.h"
 
 namespace mulciber {
 namespace {
@@ -385,6 +388,210 @@ SplitRequest MakeSplit(Selection objects, const Vec3d& point, const Vec3d& norma
 CombineResult MustSplit(const Scene& scene, const SplitRequest& request) {
   SolidProgress progress;
   return MustSucceed(SplitObjects(scene, request, progress));
+}
+
+// Painting, seen as the area in each filament. 0 is what is in the filament of the part.
+class KeptPaintingTest : public testing::Test {
+ protected:
+  // Two cubes that share half of their volume. The first is of filament 1, the second of filament
+  // 2. All of the triangles of the first are divided into quarters: one is in filament 3.
+  KeptPaintingTest() : scene_(TwoCubes()) {
+    scene_.filaments = {{10, 0, 0, 255}, {20, 0, 0, 255}, {30, 0, 0, 255}, {40, 0, 0, 255}};
+    scene_.objects[0].parts[0].filament = 0;
+    scene_.objects[1].parts[0].filament = 1;
+    PaintQuarters(scene_.objects[0].parts[0]);
+  }
+
+  static void PaintQuarters(Part& part) {
+    SurfaceColors colors;
+    TriangleAttribute supports{"paint_supports", {}, {}};
+    for (std::uint32_t i = 0; i < part.mesh->triangles().size(); ++i) {
+      colors.painted.push_back({i, 6, i * std::size_t{6}});
+      colors.paint_text += "0C0003";  // The quarter at the first corner.
+      supports.values.push_back({i, 1, i});
+      supports.text += "4";
+    }
+    part.surface = std::make_shared<const SurfaceColors>(colors);
+    part.file_data = std::make_shared<const PartFileData>(PartFileData{
+        part.mesh, part.surface,
+        std::make_shared<const TriangleAttributes>(TriangleAttributes{supports}), "<part/>"});
+  }
+
+  std::map<int, double> AreasOf(const Part& part) const {
+    const ColoredSurface surface =
+        MakeColoredSurface(*part.mesh, part.surface ? *part.surface : SurfaceColors(),
+                           scene_.filaments, Color{0, 0, 0, 255});
+    std::map<int, double> result;
+    for (const Triangle& t : surface.triangles) {
+      const Vec3d a = ToDouble(surface.vertices[t[0]].position);
+      result[surface.vertices[t[0]].color.red / 10] +=
+          Length(Cross(ToDouble(surface.vertices[t[1]].position) - a,
+                       ToDouble(surface.vertices[t[2]].position) - a)) /
+          2;
+    }
+    return result;
+  }
+
+  std::map<int, double> AreasAfter(BooleanOperation operation, PaintingChoice painting) {
+    SolidProgress progress;
+    const CombineResult result = MustSucceed(CombineObjects(
+        scene_, {operation, kBase, {kOther}, false, kNew, false, painting}, progress));
+    if (result.scene.objects.empty()) {
+      return {};
+    }
+    part_ = result.scene.objects[0].parts.at(0);
+    return AreasOf(part_);
+  }
+
+  Scene scene_;
+  Part part_;  // Of the last result.
+};
+
+using NewSurfaces = PaintingChoice::NewSurfaces;
+
+TEST_F(KeptPaintingTest, StaysOnWhatIsLeftAfterCutting) {
+  EXPECT_NEAR(AreasOf(scene_.objects[0].parts[0])[3], 150, 1e-3);
+  const double middle = scene_.objects[0].parts[0].mesh->bounds().center().x;
+  // How much of the painting is on the half that stays.
+  double expected = 0;
+  const ColoredSurface before =
+      MakeColoredSurface(*scene_.objects[0].parts[0].mesh, *scene_.objects[0].parts[0].surface,
+                         scene_.filaments, Color{0, 0, 0, 255});
+  for (const Triangle& t : before.triangles) {
+    const Vec3d a = ToDouble(before.vertices[t[0]].position);
+    const Vec3d b = ToDouble(before.vertices[t[1]].position);
+    const Vec3d c = ToDouble(before.vertices[t[2]].position);
+    // The cut goes through the middle, and so do the quarters: none is cut.
+    if (before.vertices[t[0]].color.red == 30 && (a.x + b.x + c.x) / 3 < middle) {
+      expected += Length(Cross(b - a, c - a)) / 2;
+    }
+  }
+  std::map<int, double> areas = AreasAfter(BooleanOperation::kSubtract, {});
+  EXPECT_NEAR(areas[3], expected, 0.5);
+  EXPECT_NEAR(areas[0] + areas[3], 400, 1e-3);
+  EXPECT_EQ(areas.size(), 2U);
+  // Painting for supports isn't about the new surface.
+  ASSERT_TRUE(part_.file_data && part_.file_data->attributes);
+  EXPECT_EQ(part_.file_data->mesh, part_.mesh);
+  EXPECT_EQ(part_.file_data->settings, "<part/>");
+  const TriangleAttribute& supports = part_.file_data->attributes->at(0);
+  EXPECT_EQ(supports.name, "paint_supports");
+  EXPECT_LT(supports.values.size(), part_.mesh->triangles().size());
+  EXPECT_GT(supports.values.size(), 10U);
+}
+
+TEST_F(KeptPaintingTest, TrianglesThatWereNotCutKeepTheirText) {
+  AreasAfter(BooleanOperation::kSubtract, {});
+  std::size_t same = 0;
+  for (const SurfaceColors::Painted& item : part_.surface->painted) {
+    const std::string_view text = part_.surface->TextOf(item);
+    same += text.size() == 6 && std::string_view("37B").find(text.back()) != std::string_view::npos
+                ? 1U
+                : 0U;
+  }
+  EXPECT_GE(same, 2U);  // The side at x = 0.
+}
+
+TEST_F(KeptPaintingTest, NewSurfacesGetTheChosenColor) {
+  std::map<int, double> areas =
+      AreasAfter(BooleanOperation::kSubtract, {.new_surfaces = NewSurfaces::kCutter});
+  EXPECT_NEAR(areas[2], 100, 1e-3);
+  areas = AreasAfter(BooleanOperation::kSubtract,
+                     {.new_surfaces = NewSurfaces::kFilament, .filament = 3});
+  EXPECT_NEAR(areas[4], 100, 1e-3);
+  // That of the part, or none of the project, needs no painting.
+  for (const std::size_t filament : {0U, 99U}) {
+    areas = AreasAfter(BooleanOperation::kSubtract,
+                       {.new_surfaces = NewSurfaces::kFilament, .filament = filament});
+    EXPECT_EQ(areas.size(), 2U);
+  }
+  // Painting of the cutter comes along.
+  PaintQuarters(scene_.objects[1].parts[0]);
+  scene_.objects[0].parts[0].surface = nullptr;
+  areas = AreasAfter(BooleanOperation::kSubtract, {.new_surfaces = NewSurfaces::kCutter});
+  EXPECT_NEAR(areas[2], 75, 0.5);
+  EXPECT_NEAR(areas[3], 25, 0.5);
+}
+
+TEST_F(KeptPaintingTest, MergedObjectsKeepTheirColors) {
+  std::map<int, double> areas = AreasAfter(BooleanOperation::kMerge, {});
+  // The second one, without the side inside the first one.
+  EXPECT_NEAR(areas[2], 100 + 4 * 50, 100.5);
+  EXPECT_NEAR(areas[0] + areas[2] + areas[3], 2 * 100 + 4 * 150, 1e-3);
+  EXPECT_GT(areas[3], 50);
+  const double painted = areas[3];
+  // Mirrored, so that the corners of the triangles go the other way around.
+  Matrix4 mirror;
+  mirror.at(0, 0) = -1;
+  for (Object& object : scene_.objects) {
+    object.instances[0].transform = mirror * object.instances[0].transform;
+  }
+  areas = AreasAfter(BooleanOperation::kMerge, {});
+  EXPECT_NEAR(areas[3], painted, 1);
+  // As the second one, its painting goes through the mirror.
+  std::swap(scene_.objects[0], scene_.objects[1]);
+  scene_.objects[0].id = kBase.object;
+  scene_.objects[1].id = kOther.object;
+  scene_.objects[0].instances[0].transform =
+      Matrix4::Translation({-5, 0, 0});  // Where it was, not mirrored.
+  areas = AreasAfter(BooleanOperation::kMerge, {});
+  EXPECT_GT(areas[3], 50);
+  EXPECT_LT(areas[3], 150);
+  EXPECT_GT(areas[1], 100);
+}
+
+TEST_F(KeptPaintingTest, GoesIfThatIsWanted) {
+  for (const auto operation : {BooleanOperation::kMerge, BooleanOperation::kSubtract}) {
+    AreasAfter(operation,
+               {.is_kept = false, .new_surfaces = NewSurfaces::kFilament, .filament = 3});
+    EXPECT_EQ(part_.surface, nullptr);
+  }
+}
+
+TEST_F(KeptPaintingTest, ColorsWithoutFilamentsStayToo) {
+  scene_.filaments.clear();
+  const Color red{200, 0, 0, 255};
+  const Color blue{0, 0, 200, 255};
+  for (Object& object : scene_.objects) {
+    object.parts[0].filament.reset();
+    object.parts[0].surface = nullptr;
+  }
+  scene_.objects[0].parts[0].color = red;
+  scene_.objects[1].parts[0].color = blue;
+  AreasAfter(BooleanOperation::kMerge, {});
+  EXPECT_EQ(part_.color, red);
+  ASSERT_TRUE(part_.surface);
+  EXPECT_GE(part_.surface->corners.size(), 8U);
+  EXPECT_EQ(part_.surface->corners[0].colors[2], blue);
+}
+
+TEST_F(KeptPaintingTest, HolesAndPlanesCutPaintingAsWell) {
+  SolidProgress progress;
+  Scene holes = scene_;
+  Part hole = holes.objects[1].parts[0];
+  hole.role = PartRole::kNegative;
+  hole.transform = Matrix4::Translation({5, 0, 0});
+  holes.objects[0].parts.push_back(hole);
+  CombineResult result = MustSucceed(
+      CutHoles(holes, {{kBase.object}, {}, {.new_surfaces = NewSurfaces::kCutter}}, progress));
+  std::map<int, double> areas = AreasOf(result.scene.objects[0].parts[0]);
+  EXPECT_NEAR(areas[2], 100, 1e-3);
+  EXPECT_GT(areas[3], 50);
+
+  const SplitRequest request{{kBase},
+                             scene_.objects[0].parts[0].mesh->bounds().center(),
+                             {1, 0, 0},
+                             KeptSide::kBoth,
+                             {kNew, ObjectId{101}},
+                             {.new_surfaces = NewSurfaces::kFilament, .filament = 3}};
+  result = MustSucceed(SplitObjects(scene_, request, progress));
+  double painted = 0;
+  for (std::size_t i = 0; i < 2; ++i) {
+    areas = AreasOf(result.scene.objects.at(i).parts[0]);
+    EXPECT_NEAR(areas[4], 100, 1e-3);
+    painted += areas[3];
+  }
+  EXPECT_NEAR(painted, 150, 1);
 }
 
 TEST(SplitObjectsTest, ClosesBothHalves) {

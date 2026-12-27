@@ -2,6 +2,7 @@
 #define MULCIBER_CORE_GEOMETRY_SOLIDS_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <variant>
 #include <vector>
@@ -37,6 +38,9 @@ class SolidProgress {
 struct PlacedMesh {
   MeshPtr mesh;
   Matrix4 transform;  // May mirror, but not flatten.
+  // Whether to find out which of its triangles each new one lies on. This leaves more triangles,
+  // since those in one plane are then not joined.
+  bool is_traced = false;
 };
 
 // What `added` covers, without what `removed` covers.
@@ -51,18 +55,33 @@ struct SolidError {
   std::size_t group = 0;  // For kNotSolid, the first group with a mesh that isn't one.
 };
 
+// Where a triangle of a result comes from.
+struct SolidTriangle {
+  // Which mesh, counted over all groups: what is added first, and then what is removed.
+  std::uint32_t mesh = 0;
+  std::uint32_t triangle = 0;  // Only right if the mesh is traced.
+
+  friend bool operator==(const SolidTriangle&, const SolidTriangle&) = default;
+};
+
+struct SolidMesh {
+  MeshPtr mesh;                        // Null if nothing is left.
+  std::vector<SolidTriangle> origins;  // One for each triangle.
+};
+
 // Merges all groups, or takes all others from the first, or keeps what is in all of them. The
-// result is null if nothing is left. Nothing that goes in is changed or repaired. May take long.
-[[nodiscard]] std::variant<MeshPtr, SolidError> CombineGroups(const std::vector<SolidGroup>& groups,
-                                                              BooleanOperation operation,
-                                                              SolidProgress& progress);
+// mesh is null if nothing is left. Nothing that goes in is changed or repaired. May take long.
+[[nodiscard]] std::variant<SolidMesh, SolidError> CombineGroups(
+    const std::vector<SolidGroup>& groups, BooleanOperation operation, SolidProgress& progress);
 
 struct SplitMesh {
-  MeshPtr above;  // On the side that the normal points to. Null if nothing is there.
-  MeshPtr below;
+  // On the side that the normal points to. In the origins, 0 is the mesh and 1 is the plane.
+  SolidMesh above;
+  SolidMesh below;
 };
-// Cuts a solid along the plane through `point`, and closes both halves.
-[[nodiscard]] std::variant<SplitMesh, SolidError> SplitByPlane(const MeshPtr& mesh,
+// Cuts a solid along the plane through `point`, and closes both halves. The plane is where the mesh
+// is after its transform.
+[[nodiscard]] std::variant<SplitMesh, SolidError> SplitByPlane(const PlacedMesh& mesh,
                                                                const Vec3d& point,
                                                                const Vec3d& normal,
                                                                SolidProgress& progress);

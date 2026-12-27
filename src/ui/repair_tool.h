@@ -136,7 +136,6 @@ class RepairTool : public QObject {
   ScenePtr preview_;
   std::vector<std::array<Vec3d, 2>> lines_;
   std::map<MeshPtr, RepairOutcome> outcomes_;  // After a repair.
-  std::size_t lost_painting_ = 0;
   QStringList report_;
 };
 
