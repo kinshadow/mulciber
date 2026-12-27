@@ -310,8 +310,8 @@ Scene PlaceImported(const ImportedFile& file, double millimeters_per_unit, Up up
   const Bounds bounds = BoundsOf(scene);
   const Vec3d middle = bounds.center();
   const Matrix4 move =
-      Matrix4::Translation({scene.plate_width_mm / 2 - middle.x,
-                            scene.plate_depth_mm / 2 - middle.y, -bounds.minimum.z});
+      Matrix4::Translation({scene.bed.width_mm / 2 - middle.x,
+                            scene.bed.depth_mm / 2 - middle.y, -bounds.minimum.z});
   for (Object& object : scene.objects) {
     for (Instance& instance : object.instances) {
       instance.transform = move * instance.transform;

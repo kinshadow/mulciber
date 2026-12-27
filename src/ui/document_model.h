@@ -129,7 +129,7 @@ class DocumentModel : public QObject {
   static const PluginListPtr& shared_plugins() { return Plugins::Instance().list(); }
   int objectCount() const;
   qint64 triangleCount() const;
-  QSizeF plateSize() const { return {scene()->plate_width_mm, scene()->plate_depth_mm}; }
+  QSizeF plateSize() const { return {scene()->bed.width_mm, scene()->bed.depth_mm}; }
 
   // Copies that no longer exist, or are hidden or locked, are taken out. Not part of undo.
   const Selection& selection() const { return selection_; }

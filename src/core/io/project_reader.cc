@@ -53,7 +53,33 @@ std::optional<Number> ToNumber(std::string_view text) {
                                                                   : std::nullopt;
 }
 
-// Reads filament colors and the size of the plate. What is missing or odd keeps its default, since
+double NumberIn(const std::string& text) {
+  const auto matrix = ParseTransform("0 0 0 0 0 0 0 0 0 " + text + " 0 0");
+  return matrix ? matrix->at(0, 3) : 0;
+}
+
+// Text such as "0x0", "256x0", "256x256" and "0x256".
+std::vector<Vec3d> ToCorners(const std::vector<std::string>& texts) {
+  std::vector<Vec3d> result;
+  for (const std::string& text : texts) {
+    if (const std::size_t separator = text.find('x'); separator != std::string::npos) {
+      result.push_back(
+          {NumberIn(text.substr(0, separator)), NumberIn(text.substr(separator + 1)), 0});
+    }
+  }
+  return result;
+}
+
+// Whether the corners are those of a round plate.
+bool IsRound(const std::vector<Vec3d>& corners, const Vec3d& middle) {
+  constexpr std::size_t kFewest = 8;
+  const double radius = std::min(middle.x, middle.y);
+  return corners.size() >= kFewest && std::ranges::all_of(corners, [&](const Vec3d& corner) {
+           return std::abs(Length(corner - middle) - radius) < radius / 50;
+         });
+}
+
+// Reads filament colors and the plate. What is missing or odd keeps its default, since
 // the shapes can be shown without it.
 void ApplyProjectSettings(const std::string& text, Scene& scene) {
   const nlohmann::json settings = nlohmann::json::parse(text, nullptr, false);
@@ -73,25 +99,32 @@ void ApplyProjectSettings(const std::string& text, Scene& scene) {
   for (const std::string& color : strings("filament_colour")) {
     scene.filaments.push_back(ParseColor(color).value_or(Color{128, 128, 128, 255}));
   }
-  // The corners of the plate, such as "0x0", "256x0", "256x256" and "0x256".
-  double width = 0;
-  double depth = 0;
-  for (const std::string& corner : strings("printable_area")) {
-    const std::size_t separator = corner.find('x');
-    const auto matrix = separator == std::string::npos
-                            ? std::nullopt
-                            : ParseTransform("0 0 0 0 0 0 0 0 0 " + corner.substr(0, separator) +
-                                             " " + corner.substr(separator + 1) + " 0");
-    if (matrix) {
-      width = std::max(width, matrix->at(0, 3));
-      depth = std::max(depth, matrix->at(1, 3));
+  const std::vector<Vec3d> corners = ToCorners(strings("printable_area"));
+  Bed bed{0, 0};
+  for (const Vec3d& corner : corners) {
+    bed.width_mm = std::max(bed.width_mm, corner.x);
+    bed.depth_mm = std::max(bed.depth_mm, corner.y);
+  }
+  bed.is_round = IsRound(corners, {bed.width_mm / 2, bed.depth_mm / 2, 0});
+  if (const auto height = settings.find("printable_height");
+      height != settings.end() && height->is_string()) {
+    if (const double value = NumberIn(height->get<std::string>()); value > 0) {
+      bed.height_mm = value;
     }
   }
-  constexpr double kSmallestMm = 10;
-  constexpr double kLargestMm = 10'000;
-  if (std::min(width, depth) >= kSmallestMm && std::max(width, depth) <= kLargestMm) {
-    scene.plate_width_mm = width;
-    scene.plate_depth_mm = depth;
+  // The box around them may be larger, but is on the safe side.
+  if (const std::vector<Vec3d> blocked = ToCorners(strings("bed_exclude_area"));
+      blocked.size() >= 3) {
+    Bounds area{blocked.front(), blocked.front()};
+    for (const Vec3d& corner : blocked) {
+      area = area.MergedWith({corner, corner});
+    }
+    if (area.size().x > 0 && area.size().y > 0) {
+      bed.blocked.push_back(area);
+    }
+  }
+  if (IsUsable(bed)) {
+    scene.bed = bed;
   }
 }
 
@@ -325,7 +358,7 @@ std::size_t Loader::PlateFor(const Scene& scene, const std::vector<Shape>& shape
   }
   Vec3d middle = bounds.center();
   middle.z = 0;
-  const Vec3d plate_middle{scene.plate_width_mm / 2, scene.plate_depth_mm / 2, 0};
+  const Vec3d plate_middle{scene.bed.width_mm / 2, scene.bed.depth_mm / 2, 0};
   std::size_t nearest = 0;
   for (std::size_t i = 1; i < scene.plates.size(); ++i) {
     if (Length(scene.PlateOrigin(i) + plate_middle - middle) <
@@ -481,6 +514,9 @@ LoadedProject Loader::Load() {
   Scene& scene = result.scene;
   if (!bambu_.plates.empty()) {
     scene.plates = bambu_.plates;
+  } else if (!index_->has_settings) {
+    scene.plates = own_.plates;
+    scene.bed = own_.bed;
   }
 
   // Copies of an object are items that refer to the same one.

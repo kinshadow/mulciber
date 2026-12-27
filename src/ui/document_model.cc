@@ -1022,7 +1022,7 @@ QString DocumentModel::undoName() const { return ToQString(document_.undo_name()
 QString DocumentModel::redoName() const { return ToQString(document_.redo_name()); }
 
 void DocumentModel::addBox() {
-  AddPrimitive(PrimitiveShape::kBox, {scene()->plate_width_mm / 2, scene()->plate_depth_mm / 2, 0});
+  AddPrimitive(PrimitiveShape::kBox, {scene()->bed.width_mm / 2, scene()->bed.depth_mm / 2, 0});
 }
 
 void DocumentModel::addTestSphere(int triangles) {

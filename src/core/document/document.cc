@@ -1,6 +1,7 @@
 #include "core/document/document.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <set>
 #include <utility>
@@ -32,6 +33,13 @@ std::size_t CountMemory(const Scene& scene, std::set<const void*>& counted) {
 }
 
 }  // namespace
+
+bool IsUsable(const Bed& bed) {
+  constexpr double kSmallestMm = 10;
+  constexpr double kLargestMm = 10'000;
+  return std::min({bed.width_mm, bed.depth_mm, bed.height_mm}) >= kSmallestMm &&
+         std::max({bed.width_mm, bed.depth_mm, bed.height_mm}) <= kLargestMm;
+}
 
 Bounds Scene::WorldBounds(const Object& object, const Instance& instance) const {
   const Matrix4 world = WorldTransform(instance);
@@ -70,16 +78,25 @@ std::optional<Bounds> Scene::WorldBounds(const Selection& selection) const {
 }
 
 bool Scene::IsOutsidePlate(const Object& object, const Instance& instance) const {
-  constexpr double kToleranceMm = 0.01;
+  static constexpr double kToleranceMm = 0.01;
   return std::ranges::any_of(object.parts, [&](const Part& part) {
     if (part.role != PartRole::kNormal) {
       return false;
     }
     const Matrix4 on_plate = instance.transform * part.transform;
+    if (bed.is_round) {
+      const double middle_x = bed.width_mm / 2;
+      const double middle_y = bed.depth_mm / 2;
+      return std::ranges::any_of(part.mesh->vertices(), [&](const Vec3f& vertex) {
+        const Vec3d point = on_plate.TransformPoint(ToDouble(vertex));
+        return std::hypot((point.x - middle_x) / (middle_x + kToleranceMm),
+                          (point.y - middle_y) / (middle_y + kToleranceMm)) > 1;
+      });
+    }
     const auto sticks_out = [this](const Bounds& bounds) {
       return bounds.minimum.x < -kToleranceMm || bounds.minimum.y < -kToleranceMm ||
-             bounds.maximum.x > plate_width_mm + kToleranceMm ||
-             bounds.maximum.y > plate_depth_mm + kToleranceMm;
+             bounds.maximum.x > bed.width_mm + kToleranceMm ||
+             bounds.maximum.y > bed.depth_mm + kToleranceMm;
     };
     // The box is quick, but larger than a part that was turned.
     return sticks_out(part.mesh->bounds().Transformed(on_plate)) &&
@@ -88,7 +105,7 @@ bool Scene::IsOutsidePlate(const Object& object, const Instance& instance) const
 }
 
 Bounds Scene::PlateBounds() const {
-  const Vec3d size{plate_width_mm, plate_depth_mm, 0};
+  const Vec3d size{bed.width_mm, bed.depth_mm, 0};
   Bounds result{{0, 0, 0}, size};
   for (std::size_t i = 1; i < plates.size(); ++i) {
     const Vec3d origin = PlateOrigin(i);
@@ -104,8 +121,8 @@ Vec3d Scene::PlateOrigin(std::size_t plate) const {
     ++columns;
   }
   const std::size_t row = plate / columns;
-  return {static_cast<double>(plate % columns) * kStride * plate_width_mm,
-          -static_cast<double>(row) * kStride * plate_depth_mm, 0};
+  return {static_cast<double>(plate % columns) * kStride * bed.width_mm,
+          -static_cast<double>(row) * kStride * bed.depth_mm, 0};
 }
 
 Matrix4 Scene::WorldTransform(const Instance& instance) const {

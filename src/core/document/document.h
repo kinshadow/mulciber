@@ -79,12 +79,25 @@ struct Plate {
   friend bool operator==(const Plate&, const Plate&) = default;
 };
 
+// What the printer can use of a plate, from its front left corner.
+struct Bed {
+  double width_mm = 256;
+  double depth_mm = 256;
+  double height_mm = 256;
+  bool is_round = false;             // Then the circle or ellipse that fits in the width and depth.
+  std::vector<Bounds> blocked = {};  // Areas where nothing can be printed, at any height.
+
+  friend bool operator==(const Bed&, const Bed&) = default;
+};
+
+// False if a size is nothing that a printer could have, so that it must be a mistake.
+[[nodiscard]] bool IsUsable(const Bed& bed);
+
 // Everything that can be undone. Copying it is cheap, since meshes are shared.
 struct Scene {
   std::vector<Color> filaments;
   std::vector<Plate> plates = {{}};  // Never empty.
-  double plate_width_mm = 256;
-  double plate_depth_mm = 256;
+  Bed bed;                           // Of every plate.
   std::vector<Object> objects;
 
   // The front left corner of a plate. Plates lie side by side in one world, in rows that go to the

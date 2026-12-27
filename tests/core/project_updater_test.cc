@@ -20,6 +20,7 @@
 #include "core/document/combine.h"
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
+#include "core/document/plates.h"
 #include "core/geometry/primitives.h"
 #include "core/io/bambu_settings.h"
 #include "core/io/package.h"
@@ -589,6 +590,41 @@ TEST_F(ProjectUpdaterTest, NewObjectsGetSettingsAndStayPrimitives) {
   Save();
   EXPECT_FALSE(after().contains("Metadata/mulciber.json"));
   EXPECT_EQ(after().at("_rels/.rels").find("mulciber"), std::string::npos);
+}
+
+TEST_F(ProjectUpdaterTest, AddsPlatesAndTakesThemAwayAgain) {
+  Open(BambuParts());
+  const std::size_t old_count = scene().plates.size();
+  const Scene old_scene = scene();
+  while (scene().plates.size() < 5) {
+    scene() = WithPlateAdded(scene()).value_or(Scene{});
+  }
+  scene().objects[0].instances[0].plate = 4;  // At the same place on it.
+  const Vec3d corner = scene().objects[0].instances[0].transform.TransformPoint({});
+  Save();
+  ASSERT_EQ(saved().plates.size(), 5U);
+  EXPECT_EQ(saved().objects[0].instances[0].plate, 4U);
+  EXPECT_NEAR(Length(saved().objects[0].instances[0].transform.TransformPoint({}) - corner), 0,
+              1e-6);
+  EXPECT_TRUE(after().contains("Metadata/plate_5.png"));
+  EXPECT_NE(after().at("[Content_Types].xml").find("\"png\""), std::string::npos);
+  const auto once = after();
+  Save();
+  EXPECT_EQ(after(), once);
+
+  scene() = old_scene;
+  Save();
+  EXPECT_EQ(saved().plates.size(), old_count);
+  EXPECT_FALSE(after().contains("Metadata/plate_5.png"));
+}
+
+// Its place in the world changes with the number of columns, but not that on its plate.
+TEST_F(ProjectUpdaterTest, AddingAPlateKeepsTheSlicingOfTheOthers) {
+  Open(BambuParts());
+  scene() = WithPlateAdded(scene()).value_or(Scene{});
+  EXPECT_EQ(std::ranges::count(NoteKinds(), SaveNote::Kind::kSlicing), 0);
+  Save();
+  EXPECT_TRUE(after().contains("Metadata/plate_1.gcode"));
 }
 
 // Bambu Studio cuts a hole only out of the parts before it.

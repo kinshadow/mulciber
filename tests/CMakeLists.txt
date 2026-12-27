@@ -31,6 +31,7 @@ add_executable(
   core/nearest_test.cc
   core/organize_test.cc
   core/part_edit_test.cc
+  core/plates_test.cc
   core/package_test.cc
   core/picture_test.cc
   core/pieces_test.cc

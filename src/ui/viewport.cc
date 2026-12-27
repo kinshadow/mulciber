@@ -1138,8 +1138,8 @@ QPointF Viewport::spotAt(const QPointF& position) const {
     const Scene& scene = *document_->scene();
     const Vec3d point = OnPlateHeight(position.x() / width(), position.y() / height());
     const Vec3d from_corner = point - scene.PlateOrigin(NearestPlate(scene, point));
-    if (from_corner.x >= 0 && from_corner.x <= scene.plate_width_mm && from_corner.y >= 0 &&
-        from_corner.y <= scene.plate_depth_mm) {
+    if (from_corner.x >= 0 && from_corner.x <= scene.bed.width_mm && from_corner.y >= 0 &&
+        from_corner.y <= scene.bed.depth_mm) {
       spot = point;
     }
   }

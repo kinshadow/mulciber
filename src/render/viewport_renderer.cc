@@ -555,8 +555,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
           {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 0, 0}, {1, 1, 0}, {0, 1, 0}}};
       square_ = Upload(updates, QRhiBuffer::VertexBuffer, std::as_bytes(std::span(kSquare)));
     }
-    const double width = frame_.scene->plate_width_mm;
-    const double depth = frame_.scene->plate_depth_mm;
+    const double width = frame_.scene->bed.width_mm;
+    const double depth = frame_.scene->bed.depth_mm;
     if (grid_ && grid_width_mm_ == width && grid_depth_mm_ == depth) {
       return;
     }

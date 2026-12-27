@@ -343,7 +343,7 @@ Added WithCopies(const Scene& target, const Scene& source, const Selection& sele
 }
 
 std::size_t NearestPlate(const Scene& scene, const Vec3d& point) {
-  const Vec3d plate_size{scene.plate_width_mm, scene.plate_depth_mm, 0};
+  const Vec3d plate_size{scene.bed.width_mm, scene.bed.depth_mm, 0};
   std::size_t plate = 0;
   const auto distance_to = [&](std::size_t index) {
     const Vec3d middle = scene.PlateOrigin(index) + plate_size * 0.5;
@@ -358,7 +358,7 @@ std::size_t NearestPlate(const Scene& scene, const Vec3d& point) {
 }
 
 Instance FreePlace(const Scene& scene, const Bounds& bounds, const Vec3d& target) {
-  const Vec3d plate_size{scene.plate_width_mm, scene.plate_depth_mm, 0};
+  const Vec3d plate_size{scene.bed.width_mm, scene.bed.depth_mm, 0};
   const std::size_t plate = NearestPlate(scene, target);
 
   // Everything from here on is about the middle of the new thing, from the corner of the plate.
@@ -473,7 +473,7 @@ Added WithModels(const Scene& scene, const std::vector<Model>& models,
     }
 
     const Scene& target = result.scene;
-    const Vec3d plate_size{target.plate_width_mm, target.plate_depth_mm, 0};
+    const Vec3d plate_size{target.bed.width_mm, target.bed.depth_mm, 0};
     std::vector<Object> objects;
     std::size_t box = 0;
     for (const Object& object : model.scene.objects) {

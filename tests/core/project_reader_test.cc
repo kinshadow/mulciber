@@ -204,8 +204,8 @@ TEST_F(ProjectReaderTest, ReadsABambuProject) {
   EXPECT_TRUE(project.is_bambu_project);
   EXPECT_FALSE(project.is_from_newer_version);
   const Scene& scene = project.scene;
-  EXPECT_EQ(scene.plate_width_mm, 100);
-  EXPECT_EQ(scene.plate_depth_mm, 80);
+  EXPECT_EQ(scene.bed.width_mm, 100);
+  EXPECT_EQ(scene.bed.depth_mm, 80);
   ASSERT_EQ(scene.plates.size(), 3U);
   EXPECT_EQ(scene.plates[0].name, "first");
 
@@ -224,6 +224,25 @@ TEST_F(ProjectReaderTest, ReadsABambuProject) {
   EXPECT_NEAR(object.instances.at(1).transform.at(1, 3), 10, 1e-9);
 }
 
+TEST_F(ProjectReaderTest, ReadsThePlateOfThePrinter) {
+  Parts parts = BambuProject("02.07.01.02");
+  parts.back().second =
+      R"({"printable_area": ["0x0", "256x0", "256x256", "0x256"], "printable_height": "250",
+          "bed_exclude_area": ["0x0", "18x0", "18x28", "0x28"]})";
+  const Bed square = MustLoad(parts).scene.bed;
+  EXPECT_EQ(square.height_mm, 250);
+  EXPECT_FALSE(square.is_round);
+  EXPECT_EQ(square.blocked, (std::vector<Bounds>{{{0, 0, 0}, {18, 28, 0}}}));
+
+  parts.back().second =
+      R"({"printable_area": ["200x100", "170.71x170.71", "100x200", "29.29x170.71",
+                             "0x100", "29.29x29.29", "100x0", "170.71x29.29"]})";
+  const Bed round = MustLoad(parts).scene.bed;
+  EXPECT_TRUE(round.is_round);
+  EXPECT_EQ(round.width_mm, 200);
+  EXPECT_TRUE(round.blocked.empty());
+}
+
 TEST_F(ProjectReaderTest, OpensAProjectFromANewerVersionAndSaysSo) {
   EXPECT_TRUE(MustLoad(BambuProject("02.99.00.00")).is_from_newer_version);
   EXPECT_TRUE(MustLoad(BambuProject("next")).is_from_newer_version);
@@ -237,7 +256,7 @@ TEST_F(ProjectReaderTest, ShowsShapesWhenTheProjectSettingsAreOdd) {
         R"({"printable_area": ["0x0", "1e300x1e300"]})"}) {
     parts[2].second = settings;
     const LoadedProject project = MustLoad(parts);
-    EXPECT_EQ(project.scene.plate_width_mm, 256) << settings;
+    EXPECT_EQ(project.scene.bed.width_mm, 256) << settings;
     EXPECT_FALSE(project.scene.PartColor(project.scene.objects.at(0).parts.at(0)).has_value());
   }
 }

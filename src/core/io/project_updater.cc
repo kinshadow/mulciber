@@ -776,6 +776,31 @@ void Updater::UpdatePlates(pugi::xml_node config) {
   std::uint32_t largest_number = 0;
   for (const pugi::xml_node node : config.children("plate")) {
     nodes.push_back(node);
+  }
+  // Plates come and go only at the end. They can go when an added one is undone after saving.
+  while (nodes.size() > scene_.plates.size()) {
+    const PlateFiles files = FilesOf(nodes.back(), nodes.size() - 1);
+    for (const std::vector<std::string>& names : {files.slicing, files.maps}) {
+      std::ranges::for_each(names, [this](const std::string& name) { RemovePart(name); });
+    }
+    for (const auto& [name, size] : files.pictures) {
+      RemovePart(name);
+    }
+    config.remove_child(nodes.back());
+    nodes.pop_back();
+  }
+  const std::size_t old_count = nodes.size();
+  while (nodes.size() < scene_.plates.size() && scene_.plates.size() > 1) {
+    pugi::xml_node node = nodes.empty() ? config.append_child("plate")
+                                        : config.insert_child_after("plate", nodes.back());
+    const std::string number = std::to_string(nodes.size() + 1);
+    SetSetting(node, "plater_id", number);
+    SetSetting(node, "plater_name", scene_.plates[nodes.size()].name);
+    SetSetting(node, "locked", "false");
+    SetSetting(node, "thumbnail_file", "Metadata/plate_" + number + ".png");
+    nodes.push_back(node);
+  }
+  for (const pugi::xml_node node : nodes) {
     for (const pugi::xml_node copy : node.children("model_instance")) {
       const auto entry = copy.find_child_by_attribute("metadata", "key", "identify_id");
       largest_number = std::max(largest_number, entry.attribute("value").as_uint());
@@ -856,7 +881,7 @@ void Updater::UpdatePlates(pugi::xml_node config) {
     for (const auto& [name, size] : files.pictures) {
       if (parts.empty()) {
         RemovePart(name);
-      } else if (Exists(name)) {
+      } else if (Exists(name) || plate >= old_count) {
         changes_[name] = ToPng(DrawPicture(parts, size), size);
       }
     }
@@ -964,21 +989,25 @@ void Updater::UpdatePlaces(std::string_view name, std::string ObjectFileData::*e
 }
 
 void Updater::UpdateOwnData() {
-  PrimitiveRecords records;
+  OwnData own;
+  if (!index_.has_settings) {
+    own.plates = scene_.plates;
+    own.bed = scene_.bed;
+  }
   for (const Object& object : scene_.objects) {
     for (const Part& part : object.parts) {
       if (part.primitive) {
-        records[meshes_.at(ProjectIndex::ShapeOf(part)).second] = {HashOf(*part.mesh),
-                                                                   *part.primitive};
+        own.primitives[meshes_.at(ProjectIndex::ShapeOf(part)).second] = {HashOf(*part.mesh),
+                                                                          *part.primitive};
       }
     }
   }
   const std::string name(kOwnDataName);
-  if (records.empty()) {
+  if (own.empty()) {
     RemovePart(name);
     return;
   }
-  std::string text = ToJson({records, {}});
+  std::string text = ToJson(own);
   if (!Exists(name) || Read(name) != text) {
     changes_[name] = std::move(text);
   }
@@ -1076,6 +1105,7 @@ void Updater::UpdateContentTypes() {
     node.append_attribute("ContentType") =
         extension == "model"  ? "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"
         : extension == "rels" ? "application/vnd.openxmlformats-package.relationships+xml"
+        : extension == "png"  ? "image/png"
                               : "application/json";
   }
   if (auto text = part.Changed()) {

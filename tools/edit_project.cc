@@ -18,6 +18,7 @@
 #include "core/document/document.h"
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
+#include "core/document/plates.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_reader.h"
 #include "core/io/project_updater.h"
@@ -67,6 +68,9 @@ Scene Edited(const Scene& scene, std::string_view edit, std::uint64_t& next_id) 
     result.objects.insert(result.objects.begin(), {new_id(), "Box", {std::move(part)}, {place}});
     return result;
   }
+  if (edit == "fill") {
+    return FillPlates(scene, AllCopies(scene), {}, true).scene;
+  }
   if (edit == "subtract") {
     CombineRequest request;
     request.operation = BooleanOperation::kSubtract;
@@ -104,10 +108,11 @@ Scene Edited(const Scene& scene, std::string_view edit, std::uint64_t& next_id) 
 
 int Run(std::span<char*> arguments) {
   if (arguments.size() != 4 && arguments.size() != 5) {
-    std::cerr << "Usage: edit_project input.3mf output.3mf "
-                 "move|mirror|delete|duplicate|cut|group|ungroup|separate|hole|box|subtract|none, "
-                 "or several with + between them, "
-                 "and then new for a file that isn't based on the input\n";
+    std::cerr
+        << "Usage: edit_project input.3mf output.3mf "
+           "move|mirror|delete|duplicate|cut|group|ungroup|separate|hole|box|subtract|fill|none, "
+           "or several with + between them, "
+           "and then new for a file that isn't based on the input\n";
     return 2;
   }
   LoadProgress progress;

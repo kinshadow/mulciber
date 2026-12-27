@@ -43,10 +43,14 @@ struct OtherPartRecord {
 };
 
 struct OwnData {
-  PrimitiveRecords primitives;
-  std::vector<OtherPartRecord> other_parts;  // By object, and then by place.
+  PrimitiveRecords primitives = {};
+  std::vector<OtherPartRecord> other_parts = {};  // By object, and then by place.
+  // Of a file that isn't a Bambu project.
+  std::vector<Plate> plates = {{}};
+  Bed bed = {};
 
-  bool empty() const { return primitives.empty() && other_parts.empty(); }
+  // Whether there is nothing worth keeping.
+  bool empty() const { return *this == OwnData{}; }
   friend bool operator==(const OwnData&, const OwnData&) = default;
 };
 

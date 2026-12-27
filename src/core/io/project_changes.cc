@@ -117,6 +117,17 @@ struct Printed {
   friend bool operator==(const Printed&, const Printed&) = default;
 };
 
+// From the object to the corner of `plate`, which may be another than its own.
+Matrix4 OnPlate(const Scene& scene, const Instance& instance, std::size_t plate) {
+  return instance.plate == plate
+             ? instance.transform
+             : Matrix4::Translation(scene.PlateOrigin(plate) * -1) * scene.WorldTransform(instance);
+}
+
+bool IsAtSamePlace(const Instance& a, const Instance& b) {
+  return a.plate == b.plate && a.transform == b.transform;
+}
+
 std::map<std::size_t, std::vector<Printed>> ContentsOf(
     const Scene& scene, const std::vector<std::vector<std::size_t>>& plates) {
   std::map<std::size_t, std::vector<Printed>> result;
@@ -128,7 +139,7 @@ std::map<std::size_t, std::vector<Printed>> ContentsOf(
     }
     for (std::size_t j = 0; j < object.instances.size(); ++j) {
       result[plates[i][j]].push_back(
-          {parts, object.file_data.get(), scene.WorldTransform(object.instances[j])});
+          {parts, object.file_data.get(), OnPlate(scene, object.instances[j], plates[i][j])});
     }
   }
   return result;
@@ -228,8 +239,8 @@ std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const Project
     for (std::size_t j = 0; j < object.instances.size(); ++j) {
       const Instance& instance = object.instances[j];
       if (const auto& match = matches.copies[i][j];
-          match && index.scene.objects[match->object].instances[match->index].transform ==
-                       instance.transform) {
+          match &&
+          IsAtSamePlace(index.scene.objects[match->object].instances[match->index], instance)) {
         plates.push_back(index.copies[match->object][match->index].plate);
         continue;
       }
@@ -237,8 +248,8 @@ std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const Project
       std::size_t plate = instance.plate;
       for (std::size_t k = 0; k < scene.plates.size(); ++k) {
         const Vec3d corner = scene.PlateOrigin(k);
-        if (middle.x >= corner.x && middle.x <= corner.x + scene.plate_width_mm &&
-            middle.y >= corner.y && middle.y <= corner.y + scene.plate_depth_mm) {
+        if (middle.x >= corner.x && middle.x <= corner.x + scene.bed.width_mm &&
+            middle.y >= corner.y && middle.y <= corner.y + scene.bed.depth_mm) {
           plate = k;
         }
       }
@@ -268,7 +279,8 @@ std::set<std::size_t> ChangedPlates(const Scene& scene, const ProjectIndex& inde
   }
   const auto before = ContentsOf(index.scene, old_plates);
   std::set<std::size_t> result;
-  for (std::size_t i = 0; i < index.scene.plates.size(); ++i) {
+  const std::size_t count = std::max(index.scene.plates.size(), scene.plates.size());
+  for (std::size_t i = 0; i < count; ++i) {
     const auto a = now.find(i);
     const auto b = before.find(i);
     const bool is_same = a == now.end() || b == before.end()
