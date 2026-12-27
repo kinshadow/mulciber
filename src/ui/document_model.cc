@@ -1262,6 +1262,19 @@ void DocumentModel::settleSelection() {
                  PlacedOnPlate(*arranged_scene(), selection_, PlaceOptions().ground_mm));
 }
 
+void DocumentModel::alignSelection(int axis, int side) {
+  if (selection_.size() >= 2 && axis >= 0 && axis < 3 && side >= 0 && side < 3) {
+    CommitChange(tr("Align"), Aligned(*scene(), selection_, selection_order_.front(),
+                                      static_cast<Axis>(axis), static_cast<AlignSide>(side)));
+  }
+}
+
+void DocumentModel::spaceSelectionEvenly(int axis) {
+  if (selection_.size() >= 3 && axis >= 0 && axis < 3) {
+    CommitChange(tr("Equal Gaps"), WithEqualGaps(*scene(), selection_, static_cast<Axis>(axis)));
+  }
+}
+
 void DocumentModel::arrangeOnPlates() {
   const PlateSettings& settings = UserSettings::Instance().settings().plates;
   PlatesFilled result =

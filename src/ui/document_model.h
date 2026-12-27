@@ -185,6 +185,9 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void scaleSelection(int axis, double factor, bool proportional);
   Q_INVOKABLE void mirrorSelection(int axis);
   Q_INVOKABLE void settleSelection();
+  // Lines up what is selected with what was selected first. `side` is a number from AlignSide.
+  Q_INVOKABLE void alignSelection(int axis, int side);
+  Q_INVOKABLE void spaceSelectionEvenly(int axis);
   // Spreads the selection, or everything if nothing is selected, over the plates. Adds plates if
   // they are needed.
   Q_INVOKABLE void arrangeOnPlates();

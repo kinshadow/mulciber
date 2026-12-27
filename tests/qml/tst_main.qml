@@ -1565,6 +1565,33 @@ TestCase {
         verify(model.hasChanges);
     }
 
+    function test_the_bar_aligns_several_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "transformBar");
+        const button = findChild(bar, "alignButton");
+        view.trigger("insert.box");
+        verify(!button.visible);
+        verify(!findChild(window, "alignMenu").enabled);
+        view.trigger("insert.box");
+        view.trigger("insert.box");
+        view.trigger("select.all");
+        verify(button.visible);
+        verify(findChild(window, "alignMenu").enabled);
+        // The bar has the most to show while turning.
+        view.trigger("arrange.rotate");
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(button);
+        const menu = findChild(bar, "alignButtonMenu");
+        tryCompare(menu, "opened", true);
+        waitForItemPolished(menu.contentItem);
+        mouseClick(menu.itemAt(0));
+        compare(model.undoName, "Align");
+        fuzzyCompare(model.selectionSize[0], 20, 0.01);
+    }
+
     function test_places_an_object_against_another() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

@@ -62,6 +62,19 @@ using Frames = std::map<InstanceId, Matrix4>;
 [[nodiscard]] Scene PlacedOnPlate(const Scene& scene, const Selection& selection,
                                   double ground_mm = 0);
 
+// Which part of the bounds along an axis. The numbers are used in the user interface.
+enum class AlignSide { kLow, kMiddle, kHigh };
+
+// Moves the selected copies along `axis`, until that side of each is where the one of `fixed` is,
+// which stays (DT6).
+[[nodiscard]] Scene Aligned(const Scene& scene, const Selection& selection, const InstanceId& fixed,
+                            Axis axis, AlignSide side);
+
+// Moves the selected copies along `axis`, until the gaps between them are equal. The first and the
+// last by their middles stay. If there is too little space, all overlap by the same length. Needs
+// at least three.
+[[nodiscard]] Scene WithEqualGaps(const Scene& scene, const Selection& selection, Axis axis);
+
 // Turns one copy so that a face of it lies on the plate. `normal` points out of the face, in the
 // world. Nothing if there is no such copy.
 [[nodiscard]] std::optional<Scene> LaidOnFace(const Scene& scene, const InstanceId& instance,

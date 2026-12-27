@@ -599,6 +599,34 @@ TestCase {
         compare(model.undoName, "Delete");
     }
 
+    function test_aligns_with_what_was_selected_first() {
+        const [model, view] = boxAndView();
+        view.trigger("insert.cylinder");
+        view.trigger("insert.sphere");
+        // Off the plate, and the sphere is selected already.
+        model.moveSelectionTo(2, 30);
+        const place = Array.from(model.selectionPosition);
+        view.trigger("arrange.align_left");
+        compare(model.undoName, "Move");
+        view.trigger("select.all");
+        view.trigger("arrange.align_bottom");
+        compare(model.undoName, "Align");
+        near(model.selectionPosition[2], 30);
+        near(model.selectionSize[2], 20);
+        view.trigger("arrange.align_middle_x");
+        view.trigger("arrange.align_middle_y");
+        near(model.selectionPosition[0], place[0]);
+        near(model.selectionPosition[1], place[1]);
+        near(model.selectionSize[0], 20);
+        // They are there already, so this isn't another undo step.
+        view.trigger("arrange.align_middle_y");
+        view.trigger("arrange.equal_gaps_x");
+        compare(model.undoName, "Align");
+        for (let i = 0; i < 3; ++i)
+            model.undo();
+        compare(model.undoName, "Move");
+    }
+
     function test_a_clicked_face_is_laid_on_the_plate() {
         const [model, view] = boxAndView();
         model.scaleSelection(2, 2, false);

@@ -1328,12 +1328,17 @@ ApplicationWindow {
             }
             ActionItem {
                 objectName: "placeAgainstItem"
-                text: qsTr("Place A&gainst…")
+                text: qsTr("Place Agai&nst…")
                 actionId: "arrange.place_against"
                 checkable: true
                 checked: placeTool.isActive
                 enabled: window.viewportAvailable && documentModel.objectCount > 0
                 onTriggered: viewport.trigger("arrange.place_against")
+            }
+            AlignMenu {
+                objectName: "alignMenu"
+                view: viewport
+                enabled: viewport.visible && documentModel.selectedCount > 1
             }
             MenuSeparator {}
             ViewItem {

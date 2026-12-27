@@ -249,7 +249,7 @@ see the preview, apply.
 | **Measure** | Click two corners, edges, faces or holes, two points, or two objects. The line stays until the tool is closed. From M4, typing another number moves one of them |
 | **Place against** | See [below](#placing-objects-against-each-other) |
 | **Push together** | Moves the selection along an axis until it touches something |
-| **Align** | Buttons for left, middle, right and so on, equal gaps, and "by hole", which lines up round holes |
+| **Align** | See [below](#aligning) |
 | **Screw hole** | Click a face, and choose the size and kind. The bar says how large it will be with the allowance |
 | **Move face** | Drag the arrow on a flat face, or type how far |
 | **Copies** | Rows, grids, in a circle, or mirrored |
@@ -275,6 +275,16 @@ The view shows the result at once, and **Apply** makes it one undo step.
 - Escape goes back by one click, and at last closes the tool.
 - Faces and holes are also found if their corners are a little off, as in files with few digits
   ([S12](roadmap.md#try-these-first)).
+
+### Aligning
+
+**Object → Align**, or **Align** in the bar while several objects are selected.
+
+- Left, right, front and back sides, bottoms, tops, or the middles along one of the three axes. The object
+  that was selected first stays, and the others move to it, along that axis only.
+- **Equal gaps** needs three objects or more. The outermost two stay. If there is too little space, the
+  objects overlap evenly.
+- Holes are lined up with [Place Against](#placing-objects-against-each-other).
 
 **Join** is in the Combine menu, beside Merge (BO9 to BO13). It is for objects that lie directly
 against each other:

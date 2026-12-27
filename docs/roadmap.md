@@ -107,6 +107,7 @@ unknown.
   triangles, so it follows the plane while that is dragged.
 - **Done:** placing objects against each other by two faces (DT3), and putting two holes or pins in line
   (DT5). Round holes and flat faces are now also found in rough meshes (S12).
+- **Done:** aligning sides and middles, and equal gaps (DT6).
 
 ## Try these first
 

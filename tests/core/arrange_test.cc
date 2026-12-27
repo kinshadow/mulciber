@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -427,6 +428,74 @@ TEST(WithModelsTest, AddsOnlyTheFilamentsThatAreMissing) {
   ASSERT_EQ(result.filaments.size(), 2U);
   EXPECT_EQ(result.filaments[0], scene.filaments[0]);
   EXPECT_EQ(result.filaments[1], colored.filaments[1]);
+}
+
+TEST(AlignTest, LinesUpEachSideWithTheOneThatStays) {
+  const Scene scene = MakeScene();
+  const Selection both = {{kFirst, 0}, {kSecond, 0}};
+  for (const Axis axis : {Axis::kX, Axis::kY, Axis::kZ}) {
+    for (const AlignSide side : {AlignSide::kLow, AlignSide::kMiddle, AlignSide::kHigh}) {
+      const Scene aligned = Aligned(scene, both, {kFirst, 0}, axis, side);
+      EXPECT_EQ(aligned.objects.at(0), scene.objects.at(0));
+      const Bounds fixed = MustBound(aligned, {{kFirst, 0}});
+      const Bounds moved = MustBound(aligned, {{kSecond, 0}});
+      const Bounds before = MustBound(scene, {{kSecond, 0}});
+      const auto place = [&](const Bounds& bounds) {
+        return side == AlignSide::kLow    ? bounds.minimum
+               : side == AlignSide::kHigh ? bounds.maximum
+                                          : bounds.center();
+      };
+      const Vec3d along = Direction(axis);
+      EXPECT_NEAR(Dot(along, place(moved)), Dot(along, place(fixed)), 1e-9);
+      // Nothing changes along the other axes.
+      const Vec3d change = moved.center() - before.center();
+      ExpectNear(change, along * Dot(along, change));
+    }
+  }
+  // Again, there is nothing to do.
+  const Scene aligned = Aligned(scene, both, {kFirst, 0}, Axis::kX, AlignSide::kMiddle);
+  EXPECT_EQ(Aligned(aligned, both, {kFirst, 0}, Axis::kX, AlignSide::kMiddle), aligned);
+}
+
+TEST(AlignTest, UsesTheRealShapeOfTurnedObjects) {
+  Scene scene = MakeScene();
+  scene = MustTransform(scene, {{kFirst, 0}}, RotationAround(Axis::kY, 30, {}));
+  const Scene aligned =
+      Aligned(scene, {{kFirst, 0}, {kSecond, 0}}, {kSecond, 0}, Axis::kZ, AlignSide::kLow);
+  EXPECT_NEAR(MustBound(aligned, {{kFirst, 0}}).minimum.z, 0, 1e-6);
+}
+
+TEST(EqualGapsTest, MovesOnlyWhatIsBetweenTheOutermost) {
+  Scene scene;
+  // Not in their order. The middle ones are 20 and 4 mm wide.
+  scene.objects = {MakeObject(ObjectId{1}, MakeBox({10, 10, 10}), {100, 0, 0}),
+                   MakeObject(ObjectId{2}, MakeBox({4, 10, 10}), {70, 5, 0}),
+                   MakeObject(ObjectId{3}, MakeBox({10, 10, 10}), {0, 0, 0}),
+                   MakeObject(ObjectId{4}, MakeBox({20, 10, 10}), {20, 0, 3})};
+  const Selection all = {{ObjectId{1}, 0}, {ObjectId{2}, 0}, {ObjectId{3}, 0}, {ObjectId{4}, 0}};
+  const Scene spaced = WithEqualGaps(scene, all, Axis::kX);
+  EXPECT_EQ(spaced.objects.at(0), scene.objects.at(0));
+  EXPECT_EQ(spaced.objects.at(2), scene.objects.at(2));
+  const auto bounds = [&](std::uint64_t id) { return MustBound(spaced, {{ObjectId{id}, 0}}); };
+  // 90 mm between the outer ones, of which 24 are filled.
+  EXPECT_NEAR(bounds(4).minimum.x - bounds(3).maximum.x, 22, 1e-9);
+  EXPECT_NEAR(bounds(2).minimum.x - bounds(4).maximum.x, 22, 1e-9);
+  EXPECT_NEAR(bounds(1).minimum.x - bounds(2).maximum.x, 22, 1e-9);
+  EXPECT_NEAR(bounds(4).minimum.z, 3, 1e-9);
+  EXPECT_EQ(WithEqualGaps(spaced, all, Axis::kX), spaced);
+}
+
+TEST(EqualGapsTest, OverlapsEvenlyIfThereIsTooLittleSpace) {
+  Scene scene;
+  scene.objects = {MakeObject(ObjectId{1}, MakeBox({10, 10, 10}), {0, 0, 0}),
+                   MakeObject(ObjectId{2}, MakeBox({10, 10, 10}), {1, 0, 0}),
+                   MakeObject(ObjectId{3}, MakeBox({10, 10, 10}), {12, 0, 0})};
+  const Scene spaced =
+      WithEqualGaps(scene, {{ObjectId{1}, 0}, {ObjectId{2}, 0}, {ObjectId{3}, 0}}, Axis::kX);
+  EXPECT_NEAR(MustBound(spaced, {{ObjectId{2}, 0}}).center().x, 6, 1e-9);
+  // Two have only one gap.
+  const Selection two = {{ObjectId{1}, 0}, {ObjectId{3}, 0}};
+  EXPECT_EQ(WithEqualGaps(scene, two, Axis::kX), scene);
 }
 
 }  // namespace

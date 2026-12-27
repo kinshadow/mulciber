@@ -1266,11 +1266,18 @@ bool Viewport::Arrange(std::string_view action) {
       action::kHoleBox,    action::kHoleCylinder, action::kHoleCone,  action::kHolePyramid,
       action::kHoleSphere, action::kHoleWedge,    action::kHolePrism, action::kHoleTetrahedron,
       action::kHoleTorus,  action::kHoleTube};
+  // For each axis, the sides in the order of AlignSide.
+  constexpr std::array kAligns = {action::kAlignLeft,   action::kAlignMiddleX, action::kAlignRight,
+                                  action::kAlignFront,  action::kAlignMiddleY, action::kAlignBack,
+                                  action::kAlignBottom, action::kAlignMiddleZ, action::kAlignTop};
+  constexpr std::array kEvenly = {action::kEqualGapsX, action::kEqualGapsY, action::kEqualGapsZ};
+  const auto align = std::ranges::find(kAligns, action);
+  const auto evenly = std::ranges::find(kEvenly, action);
   const auto insert = std::ranges::find(kInserts, action);
   const auto hole = std::ranges::find(kHoles, action);
   const auto mirror = std::ranges::find(kMirrors, action);
   if (!is_nudge && mirror == kMirrors.end() && insert == kInserts.end() && hole == kHoles.end() &&
-      found == simple.end()) {
+      align == kAligns.end() && evenly == kEvenly.end() && found == simple.end()) {
     return false;
   }
   if (!document_) {
@@ -1280,6 +1287,11 @@ bool Viewport::Arrange(std::string_view action) {
     Nudge(nudge->right, nudge->back, nudge->up, action == nudge->small_action);
   } else if (mirror != kMirrors.end()) {
     document_->mirrorSelection(static_cast<int>(mirror - kMirrors.begin()));
+  } else if (align != kAligns.end()) {
+    const auto number = static_cast<int>(align - kAligns.begin());
+    document_->alignSelection(number / 3, number % 3);
+  } else if (evenly != kEvenly.end()) {
+    document_->spaceSelectionEvenly(static_cast<int>(evenly - kEvenly.begin()));
   } else if (insert != kInserts.end()) {
     document_->AddPrimitive(static_cast<PrimitiveShape>(insert - kInserts.begin()),
                             MiddleOnPlate());
