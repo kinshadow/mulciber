@@ -1334,6 +1334,7 @@ TestCase {
         const isGreen = (red, green, blue) => green > 60 && red < 20 && blue < 20;
         const isFaint = (red, green, blue) => green > red + 15 && red > 60;
         const picture = () => {
+            view.update();  // The last picture may already be up to date, and no other would come.
             verify(waitForRendering(view));
             return grabImage(view);
         };
