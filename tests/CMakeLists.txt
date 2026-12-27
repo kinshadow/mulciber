@@ -24,8 +24,11 @@ add_executable(
   core/libraries_test.cc
   core/crossings_test.cc
   core/mesh_check_test.cc
+  core/measure_test.cc
   core/mesh_edges_test.cc
+  core/mesh_features_test.cc
   core/mesh_test.cc
+  core/nearest_test.cc
   core/organize_test.cc
   core/package_test.cc
   core/picture_test.cc

@@ -1,14 +1,15 @@
 #include "core/geometry/crossings.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <span>
 #include <utility>
+#include <vector>
 
+#include "core/geometry/box_tree.h"
 #include "core/geometry/joined_vertices.h"
 
 namespace mulciber {
@@ -16,95 +17,11 @@ namespace {
 
 using Line = std::array<Vec3f, 2>;
 
-struct Box {
-  static constexpr float kFar = std::numeric_limits<float>::infinity();
-
-  std::array<float, 3> minimum = {kFar, kFar, kFar};
-  std::array<float, 3> maximum = {-kFar, -kFar, -kFar};
-
-  void Add(const Vec3f& point) {
-    minimum = {std::min(minimum[0], point.x), std::min(minimum[1], point.y),
-               std::min(minimum[2], point.z)};
-    maximum = {std::max(maximum[0], point.x), std::max(maximum[1], point.y),
-               std::max(maximum[2], point.z)};
-  }
-
-  void Add(const Box& box) {
-    for (std::size_t i = 0; i < 3; ++i) {
-      minimum[i] = std::min(minimum[i], box.minimum[i]);
-      maximum[i] = std::max(maximum[i], box.maximum[i]);
-    }
-  }
-
-  // An empty box meets nothing.
-  bool Meets(const Box& box) const {
-    return minimum[0] <= box.maximum[0] && box.minimum[0] <= maximum[0] &&
-           minimum[1] <= box.maximum[1] && box.minimum[1] <= maximum[1] &&
-           minimum[2] <= box.maximum[2] && box.minimum[2] <= maximum[2];
-  }
-};
-
-// Puts two zeros between the lowest 16 bits.
-std::uint64_t SpreadBits(std::uint64_t bits) {
-  bits = (bits | (bits << 16U)) & 0x001F'0000'FF00'00FFU;
-  bits = (bits | (bits << 8U)) & 0x100F'00F0'0F00'F00FU;
-  bits = (bits | (bits << 4U)) & 0x10C3'0C30'C30C'30C3U;
-  return (bits | (bits << 2U)) & 0x1249'2492'4924'9249U;
-}
-
-// The numbers of the faces, so that those that are near each other are mostly near in the list.
-std::vector<std::uint32_t> SortByPlace(std::span<const Box> boxes, const Bounds& bounds) {
-  const Vec3d size = bounds.size();
-  const auto cell = [](double middle, double start, double length) {
-    constexpr double kCells = 65535;
-    return length > 0 ? static_cast<std::uint64_t>(
-                            std::clamp((middle - start) / length * kCells, 0.0, kCells))
-                      : 0U;
-  };
-  std::vector<std::pair<std::uint64_t, std::uint32_t>> keys(boxes.size());
-  for (std::size_t i = 0; i < boxes.size(); ++i) {
-    const Box& box = boxes[i];
-    const auto middle = [&box](std::size_t axis) {
-      return (static_cast<double>(box.minimum.at(axis)) + box.maximum.at(axis)) / 2;
-    };
-    keys[i] = {SpreadBits(cell(middle(0), bounds.minimum.x, size.x)) |
-                   SpreadBits(cell(middle(1), bounds.minimum.y, size.y)) << 1U |
-                   SpreadBits(cell(middle(2), bounds.minimum.z, size.z)) << 2U,
-               static_cast<std::uint32_t>(i)};
-  }
-  std::ranges::sort(keys);
-  std::vector<std::uint32_t> result(boxes.size());
-  std::ranges::transform(keys, result.begin(), [](const auto& key) { return key.second; });
-  return result;
-}
-
-// Finds pairs of faces whose boxes meet, with a tree of boxes. The children of node n are 2n and
-// 2n + 1, and the root is 1.
+// Finds pairs of faces whose boxes meet.
 class FacePairs {
  public:
-  FacePairs(std::span<const Vec3f> vertices, std::span<const Triangle> faces,
-            const Bounds& bounds) {
-    std::vector<Box> boxes(faces.size());
-    for (std::size_t i = 0; i < faces.size(); ++i) {
-      for (const std::uint32_t vertex : faces[i]) {
-        boxes[i].Add(vertices[vertex]);
-      }
-    }
-    order_ = SortByPlace(boxes, bounds);
-    boxes_.reserve(faces.size());
-    for (const std::uint32_t face : order_) {
-      boxes_.push_back(boxes[face]);
-    }
-    first_leaf_ = std::bit_ceil((faces.size() + kLeafSize - 1) / kLeafSize);
-    nodes_.resize(first_leaf_ * 2);
-    for (std::size_t i = 0; i < boxes_.size(); ++i) {
-      nodes_[first_leaf_ + i / kLeafSize].Add(boxes_[i]);
-    }
-    for (std::size_t node = first_leaf_ - 1; node > 0; --node) {
-      nodes_[node].Add(nodes_[node * 2]);
-      nodes_[node].Add(nodes_[node * 2 + 1]);
-    }
-  }
+  FacePairs(std::span<const Vec3f> vertices, std::span<const Triangle> faces)
+      : tree_(BoxesOf(vertices, faces)) {}
 
   // Calls `visit` with each pair once. `should_go_on` is asked now and then. False if it ended the
   // search.
@@ -118,11 +35,11 @@ class FacePairs {
       }
       const auto [a, b] = rest.back();
       rest.pop_back();
-      if (a != b && !nodes_[a].Meets(nodes_[b])) {
+      if (a != b && !tree_.node(a).Meets(tree_.node(b))) {
         continue;
       }
-      if (a >= first_leaf_) {
-        VisitLeaves(a - first_leaf_, b - first_leaf_, visit);
+      if (tree_.IsLeaf(a)) {
+        VisitLeaves(a, b, visit);
       } else if (a == b) {
         rest.insert(rest.end(), {{2 * a, 2 * a}, {2 * a + 1, 2 * a + 1}, {2 * a, 2 * a + 1}});
       } else {
@@ -136,25 +53,31 @@ class FacePairs {
   }
 
  private:
-  static constexpr std::size_t kLeafSize = 4;
+  static std::vector<Box> BoxesOf(std::span<const Vec3f> vertices,
+                                  std::span<const Triangle> faces) {
+    std::vector<Box> boxes(faces.size());
+    for (std::size_t i = 0; i < faces.size(); ++i) {
+      for (const std::uint32_t vertex : faces[i]) {
+        boxes[i].Add(vertices[vertex]);
+      }
+    }
+    return boxes;
+  }
 
   template <typename Visit>
   void VisitLeaves(std::size_t a, std::size_t b, const Visit& visit) const {
-    const std::size_t a_end = std::min((a + 1) * kLeafSize, boxes_.size());
-    const std::size_t b_end = std::min((b + 1) * kLeafSize, boxes_.size());
-    for (std::size_t i = a * kLeafSize; i < a_end; ++i) {
-      for (std::size_t j = a == b ? i + 1 : b * kLeafSize; j < b_end; ++j) {
-        if (boxes_[i].Meets(boxes_[j])) {
-          visit(order_[i], order_[j]);
+    const std::span<const BoxTree::Item> a_items = tree_.Items(a);
+    const std::span<const BoxTree::Item> b_items = tree_.Items(b);
+    for (std::size_t i = 0; i < a_items.size(); ++i) {
+      for (std::size_t j = a == b ? i + 1 : 0; j < b_items.size(); ++j) {
+        if (a_items[i].box.Meets(b_items[j].box)) {
+          visit(a_items[i].number, b_items[j].number);
         }
       }
     }
   }
 
-  std::vector<std::uint32_t> order_;
-  std::vector<Box> boxes_;  // In that order.
-  std::vector<Box> nodes_;
-  std::size_t first_leaf_ = 0;
+  BoxTree tree_;
 };
 
 // Decides whether two faces cross.
@@ -379,7 +302,7 @@ std::optional<Crossings> FindCrossings(const Mesh& mesh, const CrossingOptions& 
     return result.lines.size() <= options.max_lines &&
            !(options.should_stop && options.should_stop());
   };
-  FacePairs(vertices, faces, bounds).ForEach(visit, should_go_on);
+  FacePairs(vertices, faces).ForEach(visit, should_go_on);
   if (options.should_stop && options.should_stop()) {
     return std::nullopt;
   }

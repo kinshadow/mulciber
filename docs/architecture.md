@@ -109,8 +109,9 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 | Extrude down (ME6) | Cut at the height, extrude the outline to the plate, merge |
 | Extrude (AE14) | Move the selection, and join its outline to the old surface with new triangles |
 | Baking (BK) | Sample the texture over each triangle, and split until each piece has one filament |
+| Measuring (VI6, DT1) | Own; corners, edges, faces and round holes are found from the bends of the mesh, 0.1 s for 1.2 million triangles. Shortest distances with a tree of boxes, in the background |
 | Text (ME4) | Qt gives the font's outlines, `core/` makes the solid. Outlines are saved, so the font isn't needed again (ME7) |
-| Picking, measuring, thin walls | Bounding volume tree for each mesh |
+| Picking, thin walls | Bounding volume tree for each mesh |
 
 Mesh operations are separate modules that can't depend on each other.
 [`mesh-editing.md`](mesh-editing.md#modules) has the interface and the rules.
@@ -152,7 +153,7 @@ source.
 |---|---|
 | 1 | Background, build plate, grid |
 | 2 | Solid parts, one draw per part and color. Copies use instancing |
-| 3 | Section caps, using the stencil buffer |
+| 3 | Section caps, using the stencil buffer. Only for closed meshes, since others have no inside |
 | 4 | See-through parts and X-ray, sorted by part |
 | 5 | Selection outline, drawn from an ID image (for now a box around each object); holes and other faults; areas under repair |
 | 6 | Handles and measurements, on top |

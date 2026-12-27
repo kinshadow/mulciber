@@ -50,6 +50,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D44 | PLY and glTF are written by two small plugins of our own, and Assimp only reads | Proposed | Exact control of units, names and colors, in a few hundred lines, and a smaller Assimp | Assimp's exporters |
 | D45 | A second program, `mulciber-cli`, for the command line | Proposed | On Windows, a program with windows can't write to the terminal, and the terminal doesn't wait for it. It also works without a display | Options of the app itself |
 | D46 | A plugin is unpacked before the user is asked, and included plugins are used first | Proposed | What is installed is exactly what was shown, and installing something never changes how files opened before | Reading the package twice; preferring the newest plugin |
+| D47 | The section is cut and filled by the graphics card, and never made as a mesh | Proposed | The plane can be dragged through millions of triangles without waiting | Cutting each mesh with Manifold, which is exact but slower, and needs a solid |
+| D48 | Corners, edges and round holes are guessed from the triangles: bends of 30° or more, and arcs of 60° or more | Proposed | Mesh files don't say what was round. These numbers find the holes of usual STL files, and leave smooth shapes whole | Asking the user to click three points of a circle |
 
 \* From memory; check before relying on it.
 

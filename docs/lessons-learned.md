@@ -31,6 +31,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | The app starts for developers, but not on other Windows computers | [The Visual C++ runtime](#the-visual-c-runtime) |
 | Testing a Windows installer costs a long build each time | [Trying an installer without Windows](#trying-an-installer-without-windows) |
 | An app sends more about the user than was meant | [What Qt adds to a request](#what-qt-adds-to-a-request) |
+| Finding the shortest distance is quick for most shapes and takes minutes for a few | [Surfaces with an even gap](#surfaces-with-an-even-gap) |
+| A test that compares pixels fails although the picture is right | [Pixels that aren't what was meant](#pixels-that-arent-what-was-meant) |
 | A server in a Qt test never gets a request | [Things made before the application](#things-made-before-the-application) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
 
@@ -442,7 +444,28 @@ Qt 6.8.
 - **Fix:** make it in `qmlEngineAvailable`.
 - **Code:** `tests/ui_test_main.cc`
 
+## Geometry
+
+### Surfaces with an even gap
+
+- **Seen:** the distance between two meshes took 0.01 s for a pin in a hole, and 44 s for a ball in a
+  slightly larger ball, in a debug build.
+- **Cause:** a tree of boxes skips pairs that are farther than the best so far. With the same gap all
+  around, almost every pair is as near as the best, so nothing is skipped.
+- **Fix:** a cheap lower limit for each pair of triangles before the exact distance. It is still the slow
+  case, so it runs in the background and can be canceled. Try such shapes on purpose.
+- **Code:** `LeastBetween` in `src/core/geometry/nearest.cc`
+
 ## Working
+
+### Pixels that aren't what was meant
+
+- **Seen:** a test counted stripes in a picture, and found some where none were drawn.
+- **Cause:** it also counted letters on handles and the facets of a round wall.
+- **Fix:** save the picture and look at it before changing the drawing code. Turn off everything else that
+  is drawn, and look for what only the wanted thing does: stripes get brighter *and* darker in turn. A loop
+  that searches a picture needs an end, or a wrong picture hangs the test.
+- **Code:** `tests/qml/tst_measure.qml`
 
 ### Builds that are paid for
 

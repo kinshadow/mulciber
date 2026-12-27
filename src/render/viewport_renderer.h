@@ -15,6 +15,7 @@
 #include "core/geometry/mesh_check.h"
 #include "core/view/camera.h"
 #include "core/view/handles.h"
+#include "core/view/tilted_plane.h"
 #include "core/view/view_style.h"
 
 namespace mulciber {
@@ -32,6 +33,7 @@ struct FrameBox {
 struct Outline {
   std::vector<std::array<Vec3d, 2>> lines;
   QColor color;
+  std::vector<Vec3d> markers = {};  // Small diamonds.
 };
 
 // Everything needed to draw one picture.
@@ -49,7 +51,10 @@ struct ViewportFrame {
   ViewStyle style = ViewStyle::kShaded;
   Selection selection;
   Selection hidden;                            // Not drawn.
-  std::shared_ptr<const MeshReports> reports;  // Null if faults aren't to be shown.
+  std::shared_ptr<const MeshReports> reports;  // May be null.
+  bool shows_faults = false;                   // Those in `reports`.
+  // What it takes away isn't drawn, and what it goes through is filled.
+  std::optional<Cut> cut;
   std::vector<FrameBox> boxes;
   std::vector<Outline> outlines;
   std::vector<HandleLine> handles;

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/document/combine.h"
+#include "core/view/tilted_plane.h"
 #include "document_model.h"
 
 namespace mulciber {
@@ -69,9 +70,9 @@ class SolidTool : public QObject {
   void setKeptSide(int side);
   double planePosition() const;
   void setPlanePosition(double millimeters);
-  double leanBack() const { return lean_back_; }
+  double leanBack() const { return plane_.lean_back; }
   void setLeanBack(double degrees);
-  double leanRight() const { return lean_right_; }
+  double leanRight() const { return plane_.lean_right; }
   void setLeanRight(double degrees);
   bool isWorking() const { return running_ != nullptr; }
   double progress() const { return progress_; }
@@ -94,7 +95,7 @@ class SolidTool : public QObject {
   std::vector<Bounds> BaseBounds() const;
   std::vector<Bounds> OtherBounds() const;
   // The plane, for Mode::kSplit: its z axis is the arrow.
-  Matrix4 plane_frame() const;
+  Matrix4 plane_frame() const { return plane_.Frame(); }
   // Uses the place and the z axis of `frame`.
   void SetPlaneFrame(const Matrix4& frame);
   // The corners of the part of the plane that is shown.
@@ -129,9 +130,7 @@ class SolidTool : public QObject {
   KeptSide kept_side_ = KeptSide::kBoth;
   Bounds selection_bounds_;
   Vec3d plane_corner_;  // Of the building plate, in the world.
-  Vec3d plane_point_;
-  double lean_back_ = 0;
-  double lean_right_ = 0;
+  TiltedPlane plane_;
 
   std::shared_ptr<SolidProgress> running_;  // Null while nothing is being worked out.
   bool is_outdated_ = false;                // What is running is no longer what is wanted.

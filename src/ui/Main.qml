@@ -260,7 +260,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -577,6 +577,20 @@ ApplicationWindow {
         document: documentModel
     }
 
+    SectionView {
+        id: sectionView
+
+        objectName: "sectionView"
+        document: documentModel
+    }
+
+    MeasureTool {
+        id: measureTool
+
+        objectName: "measureTool"
+        document: documentModel
+    }
+
     ViewportBenchmark {
         id: benchmark
     }
@@ -804,6 +818,26 @@ ApplicationWindow {
         enabled: window.viewportAvailable
         ActionGroup.group: styleGroup
         onTriggered: viewport.trigger("view.xray")
+    }
+
+    Action {
+        id: sectionAction
+
+        text: qsTr("Sec&tion View")
+        checkable: true
+        checked: sectionView.isActive
+        enabled: window.viewportAvailable && documentModel.objectCount > 0
+        onTriggered: viewport.trigger("view.section")
+    }
+
+    Action {
+        id: measureAction
+
+        text: qsTr("&Measure")
+        checkable: true
+        checked: measureTool.isActive
+        enabled: window.viewportAvailable && documentModel.objectCount > 0
+        onTriggered: viewport.trigger("view.measure")
     }
 
     Action {
@@ -1394,6 +1428,15 @@ ApplicationWindow {
             }
             MenuSeparator {}
             ActionItem {
+                action: sectionAction
+                actionId: "view.section"
+            }
+            ActionItem {
+                action: measureAction
+                actionId: "view.measure"
+            }
+            MenuSeparator {}
+            ActionItem {
                 action: orthographicAction
                 actionId: "view.switch_projection"
             }
@@ -1514,6 +1557,11 @@ ApplicationWindow {
                 action: zoomToFitAction
                 actionId: "view.zoom_to_fit"
             }
+            ActionButton {
+                objectName: "measureButton"
+                action: measureAction
+                actionId: "view.measure"
+            }
             ToolButton {
                 objectName: "viewStyleButton"
                 text: qsTr("View Style")
@@ -1541,6 +1589,11 @@ ApplicationWindow {
                     ActionItem {
                         action: xrayAction
                         actionId: "view.xray"
+                    }
+                    MenuSeparator {}
+                    ActionItem {
+                        action: sectionAction
+                        actionId: "view.section"
                     }
                     MenuSeparator {}
                     ActionItem {
@@ -1640,6 +1693,8 @@ ApplicationWindow {
         visible: window.viewportAvailable
         document: documentModel
         solidTool: solidTool
+        section: sectionView
+        measureTool: measureTool
         onRenameRequested: objectPanel.rename()
         onWindowActionRequested: action => {
             const target = window.windowActions[action];
@@ -1673,6 +1728,22 @@ ApplicationWindow {
             color: Qt.alpha(systemPalette.highlight, 0.2)
             border.color: systemPalette.highlight
         }
+
+        Label {
+            objectName: "distanceLabel"
+            x: viewport.measureSpot.x + 10
+            y: viewport.measureSpot.y - height / 2
+            visible: viewport.measureSpot.x >= 0 && text !== ""
+            padding: 3
+            textFormat: Text.PlainText
+            text: measureTool.distance
+
+            background: Rectangle {
+                color: systemPalette.window
+                border.color: viewport.cutterColor
+                radius: 3
+            }
+        }
     }
 
     ViewCube {
@@ -1700,7 +1771,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive
         view: viewport
     }
 
@@ -1716,9 +1787,32 @@ ApplicationWindow {
         onEscaped: viewport.forceActiveFocus()
     }
 
+    MeasureBar {
+        id: measureBar
+
+        objectName: "measureBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && measureTool.isActive
+        tool: measureTool
+    }
+
+    SectionBar {
+        id: sectionBar
+
+        objectName: "sectionBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.top: noticeBar.visible ? noticeBar.bottom : viewport.top
+        anchors.topMargin: 12
+        visible: window.viewportAvailable && sectionView.isActive
+        section: sectionView
+        onEscaped: viewport.forceActiveFocus()
+    }
+
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 

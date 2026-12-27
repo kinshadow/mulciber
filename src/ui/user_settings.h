@@ -110,6 +110,11 @@ class UserSettings : public QObject {
   QString unitName() const;
   double unitMillimeters() const { return settings_.units == LengthUnit::kInches ? 25.4 : 1; }
   int unitDecimals() const { return settings_.units == LengthUnit::kInches ? 3 : 2; }
+  // In the user's language, and without "-0.00".
+  static QString FormatNumber(double value, int decimals);
+  // In that unit, without and with its name.
+  QString LengthNumber(double millimeters) const;
+  QString LengthText(double millimeters) const;
   bool showCube() const { return settings_.show_cube; }
   void setShowCube(bool value);
   bool showFaults() const { return settings_.show_faults; }

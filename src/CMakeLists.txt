@@ -6,22 +6,25 @@ function(add_core_library name)
   set_project_warnings(${name})
 endfunction()
 
-add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/crossings.cc
+add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tree.cc
+                 core/geometry/crossings.cc
                  core/geometry/joined_vertices.cc core/geometry/mesh.cc
                  core/geometry/mesh_check.cc core/geometry/mesh_edges.cc
+                 core/geometry/mesh_features.cc core/geometry/nearest.cc
                  core/geometry/pieces.cc core/geometry/primitives.cc
                  core/geometry/solids.cc core/geometry/vector.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold)
 
 add_core_library(mulciber_document core/document/arrange.cc core/document/combine.cc
-                 core/document/document.cc core/document/organize.cc)
+                 core/document/document.cc core/document/measure.cc
+                 core/document/organize.cc)
 target_link_libraries(mulciber_document PUBLIC mulciber_geometry)
 
 add_core_library(mulciber_input core/input/input_map.cc core/input/scrolling.cc)
 
 add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc
                  core/view/handles.cc core/view/pick.cc core/view/picture.cc
-                 core/view/view_cube.cc)
+                 core/view/tilted_plane.cc core/view/view_cube.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 
 add_core_library(mulciber_io core/io/bambu_settings.cc core/io/model_outline.cc
@@ -99,6 +102,7 @@ qt_add_shaders(
   BASE
   render/shaders
   FILES
+  render/shaders/cap.frag
   render/shaders/colored.frag
   render/shaders/colored.vert
   render/shaders/line.frag
@@ -111,7 +115,7 @@ qt_add_shaders(
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
 set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/InputDialog.qml ui/Main.qml ui/ObjectPanel.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
-    ui/NumberField.qml ui/PrimitivePanel.qml ui/TransformBar.qml ui/UnitDialog.qml)
+    ui/MeasureBar.qml ui/NumberField.qml ui/PlaneField.qml ui/PrimitivePanel.qml ui/SectionBar.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
     ui/about_info.h
@@ -145,6 +149,10 @@ set(UI_SOURCES
     ui/scroll_input.h
     ui/profile_transfer.cc
     ui/profile_transfer.h
+    ui/measure_tool.cc
+    ui/measure_tool.h
+    ui/section_view.cc
+    ui/section_view.h
     ui/slicer.cc
     ui/slicer.h
     ui/solid_tool.cc

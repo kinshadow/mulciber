@@ -74,6 +74,7 @@ unknown.
   direction (IO8).
 - **Done:** installing, turning off and removing plugins, choosing between plugins for a format, and turning
   off one that keeps crashing (PL6, PL7, DO15 for plugins).
+- **Done:** a section view with the cut filled in (VI4), and measuring (VI6, DT1).
 - **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
   can be from 0.2.0 to the version after it.
 

@@ -4,14 +4,19 @@ layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 toward;
 layout(location = 2) in vec2 offset;
 
+// How far above the plane of the section.
+layout(location = 0) out float height;
+
 layout(std140, binding = 0) uniform Block {
     mat4 clipFromModel;
     mat4 viewFromModel;
     vec4 color;
     vec4 view;
+    vec4 cut;
 };
 
 void main() {
+    height = dot(cut, viewFromModel * vec4(position, 1.0));
     vec4 start = clipFromModel * vec4(position, 1.0);
     vec4 end = clipFromModel * vec4(toward, 1.0);
     // The direction on the screen. Nothing sensible can be said if an end is behind the camera.
