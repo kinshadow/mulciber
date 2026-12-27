@@ -163,6 +163,77 @@ TEST(CombineObjectsTest, HolesInTheOthersCount) {
   EXPECT_NEAR(VolumeOf(merged.scene), 1500 - 80, 0.01);
 }
 
+TEST(CombineObjectsTest, CanLeaveTheCuttingToTheSlicer) {
+  Scene scene = TwoCubes();
+  scene.objects[0].instances[0].transform = RotationAround(Axis::kZ, 90, {});
+  const CombineRequest request{.operation = BooleanOperation::kSubtract,
+                               .base = kBase,
+                               .others = {kOther},
+                               .new_id = kNew,
+                               .makes_holes = true};
+  SolidProgress progress;
+  const CombineResult result = MustSucceed(CombineObjects(scene, request, progress));
+  ASSERT_EQ(result.scene.objects.size(), 1U);
+  const Object& object = result.scene.objects[0];
+  EXPECT_EQ(object.id, kNew);
+  ASSERT_EQ(object.parts.size(), 2U);
+  EXPECT_EQ(object.parts[0], scene.objects[0].parts[0]);
+  EXPECT_EQ(object.parts[1].role, PartRole::kNegative);
+  // It is where the other object was.
+  const Vec3d middle =
+      (result.scene.WorldTransform(object.instances[0]) * object.parts[1].transform)
+          .TransformPoint({});
+  EXPECT_NEAR(Length(middle - Vec3d{5, 0, 0}), 0, 1e-9);
+  const CombineResult cut = MustSucceed(CutHoles(result.scene, {{kNew}}, progress));
+  EXPECT_NEAR(VolumeOf(cut.scene), 500, 0.01);
+
+  scene.objects[1].parts.push_back(MakePart(MakeBox({4, 4, 10}), {}, PartRole::kNegative));
+  const auto error = ErrorOf(CombineObjects(scene, request, progress)).value_or(CombineError{});
+  EXPECT_EQ(error.kind, Kind::kCutterHasHoles);
+  EXPECT_EQ(error.object, kOther.object);
+}
+
+TEST(CutHolesTest, CutsEveryPartInAllCopies) {
+  Scene scene;
+  // Two parts beside each other, and a hole through both. One more hole goes only through the
+  // first.
+  const Part far = MakePart(MakeBox({1, 1, 1}), {50, 0, 0});
+  scene.objects = {
+      MakeObject(1,
+                 {MakePart(MakeBox({10, 10, 10})), MakePart(MakeBox({10, 10, 10}), {10, 0, 0}), far,
+                  MakePart(MakeBox({30, 2, 2}), {5, 0, 4}, PartRole::kNegative),
+                  MakePart(MakeBox({2, 2, 30}), {-3, 3, -5}, PartRole::kNegative)},
+                 Matrix4())};
+  scene.objects[0].instances.push_back({0, Matrix4::Translation({0, 50, 0})});
+  SolidProgress progress;
+  const CombineResult one = MustSucceed(CutHoles(scene, {{ObjectId{1}}, 3}, progress));
+  ASSERT_EQ(one.scene.objects[0].parts.size(), 4U);
+  EXPECT_EQ(one.scene.objects[0].parts[3], scene.objects[0].parts[4]);
+  EXPECT_NEAR(VolumeOf(one.scene), 2 * (2001 - 2 * 40), 0.01);
+
+  const CombineResult all = MustSucceed(CutHoles(scene, {{ObjectId{1}}}, progress));
+  ASSERT_EQ(all.scene.objects.size(), 1U);
+  EXPECT_EQ(all.scene.objects[0].id, ObjectId{1});
+  EXPECT_EQ(all.scene.objects[0].instances, scene.objects[0].instances);
+  ASSERT_EQ(all.scene.objects[0].parts.size(), 3U);
+  EXPECT_EQ(all.scene.objects[0].parts[2], far);
+  EXPECT_EQ(all.changed.size(), 2U);
+  EXPECT_NEAR(VolumeOf(all.scene), 2 * (2001 - 2 * 40 - 40), 0.01);
+}
+
+TEST(CutHolesTest, SaysWhyThereIsNoResult) {
+  Scene scene = TwoCubes();
+  SolidProgress progress;
+  const auto kind = [&] {
+    return ErrorOf(CutHoles(scene, {{ObjectId{1}}}, progress)).value_or(CombineError{}).kind;
+  };
+  EXPECT_EQ(kind(), Kind::kNoContact);
+  scene.objects[0].parts.push_back(MakePart(MakeBox({4, 4, 4}), {50, 0, 0}, PartRole::kNegative));
+  EXPECT_EQ(kind(), Kind::kNoContact);
+  scene.objects[0].parts[1] = MakePart(MakeBox({20, 20, 20}), {0, 0, -5}, PartRole::kNegative);
+  EXPECT_EQ(kind(), Kind::kNothingLeft);
+}
+
 TEST(CombineObjectsTest, OnlyTheChosenCopiesAreUsed) {
   Scene scene = TwoCubes();
   // Three copies of one object, of which the first is cut by the second.

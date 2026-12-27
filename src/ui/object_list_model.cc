@@ -17,7 +17,7 @@ QString RoleName(PartRole role) {
     case PartRole::kNormal:
       return {};
     case PartRole::kNegative:
-      return ObjectListModel::tr("Negative part");
+      return ObjectListModel::tr("Hole (negative part)");
     case PartRole::kModifier:
       return ObjectListModel::tr("Modifier");
     case PartRole::kSupportBlocker:
@@ -113,7 +113,7 @@ QVariant ObjectListModel::data(const QModelIndex& index, int role) const {
     case kSelectable:
       return row.instance.has_value();
     case kSelected:
-      return row.instance && document_ && document_->selection().contains(*row.instance);
+      return IsSelected(row);
     case kOwnName:
       return row.own_name;
     case kIsObject:
@@ -125,6 +125,14 @@ QVariant ObjectListModel::data(const QModelIndex& index, int role) const {
     default:
       return {};
   }
+}
+
+bool ObjectListModel::IsSelected(const Row& row) const {
+  if (!row.instance || !document_ || !document_->selection().contains(*row.instance)) {
+    return false;
+  }
+  const std::optional<std::size_t>& part = document_->selected_part();
+  return !part || row.part == part;
 }
 
 const ObjectListModel::Row* ObjectListModel::RowAt(int row) const {
@@ -181,12 +189,17 @@ void ObjectListModel::activate(int row, const QString& action) {
   if (row < 0 || row >= count() || !document_) {
     return;
   }
-  const auto& instance = rows_[static_cast<std::size_t>(row)].instance;
+  const std::optional<InstanceId> instance = rows_[static_cast<std::size_t>(row)].instance;
+  const std::optional<std::size_t> part = rows_[static_cast<std::size_t>(row)].part;
   const std::string id = action.toStdString();
   if (instance && id == action::kToggleSelected) {
     document_->ToggleSelected(*instance);
   } else if (instance && id == action::kSelect) {
-    document_->SetSelection({*instance});
+    if (part) {
+      document_->SelectPart(*instance, *part);
+    } else {
+      document_->SetSelection({*instance});
+    }
   }
 }
 

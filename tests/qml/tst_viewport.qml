@@ -756,6 +756,28 @@ TestCase {
         compare(model.selectedCount, 1);
     }
 
+    function test_inverting_selects_what_was_not_selected() {
+        const [model, view] = boxAndView();
+        view.trigger("edit.duplicate");
+        view.trigger("edit.duplicate");
+        const step = model.undoName;
+        compare(model.selectedCount, 1);
+        view.trigger("select.invert");
+        compare(model.selectedCount, 2);
+        view.trigger("select.invert");
+        compare(model.selectedCount, 1);
+        compare(model.undoName, step);
+
+        // What is locked stays out.
+        view.trigger("select.invert");
+        view.trigger("edit.lock");
+        compare(model.selectedCount, 0);
+        view.trigger("select.invert");
+        compare(model.selectedCount, 1);
+        view.trigger("select.invert");
+        compare(model.selectedCount, 0);
+    }
+
     function test_isolating_changes_nothing_and_shows_the_same_as_before() {
         const [model, view] = boxAndView();
         view.trigger("edit.duplicate");
@@ -895,6 +917,164 @@ TestCase {
             model.undo();
             compare(model.objectCount, 2);
         }
+    }
+
+    // A box of 20 mm with a hole through it, which is selected.
+    function boxWithHole() {
+        const [model, view] = boxAndView();
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        view.solidTool = tool;
+        verify(model.canInsertHole && !model.hasHoles);
+        view.trigger("insert.hole_cylinder");
+        return [model, view, tool];
+    }
+
+    function test_a_hole_is_moved_and_changed_until_it_is_cut() {
+        const [model, view, tool] = boxWithHole();
+        compare(model.undoName, "Add Cylinder as Hole");
+        compare(model.objectCount, 1);
+        compare(model.selectedCount, 1);
+        compare(model.selectedPartRole, 1);
+        // As high as the box, and a millimeter more on both sides.
+        near(model.selectionSize[0], 10);
+        near(model.selectionSize[2], 22);
+        near(model.selectionPosition[2], -1);
+
+        const left = model.selectionPosition[0];
+        view.trigger("arrange.nudge_right");
+        near(model.selectionPosition[0], left + 1);
+        const from = view.handlePosition(1);
+        mousePress(view, from.x, from.y);
+        mouseMove(view, from.x + 20, from.y);
+        verify(view.dragText !== "");
+        mouseRelease(view, from.x + 20, from.y);
+        compare(model.undoName, "Move");
+        verify(model.selectionPosition[0] > left + 1);
+        model.moveSelectionTo(0, left);
+        model.setPrimitiveSize(0, 6);
+        near(model.selectionSize[0], 6);
+        model.rotateSelection(2, 45);
+        model.scaleSelection(0, 2, true);
+        compare(model.primitiveShape, 1);
+        near(model.primitiveSize[0], 12);
+
+        // The box stayed where it was.
+        model.clearSelection();
+        compare(model.selectedPartRole, -1);
+        model.selectAll();
+        near(model.selectionSize[0], 20);
+        near(model.selectionPosition[0], left);
+
+        verify(model.hasHoles);
+        const triangles = model.triangleCount;
+        view.trigger("edit.cut_holes");
+        tryVerify(() => tool.canApply);
+        compare(model.triangleCount, triangles);
+        tool.apply();
+        compare(model.undoName, "Cut Holes");
+        verify(!model.hasHoles);
+        compare(model.objectCount, 1);
+        near(model.selectionSize[0], 20);
+        verify(model.triangleCount > 12);
+        // Nothing left to cut.
+        view.trigger("edit.cut_holes");
+        compare(tool.mode, -1);
+    }
+
+    function test_a_selected_hole_is_copied_and_deleted_by_itself() {
+        const [model, view, tool] = boxWithHole();
+        const left = model.selectionPosition[0];
+        const triangles = model.triangleCount;
+        view.trigger("edit.duplicate");
+        compare(model.selectedPartRole, 1);
+        near(model.selectionPosition[0], left + 10);
+        view.trigger("edit.delete");
+        compare(model.triangleCount, triangles);
+        compare(model.objectCount, 1);
+        // Now the whole object is selected.
+        compare(model.selectedCount, 1);
+        compare(model.selectedPartRole, -1);
+        model.undo();
+        compare(model.selectedPartRole, -1);
+        model.undo();
+
+        view.trigger("select.clear");
+        view.trigger("select.all");
+        view.trigger("insert.hole_sphere");
+        view.trigger("edit.cut");
+        compare(model.undoName, "Cut");
+        compare(model.triangleCount, triangles);
+        view.trigger("edit.paste");
+        compare(model.selectedPartRole, 1);
+        compare(model.primitiveShape, 4);
+        // Only this one is cut.
+        view.trigger("edit.cut_holes");
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        verify(model.hasHoles);
+        // Without an object to be in, it is one itself.
+        model.clearSelection();
+        verify(!model.canInsertHole);
+        view.trigger("insert.hole_box");
+        compare(model.undoName, "Cut Holes");
+        view.trigger("edit.paste");
+        compare(model.objectCount, 2);
+        compare(model.selectedPartRole, -1);
+        compare(model.primitiveShape, 4);
+    }
+
+    function test_a_second_click_selects_the_hole() {
+        const [model, view] = boxWithHole();
+        view.trigger("view.top");
+        view.trigger("select.clear");
+        // The hole sticks out of the top, in the middle.
+        mouseClick(view, 200, 150);
+        compare(model.selectedCount, 1);
+        compare(model.selectedPartRole, -1);
+        mouseClick(view, 200, 150);
+        compare(model.selectedPartRole, 1);
+        // Beside it is the box.
+        const box = view.handlePosition(1);
+        mouseClick(view, 200 + 1.5 * (box.x - 200), 150);
+        view.trigger("select.clear");
+        compare(model.selectedCount, 0);
+    }
+
+    function test_a_hole_can_not_change_a_locked_copy() {
+        const [model, view] = boxWithHole();
+        view.trigger("edit.lock");
+        compare(model.selectedCount, 0);
+        verify(!model.canInsertHole);
+    }
+
+    function test_subtracting_can_leave_a_hole_that_can_be_moved() {
+        const [model, view, tool] = overlappingBoxes();
+        view.trigger("edit.subtract");
+        tool.makesHoles = true;
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        compare(model.objectCount, 1);
+        verify(model.hasHoles);
+        near(model.selectionSize[0], 20);
+        view.trigger("edit.cut_holes");
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        near(model.selectionSize[0], 10);
+    }
+
+    function test_draws_holes_see_through_in_their_own_color() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const [model, view] = boxWithHole();
+        view.cutterColor = "#00c000";
+        view.trigger("view.top");
+        view.trigger("select.clear");
+        verify(waitForRendering(view));
+        const image = grabImage(view);
+        verify(image.green(200, 150) > image.green(120, 150) || image.green(200, 150) > 60);
+        verify(image.red(200, 150) > 20, "the box can't be seen through it");
     }
 
     function test_escape_ends_combining_and_changes_nothing() {

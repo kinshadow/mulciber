@@ -580,6 +580,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   }
 
   QColor ColorOf(const Part& part) const {
+    if (part.role == PartRole::kNegative) {
+      return frame_.negative_color;
+    }
     const std::optional<Color> color = frame_.scene->PartColor(part);
     return color ? QColor(color->red, color->green, color->blue) : frame_.object_color;
   }

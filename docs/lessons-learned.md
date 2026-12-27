@@ -36,6 +36,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
 | A test that compares pixels fails although the picture is right | [Pixels that aren't what was meant](#pixels-that-arent-what-was-meant) |
 | A server in a Qt test never gets a request | [Things made before the application](#things-made-before-the-application) |
+| Bambu Studio shows a hole, but prints through it | [Slicing without a window](#slicing-without-a-window) |
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
 
 ## Input
@@ -190,7 +191,7 @@ module.
 |---|---|
 | Apple Clang | An unused lambda capture |
 | Apple Clang | Removed a `malloc` that nobody read, so a test that fills the memory ran forever. Keep the pointer in a `void* volatile` |
-| MSVC | `const auto*` for an iterator of `std::array`. It isn't a pointer there. clang-tidy asks for this spelling, so use a loop instead of keeping the iterator |
+| MSVC | `const auto*` for an iterator of `std::array`. It isn't a pointer there. clang-tidy asks for this spelling, so use a loop instead of keeping the iterator. After it happened twice, `tests/array_iterator_test.py` looks for it |
 | MSVC | `near`, `far` and `interface` as names. Windows headers define them |
 | MSVC | Text in the source that isn't ASCII, without `/utf-8` |
 | GCC | Struct members left out of `{.a = 1}`. Give every member a default value |
@@ -413,6 +414,20 @@ miniz cuts off long names in `mz_zip_archive_file_stat`. Ask for the name separa
 - Several files refer to objects by their place in the list. That is the order of the build items.
 - Text that names an object which doesn't exist can make it refuse the whole project.
 - Extra files in the package, such as our own `Metadata/mulciber.json`, are ignored.
+- A negative part cuts only the parts that come before it in its object. After them, it is shown as
+  usual and cuts nothing, without a warning. `WithHolesAfterParts` in `src/core/io/project_changes.cc`
+  puts holes last.
+
+### Slicing without a window
+
+**Seen:** holes were in the file and Bambu Studio showed them, but it printed through some of them.
+Tests that read our own files back all passed.
+**Fix:** slice with the real program. NixOS 25.11 has a build of Bambu Studio 2.5 that runs on any Linux
+with Nix. `xvfb-run bambu-studio --slice 1 --outputdir <folder> --export-3mf out.3mf <project>` writes
+`plate_1.gcode`. Adding up the moves inside a hole then tells whether it is one. It needs a project
+with print settings, and refuses files of a newer version. It crashed on three of our samples even
+before we changed them, so try the original as well.
+**Code:** `tools/edit_project.cc` makes the projects.
 
 ## Plugins and helper programs
 

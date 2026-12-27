@@ -53,6 +53,10 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D47 | The section is cut and filled by the graphics card, and never made as a mesh | Proposed | The plane can be dragged through millions of triangles without waiting | Cutting each mesh with Manifold, which is exact but slower, and needs a solid |
 | D48 | Corners, edges and round holes are guessed from the triangles: bends of 30° or more, and arcs of 60° or more | Proposed | Mesh files don't say what was round. These numbers find the holes of usual STL files, and leave smooth shapes whole | Asking the user to click three points of a circle |
 | D49 | Repairs fill holes before they merge crossing shells, and do some steps twice | Proposed | Merging needs closed shells, and filling can add faults of its own. Random damage showed both | Merging first, as planned at first, which leaves open shells out |
+| D50 | A milestone M6.5 for images, text on curved surfaces and drawings. The other new ideas join M3 and M4 | Proposed | They need the textures and tool plugins of M6, and images should be there before baking in M7. No other milestone gets a new number | Renumbering M7 and M8; adding everything to M6, which is large already |
+| D51 | An image put on an object is an ordinary texture with coordinates, not a separate kind of decoration | Proposed | Showing, saving and baking then work as for imported models | Projecting the image each time it is drawn |
+| D52 | Drawings are made by a plugin that gives lines, arcs and texts on a page. Mulciber shows the page and writes the files | Proposed | Tests the plugin interface with something new, and plugins still need no windows and no PDF library | Building it into the app; letting the plugin write the PDF |
+| D53 | A hole is a real part of its object, as a negative part in Bambu Studio, and is cut only when asked | Proposed | It can be moved after saving and opening, and the slicer can cut it. Files that aren't Bambu projects keep holes in our own data | A hole that exists only while a tool is open |
 
 \* From memory; check before relying on it.
 

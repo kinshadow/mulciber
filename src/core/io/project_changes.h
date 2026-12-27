@@ -23,6 +23,7 @@ struct SaveNote {
     kObjectSettings,  // Print settings of an object that is now part of a group.
     kNewFilaments,    // The file has no place for filaments from another one.
     kLeftOutParts,    // Such as holes, which only a Bambu Studio project can have.
+    kUncutParts,      // The same in a file of Mulciber, which keeps them, but only for itself.
     kFilaments,       // For the same reason, colors take their place.
   };
 
@@ -62,6 +63,11 @@ bool NeedsNewFilaments(const Part& part, const Scene& scene, const ProjectIndex&
 // The plate that each copy of each object is on. It counts as on the one that the file says until
 // it is moved.
 std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const ProjectIndex& index);
+
+// Bambu Studio cuts a negative part only out of the parts before it, though it always shows it. So
+// holes go after the last normal part of their object. Objects where they are already stay the
+// same.
+[[nodiscard]] Scene WithHolesAfterParts(Scene scene);
 
 // Those on which something would be printed in another way than in the file.
 std::set<std::size_t> ChangedPlates(const Scene& scene, const ProjectIndex& index);

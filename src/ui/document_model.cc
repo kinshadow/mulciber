@@ -20,6 +20,7 @@
 #include <utility>
 
 #include "core/document/organize.h"
+#include "core/document/part_edit.h"
 #include "core/geometry/primitives.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_updater.h"
@@ -206,6 +207,11 @@ QString Describe(const SaveNote& note) {
       return DocumentModel::tr(
                  "“%1” has parts that change how it is printed, such as holes. Only a Bambu "
                  "Studio project can have them, so they are left out.")
+          .arg(object);
+    case Kind::kUncutParts:
+      return DocumentModel::tr(
+                 "“%1” has holes or other parts that change how it is printed. Mulciber will find "
+                 "them in this file, but other programs won't. For those, choose Cut Holes first.")
           .arg(object);
     case Kind::kFilaments:
       break;
@@ -1028,14 +1034,42 @@ void DocumentModel::addTestSphere(int triangles) {
 }
 
 void DocumentModel::SetSelection(Selection selection) {
+  Select(std::move(selection), std::nullopt);
+}
+
+void DocumentModel::SelectPart(const InstanceId& instance, std::size_t part) {
+  Select({instance}, part);
+}
+
+const Object* DocumentModel::SelectedObject() const {
+  if (selection_.empty() || selection_.begin()->object != selection_.rbegin()->object) {
+    return nullptr;
+  }
+  const auto object = std::ranges::find(scene()->objects, selection_.begin()->object, &Object::id);
+  return object != scene()->objects.end() ? &*object : nullptr;
+}
+
+void DocumentModel::Select(Selection selection, std::optional<std::size_t> part) {
   std::erase_if(selection, [this](const InstanceId& id) {
     const auto object = std::ranges::find(scene()->objects, id.object, &Object::id);
     return object == scene()->objects.end() || id.index >= object->instances.size() ||
            object->instances[id.index].is_hidden || object->instances[id.index].is_locked ||
            isolated_out_.contains(id);
   });
-  if (selection != selection_) {
-    selection_ = std::move(selection);
+  if (selection.size() != 1) {
+    part.reset();
+  }
+  if (part) {
+    const auto object = std::ranges::find(scene()->objects, selection.begin()->object, &Object::id);
+    if (object->parts.size() < 2 || *part >= object->parts.size() || !CanEditParts(*object)) {
+      part.reset();
+    }
+    part_count_ = object->parts.size();
+  }
+  const bool is_other = selection != selection_ || part != selected_part_;
+  selection_ = std::move(selection);
+  UsePart(part);
+  if (is_other) {
     std::erase_if(selection_order_,
                   [this](const InstanceId& id) { return !selection_.contains(id); });
     for (const InstanceId& id : selection_) {
@@ -1050,14 +1084,24 @@ void DocumentModel::SetSelection(Selection selection) {
   }
 }
 
+void DocumentModel::UsePart(std::optional<std::size_t> part) {
+  selected_part_ = part;
+  arranged_scene_.reset();
+  if (part) {
+    if (auto alone = WithOnlyPart(*scene(), *selection_.begin(), *part)) {
+      arranged_scene_ = std::make_shared<const Scene>(*std::move(alone));
+    }
+  }
+}
+
 void DocumentModel::UpdateSelectionBounds() {
-  const std::optional<Bounds> bounds = ExactBounds(*scene(), selection_);
+  const std::optional<Bounds> bounds = ExactBounds(*arranged_scene(), selection_);
   std::optional<Vec3d> size;
   if (bounds && options_.uses_object_axes) {
     // The point doesn't matter for the size, and is quicker than looking for the middle.
-    const Frames frames =
-        MakeFrames(*scene(), selection_, {.pivot = Pivot::kPoint, .uses_object_axes = true});
-    size = SizeIn(*scene(), selection_, frames.begin()->second);
+    const Frames frames = MakeFrames(*arranged_scene(), selection_,
+                                     {.pivot = Pivot::kPoint, .uses_object_axes = true});
+    size = SizeIn(*arranged_scene(), selection_, frames.begin()->second);
   } else if (bounds) {
     size = bounds->size();
   }
@@ -1113,9 +1157,20 @@ void DocumentModel::CommitChange(const QString& name, Scene scene) {
   }
 }
 
-void DocumentModel::TransformSelection(const Matrix4& change, const QString& name) {
-  if (auto scene = Transformed(*document_.scene(), selection_, change)) {
+std::optional<Scene> DocumentModel::WithArranged(Scene arranged) const {
+  return selected_part_ ? WithPartArranged(*scene(), *selection_.begin(), *selected_part_, arranged)
+                        : std::optional(std::move(arranged));
+}
+
+void DocumentModel::CommitArranged(const QString& name, Scene arranged) {
+  if (auto scene = WithArranged(std::move(arranged))) {
     CommitChange(name, *std::move(scene));
+  }
+}
+
+void DocumentModel::TransformSelection(const Matrix4& change, const QString& name) {
+  if (auto scene = Transformed(*arranged_scene(), selection_, change)) {
+    CommitArranged(name, *std::move(scene));
   }
 }
 
@@ -1124,8 +1179,8 @@ void DocumentModel::TransformInFrames(const Frames& frames, const Matrix4& chang
   if (change == Matrix4()) {
     return;  // Going into the frames and back would still change the last digits.
   }
-  if (auto scene = TransformedIn(*document_.scene(), frames, change)) {
-    CommitChange(name, *std::move(scene));
+  if (auto scene = TransformedIn(*arranged_scene(), frames, change)) {
+    CommitArranged(name, *std::move(scene));
   }
 }
 
@@ -1163,7 +1218,7 @@ void DocumentModel::mirrorSelection(int axis) {
 }
 
 void DocumentModel::settleSelection() {
-  CommitChange(tr("Settle"), PlacedOnPlate(*document_.scene(), selection_));
+  CommitArranged(tr("Settle"), PlacedOnPlate(*arranged_scene(), selection_));
 }
 
 void DocumentModel::LayOnFace(const InstanceId& instance, const Vec3d& normal) {
@@ -1183,19 +1238,52 @@ void DocumentModel::copySelection() {
   if (selection_.empty()) {
     return;
   }
-  copied_scene_ = scene();
+  copied_scene_ = arranged_scene();
   copied_ = selection_;
+  is_part_copied_ = selected_part_.has_value();
   emit canPasteChanged();
 }
 
 void DocumentModel::cutSelection() {
   copySelection();
-  CommitChange(tr("Cut"), Without(*document_.scene(), selection_));
+  RemoveSelection(tr("Cut"));
 }
 
 void DocumentModel::paste() {
-  if (copied_scene_) {
+  if (!copied_scene_) {
+    return;
+  }
+  if (!is_part_copied_) {
     AddCopies(*copied_scene_, copied_, tr("Paste"));
+    return;
+  }
+  const auto source =
+      std::ranges::find(copied_scene_->objects, copied_.begin()->object, &Object::id);
+  const Part& part = source->parts.front();
+  if (canInsertHole()) {
+    AddPart(
+        part,
+        copied_scene_->WorldTransform(source->instances[copied_.begin()->index]) * part.transform,
+        tr("Paste"));
+    return;
+  }
+  // There is nothing to be a part of, so it becomes an object.
+  Scene alone = *copied_scene_;
+  Object& object = alone.objects[static_cast<std::size_t>(source - copied_scene_->objects.begin())];
+  object.parts.front().role = PartRole::kNormal;
+  object.parts.front().file_data = nullptr;  // It says that this is a hole.
+  object.name = object.parts.front().name;
+  object.file_data = nullptr;
+  AddCopies(alone, copied_, tr("Paste"));
+}
+
+void DocumentModel::AddPart(const Part& part, const Matrix4& world, const QString& name) {
+  const InstanceId copy = *selection_.begin();
+  if (auto scene = WithPartAdded(*document_.scene(), copy, part, world)) {
+    const std::size_t number =
+        std::ranges::find(scene->objects, copy.object, &Object::id)->parts.size() - 1;
+    CommitChange(name, *std::move(scene));
+    SelectPart(copy, number);
   }
 }
 
@@ -1211,12 +1299,27 @@ void DocumentModel::AddCopies(const Scene& source, const Selection& selection,
 }
 
 void DocumentModel::duplicateSelection() {
+  if (selected_part_) {
+    const Object& object = *SelectedObject();
+    const Part part = object.parts[*selected_part_];
+    AddPart(part,
+            scene()->WorldTransform(object.instances[selection_.begin()->index]) * part.transform,
+            tr("Duplicate"));
+    return;
+  }
   AddCopies(*document_.scene(), selection_, tr("Duplicate"));
 }
 
-void DocumentModel::deleteSelection() {
-  CommitChange(tr("Delete"), Without(*document_.scene(), selection_));
+void DocumentModel::RemoveSelection(const QString& name) {
+  if (selected_part_) {
+    const InstanceId copy = *selection_.begin();
+    CommitChange(name, WithoutPart(*document_.scene(), copy.object, *selected_part_));
+  } else {
+    CommitChange(name, Without(*document_.scene(), selection_));
+  }
 }
+
+void DocumentModel::deleteSelection() { RemoveSelection(tr("Delete")); }
 
 void DocumentModel::ToggleSelected(const InstanceId& instance) {
   Selection selection = selection_;
@@ -1228,9 +1331,22 @@ void DocumentModel::ToggleSelected(const InstanceId& instance) {
 
 void DocumentModel::selectAll() { SetSelection(AllCopies(*scene())); }
 
+void DocumentModel::invertSelection() {
+  Selection selection = AllCopies(*scene());
+  std::erase_if(selection, [this](const InstanceId& id) { return selection_.contains(id); });
+  SetSelection(std::move(selection));
+}
+
 void DocumentModel::clearSelection() { SetSelection({}); }
 
 void DocumentModel::SceneChanged() {
+  // If parts came or went, the numbers are about others.
+  const Object* const object = SelectedObject();
+  const bool had_part = selected_part_.has_value();
+  if (object == nullptr || object->parts.size() != part_count_) {
+    selected_part_.reset();
+  }
+  UsePart(selected_part_);
   checker_.Update(*scene());
   if (isIsolated()) {
     isolated_out_ = SameCopies(*isolated_scene_, isolated_out_, *scene());
@@ -1244,7 +1360,10 @@ void DocumentModel::SceneChanged() {
   }
   emit changed();
   // Takes out what no longer exists.
-  SetSelection(selection_);
+  Select(selection_, selected_part_);
+  if (had_part && !selected_part_) {
+    emit selectionChanged();
+  }
   UpdateSelectionBounds();
   emit primitiveChanged();
   emit selectedShapesChanged();
@@ -1451,24 +1570,57 @@ void DocumentModel::AddPrimitive(PrimitiveShape shape, const Vec3d& target) {
   Add(NameOf(shape), MakePrimitive(primitive), primitive, target);
 }
 
+void DocumentModel::InsertHole(PrimitiveShape shape) {
+  if (!canInsertHole()) {
+    return;
+  }
+  const InstanceId copy = *selection_.begin();
+  const QString name = NameOf(shape);
+  if (auto result = WithHole(*document_.scene(), copy, shape, name.toStdString())) {
+    //: The name of an undo step. %1 is a shape, such as "Box".
+    CommitChange(tr("Add %1 as Hole").arg(name), std::move(result->scene));
+    SelectPart(copy, result->part);
+  }
+}
+
+bool DocumentModel::canInsertHole() const {
+  const Object* const object = SelectedObject();
+  return object != nullptr && CanEditParts(*object);
+}
+
+bool DocumentModel::hasHoles() const {
+  return std::ranges::any_of(scene()->objects, [this](const Object& object) {
+    return HasHoles(object) &&
+           std::ranges::find(selection_, object.id, &InstanceId::object) != selection_.end();
+  });
+}
+
+int DocumentModel::selectedPartRole() const {
+  const Object* const object = SelectedObject();
+  return object != nullptr && selected_part_ && *selected_part_ < object->parts.size()
+             ? static_cast<int>(object->parts[*selected_part_].role)
+             : -1;
+}
+
 std::optional<DocumentModel::SelectedPrimitive> DocumentModel::FindSelectedPrimitive() const {
-  if (selection_.empty() || selection_.begin()->object != selection_.rbegin()->object) {
+  const Object* const object = SelectedObject();
+  if (object == nullptr || (object->parts.size() != 1 && !selected_part_)) {
     return std::nullopt;
   }
   const InstanceId& first = *selection_.begin();
-  const auto object = std::ranges::find(scene()->objects, first.object, &Object::id);
-  if (object == scene()->objects.end() || first.index >= object->instances.size() ||
-      object->parts.size() != 1) {
+  const std::size_t number = selected_part_.value_or(0);
+  if (first.index >= object->instances.size() || number >= object->parts.size()) {
     return std::nullopt;
   }
-  const Part& part = object->parts.front();
+  const Part& part = object->parts[number];
   // Changing one copy changes all.
-  if (!part.primitive || std::ranges::any_of(object->instances, &Instance::is_locked)) {
+  if (!part.primitive || !CanEditParts(*object)) {
     return std::nullopt;
   }
   const Matrix4 transform = object->instances[first.index].transform * part.transform;
   return SelectedPrimitive{
       first.object,
+      number,
       *part.primitive,
       {Length(transform.TransformVector({1, 0, 0})), Length(transform.TransformVector({0, 1, 0})),
        Length(transform.TransformVector({0, 0, 1}))}};
@@ -1536,7 +1688,8 @@ void DocumentModel::ChangePrimitive(const Primitive& primitive) {
     return;
   }
   Scene scene = *document_.scene();
-  Part& part = std::ranges::find(scene.objects, selected->object, &Object::id)->parts.front();
+  Part& part =
+      std::ranges::find(scene.objects, selected->object, &Object::id)->parts[selected->part];
   part.primitive = corrected;
   part.mesh = MakePrimitive(corrected);
   //: The name of an undo step. %1 is a shape, such as "Box".

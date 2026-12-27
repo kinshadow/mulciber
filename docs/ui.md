@@ -41,6 +41,14 @@ above a big viewport, a list on the side, and numbers at the bottom.
 - Tabs scroll or collapse into "More" when the window is narrow. The smallest size is 960 × 600.
 - The side panel can be hidden.
 
+**Icons and toggles** come in M4 (U9, U10). Until then the toolbar has only words:
+
+- Merge, subtract, intersect and split have icons that show two shapes and what is left of them.
+- Ways of drawing (shaded, edges, wireframe, X-ray) are a row of buttons, of which one is pressed. So
+  are perspective and orthographic, and print preview and design.
+- Section, measure, faults, overhangs and the view cube are buttons that stay pressed while on.
+- Every icon is our own drawing, made for light and dark, and has its name beside or below it.
+
 ## How a tool works
 
 All tools work alike:
@@ -84,8 +92,8 @@ nearest one that does.
 kept and cut. The others are the cutters, outlined differently and listed by name in the bar, with a
 Swap button (BO3). A choice of "keep the cutters" leaves them in place. The view shows the result.
 Apply makes it one undo step; Cancel, Escape, or any other change to the document or the selection
-drops it. If there is no result, the bar says why. In a Bambu project (later), "keep as negative
-part" does the subtraction in the slicer instead, so that it can still be moved.
+drops it. If there is no result, the bar says why. With **Only make a hole**, the
+cutters become holes of the first object instead, which can still be moved.
 
 - The result has the name, the place and the color of the first object. When merging, it is one part.
   When cutting, each part is cut by itself and keeps its color. Parts that nothing touches stay as
@@ -94,10 +102,32 @@ part" does the subtraction in the slicer instead, so that it can still be moved.
 - An object that is not a solid is refused by name. The offer to repair it comes with repairing (BO5).
 - What is cut loses its painting, and the bar says so before (until BO6).
 
+**Holes** (PR5): with one object selected, Insert > As a Hole adds a shape that will be taken away from it.
+The hole is a part of the object, listed below it, and seen through in the color of the cutters.
+
+- It starts in the middle, at most half as wide as the object. A box, cylinder or prism goes through
+  from top to bottom, and the others sit in the top side.
+- The new hole is selected, so the handles, the numbers and the side panel change only the hole. Later,
+  click it in the list, or click the object and then the hole.
+- Any part that is chosen in the list can be moved, copied and deleted by itself in the same way. It
+  changes in all copies of the object, so not while one of them is locked.
+- Copied holes can be pasted into another object. Without a selected object, the shape becomes one.
+- **Cut Holes** (Combine menu and side panel) cuts them with a preview, as booleans do. If only one hole is
+  selected, the others stay. In a Bambu project, holes that aren't cut are cut by the slicer.
+- In other files, only Mulciber finds holes that aren't cut. The app says so before saving, and after
+  exporting.
+
 **Split:** a plane with an arrow to move it and two rings to turn it. The bar has its position, two
 angles, and what to keep: both sides, the one the arrow points to, or the other. The position is the
 distance from the corner of the plate along the arrow, so for a level plane it is the height. Objects
 that the plane misses stay as they are.
+
+From M4, it also shows where the cut will be (BO15): a line around the model where the plane meets it,
+drawn through the model as well, with the cut faces filled in. The side that will be removed is striped
+and faint. When both are kept, **Pull apart** moves them away from each other in the view only.
+
+**Painting** (M3, BO14): the bar of each boolean and of the split gets **Keep painting**, and a choice for
+the new surfaces: none, the color of the cutter, or a filament.
 
 **Groups:** a group is one object with several parts, which all stay where they were. It takes the
 place of the first selected object. Its parts are listed below it.
@@ -205,6 +235,29 @@ against each other:
 - **Largest gap** says how far apart they may be, and **Move at most** how far corners may move. With 0,
   the original surfaces stay exactly as they are, and only new triangles are added.
 
+## Text and images
+
+| Tool | Due | How it works |
+|---|---|---|
+| **Text** | M4 | In the Insert menu, like the other primitives. Type in the side panel, and choose font, size, depth, spacing and alignment. It stays editable |
+| **Text on a face** | M4 | Click a flat face, and type. The bar has raised or cut, and the depth |
+| **Text on any surface** | M6.5 | The same tool. The text follows the surface while it is dragged. The bar adds "only paint" |
+| **Image** | M6.5 | Choose a file and click an object, or select faces first. The bar has flat, cylinder, sphere or box, and repeat. Handles move, turn and scale the image |
+
+Images are for the screen until they become painting, since filament printers can't use them. The bar
+says so, and offers to convert them (CO6, and **bake** from M7).
+
+## Drawings
+
+A plugin, due in M6.5 (DW1 to DW7). Select an object and choose **Tools › Drawing**:
+
+1. Choose the paper, the views and their order, and the scale, or let it choose the largest that fits.
+2. The page appears with the size along each axis and the round holes already measured.
+3. Drag a measurement to move it, delete it, or click two edges to add one.
+4. Fill in the title block, then save as PDF, SVG or PNG, or print.
+
+The drawing is a copy: it doesn't change with the object, and isn't saved in the project.
+
 ## Mesh editing mode
 
 What the mode does is in [`mesh-editing.md`](mesh-editing.md). Its tabs replace the normal ones, and
@@ -258,7 +311,7 @@ macOS.
 | Cut, copy, paste | Ctrl+X, C, V |
 | Settings; quit | Ctrl+comma; Ctrl+Q |
 | Duplicate; delete | Ctrl+D; Delete |
-| Select all; clear the selection | Ctrl+A; Escape |
+| Select all; invert the selection; clear it | Ctrl+A; Ctrl+I; Escape |
 | Group; ungroup | Ctrl+G; Ctrl+Shift+G |
 | Move, rotate, scale | W, E, R |
 | Settle; lay face down | S; F |

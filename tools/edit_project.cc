@@ -7,6 +7,8 @@
 #include <exception>
 #include <iostream>
 #include <span>
+#include <sstream>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -15,9 +17,11 @@
 #include "core/document/combine.h"
 #include "core/document/document.h"
 #include "core/document/organize.h"
+#include "core/document/part_edit.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_reader.h"
 #include "core/io/project_updater.h"
+#include "core/io/project_writer.h"
 
 namespace mulciber {
 namespace {
@@ -52,6 +56,36 @@ Scene Edited(const Scene& scene, std::string_view edit, std::uint64_t& next_id) 
     const auto result = Separated(scene, all, FindPieces(scene, all), new_id);
     return result ? result->scene : scene;
   }
+  if (edit == "box") {
+    Scene result = scene;
+    const Primitive primitive = DefaultPrimitive(PrimitiveShape::kBox);
+    Part part;
+    part.name = "Box";
+    part.mesh = MakePrimitive(primitive);
+    part.primitive = primitive;
+    const Instance place = FreePlace(scene, part.mesh->bounds(), bounds.center());
+    result.objects.insert(result.objects.begin(), {new_id(), "Box", {std::move(part)}, {place}});
+    return result;
+  }
+  if (edit == "subtract") {
+    CombineRequest request;
+    request.operation = BooleanOperation::kSubtract;
+    request.base = first;
+    request.others = {{scene.objects.back().id, 0}};
+    request.new_id = new_id();
+    request.makes_holes = true;
+    SolidProgress progress;
+    auto result = CombineObjects(scene, request, progress);
+    if (auto* cut = std::get_if<CombineResult>(&result)) {
+      return std::move(cut->scene);
+    }
+    std::cerr << "can't be subtracted\n";
+    return scene;
+  }
+  if (edit == "hole") {
+    const auto result = WithHole(scene, first, PrimitiveShape::kCylinder, "Cylinder");
+    return result ? result->scene : scene;
+  }
   if (edit == "cut") {
     SplitRequest request;
     request.objects = {first};
@@ -69,9 +103,11 @@ Scene Edited(const Scene& scene, std::string_view edit, std::uint64_t& next_id) 
 }
 
 int Run(std::span<char*> arguments) {
-  if (arguments.size() != 4) {
+  if (arguments.size() != 4 && arguments.size() != 5) {
     std::cerr << "Usage: edit_project input.3mf output.3mf "
-                 "move|mirror|delete|duplicate|cut|group|ungroup|separate|none\n";
+                 "move|mirror|delete|duplicate|cut|group|ungroup|separate|hole|box|subtract|none, "
+                 "or several with + between them, "
+                 "and then new for a file that isn't based on the input\n";
     return 2;
   }
   LoadProgress progress;
@@ -85,10 +121,17 @@ int Run(std::span<char*> arguments) {
   for (Object& object : project->scene.objects) {
     object.id = ObjectId{next_id++};
   }
-  const Scene scene = Edited(project->scene, arguments[3], next_id);
+  Scene scene = project->scene;
+  std::istringstream edits(arguments[3]);
+  for (std::string edit; std::getline(edits, edit, '+');) {
+    scene = Edited(scene, edit, next_id);
+  }
   for (const SaveNote& note : NotesFor(scene, project->scene, project->index.get())) {
     std::cout << "note " << static_cast<int>(note.kind) << " \"" << note.object << "\" plate "
               << note.plate + 1 << '\n';
+  }
+  if (arguments.size() == 5) {
+    return WriteProject(scene, arguments[2], "0.0.0") ? 1 : 0;
   }
   const auto result =
       UpdateProject(scene, *project->index, arguments[1], project->stamp, arguments[2]);

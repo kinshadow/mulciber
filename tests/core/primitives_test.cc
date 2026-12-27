@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "core/document/arrange.h"
 #include "core/geometry/boolean.h"
 #include "core/geometry/mesh_check.h"
 #include "core/io/primitive_records.h"
@@ -117,23 +118,30 @@ TEST(PrimitiveRecordsTest, ReadingGivesBackWhatWasWritten) {
     records[static_cast<std::uint32_t>(records.size() + 1)] = {HashOf(*MakePrimitive(primitive)),
                                                                Corrected(primitive)};
   }
-  EXPECT_EQ(ParsePrimitiveRecords(ToJson(records)), records);
+  const OwnData data{records,
+                     {{3, 1, "0123456789abcdef", PartRole::kNegative, 1,
+                       RotationAround(Axis::kZ, 30, {1.0 / 3, 2, 3})},
+                      {3, 2, "0", PartRole::kSupportEnforcer, 2, Matrix4()}}};
+  EXPECT_EQ(ParseOwnData(ToJson(data)), data);
 }
 
 // Part of the file format, so these must not change.
 TEST(PrimitiveRecordsTest, TheFormatStaysTheSame) {
   const Primitive tube = DefaultPrimitive(PrimitiveShape::kTube);
-  const PrimitiveRecords expected = {{7, {"0123456789abcdef", tube}}};
-  EXPECT_EQ(ParsePrimitiveRecords(R"({"version": 1, "later": true, "primitives": [
+  const OwnData expected{{{7, {"0123456789abcdef", tube}}},
+                         {{7, 5, "a", PartRole::kNegative, 1, Matrix4::Translation({1, 2, 3})}}};
+  EXPECT_EQ(ParseOwnData(R"({"version": 1, "later": true, "primitives": [
       {"object": 7, "mesh": "0123456789abcdef", "shape": "tube", "size": [20, 20, 20],
-       "wall": 3, "sides": 64}]})"),
+       "wall": 3, "sides": 64}],
+      "other_parts": [{"object": 7, "mesh_object": 5, "mesh": "a", "role": "negative_part",
+       "place": 1, "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3]}]})"),
             expected);
   EXPECT_EQ(HashOf(*MakeBox({20, 20, 20})), "3a3b12c603345fa5");
 }
 
 TEST(PrimitiveRecordsTest, IgnoresWhatIsWrong) {
   const auto with = [](const std::string& entry) {
-    return ParsePrimitiveRecords(R"({"version": 1, "primitives": [)" + entry + "]}").size();
+    return ParseOwnData(R"({"version": 1, "primitives": [)" + entry + "]}").primitives.size();
   };
   EXPECT_EQ(with(R"({"object": 1, "mesh": "a", "shape": "box", "size": [1, 1, 1]})"), 1U);
   for (const char* const entry :
@@ -146,8 +154,23 @@ TEST(PrimitiveRecordsTest, IgnoresWhatIsWrong) {
         R"({"object": 1, "mesh": "a", "shape": "cone", "size": [1, 1, 1], "sides": 1e300})"}) {
     EXPECT_EQ(with(entry), 0U) << entry;
   }
-  EXPECT_TRUE(ParsePrimitiveRecords("not JSON").empty());
-  EXPECT_TRUE(ParsePrimitiveRecords(R"({"version": 2, "primitives": []})").empty());
+  const auto with_part = [](const std::string& rest) {
+    return ParseOwnData(R"({"version": 1, "other_parts": [{"object": 1, "mesh_object": 2,
+        "mesh": "a", "place": 0, )" +
+                        rest + "}]}")
+        .other_parts.size();
+  };
+  const std::string good = R"("transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])";
+  EXPECT_EQ(with_part(R"("role": "modifier_part", )" + good), 1U);
+  EXPECT_EQ(with_part(R"("role": "normal_part", )" + good), 0U);
+  EXPECT_EQ(with_part(good), 0U);
+  // Flat, and too short.
+  EXPECT_EQ(
+      with_part(R"("role": "modifier_part", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])"),
+      0U);
+  EXPECT_EQ(with_part(R"("role": "modifier_part", "transform": [1, 0, 0])"), 0U);
+  EXPECT_TRUE(ParseOwnData("not JSON").empty());
+  EXPECT_TRUE(ParseOwnData(R"({"version": 2, "primitives": []})").empty());
 }
 
 }  // namespace

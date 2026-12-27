@@ -9,7 +9,7 @@ files. We read and write:
 |---|---|---|
 | Core | Yes | Yes |
 | Production (objects in separate package parts) | Yes | When the source used it, or for a Bambu project |
-| Materials and properties | Base materials, color groups; textures from M6 | Base materials, color groups |
+| Materials and properties | Base materials, color groups; textures from M6 | Base materials, color groups; textures from M6.5 |
 | Beam lattice, slices, volumetric, boolean operations | Reported as unsupported | No |
 | Secure content (encrypted) | Refused, with a reason | No |
 
@@ -66,7 +66,7 @@ folder is removed when the document is closed. The copy is removed when it is sa
 
 ### Data that Mulciber adds
 
-Primitive sizes and text settings (PR3, ME7) go in `Metadata/mulciber.json`, linked by a
+Primitive sizes, holes that aren't cut yet, and text settings (PR3, PR5, ME7) go in `Metadata/mulciber.json`, linked by a
 relationship with our own type. Each entry holds a hash of the mesh it describes. If another program
 has changed the mesh, the hash differs, and the entry is ignored. If another program removes the
 file, the model is still complete, but its primitives are plain meshes.
@@ -76,6 +76,10 @@ file, the model is still complete, but its primitives are plain meshes.
  "version": 1,
  "primitives": [
   {"object": 7, "mesh": "3a3b12c603345fa5", "shape": "tube", "size": [20, 20, 20], "wall": 3, "sides": 64}
+ ],
+ "other_parts": [
+  {"object": 7, "mesh_object": 5, "mesh": "0f1e2d3c4b5a6978", "role": "negative_part", "place": 1,
+   "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1]}
  ]
 }
 ```
@@ -85,7 +89,12 @@ file, the model is still complete, but its primitives are plain meshes.
 - `shape` is `box`, `cylinder`, `cone`, `pyramid`, `sphere`, `wedge`, `hexagonal_prism`,
   `tetrahedron`, `torus` or `tube`. `size` is in millimeters, before the object's own transform.
 - `wall` is only for tubes, and `sides` only for round shapes.
-- Files without primitives don't have this part.
+- `other_parts` are holes, modifiers and support parts in a file that isn't a Bambu project, where the
+  3MF format has no place for them. Their meshes are objects in the file that nothing uses, so other
+  programs don't print them. `object` is what they belong to, `mesh_object` has the mesh, and `place` is
+  the position in the list of its parts. `role` is as in Bambu Studio, and `transform` as in 3MF. They are
+  only read if no other program changed the file.
+- Files with none of these don't have this part.
 
 ## Bambu Studio projects
 
@@ -134,10 +143,12 @@ says `Mulciber-<version>`.
 | `subtype` | Role in Mulciber | Shown as |
 |---|---|---|
 | `normal_part` | Normal | Solid |
-| `negative_part` | Negative (hole) | See-through, with an outline |
+| `negative_part` | Hole (negative part) | See-through, in the color of the cutters |
 | `modifier_part` | Modifier | See-through |
 | `support_blocker`, `support_enforcer` | Support blocker or enforcer | See-through |
 
+- **A negative part cuts only the parts before it in its object.** Bambu Studio always shows it, also
+  when it cuts nothing. So holes are written after the last normal part.
 - The `extruder` key gives the filament, counting from 1. A part without one uses its object's.
 - Settings that apply to one object or part are other keys in the same place. They are kept, and
   copied when an object is duplicated or split.
@@ -213,7 +224,8 @@ What happens to painting when the shape changes:
 | Simplify, remesh, hollow, wrap | Copied from the nearest point on the old surface |
 
 **So far** (M2), a boolean or a split removes the painting of an object, and the save report says so.
-The rules for shapes that change come with painting in M3.
+The rules for shapes that change come with painting in M3. The user can then choose for each boolean or
+split to drop the painting instead, or to give the new surfaces a filament (BO14).
 
 Pieces of cut triangles, and anything copied, are approximate, so the save report mentions them
 (BA7).

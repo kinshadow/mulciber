@@ -978,7 +978,7 @@ void Updater::UpdateOwnData() {
     RemovePart(name);
     return;
   }
-  std::string text = ToJson(records);
+  std::string text = ToJson({records, {}});
   if (!Exists(name) || Read(name) != text) {
     changes_[name] = std::move(text);
   }
@@ -1149,7 +1149,7 @@ std::variant<ProjectIndexPtr, SaveError> UpdateProject(const Scene& scene,
       return SaveError::kCannotWrite;
     }
     auto& package = std::get<Package>(opened);
-    const Scene written = index.has_settings ? scene : ForPlainFile(scene);
+    const Scene written = index.has_settings ? WithHolesAfterParts(scene) : ForPlainFile(scene);
     Updater updater(written, index, package);
     const Package::Changes changes = updater.Run();
     ProjectIndexPtr new_index = updater.NewIndex();

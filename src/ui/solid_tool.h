@@ -31,6 +31,8 @@ class SolidTool : public QObject {
   Q_PROPERTY(QString baseName READ baseName NOTIFY requestChanged)
   Q_PROPERTY(QStringList otherNames READ otherNames NOTIFY requestChanged)
   Q_PROPERTY(bool keepsOthers READ keepsOthers WRITE setKeepsOthers NOTIFY requestChanged)
+  // For subtracting: the others become holes that the slicer cuts, and that can still be moved.
+  Q_PROPERTY(bool makesHoles READ makesHoles WRITE setMakesHoles NOTIFY requestChanged)
   // A number from mulciber::KeptSide.
   Q_PROPERTY(int keptSide READ keptSide WRITE setKeptSide NOTIFY requestChanged)
   // How far the plane is from the corner of the building plate, in millimeters. For a level one,
@@ -54,7 +56,7 @@ class SolidTool : public QObject {
 
  public:
   // The numbers are used in QML. The first three are those of BooleanOperation.
-  enum class Mode { kNone = -1, kMerge, kSubtract, kIntersect, kSplit };
+  enum class Mode { kNone = -1, kMerge, kSubtract, kIntersect, kSplit, kCutHoles };
 
   explicit SolidTool(QObject* parent = nullptr);
   ~SolidTool() override;
@@ -68,6 +70,8 @@ class SolidTool : public QObject {
   QStringList otherNames() const;
   bool keepsOthers() const { return keeps_others_; }
   void setKeepsOthers(bool value);
+  bool makesHoles() const { return makes_holes_; }
+  void setMakesHoles(bool value);
   int keptSide() const { return static_cast<int>(kept_side_); }
   void setKeptSide(int side);
   double planePosition() const;
@@ -85,7 +89,8 @@ class SolidTool : public QObject {
   bool losesPainting() const;
 
   // Begins with what is selected. The first object that was selected is the one that is kept.
-  // Does nothing if too few are selected: merging, subtracting and intersecting need two.
+  // Does nothing if too few are selected: merging, subtracting and intersecting need two. Cutting
+  // holes needs one that has some. If only a hole is selected, the others stay.
   void Start(Mode mode);
   Q_INVOKABLE void cancel();
   // Changes the document, as one undo step. Does nothing unless canApply is true.
@@ -125,12 +130,16 @@ class SolidTool : public QObject {
   void ShowProgress();
   QString NameOf(ObjectId id) const;
   QString Describe(const CombineError& error) const;
+  // True if all objects are treated alike, so that none is the base.
+  bool TreatsAllAlike() const { return mode_ == Mode::kSplit || mode_ == Mode::kCutHoles; }
   std::vector<Bounds> BoundsOf(const std::vector<InstanceId>& ids) const;
 
   QPointer<DocumentModel> document_;
   Mode mode_ = Mode::kNone;
   std::vector<InstanceId> objects_;  // The first is the base.
+  std::optional<std::size_t> hole_;  // For kCutHoles, the only one. Otherwise all.
   bool keeps_others_ = false;
+  bool makes_holes_ = false;
   KeptSide kept_side_ = KeptSide::kBoth;
   Bounds selection_bounds_;
   Vec3d plane_corner_;  // Of the building plate, in the world.

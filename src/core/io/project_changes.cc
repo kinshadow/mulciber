@@ -93,7 +93,7 @@ std::set<SaveNote> AllNotes(const Scene& scene, const ProjectIndex* index) {
         result.insert({Kind::kFilaments, {}, 0});
       }
       if (part.role != PartRole::kNormal) {
-        add(Kind::kLeftOutParts);
+        add(index != nullptr ? Kind::kLeftOutParts : Kind::kUncutParts);
       }
     }
   }
@@ -248,8 +248,19 @@ std::vector<std::vector<std::size_t>> PlatesOf(const Scene& scene, const Project
   return result;
 }
 
+Scene WithHolesAfterParts(Scene scene) {
+  for (Object& object : scene.objects) {
+    const auto after_last = std::ranges::find(object.parts.rbegin(), object.parts.rend(),
+                                              PartRole::kNormal, &Part::role)
+                                .base();
+    std::stable_partition(object.parts.begin(), after_last,
+                          [](const Part& part) { return part.role != PartRole::kNegative; });
+  }
+  return scene;
+}
+
 std::set<std::size_t> ChangedPlates(const Scene& scene, const ProjectIndex& index) {
-  const auto now = ContentsOf(scene, PlatesOf(scene, index));
+  const auto now = ContentsOf(WithHolesAfterParts(scene), PlatesOf(scene, index));
   std::vector<std::vector<std::size_t>> old_plates;
   for (const std::vector<ProjectIndex::Copy>& copies : index.copies) {
     std::vector<std::size_t>& plates = old_plates.emplace_back();

@@ -42,7 +42,8 @@ struct ViewportFrame {
   Camera camera;
   QColor background_color;
   QColor grid_color;
-  QColor object_color;  // For parts without a color of their own.
+  QColor object_color;    // For parts without a color of their own.
+  QColor negative_color;  // For parts that are taken away from the others.
   QColor selection_color;
   QColor edge_color;  // Of the triangles, if `style` shows them.
   QColor hole_color;

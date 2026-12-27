@@ -115,6 +115,7 @@ class Loader {
     std::string name;
     std::optional<Color> color;
     ProjectIndex::Key key;
+    PartRole role = PartRole::kNormal;
   };
 
   // The entries of all objects in the package parts that go by place.
@@ -129,6 +130,8 @@ class Loader {
   ModelPart& Parsed(const std::string& part_name);
   void Collect(const std::string& part_name, std::uint32_t object_id, const Matrix4& transform,
                int depth, std::vector<Shape>& shapes);
+  // Those that only Mulciber finds, such as holes.
+  void AddOtherParts(const ProjectIndex::Key& key, std::vector<Shape>& shapes);
   const Geometry& GeometryFor(const std::string& part_name, std::uint32_t object_id);
   std::size_t PlateFor(const Scene& scene, const std::vector<Shape>& shapes,
                        const Matrix4& transform) const;
@@ -147,7 +150,7 @@ class Loader {
   std::size_t shape_count_ = 0;
   BambuSettings bambu_;
   Places places_;
-  PrimitiveRecords primitives_;
+  OwnData own_;
   std::shared_ptr<ProjectIndex> index_ = std::make_shared<ProjectIndex>();
 };
 
@@ -272,7 +275,8 @@ void Loader::Collect(const std::string& part_name, std::uint32_t object_id,
               transform,
               object.name,
               std::nullopt,
-              {part_name, object_id}};
+              {part_name, object_id},
+              PartRole::kNormal};
   if (shape.geometry.mesh == nullptr) {
     return;
   }
@@ -283,6 +287,31 @@ void Loader::Collect(const std::string& part_name, std::uint32_t object_id,
     }
   }
   shapes.push_back(std::move(shape));
+}
+
+void Loader::AddOtherParts(const ProjectIndex::Key& key, std::vector<Shape>& shapes) {
+  for (const OtherPartRecord& record : own_.other_parts) {
+    const auto& objects = Parsed(key.first).objects;
+    const auto found = objects.find(record.mesh_object);
+    if (record.object != key.second || found == objects.end()) {
+      continue;
+    }
+    if (++shape_count_ > kMaxParts) {
+      throw LoadFailure(Kind::kTooLarge);
+    }
+    const Geometry& geometry = GeometryFor(key.first, record.mesh_object);
+    if (geometry.mesh == nullptr || HashOf(*geometry.mesh) != record.mesh_hash) {
+      continue;
+    }
+    const std::size_t place = std::min(record.place, shapes.size());
+    shapes.insert(shapes.begin() + static_cast<std::ptrdiff_t>(place),
+                  {geometry,
+                   record.transform,
+                   found->second.name,
+                   std::nullopt,
+                   {key.first, record.mesh_object},
+                   record.role});
+  }
 }
 
 // The plate that holds the middle of the shapes, or else the nearest.
@@ -322,11 +351,12 @@ Object Loader::MakeObject(const ProjectIndex::Key& key, const std::vector<Shape>
     Part part;
     part.name = shape.name;
     part.mesh = shape.geometry.mesh;
+    part.role = shape.role;
     part.transform = shape.transform;
     part.color = shape.color;
     part.surface = shape.geometry.surface;
-    const auto primitive = primitives_.find(shape.key.second);
-    if (primitive != primitives_.end() && part.surface == nullptr &&
+    const auto primitive = own_.primitives.find(shape.key.second);
+    if (primitive != own_.primitives.end() && part.surface == nullptr &&
         HashOf(*part.mesh) == primitive->second.mesh_hash) {
       part.primitive = primitive->second.primitive;
     }
@@ -443,7 +473,10 @@ LoadedProject Loader::Load() {
     }
   }
   if (const auto text = package_.Read(kOwnDataName)) {
-    primitives_ = ParsePrimitiveRecords(*text);
+    own_ = ParseOwnData(*text);
+    if (!result.is_own_project) {
+      own_.other_parts.clear();  // Another program changed the file, and didn't know about them.
+    }
   }
   Scene& scene = result.scene;
   if (!bambu_.plates.empty()) {
@@ -464,6 +497,7 @@ LoadedProject Loader::Load() {
     if (is_new) {
       Collect(key.first, key.second, Matrix4(), 0, entry.shapes);
       if (!entry.shapes.empty()) {
+        AddOtherParts(key, entry.shapes);
         entry.index = scene.objects.size();
         scene.objects.push_back(MakeObject(key, entry.shapes, entries.size()));
       }

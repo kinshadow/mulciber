@@ -20,7 +20,8 @@ add_subdirectory(core/mesh_ops)
 
 add_core_library(mulciber_document core/document/arrange.cc core/document/combine.cc
                  core/document/document.cc core/document/measure.cc
-                 core/document/organize.cc core/document/repair_objects.cc)
+                 core/document/organize.cc core/document/part_edit.cc
+                 core/document/repair_objects.cc)
 target_link_libraries(mulciber_document PUBLIC mulciber_geometry mulciber_mesh_ops)
 
 add_core_library(mulciber_input core/input/input_map.cc core/input/scrolling.cc)
