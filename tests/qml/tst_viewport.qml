@@ -1178,6 +1178,45 @@ TestCase {
         verify(Math.abs(gray.red(200, 150) - gray.green(200, 150)) < 10, "the cut is gray");
     }
 
+    function test_shows_each_kind_of_painting() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const model = createTemporaryObject(modelComponent, testCase);
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model,
+            unpaintedColor: "#808080",
+            paintedHereColor: "#0000ff",
+            paintedNotHereColor: "#ff0000"
+        });
+        compare(view.paintLayers, [0]);
+        view.trigger("view.next_painting");
+        compare(view.paintLayer, 0);
+        model.open(Qt.resolvedUrl("../data/supported.3mf"));
+        tryCompare(model, "objectCount", 1);
+        compare(view.paintLayers, [0, 1]);
+        view.trigger("view.top");
+        view.trigger("view.zoom_to_fit");
+        const spots = () => {
+            verify(waitForRendering(view));
+            const image = grabImage(view);
+            // On both halves of the top, beside the line between them.
+            return [[210, 160], [190, 140]].map(([x, y]) => [image.red(x, y), image.green(x, y), image.blue(x, y)]);
+        };
+        for (const [red, green, blue] of spots())
+            verify(red > 150 && green > 150 && blue < 80, [red, green, blue]);
+        view.trigger("view.next_painting");
+        compare(view.paintLayer, 1);
+        const [front, back] = spots();
+        verify(front[2] > 150 && front[0] < 80, front);
+        verify(back[0] > 150 && back[2] < 80, back);
+        // This document has none of that kind.
+        view.paintLayer = 3;
+        compare(view.paintLayer, 1);
+        model.clear();
+        compare(view.paintLayer, 0);
+        compare(view.paintLayers, [0]);
+    }
+
     function test_merging_asks_about_colors_only_if_they_differ() {
         const [model, view, tool] = overlappingBoxes();
         view.trigger("edit.merge");

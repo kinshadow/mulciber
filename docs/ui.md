@@ -131,6 +131,11 @@ for the new surfaces: as the object, as the cutter with its painting, or one of 
 preview shows it, and both are remembered. They are only there if they make a difference. When merging,
 each surface keeps its color. Without **Keep painting**, the result has the color of the first object.
 
+**Kinds of painting** (CO5): if a project has painting for supports, the seam or fuzzy skin, a box at the
+top left of the view chooses which one is shown, and says what its colors mean. Everything that isn't
+painted is then gray. This only changes the view, and starts with colors again in the next document that
+has no such painting. It can't be edited yet.
+
 **Groups:** a group is one object with several parts, which all stay where they were. It takes the
 place of the first selected object. Its parts are listed below it.
 
@@ -351,6 +356,7 @@ macOS.
 | Isometric | 4 |
 | Perspective or orthographic | 5 |
 | Print preview or design | G |
+| Show the next kind of painting | P |
 | Isolate the selection, or show the rest again | I |
 | Hide; show everything | H; Shift+H |
 | Lock; unlock everything | L; Shift+L |

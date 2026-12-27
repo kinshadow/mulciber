@@ -970,6 +970,29 @@ TestCase {
         verify(model.usesObjectAxes);
     }
 
+    function test_a_box_chooses_the_kind_of_painting() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        const view = findChild(window, "viewport") as Viewport;
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const pane = findChild(window, "paintingPane");
+        verify(!pane.visible);
+        view.document.open(Qt.resolvedUrl("../data/supported.3mf"));
+        tryCompare(pane, "visible", true);
+        const box = findChild(pane, "paintLayerBox");
+        compare(box.displayText, "Colors");
+        verify(!findChild(pane, "paintedHere").visible);
+        keyClick("p");
+        compare(view.paintLayer, 1);
+        compare(box.displayText, "Supports");
+        verify(findChild(pane, "paintedHere").visible && findChild(pane, "paintedNotHere").visible);
+        box.activated(0);
+        compare(view.paintLayer, 0);
+        compare(box.currentIndex, 0);
+    }
+
     function test_the_bar_for_combining_replaces_the_one_for_moving() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

@@ -188,7 +188,9 @@ Color ToColor(const QColor& color) {
 // What a colored surface was made from. When any of it changes, it is made again.
 struct ColoredKey {
   MeshPtr mesh;
-  SurfaceColorsPtr colors;
+  SurfaceColorsPtr colors;  // For PaintLayer::kColors. Otherwise `data` has them.
+  PartFileDataPtr data;
+  PaintLayer layer = PaintLayer::kColors;
   QRgb base = 0;
 
   friend auto operator<=>(const ColoredKey&, const ColoredKey&) = default;
@@ -556,15 +558,26 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
   // The key of the colors of a part, or nothing if it is drawn in one color.
   std::optional<ColoredKey> ColoredKeyOf(const Part& part) const {
-    if (part.role != PartRole::kNormal || part.surface == nullptr) {
+    if (part.role != PartRole::kNormal) {
       return std::nullopt;
     }
-    return ColoredKey{part.mesh, part.surface, ColorOf(part).rgb()};
+    if (frame_.paint_layer != PaintLayer::kColors) {
+      return part.file_data && part.file_data->attributes && part.file_data->mesh == part.mesh
+                 ? std::optional(ColoredKey{part.mesh, nullptr, part.file_data, frame_.paint_layer,
+                                            ColorOf(part).rgb()})
+                 : std::nullopt;
+    }
+    return part.surface ? std::optional(ColoredKey{part.mesh, part.surface, nullptr,
+                                                   PaintLayer::kColors, ColorOf(part).rgb()})
+                        : std::nullopt;
   }
 
   QColor ColorOf(const Part& part) const {
     if (part.role == PartRole::kNegative) {
       return frame_.negative_color;
+    }
+    if (frame_.paint_layer != PaintLayer::kColors) {
+      return frame_.unpainted_color;
     }
     const std::optional<Color> color = frame_.scene->PartColor(part);
     return color ? QColor(color->red, color->green, color->blue) : frame_.object_color;
@@ -574,9 +587,13 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     std::map<MeshPtr, GpuMesh> used;
     std::map<ColoredKey, GpuMesh> used_colored;
     std::map<MeshPtr, GpuEdges> used_edges;
-    if (colored_filaments_ != frame_.scene->filaments) {
+    const std::vector<Color> states =
+        frame_.paint_layer == PaintLayer::kColors
+            ? frame_.scene->filaments
+            : std::vector<Color>{ToColor(frame_.here_color), ToColor(frame_.not_here_color)};
+    if (colored_filaments_ != states) {
       colored_.clear();
-      colored_filaments_ = frame_.scene->filaments;
+      colored_filaments_ = states;
     }
     for (const Object& object : frame_.scene->objects) {
       for (const Part& part : object.parts) {
@@ -616,8 +633,16 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   }
 
   GpuMesh UploadColored(QRhiResourceUpdateBatch& updates, const ColoredKey& key) {
-    const ColoredSurface surface = MakeColoredSurface(*key.mesh, *key.colors, colored_filaments_,
-                                                      ToColor(QColor::fromRgb(key.base)));
+    SurfaceColorsPtr colors = key.colors;
+    if (key.layer != PaintLayer::kColors) {
+      Part part;
+      part.mesh = key.mesh;
+      part.file_data = key.data;
+      colors = LayerOf(part, key.layer);
+    }
+    const ColoredSurface surface =
+        MakeColoredSurface(*key.mesh, colors ? *colors : SurfaceColors(), colored_filaments_,
+                           ToColor(QColor::fromRgb(key.base)));
     return UploadMesh(updates, std::as_bytes(std::span(surface.vertices)), surface.triangles);
   }
 

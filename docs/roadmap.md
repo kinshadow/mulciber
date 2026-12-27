@@ -88,7 +88,8 @@ unknown.
   can be from 0.2.0 to the version after it.
 - **Done:** keeping colors and painting when objects are cut, merged or repaired, with a choice for the
   surfaces inside a cut (BO6, BO14). Bambu Studio's slicer took a painted cube with a hole that was cut
-  in Mulciber, and used every filament. Showing painting for supports, seams and fuzzy skin is next (CO5).
+  in Mulciber, and used every filament.
+- **Done:** showing painting for supports, the seam and fuzzy skin (CO5 without editing).
 
 ## Try these first
 
