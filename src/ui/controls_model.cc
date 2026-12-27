@@ -154,6 +154,7 @@ constexpr std::array kTexts = {
                QT_TRANSLATE_NOOP("Actions", "Insert a tetrahedron")},
     ActionText{action::kInsertTorus, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a torus")},
     ActionText{action::kInsertTube, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a tube")},
+    ActionText{action::kRepair, kSolids, QT_TRANSLATE_NOOP("Actions", "Repair")},
     ActionText{action::kMerge, kSolids, QT_TRANSLATE_NOOP("Actions", "Merge")},
     ActionText{action::kSubtract, kSolids, QT_TRANSLATE_NOOP("Actions", "Subtract")},
     ActionText{action::kIntersect, kSolids, QT_TRANSLATE_NOOP("Actions", "Intersect")},

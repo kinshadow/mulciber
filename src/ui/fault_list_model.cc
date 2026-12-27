@@ -68,17 +68,31 @@ QVariant FaultListModel::data(const QModelIndex& index, int role) const {
       return row.text;
     case kHasPlace:
       return row.place.has_value();
+    case kIsHole:
+      return row.mesh != nullptr;
     default:
       return {};
   }
 }
 
 QHash<int, QByteArray> FaultListModel::roleNames() const {
-  return {{kText, "description"}, {kHasPlace, "hasPlace"}};
+  return {{kText, "description"}, {kHasPlace, "hasPlace"}, {kIsHole, "isHole"}};
 }
 
 std::optional<Bounds> FaultListModel::PlaceOf(int row) const {
   return row >= 0 && row < count() ? rows_[static_cast<std::size_t>(row)].place : std::nullopt;
+}
+
+std::optional<FaultListModel::Hole> FaultListModel::HoleOf(int row) const {
+  if (row < 0 || row >= count() || !document_) {
+    return std::nullopt;
+  }
+  const Row& chosen = rows_[static_cast<std::size_t>(row)];
+  const auto report = document_->reports()->find(chosen.mesh);
+  if (!chosen.mesh || report == document_->reports()->end()) {
+    return std::nullopt;
+  }
+  return Hole{chosen.object, chosen.mesh, report->second->holes.at(chosen.hole).outline};
 }
 
 void FaultListModel::Rebuild() {
@@ -95,7 +109,7 @@ void FaultListModel::Rebuild() {
         const Matrix4 world = scene.WorldTransform(object.instances[i]);
         for (const Part& part : object.parts) {
           if (const auto report = reports.find(part.mesh); report != reports.end()) {
-            AddPart(part, world * part.transform, *report->second);
+            AddPart(object.id, part, world * part.transform, *report->second);
           }
         }
       }
@@ -105,11 +119,12 @@ void FaultListModel::Rebuild() {
   emit countChanged();
 }
 
-void FaultListModel::AddPart(const Part& part, const Matrix4& world, const MeshReport& report) {
+void FaultListModel::AddPart(ObjectId object, const Part& part, const Matrix4& world,
+                             const MeshReport& report) {
   constexpr std::size_t kMaxHoles = 1'000;
   const QLocale locale;
   const auto add = [this](const QString& text, std::optional<Bounds> place = std::nullopt) {
-    rows_.push_back({text, place});
+    rows_.push_back({.text = text, .place = place, .object = {}, .mesh = nullptr});
   };
   for (std::size_t i = 0; i < std::min(report.holes.size(), kMaxHoles); ++i) {
     const Bounds bounds = BoundsOf(report.holes[i].outline, world);
@@ -119,6 +134,9 @@ void FaultListModel::AddPart(const Part& part, const Matrix4& world, const MeshR
             .arg(locale.toString(Length(bounds.size()) / user.unitMillimeters(), 'g', 3),
                  user.unitName()),
         bounds);
+    rows_.back().object = object;
+    rows_.back().mesh = part.mesh;
+    rows_.back().hole = i;
   }
   if (report.holes.size() > kMaxHoles) {
     add(tr("%L1 smaller holes").arg(report.holes.size() - kMaxHoles));

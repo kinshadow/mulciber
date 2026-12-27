@@ -3,6 +3,7 @@
   <general appearance="dark" units="in" />
   <view showFaults="false" showCube="false" style="wireframe" projection="orthographic" />
   <undo memoryMiB="256" />
+  <repair memoryLimitMiB="4096" warnAboutMemory="false" showProgress="false" />
   <snapping distance="0.5" angle="0" />
   <controls>
     <orbit center="pointer" speed="1.25" reverseHorizontal="true" reverseVertical="true" />

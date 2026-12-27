@@ -70,7 +70,7 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 | `remove_faulty` | Removes double and zero-area triangles | Triangles, part | AR5 |
 | `split_shared` | Separates edges and vertices shared by too many triangles | Part | AR6 |
 | `resolve_intersections` | Cuts surfaces where they cross, and removes the inside | Shells, part | AR7 |
-| `remove_shells` | Removes small, hidden or inside-out shells | Shells, part | AR8 |
+| `remove_shells` | Removes small, hidden or inside-out shells. So far only specks | Shells, part | AR8 |
 | `wrap` | Builds a new closed skin around everything | Part | AR9 |
 
 **Edges of a partial edit:** `simplify`, `smooth` and `remesh` must leave the outline of the
@@ -105,7 +105,7 @@ Pulling can push a surface through another. That counts as a fault as usual, and
 
 **Hollow shells:** a shell inside another may be a cavity made on purpose. `remove_shells` tells
 cavities (facing inwards) from leftover fragments, lists what it will remove, and keeps cavities
-unless told otherwise.
+unless told otherwise. That comes in M5. Specks are the exception, see [below](#repair-scripts).
 
 ## Repair scripts
 
@@ -115,9 +115,20 @@ kept in the [user profile](user-profile.md):
 
 | Script | Steps | Changes the shape |
 |---|---|---|
-| **Simple** | `stitch`, `remove_faulty`, `fix_facing`, `fill_holes` | Hardly |
-| **Standard** | Simple, with `split_shared` and `resolve_intersections` before `fill_holes` | A little |
+| **Simple** | `stitch`, `remove_faulty`, `fix_facing`, `fill_holes`, `remove_faulty`, `fix_facing` | Hardly |
+| **Standard** | `stitch`, `remove_faulty`, `fix_facing`, `split_shared`, `fill_holes`, `remove_faulty`, `split_shared`, `fix_facing`, `remove_shells`, `resolve_intersections` | A little |
 | **Rebuild** | `wrap` | Yes. Loses fine detail |
+
+Some steps come twice. Filling a hole can add a triangle that is already there on the other side, and
+only a closed shell has an outside. `resolve_intersections` is last, since it needs closed shells.
+Before the first step, corners in the same place are joined, unless the mesh is closed as it is: then
+solids that only touch stay separate.
+
+**Specks** are closed shells up to 1 mm in size that are thinner than a thousandth of a millimeter, so
+no printer can make them. Merging solids leaves thousands of them in some files. `remove_shells` takes
+them out before `resolve_intersections`, and the report says how many. For small models the limits are
+lower: 1% of the size of the model, and a hundred-thousandth of it for the thickness. Larger shells
+that are as thin stay as they are, and aren't merged.
 
 The one-click Repair of RE3 runs Standard. If the result still isn't a solid, it offers Rebuild,
 from M5. A script can be run on several objects, and from the command line. A script file names
@@ -155,10 +166,14 @@ This applies to the one-click repair, scripts and single repair operations.
 ### What is shown
 
 ```
-│ Repairing: Bracket / body                    Step 3 of 5: Filling holes  │
-│ ███████████████░░░░░░░░░  62%    Holes 41 → 16    Memory 0.8 of 4.0 GB   │
-│ [✓] Show progress on model                       [Stop here]  [Cancel]   │
+│ Repair “Bracket”                             Step 5 of 9: Filling holes  │
+│ ███████████████░░░░░░░░░  62%                                            │
+│ Faults left: 16         Memory: 0.8 GB of 4.0 GB                         │
+│ [✓] Show on the model                                          [Cancel]  │
 ```
+
+**Stop here** (AR14), fading, tints, **Follow** and **Compare** below come in M5. So far, the triangles
+being worked on are outlined during the repair, and those that were changed or added after it.
 
 - On the model, the area being worked on is outlined, and finished areas fade from "fixed" back to
   normal. New triangles are tinted until the repair is done.
@@ -169,6 +184,7 @@ This applies to the one-click repair, scripts and single repair operations.
 - The view stays where the user put it. **Follow** moves it along with the work, and is off at
   first.
 - A repair of less than half a second shows only its result.
+- If the document is changed meanwhile, the repair stops and says so.
 - Afterwards, the summary says what each step fixed, and **Compare** shows before and after (AR12).
 
 Operations don't draw. They tell the runner which triangles they are on, and the runner passes this
@@ -207,6 +223,11 @@ Several repairs at once share one limit.
 2. Large arrays in our own code are requested from a shared budget. If there isn't enough, the
    request fails, and the operation returns an error.
 3. Previews are the first to go: they stop before a repair does.
+
+**Measured (S7):** for two crossing balls of 2.5 million triangles in all, Standard was estimated at
+2.9 GB, counted as 1.8 GB, and really took 1.2 GB. For one ball of half the size without crossings,
+1.5 GB, 0.3 GB and 0.15 GB. So the warning can come too early, but hardly too late. Very small meshes
+with many cuts can need up to 1.3 times the estimate, which is less than a megabyte.
 
 **How exact it is:** in our own code, exact for large arrays, with a few percent for the rest.
 Manifold and other libraries take memory directly, and Manifold has no setting to limit it. For
@@ -249,37 +270,42 @@ Rules (MO1–MO8):
    no other effect: no document, no UI, no globals, no saved state.
 4. A module describes itself: ID, version, name, what it accepts and its settings. The UI and the
    scripts are built from that, so adding a module changes no UI code.
-5. One list in CMake says which modules are built. Leaving any one out must still build and pass. A
-   script that names a missing module says so and doesn't start.
+5. One list in CMake, `MULCIBER_MESH_OPERATIONS`, says which modules are built. Leaving any one out
+   must still build and pass. A script that names a missing module says so and doesn't start.
 
 ```cpp
 class MeshOperation {
  public:
-  virtual ~MeshOperation() = default;
-  virtual const OperationInfo& info() const = 0;
+  virtual const OperationInfo& info() const = 0;  // ID, version, name and settings.
   // Thread-safe. Doesn't throw. Changes nothing that it is given.
-  [[nodiscard]] virtual std::variant<OperationResult, OperationError> Run(
-      const Mesh& mesh, const Selection& selection, const OperationSettings& settings,
-      OperationContext& context) const = 0;
+  std::variant<OperationResult, OperationError> Run(const Mesh& mesh,
+                                                    const MeshSelection& selection,
+                                                    const OperationSettings& settings,
+                                                    OperationContext& context) const;
   // Bytes needed beyond the input. May be too high, but should not be too low.
-  virtual std::uint64_t EstimateMemory(const Mesh& mesh, const Selection& selection,
-                                       const OperationSettings& settings) const = 0;
+  virtual std::uint64_t EstimateMemory(const Mesh& mesh) const = 0;
+
+ protected:
+  virtual OperationResult DoRun(/* the same */) const = 0;  // May throw. Run() catches it.
 };
 
 // Given by the runner. The only way for an operation to reach the outside.
 class OperationContext {
  public:
-  bool canceled() const;
-  void ReportProgress(double fraction);
-  void ReportArea(std::span<const TriangleId> triangles, AreaState state);  // Working or fixed.
+  virtual bool is_canceled() const = 0;
+  virtual void ReportProgress(double fraction) = 0;
+  virtual void ReportArea(std::span<const std::uint32_t> triangles) = 0;
+  virtual void SetLibraryWork(const LibraryWork* work) = 0;  // How to cancel a library.
   MemoryBudget& memory();  // Large arrays come from here, and a request can fail.
+  void Check() const;      // Throws if it is canceled. Called often.
 };
 ```
 
 ### What a module returns
 
-The new mesh, a new selection, a count of what it did, and **where each triangle and vertex came
-from**: unchanged, moved, cut from an old triangle, or new.
+The new mesh, or none if there was nothing to do; a count of what it did; the farthest that a corner
+was moved; and **where each triangle came from**: unchanged, changed or cut from an old triangle, or
+new. A new selection comes with the mesh editing mode.
 
 Only the runner uses that to carry over colors, painting, texture coordinates and unknown
 attributes, to make the undo step, and to count faults again. So the rules for painting exist once,
@@ -299,8 +325,13 @@ and no module knows about Bambu Studio.
 |---|---|
 | Contract: the same set runs on every module | Input unchanged, origins complete, cancel works in time at random moments, stays within the memory limit, fails cleanly when any request for memory is refused, estimate not too low, same input gives same output, empty and broken input handled |
 | Reference results for each module | A change to one module, or to `geometry`, shows exactly which results moved |
-| Build with each module left out, every night | No hidden dependency |
+| Build with each module left out | No hidden dependency. Done by hand so far; the tests of whole repairs are skipped then |
 | Check of CMake links and `#include` lines | Rule 1, on every change |
+
+Random damage to the ten primitives is a good source of cases: triangles removed, turned and doubled,
+corners shaken, shells that cross. In 17,000 of them, Standard always gave a solid. In about 1 of 100,
+a surface still crosses itself, which `resolve_intersections` can't resolve within one shell before
+M5. The report then says so.
 
 The contract compares results with a small tolerance across platforms, since rounding can differ.
 

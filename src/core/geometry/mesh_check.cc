@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 
@@ -160,20 +161,44 @@ std::vector<Edge> CheckEdges(std::span<const Triangle> faces, std::span<const Ve
   return open;
 }
 
-std::size_t CountDuplicates(std::span<const Triangle> faces, std::size_t vertex_count) {
-  using Pair = std::pair<std::uint32_t, std::uint32_t>;
+// Whether each edge has one triangle on each side, if only corners with the same number are joined.
+bool IsClosedByNumbers(const Mesh& mesh) {
+  if (std::ranges::any_of(mesh.triangles(), [](const Triangle& t) {
+        return t[0] == t[1] || t[1] == t[2] || t[2] == t[0];
+      })) {
+    return false;
+  }
+  MeshReport report;
+  return CheckEdges(mesh.triangles(), mesh.vertices(), report).empty() &&
+         report.crowded_edges.empty() && report.misfacing_edges == 0;
+}
+
+// Faces with the same corners as another one, which face the same way as it or in any case.
+struct Duplicates {
+  std::size_t all = 0;
+  std::size_t same_way = 0;
+};
+
+Duplicates CountDuplicates(std::span<const Triangle> faces, std::size_t vertex_count) {
+  using Pair = std::tuple<std::uint32_t, std::uint32_t, bool>;
   ByVertex<Pair> others(vertex_count, [&faces](auto add) {
     for (Triangle face : faces) {
-      std::ranges::sort(face);
-      add(face[0], Pair(face[1], face[2]));
+      std::ranges::rotate(face, std::ranges::min_element(face));
+      const bool is_ordered = face[1] < face[2];
+      add(face[0], Pair(std::min(face[1], face[2]), std::max(face[1], face[2]), is_ordered));
     }
   });
-  std::size_t count = 0;
+  Duplicates count;
   for (std::size_t vertex = 0; vertex < vertex_count; ++vertex) {
     const std::span<Pair> pairs = others.At(vertex);
     std::ranges::sort(pairs);
     for (std::size_t i = 1; i < pairs.size(); ++i) {
-      count += pairs[i] == pairs[i - 1] ? 1U : 0U;
+      const auto& [b, c, is_ordered] = pairs[i];
+      const auto& [last_b, last_c, was_ordered] = pairs[i - 1];
+      if (b == last_b && c == last_c) {
+        ++count.all;
+        count.same_way += is_ordered == was_ordered ? 1U : 0U;
+      }
     }
   }
   return count;
@@ -216,8 +241,16 @@ MeshReport CheckMesh(const Mesh& mesh) {
   }
 
   const std::vector<Edge> open = CheckEdges(faces, vertices, report);
+  const Duplicates duplicates = CountDuplicates(faces, vertices.size());
+  report.duplicate_faces = duplicates.all;
+  if (!report.crowded_edges.empty() && open.empty() && duplicates.same_way == 0 &&
+      IsClosedByNumbers(mesh)) {
+    // Then faces that lie on each other belong to solids that touch there.
+    report.crowded_edges.clear();
+    report.misfacing_edges = 0;
+    report.duplicate_faces = 0;
+  }
   report.holes = HoleFinder(open, vertices).Find();
-  report.duplicate_faces = CountDuplicates(faces, vertices.size());
   report.is_inside_out = report.is_solid() && volume < 0;
   return report;
 }

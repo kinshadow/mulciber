@@ -28,7 +28,7 @@ std::filesystem::path ToPath(const QUrl& file) {
 QString NameOf(ProfileSection section) {
   switch (section) {
     case ProfileSection::kGeneral:
-      return ProfileTransfer::tr("General: colors, lengths and undo");
+      return ProfileTransfer::tr("General: colors, lengths, undo and repairs");
     case ProfileSection::kView:
       return ProfileTransfer::tr("What the view shows");
     case ProfileSection::kSnapping:
@@ -54,6 +54,11 @@ constexpr std::array kSettings = {
     Word{"general/appearance", QT_TRANSLATE_NOOP("Settings", "Colors")},
     Word{"general/units", QT_TRANSLATE_NOOP("Settings", "Lengths")},
     Word{"undo/memoryMiB", QT_TRANSLATE_NOOP("Settings", "Memory for undo, in MB")},
+    Word{"repair/memoryLimitMiB",
+         QT_TRANSLATE_NOOP("Settings", "Most memory for repairs, in MB, or 0 for any")},
+    Word{"repair/warnAboutMemory",
+         QT_TRANSLATE_NOOP("Settings", "Ask before a repair that needs more memory than is free")},
+    Word{"repair/showProgress", QT_TRANSLATE_NOOP("Settings", "Show repairs on the model")},
     Word{"view/showFaults", QT_TRANSLATE_NOOP("Settings", "Show faults")},
     Word{"view/showCube", QT_TRANSLATE_NOOP("Settings", "Show the view cube")},
     Word{"view/style", QT_TRANSLATE_NOOP("Settings", "View style")},

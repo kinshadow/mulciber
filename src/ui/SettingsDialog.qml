@@ -160,6 +160,35 @@ Dialog {
                 RowLayout {
                     spacing: 12
 
+                    CheckBox {
+                        objectName: "repairMemoryLimitBox"
+                        text: qsTr("Limit memory for repairs to about, in MB")
+                        checked: UserSettings.repairMemoryMib > 0
+                        onToggled: UserSettings.repairMemoryMib = checked ? repairMemoryBox.value : 0
+                    }
+                    SpinBox {
+                        id: repairMemoryBox
+
+                        objectName: "repairMemoryBox"
+                        editable: true
+                        enabled: UserSettings.repairMemoryMib > 0
+                        from: UserSettings.minimumRepairMemoryMib
+                        to: UserSettings.maximumRepairMemoryMib
+                        stepSize: 256
+                        value: UserSettings.repairMemoryMib > 0 ? UserSettings.repairMemoryMib : Math.min(4096, to)
+                        onValueModified: UserSettings.repairMemoryMib = value
+                        Accessible.name: qsTr("Limit memory for repairs to about, in MB")
+                    }
+                }
+                CheckBox {
+                    objectName: "warnAboutRepairMemoryBox"
+                    text: qsTr("Ask before a repair that may need more memory than is free")
+                    checked: UserSettings.warnAboutRepairMemory
+                    onToggled: UserSettings.warnAboutRepairMemory = checked
+                }
+                RowLayout {
+                    spacing: 12
+
                     Label {
                         text: qsTr("Move in steps of")
                     }

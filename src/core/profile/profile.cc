@@ -58,6 +58,9 @@ void ForEachSetting(const Visit& visit) {
   visit({"view"}, "style", [](auto& s) -> auto& { return s.view_style; });
   visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
   visit({"undo"}, "memoryMiB", [](auto& s) -> auto& { return s.undo_memory_mib; });
+  visit({"repair"}, "memoryLimitMiB", [](auto& s) -> auto& { return s.repair.memory_limit; });
+  visit({"repair"}, "warnAboutMemory", [](auto& s) -> auto& { return s.repair.warn_about_memory; });
+  visit({"repair"}, "showProgress", [](auto& s) -> auto& { return s.repair.show_progress; });
   visit({"snapping"}, "distance", [](auto& s) -> auto& { return s.snap_distance_mm; });
   visit({"snapping"}, "angle", [](auto& s) -> auto& { return s.snap_angle_degrees; });
   visit({"controls", "orbit"}, "center", [](auto& s) -> auto& { return s.controls.orbit_center; });
@@ -98,16 +101,25 @@ bool Parse(std::string_view text, std::string& value) {
   return true;
 }
 
-// The only whole number so far is the memory for undo.
-bool Parse(std::string_view text, int& value) {
+bool ParseWhole(std::string_view text, int minimum, int maximum, int& value) {
   int number = 0;
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
-  if (error != std::errc() || end != text.data() + text.size() || number < kMinimumUndoMemory ||
-      number > kMaximumUndoMemory) {
+  if (error != std::errc() || end != text.data() + text.size() || number < minimum ||
+      number > maximum) {
     return false;
   }
   value = number;
   return true;
+}
+
+// The only plain whole number so far is the memory for undo.
+bool Parse(std::string_view text, int& value) {
+  return ParseWhole(text, kMinimumUndoMemory, kMaximumUndoMemory, value);
+}
+
+bool Parse(std::string_view text, RepairMemory& memory) {
+  return ParseWhole(text, 0, 0, memory.mib) ||
+         ParseWhole(text, kMinimumRepairMemory, kMaximumRepairMemory, memory.mib);
 }
 
 bool ParseNumber(std::string_view text, double minimum, double maximum, double& value) {
@@ -158,6 +170,8 @@ std::string ToText(double value) {
 }
 
 std::string ToText(const SnapStep& step) { return ToText(step.value); }
+
+std::string ToText(const RepairMemory& memory) { return ToText(memory.mib); }
 
 template <typename Enum>
 std::string ToText(Enum value) {

@@ -1,0 +1,156 @@
+#ifndef MULCIBER_CORE_MESH_OPS_API_MESH_OPERATION_H_
+#define MULCIBER_CORE_MESH_OPS_API_MESH_OPERATION_H_
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <functional>
+#include <limits>
+#include <map>
+#include <span>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "core/geometry/memory_budget.h"
+#include "core/geometry/mesh.h"
+
+namespace mulciber {
+
+// What a mesh operation is, and how it is run. See docs/mesh-editing.md, "Modules".
+
+// A number that the user can change. A switch is 0 or 1.
+struct SettingInfo {
+  std::string_view id;
+  std::string_view name;
+  double initial = 0;
+  double minimum = 0;
+  double maximum = 1;
+  bool is_switch = false;
+};
+
+struct OperationInfo {
+  std::string_view id;  // Never changes, since scripts use it.
+  int version = 1;      // Rises when the results change on purpose.
+  std::string_view name;
+  std::string_view doing;  // Shown while it runs, such as "Filling holes".
+  std::vector<SettingInfo> settings;
+};
+
+// By the id of the setting. What is missing has its initial value.
+using OperationSettings = std::map<std::string, double, std::less<>>;
+
+// What an operation works on. Empty for the whole mesh. An operation says which of these it knows.
+struct MeshSelection {
+  std::vector<std::uint32_t> triangles;
+  std::vector<std::array<std::uint32_t, 2>> edges;  // By their vertices, in any order.
+};
+
+// Where a triangle of a result comes from.
+struct TriangleSource {
+  static constexpr std::uint32_t kNew = std::numeric_limits<std::uint32_t>::max();
+
+  std::uint32_t triangle = kNew;  // Of the mesh that went in.
+  // It lies on the old one, but has other corners, or the same ones in another order.
+  bool is_changed = false;
+
+  friend bool operator==(const TriangleSource&, const TriangleSource&) = default;
+};
+
+struct OperationResult {
+  MeshPtr mesh;                         // Null if there was nothing to do.
+  std::vector<TriangleSource> sources;  // One for each triangle of `mesh`.
+  std::size_t fixed = 0;                // How many faults, or whatever this operation counts.
+  double largest_move_mm = 0;           // Of any vertex.
+};
+
+struct OperationError {
+  enum class Kind { kCanceled, kOutOfMemory, kNothingLeft, kFailed };
+  Kind kind = Kind::kFailed;
+  std::uint64_t needed_bytes = 0;  // For kOutOfMemory, about what was needed, if it is known.
+};
+
+// How to reach a library function that takes long. Both can be called from any thread.
+struct LibraryWork {
+  std::function<void()> cancel;
+  std::function<double()> progress;  // From 0 to 1.
+};
+
+// Given by whoever runs an operation. The only way for the operation to reach the outside.
+class OperationContext {
+ public:
+  explicit OperationContext(MemoryBudget& memory) : memory_(memory) {}
+  OperationContext(const OperationContext&) = delete;
+  OperationContext& operator=(const OperationContext&) = delete;
+  virtual ~OperationContext() = default;
+
+  virtual bool is_canceled() const = 0;
+  // From 0 to 1.
+  virtual void ReportProgress(double fraction) = 0;
+  // Triangles of the mesh that went in, that are being worked on.
+  virtual void ReportArea(std::span<const std::uint32_t> triangles) = 0;
+  // While a library is working. Null when it is done.
+  virtual void SetLibraryWork(const LibraryWork* work) = 0;
+
+  MemoryBudget& memory() { return memory_; }
+  // For use inside of an operation: ends it if the user has canceled.
+  void Check() const;
+
+ private:
+  MemoryBudget& memory_;
+};
+
+// One way to change a mesh. Has no state, and no effect except for its result. Never uses another
+// operation. Corners of the mesh count as joined if they have the same number.
+class MeshOperation {
+ public:
+  MeshOperation() = default;
+  MeshOperation(const MeshOperation&) = delete;
+  MeshOperation& operator=(const MeshOperation&) = delete;
+  virtual ~MeshOperation() = default;
+
+  virtual const OperationInfo& info() const = 0;
+  // Beyond the mesh itself. May be too high, but should not be too low.
+  virtual std::uint64_t EstimateMemory(const Mesh& mesh) const = 0;
+
+  // Can be called from any thread, and doesn't throw.
+  [[nodiscard]] std::variant<OperationResult, OperationError> Run(const Mesh& mesh,
+                                                                  const MeshSelection& selection,
+                                                                  const OperationSettings& settings,
+                                                                  OperationContext& context) const;
+
+ protected:
+  // Large lists must come from the budget of `context`. May throw what that throws.
+  virtual OperationResult DoRun(const Mesh& mesh, const MeshSelection& selection,
+                                const OperationSettings& settings,
+                                OperationContext& context) const = 0;
+
+  // The setting, inside its limits.
+  double Setting(const OperationSettings& settings, std::string_view id) const;
+};
+
+// Ends an operation from the inside. Caught by Run().
+class OperationFailure : public std::exception {
+ public:
+  explicit OperationFailure(OperationError::Kind kind) : kind_(kind) {}
+  const char* what() const noexcept override { return "the operation can't go on"; }
+  OperationError::Kind kind() const { return kind_; }
+
+ private:
+  OperationError::Kind kind_;
+};
+
+// Puts a result together. Leaves out vertices that no triangle uses.
+[[nodiscard]] OperationResult MakeOperationResult(std::span<const Vec3f> vertices,
+                                                  std::span<const Triangle> triangles,
+                                                  std::span<const TriangleSource> sources,
+                                                  std::size_t fixed, OperationContext& context);
+// What MakeOperationResult() needs, with the result.
+[[nodiscard]] std::uint64_t EstimateResultBytes(std::size_t vertex_count,
+                                                std::size_t triangle_count);
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_CORE_MESH_OPS_API_MESH_OPERATION_H_

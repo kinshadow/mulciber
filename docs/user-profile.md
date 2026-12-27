@@ -47,6 +47,7 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
   <general appearance="system" units="mm" />
   <view showFaults="true" showCube="true" style="shaded" projection="perspective" />
   <undo memoryMiB="1024" />
+  <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true" /> <!-- 0: no limit -->
   <snapping distance="1" angle="15" />
   <controls>
     <orbit center="selection-then-pointer" speed="1.2" reverseVertical="false" />
@@ -72,7 +73,7 @@ These come with the features that need them:
   <general units="mm" language="system" />
   <snapping distance="1" angle="15" />
   <controls preset="mulciber" />
-  <repair memoryLimitMiB="4096" showProgress="true">
+  <repair>
     <script name="My scans">
       <step operation="stitch" version="1" distance="0.05" />
       <step operation="fill_holes" version="1" method="curved" />

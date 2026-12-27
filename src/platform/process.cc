@@ -14,6 +14,8 @@
 #include <sys/sysctl.h>
 #else
 #include <fstream>
+#include <limits>
+#include <string>
 #endif
 #endif
 
@@ -25,6 +27,12 @@ std::uint64_t PhysicalMemory() {
   MEMORYSTATUSEX status{};
   status.dwLength = sizeof(status);
   return GlobalMemoryStatusEx(&status) != 0 ? status.ullTotalPhys : 0;
+}
+
+std::uint64_t FreeMemory() {
+  MEMORYSTATUSEX status{};
+  status.dwLength = sizeof(status);
+  return GlobalMemoryStatusEx(&status) != 0 ? status.ullAvailPhys : 0;
 }
 
 std::uint64_t MemoryInUse() {
@@ -65,6 +73,34 @@ std::uint64_t PhysicalMemory() {
   return pages > 0 && page_size > 0
              ? static_cast<std::uint64_t>(pages) * static_cast<std::uint64_t>(page_size)
              : 0;
+#endif
+}
+
+std::uint64_t FreeMemory() {
+#ifdef __APPLE__
+  vm_statistics64_data_t info{};
+  mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+  const mach_port_t host = mach_host_self();
+  const kern_return_t result =
+      host_statistics64(host, HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&info), &count);
+  mach_port_deallocate(mach_task_self(), host);
+  const auto page_size = sysconf(_SC_PAGESIZE);
+  return result == KERN_SUCCESS && page_size > 0
+             ? (std::uint64_t{info.free_count} + info.inactive_count) *
+                   static_cast<std::uint64_t>(page_size)
+             : 0;
+#else
+  // Lines such as "MemAvailable:   12345 kB".
+  std::ifstream file("/proc/meminfo");
+  std::string name;
+  std::uint64_t kibibytes = 0;
+  while (file >> name >> kibibytes) {
+    if (name == "MemAvailable:") {
+      return kibibytes * 1024;
+    }
+    file.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+  }
+  return 0;
 #endif
 }
 

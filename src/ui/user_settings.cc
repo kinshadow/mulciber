@@ -15,10 +15,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <utility>
 #include <variant>
 
+#include "platform/process.h"
 #include "platform/slicer.h"
 
 namespace mulciber {
@@ -243,6 +245,23 @@ void UserSettings::setUndoMemoryMib(int value) {
     emit undoMemoryChanged();
   }
 }
+
+int UserSettings::maximumRepairMemoryMib() {
+  const auto mib =
+      static_cast<int>(std::min<std::uint64_t>(PhysicalMemory() >> 20U, kMaximumRepairMemory));
+  return mib > 0 ? std::max(mib, kMinimumRepairMemory) : kMaximumRepairMemory;
+}
+
+void UserSettings::setRepairMemoryMib(int value) {
+  Set(settings_.repair.memory_limit,
+      RepairMemory{value <= 0 ? 0 : std::clamp(value, kMinimumRepairMemory, kMaximumRepairMemory)});
+}
+
+void UserSettings::setWarnAboutRepairMemory(bool value) {
+  Set(settings_.repair.warn_about_memory, value);
+}
+
+void UserSettings::setShowRepairs(bool value) { Set(settings_.repair.show_progress, value); }
 
 void UserSettings::SetInputs(const CustomInputs& inputs) {
   if (inputs != settings_.controls.inputs) {

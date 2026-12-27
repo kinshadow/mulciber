@@ -199,6 +199,34 @@ void Viewport::setMeasureTool(MeasureTool* tool) {
   emit measureSpotChanged();
 }
 
+void Viewport::setRepairTool(RepairTool* tool) {
+  if (tool == repair_tool_) {
+    return;
+  }
+  if (repair_tool_) {
+    disconnect(repair_tool_, nullptr, this, nullptr);
+  }
+  repair_tool_ = tool;
+  if (repair_tool_) {
+    connect(repair_tool_, &RepairTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+    connect(repair_tool_, &RepairTool::pictureChanged, this, &QQuickItem::update);
+  }
+  update();
+  emit repairToolChanged();
+}
+
+void Viewport::AddRepair(ViewportFrame& frame) const {
+  if (const ScenePtr preview = repair_tool_->preview()) {
+    frame.scene = preview;
+  }
+  if (!repair_tool_->lines().empty()) {
+    frame.outlines.push_back({repair_tool_->lines(), repair_color_});
+  }
+}
+
 QPointF Viewport::measureSpot() const {
   const auto line = IsMeasuring() ? measure_tool_->line() : std::nullopt;
   if (line) {
@@ -394,7 +422,8 @@ void Viewport::FitTo(const Bounds& bounds) {
 void Viewport::trigger(const QString& action) {
   std::string id = action.toStdString();
   anchor_position_.reset();
-  if (!document_ || document_->selection().empty() || IsCombining() || IsMeasuring()) {
+  if (!document_ || document_->selection().empty() || IsCombining() || IsMeasuring() ||
+      IsRepairing()) {
     // There is nothing to move, so the same keys move the view.
     for (const auto& [nudge, pan] : kPansInstead) {
       if (id == nudge) {
@@ -426,6 +455,8 @@ void Viewport::trigger(const QString& action) {
       SetPicking(Picking::kNone);
     } else if (handle_drag_) {
       CancelHandleDrag();
+    } else if (IsRepairing()) {
+      repair_tool_->cancel();
     } else if (IsCombining()) {
       solid_tool_->cancel();
     } else if (IsMeasuring()) {
@@ -439,6 +470,29 @@ void Viewport::trigger(const QString& action) {
       document_->clearSelection();
     }
     return;
+  }
+  if (id == action::kRepair) {
+    if (repair_tool_) {
+      CancelHandleDrag();
+      SetPicking(Picking::kNone);
+      if (IsCombining()) {
+        solid_tool_->cancel();
+      }
+      if (measure_tool_) {
+        measure_tool_->setActive(false);
+      }
+      hovered_.reset();
+      repair_tool_->start();
+    }
+    return;
+  }
+  constexpr std::array kToolActions = {action::kMerge, action::kSubtract, action::kIntersect,
+                                       action::kSplit, action::kMeasure};
+  if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
+    if (repair_tool_->is_working()) {
+      return;
+    }
+    repair_tool_->cancel();
   }
   constexpr std::array kModes = {std::pair(action::kMerge, SolidTool::Mode::kMerge),
                                  std::pair(action::kSubtract, SolidTool::Mode::kSubtract),
@@ -692,7 +746,7 @@ std::vector<HandleLine> Viewport::Handles() const {
     }
     return lines;
   }
-  if (IsCombining() || IsMeasuring()) {
+  if (IsCombining() || IsMeasuring() || IsRepairing()) {
     return {};
   }
   if (!handle_frame_ || picking_ != Picking::kNone) {
@@ -1187,6 +1241,9 @@ ViewportFrame Viewport::frame() const {
   }
   if (IsMeasuring()) {
     AddMeasuring(result);
+  }
+  if (IsRepairing()) {
+    AddRepair(result);
   }
   if (document_) {
     result.hidden = document_->Hidden(*result.scene);

@@ -52,6 +52,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D46 | A plugin is unpacked before the user is asked, and included plugins are used first | Proposed | What is installed is exactly what was shown, and installing something never changes how files opened before | Reading the package twice; preferring the newest plugin |
 | D47 | The section is cut and filled by the graphics card, and never made as a mesh | Proposed | The plane can be dragged through millions of triangles without waiting | Cutting each mesh with Manifold, which is exact but slower, and needs a solid |
 | D48 | Corners, edges and round holes are guessed from the triangles: bends of 30° or more, and arcs of 60° or more | Proposed | Mesh files don't say what was round. These numbers find the holes of usual STL files, and leave smooth shapes whole | Asking the user to click three points of a circle |
+| D49 | Repairs fill holes before they merge crossing shells, and do some steps twice | Proposed | Merging needs closed shells, and filling can add faults of its own. Random damage showed both | Merging first, as planned at first, which leaves open shells out |
 
 \* From memory; check before relying on it.
 
