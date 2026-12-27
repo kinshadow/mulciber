@@ -1298,7 +1298,11 @@ TestCase {
         inDialog("showSizeBox").click();
         box.activated(0);
         inDialog("useAsDefaultButton").clicked();
+        // While the dialog is closed, the keys would be shortcuts of the window.
+        dialog.open();
+        tryCompare(dialog, "opened", true);
         enter(inDialog("plateMarginField"), "5");
+        verify(!UserSettings.orthographic);
         compare(looks, 1);
     }
 
