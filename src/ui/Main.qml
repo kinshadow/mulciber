@@ -951,6 +951,12 @@ ApplicationWindow {
             view: viewport
             selectionNeeded: 1
         }
+        ViewItem {
+            text: qsTr("&Cut Holes")
+            actionId: "edit.cut_holes"
+            view: viewport
+            enabled: view.visible && documentModel.hasHoles
+        }
         MenuSeparator {}
         ViewItem {
             text: documentModel.selectedCount > 0 ? qsTr("&Repair") : qsTr("&Repair Everything")
@@ -958,6 +964,11 @@ ApplicationWindow {
             view: viewport
             enabled: view.visible && documentModel.objectCount > 0
         }
+    }
+
+    component HoleItem: ViewItem {
+        view: viewport
+        enabled: view.visible && documentModel.canInsertHole
     }
 
     component InsertMenu: ActionMenu {
@@ -1012,6 +1023,53 @@ ApplicationWindow {
             text: qsTr("T&ube")
             actionId: "insert.tube"
             view: viewport
+        }
+        MenuSeparator {}
+        ActionMenu {
+            objectName: "holeMenu"
+            title: qsTr("As a Ho&le")
+            enabled: viewport.visible && documentModel.canInsertHole
+
+            HoleItem {
+                text: qsTr("&Box")
+                actionId: "insert.hole_box"
+            }
+            HoleItem {
+                text: qsTr("&Cylinder")
+                actionId: "insert.hole_cylinder"
+            }
+            HoleItem {
+                text: qsTr("C&one")
+                actionId: "insert.hole_cone"
+            }
+            HoleItem {
+                text: qsTr("&Pyramid")
+                actionId: "insert.hole_pyramid"
+            }
+            HoleItem {
+                text: qsTr("&Sphere")
+                actionId: "insert.hole_sphere"
+            }
+            HoleItem {
+                text: qsTr("&Wedge")
+                actionId: "insert.hole_wedge"
+            }
+            HoleItem {
+                text: qsTr("&Hexagonal Prism")
+                actionId: "insert.hole_hexagonal_prism"
+            }
+            HoleItem {
+                text: qsTr("T&etrahedron")
+                actionId: "insert.hole_tetrahedron"
+            }
+            HoleItem {
+                text: qsTr("&Torus")
+                actionId: "insert.hole_torus"
+            }
+            HoleItem {
+                text: qsTr("T&ube")
+                actionId: "insert.hole_tube"
+            }
         }
     }
 
@@ -1870,6 +1928,7 @@ ApplicationWindow {
         onFaultChosen: row => viewport.zoomToFault(faults, row)
         canRepair: window.viewportAvailable && !window.hasOpenDialog && repairTool.state !== 2
         onRepairChosen: viewport.trigger("edit.repair")
+        onCutHolesChosen: viewport.trigger("edit.cut_holes")
         onHoleChosen: row => {
             solidTool.cancel();
             measureTool.isActive = false;

@@ -44,7 +44,9 @@ void SolidTool::Start(Mode mode) {
   }
   const std::vector<InstanceId>& selected = document_->selection_order();
   const std::optional<Bounds>& bounds = document_->selection_bounds();
-  if (selected.size() < (mode == Mode::kSplit ? 1U : 2U) || !bounds) {
+  const bool is_for_one = mode == Mode::kSplit || mode == Mode::kCutHoles;
+  if (selected.size() < (is_for_one ? 1U : 2U) || !bounds ||
+      (mode == Mode::kCutHoles && !document_->hasHoles())) {
     return;
   }
   StopWork();
@@ -53,6 +55,10 @@ void SolidTool::Start(Mode mode) {
     objects_ = selected;
   }
   mode_ = mode;
+  hole_.reset();
+  if (document_->selectedPartRole() == static_cast<int>(PartRole::kNegative)) {
+    hole_ = document_->selected_part();
+  }
   if (mode == Mode::kSplit) {
     const Scene& scene = *document_->scene();
     const auto object = std::ranges::find(scene.objects, objects_.front().object, &Object::id);
@@ -94,6 +100,7 @@ void SolidTool::apply() {
   const QString name = mode_ == Mode::kMerge       ? tr("Merge")
                        : mode_ == Mode::kSubtract  ? tr("Subtract")
                        : mode_ == Mode::kIntersect ? tr("Intersect")
+                       : mode_ == Mode::kCutHoles  ? tr("Cut Holes")
                                                    : tr("Split");
   cancel();
   const auto& changed = std::get<CombineResult>(*result);
@@ -110,6 +117,13 @@ void SolidTool::swap() {
 void SolidTool::setKeepsOthers(bool value) {
   if (value != keeps_others_) {
     keeps_others_ = value;
+    RequestChanged(false);
+  }
+}
+
+void SolidTool::setMakesHoles(bool value) {
+  if (value != makes_holes_) {
+    makes_holes_ = value;
     RequestChanged(false);
   }
 }
@@ -209,12 +223,19 @@ void SolidTool::StartWork() {
       request.new_ids.push_back(document_->NewObjectId());
     }
     run([scene, work, request] { return SplitObjects(*scene, request, *work); });
+  } else if (mode_ == Mode::kCutHoles) {
+    CutHolesRequest request{.objects = {}, .part = hole_};
+    for (const InstanceId& id : objects_) {
+      request.objects.push_back(id.object);
+    }
+    run([scene, work, request] { return CutHoles(*scene, request, *work); });
   } else {
     const CombineRequest request{.operation = static_cast<BooleanOperation>(mode_),
                                  .base = objects_.front(),
                                  .others = {objects_.begin() + 1, objects_.end()},
                                  .keeps_others = keeps_others_,
-                                 .new_id = document_->NewObjectId()};
+                                 .new_id = document_->NewObjectId(),
+                                 .makes_holes = makes_holes_};
     run([scene, work, request] { return CombineObjects(*scene, request, *work); });
   }
   emit stateChanged();
@@ -280,7 +301,7 @@ QStringList SolidTool::otherNames() const {
 }
 
 bool SolidTool::losesPainting() const {
-  return document_ &&
+  return document_ && !(mode_ == Mode::kSubtract && makes_holes_) &&
          std::ranges::any_of(document_->scene()->objects, [this](const Object& object) {
            return std::ranges::find(objects_, object.id, &InstanceId::object) != objects_.end() &&
                   std::ranges::any_of(object.parts,
@@ -303,14 +324,12 @@ std::vector<Bounds> SolidTool::BoundsOf(const std::vector<InstanceId>& ids) cons
 
 std::vector<Bounds> SolidTool::BaseBounds() const {
   // Splitting treats all alike.
-  return mode_ == Mode::kSplit || objects_.empty() ? BoundsOf(objects_)
-                                                   : BoundsOf({objects_.front()});
+  return TreatsAllAlike() || objects_.empty() ? BoundsOf(objects_) : BoundsOf({objects_.front()});
 }
 
 std::vector<Bounds> SolidTool::OtherBounds() const {
-  return mode_ == Mode::kSplit || objects_.empty()
-             ? std::vector<Bounds>()
-             : BoundsOf({objects_.begin() + 1, objects_.end()});
+  return TreatsAllAlike() || objects_.empty() ? std::vector<Bounds>()
+                                              : BoundsOf({objects_.begin() + 1, objects_.end()});
 }
 
 QString SolidTool::Describe(const CombineError& error) const {
@@ -319,11 +338,21 @@ QString SolidTool::Describe(const CombineError& error) const {
     case Kind::kNotSolid:
       return tr("“%1” is not a solid, so it can't be used. Select it alone to see its faults.")
           .arg(NameOf(error.object.value_or(ObjectId{})));
+    case Kind::kCutterHasHoles:
+      return tr("“%1” has holes of its own, so it can't be a hole. Cut its holes first.")
+          .arg(NameOf(error.object.value_or(ObjectId{})));
     case Kind::kNothingLeft:
+      if (mode_ == Mode::kCutHoles) {
+        return tr("Nothing would be left of “%1”. Make its holes smaller.")
+            .arg(NameOf(error.object.value_or(ObjectId{})));
+      }
       return mode_ == Mode::kSubtract
                  ? tr("Nothing would be left of “%1”. Try to swap the objects.").arg(baseName())
                  : tr("The objects have no space in common, so nothing would be left.");
     case Kind::kNoContact:
+      if (mode_ == Mode::kCutHoles) {
+        return tr("The holes don't touch the object, so nothing would change. Move them.");
+      }
       return mode_ == Mode::kSplit
                  ? tr("The plane doesn't go through anything that is selected. Move it.")
                  : tr("The other objects don't touch “%1”, so nothing would change.")

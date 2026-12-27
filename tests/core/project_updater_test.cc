@@ -19,6 +19,7 @@
 #include "core/document/arrange.h"
 #include "core/document/combine.h"
 #include "core/document/organize.h"
+#include "core/document/part_edit.h"
 #include "core/geometry/primitives.h"
 #include "core/io/bambu_settings.h"
 #include "core/io/package.h"
@@ -588,6 +589,41 @@ TEST_F(ProjectUpdaterTest, NewObjectsGetSettingsAndStayPrimitives) {
   Save();
   EXPECT_FALSE(after().contains("Metadata/mulciber.json"));
   EXPECT_EQ(after().at("_rels/.rels").find("mulciber"), std::string::npos);
+}
+
+TEST_F(ProjectUpdaterTest, HolesBecomeNegativeParts) {
+  Open(BambuParts());
+  const InstanceId copy{scene().objects[1].id, 0};
+  const std::size_t old_count = scene().objects[1].parts.size();
+  auto added = WithHole(scene(), copy, PrimitiveShape::kCylinder, "Cylinder");
+  ASSERT_TRUE(added);
+  // The same hole twice shares its mesh.
+  const Object& object = added->scene.objects[1];
+  const Part hole = object.parts.back();
+  auto twice = WithPartAdded(added->scene, copy, hole,
+                             added->scene.WorldTransform(object.instances[0]) * hole.transform);
+  ASSERT_TRUE(twice);
+  scene() = *std::move(twice);
+  EXPECT_EQ(std::ranges::count(NoteKinds(), SaveNote::Kind::kLeftOutParts), 0);
+  Save();
+  const std::vector<Part>& read = saved().objects.at(1).parts;
+  ASSERT_EQ(read.size(), old_count + 2);
+  for (std::size_t i = old_count; i < read.size(); ++i) {
+    const Part& expected = scene().objects[1].parts[i];
+    EXPECT_EQ(read[i].role, PartRole::kNegative);
+    EXPECT_EQ(read[i].name, "Cylinder");
+    EXPECT_EQ(read[i].primitive, expected.primitive);
+    EXPECT_NEAR(
+        Length(read[i].transform.TransformPoint({}) - expected.transform.TransformPoint({})), 0,
+        1e-6);
+  }
+  EXPECT_EQ(read[0].role, PartRole::kNormal);
+  EXPECT_NE(after().at("Metadata/model_settings.config").find("subtype=\"negative_part\""),
+            std::string::npos);
+  // Saving again changes nothing.
+  const auto once = after();
+  Save();
+  EXPECT_EQ(after(), once);
 }
 
 TEST_F(ProjectUpdaterTest, AGroupOfItsObjectsReadsBackAsOneObject) {

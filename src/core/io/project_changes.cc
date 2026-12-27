@@ -93,7 +93,7 @@ std::set<SaveNote> AllNotes(const Scene& scene, const ProjectIndex* index) {
         result.insert({Kind::kFilaments, {}, 0});
       }
       if (part.role != PartRole::kNormal) {
-        add(Kind::kLeftOutParts);
+        add(index != nullptr ? Kind::kLeftOutParts : Kind::kUncutParts);
       }
     }
   }

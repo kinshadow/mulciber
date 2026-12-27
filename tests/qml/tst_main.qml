@@ -25,7 +25,8 @@ TestCase {
         mouseClick(findChild(window, "insertButton"));
         const menu = findChild(window, "insertMenu");
         tryCompare(menu, "opened", true);
-        compare(menu.count, 10);
+        // The shapes, a line, and the menu for holes.
+        compare(menu.count, 12);
         mouseClick(menu.itemAt(0));
         compare(model.objectCount, 1);
         compare(model.undoName, "Add Box");
@@ -1049,6 +1050,64 @@ TestCase {
         verify(panel.visible && !wall.visible && !sides.visible);
         view.trigger("select.all");
         verify(!panel.visible);
+    }
+
+    function test_a_hole_is_in_the_list_and_is_saved() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const model = view.document;
+        const tool = findChild(window, "solidTool") as SolidTool;
+        const list = findChild(window, "objectList") as ListView;
+        const button = findChild(window, "cutHolesButton");
+        const menu = findChild(window, "holeMenu");
+        verify(!menu.enabled);
+        view.trigger("insert.box");
+        verify(menu.enabled && !button.visible);
+        view.trigger("insert.hole_cylinder");
+        tryCompare(list, "count", 3);
+        verify(waitForPolish(window));
+        verify(findChild(window, "primitivePanel").visible);
+        const selected = () => [0, 1, 2].filter(row => list.itemAtIndex(row).selected);
+        compare(selected(), [2]);
+        compare(list.itemAtIndex(2).detail, "Hole (negative part)");
+        verify(button.visible);
+        compare(button.text, "Cut This Hole");
+        verify(waitForPolish(window));
+        mouseClick(list.itemAtIndex(0));
+        compare(selected(), [0, 1, 2]);
+        compare(button.text, "Cut Holes");
+        mouseClick(list.itemAtIndex(2));
+        compare(selected(), [2]);
+
+        // Other programs wouldn't find it.
+        const dialog = findChild(window, "saveNotesDialog") as SaveNotesDialog;
+        const file = testFiles.url("hole.3mf");
+        watch(model);
+        model.saveAs(file);
+        tryCompare(dialog, "opened", true);
+        compare(dialog.notes.length, 1);
+        verify(dialog.notes[0].includes("Cut Holes"));
+        dialog.accept();
+        tryCompare(savedSpy, "count", 1);
+        tryCompare(dialog, "visible", false);
+        openedSpy.target = model;
+        openedSpy.clear();
+        model.open(file);
+        tryCompare(openedSpy, "count", 1);
+        tryCompare(list, "count", 3);
+        verify(waitForPolish(window));
+        mouseClick(list.itemAtIndex(2));
+        compare(model.primitiveShape, 1);
+
+        verify(waitForPolish(window));
+        mouseClick(button);
+        verify(findChild(window, "solidToolBar").visible);
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        tryCompare(list, "count", 1);
+        verify(!button.visible);
     }
 
     // Two boxes, of which the second is selected, and their list.

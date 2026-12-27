@@ -40,13 +40,27 @@ constexpr const char* kRelationshipsStart =
 
 constexpr const char* kModelName = "3D/3dmodel.model";
 
+bool IsPrinted(const Part& part) { return part.role == PartRole::kNormal; }
+
+// Filaments become colors.
+Scene WithPlainColors(const Scene& scene) {
+  Scene result = scene;
+  for (Object& object : result.objects) {
+    for (Part& part : object.parts) {
+      part.color = scene.PartColor(part);
+      part.filament.reset();
+    }
+  }
+  return result;
+}
+
 // Writes the 3D model part. Object numbers count from 1, in the order of writing.
 class ModelWriter {
  public:
   ModelWriter() { out_.imbue(std::locale::classic()); }
 
-  // What Write() came across.
-  const PrimitiveRecords& primitives() const { return primitives_; }
+  // What Write() came across that only Mulciber understands.
+  const OwnData& own_data() const { return own_; }
 
   std::string Write(const Scene& scene, std::string_view version) {
     out_ << R"(<?xml version="1.0" encoding="UTF-8"?>
@@ -73,23 +87,38 @@ class ModelWriter {
  private:
   // Returns the object's number.
   std::uint32_t WriteObject(const Object& object) {
-    const Part& first = object.parts.front();
-    if (object.parts.size() == 1 && first.name == object.name && first.transform == Matrix4()) {
-      return WriteMesh(object.name, first);
-    }
     std::vector<std::uint32_t> numbers;
     numbers.reserve(object.parts.size());
     for (const Part& part : object.parts) {
       numbers.push_back(WriteMesh(part.name, part));
     }
-    const std::uint32_t number = StartObject(object.name);
-    out_ << "   <components>\n";
-    for (std::size_t i = 0; i < numbers.size(); ++i) {
-      out_ << "    <component objectid=\"" << numbers[i] << '"';
-      WriteTransform(object.parts[i].transform);
-      out_ << "/>\n";
+    // If nothing is printed, other programs should at least show something.
+    const bool has_printed = std::ranges::any_of(object.parts, IsPrinted);
+    std::vector<std::size_t> used;
+    for (std::size_t i = 0; i < object.parts.size(); ++i) {
+      if (!has_printed || IsPrinted(object.parts[i])) {
+        used.push_back(i);
+      }
     }
-    out_ << "   </components>\n  </object>\n";
+    const Part& first = object.parts[used.front()];
+    std::uint32_t number = numbers[used.front()];
+    if (used.size() > 1 || first.name != object.name || first.transform != Matrix4()) {
+      number = StartObject(object.name);
+      out_ << "   <components>\n";
+      for (const std::size_t i : used) {
+        out_ << "    <component objectid=\"" << numbers[i] << '"';
+        WriteTransform(object.parts[i].transform);
+        out_ << "/>\n";
+      }
+      out_ << "   </components>\n  </object>\n";
+    }
+    for (std::size_t i = 0; i < object.parts.size(); ++i) {
+      const Part& part = object.parts[i];
+      if (has_printed && !IsPrinted(part)) {
+        own_.other_parts.push_back(
+            {number, numbers[i], HashOf(*part.mesh), part.role, i, part.transform});
+      }
+    }
     return number;
   }
 
@@ -105,7 +134,7 @@ class ModelWriter {
     object.id = next_number_++;
     object.attributes = " name=\"" + EscapedXml(name) + "\"";
     if (part.primitive) {
-      primitives_[object.id] = {HashOf(*part.mesh), *part.primitive};
+      own_.primitives[object.id] = {HashOf(*part.mesh), *part.primitive};
     }
     WriteMeshObject(out_, object, part);
     return object.id;
@@ -118,7 +147,7 @@ class ModelWriter {
   }
 
   std::ostringstream out_;
-  PrimitiveRecords primitives_;
+  OwnData own_;
   std::uint32_t next_number_ = 1;
 };
 
@@ -145,15 +174,10 @@ std::optional<FileStamp> FileStamp::Of(const std::filesystem::path& path) {
 }
 
 Scene ForPlainFile(const Scene& scene) {
-  Scene result = scene;
-  const auto is_normal = [](const Part& part) { return part.role == PartRole::kNormal; };
+  Scene result = WithPlainColors(scene);
   for (Object& object : result.objects) {
-    if (std::ranges::any_of(object.parts, is_normal)) {
-      std::erase_if(object.parts, [&](const Part& part) { return !is_normal(part); });
-    }
-    for (Part& part : object.parts) {
-      part.color = scene.PartColor(part);
-      part.filament.reset();
+    if (std::ranges::any_of(object.parts, IsPrinted)) {
+      std::erase_if(object.parts, [](const Part& part) { return !IsPrinted(part); });
     }
   }
   return result;
@@ -163,13 +187,13 @@ std::optional<SaveError> WriteProject(const Scene& scene, const std::filesystem:
                                       std::string_view version) {
   return WithoutThrowing([&]() -> std::optional<SaveError> {
     ModelWriter writer;
-    std::string model = writer.Write(ForPlainFile(scene), version);
+    std::string model = writer.Write(WithPlainColors(scene), version);
     std::string relationships = kRelationshipsStart;
     Package::NewParts parts = {{kContentTypesName, kContentTypes}};
-    if (!writer.primitives().empty()) {
+    if (!writer.own_data().empty()) {
       relationships += " <Relationship Target=\"/" + std::string(kOwnDataName) +
                        "\" Id=\"rel-2\" Type=\"" + std::string(kOwnDataRelationship) + "\"/>\n";
-      parts.emplace_back(kOwnDataName, ToJson(writer.primitives()));
+      parts.emplace_back(kOwnDataName, ToJson(writer.own_data()));
     }
     parts.emplace_back(kRelationshipsName, relationships + "</Relationships>\n");
     parts.emplace_back(kModelName, std::move(model));

@@ -215,11 +215,22 @@ constexpr std::array kActions = {
     ActionInfo{action::kInsertTetrahedron, ActionKind::kOnce},
     ActionInfo{action::kInsertTorus, ActionKind::kOnce},
     ActionInfo{action::kInsertTube, ActionKind::kOnce},
+    ActionInfo{action::kHoleBox, ActionKind::kOnce},
+    ActionInfo{action::kHoleCylinder, ActionKind::kOnce},
+    ActionInfo{action::kHoleCone, ActionKind::kOnce},
+    ActionInfo{action::kHolePyramid, ActionKind::kOnce},
+    ActionInfo{action::kHoleSphere, ActionKind::kOnce},
+    ActionInfo{action::kHoleWedge, ActionKind::kOnce},
+    ActionInfo{action::kHolePrism, ActionKind::kOnce},
+    ActionInfo{action::kHoleTetrahedron, ActionKind::kOnce},
+    ActionInfo{action::kHoleTorus, ActionKind::kOnce},
+    ActionInfo{action::kHoleTube, ActionKind::kOnce},
     ActionInfo{action::kRepair, ActionKind::kOnce},
     ActionInfo{action::kMerge, ActionKind::kOnce},
     ActionInfo{action::kSubtract, ActionKind::kOnce},
     ActionInfo{action::kIntersect, ActionKind::kOnce},
     ActionInfo{action::kSplit, ActionKind::kOnce},
+    ActionInfo{action::kCutHoles, ActionKind::kOnce},
 };
 
 bool IsAction(std::string_view action) {

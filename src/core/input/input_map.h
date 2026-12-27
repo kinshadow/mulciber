@@ -98,6 +98,7 @@ inline constexpr std::string_view kPlacePivot = "arrange.place_pivot";
 inline constexpr std::string_view kRepair = "edit.repair";
 inline constexpr std::string_view kMerge = "edit.merge";
 inline constexpr std::string_view kSubtract = "edit.subtract";
+inline constexpr std::string_view kCutHoles = "edit.cut_holes";
 inline constexpr std::string_view kIntersect = "edit.intersect";
 inline constexpr std::string_view kSplit = "edit.split";
 inline constexpr std::string_view kInsertBox = "insert.box";
@@ -110,6 +111,16 @@ inline constexpr std::string_view kInsertPrism = "insert.hexagonal_prism";
 inline constexpr std::string_view kInsertTetrahedron = "insert.tetrahedron";
 inline constexpr std::string_view kInsertTorus = "insert.torus";
 inline constexpr std::string_view kInsertTube = "insert.tube";
+inline constexpr std::string_view kHoleBox = "insert.hole_box";
+inline constexpr std::string_view kHoleCylinder = "insert.hole_cylinder";
+inline constexpr std::string_view kHoleCone = "insert.hole_cone";
+inline constexpr std::string_view kHolePyramid = "insert.hole_pyramid";
+inline constexpr std::string_view kHoleSphere = "insert.hole_sphere";
+inline constexpr std::string_view kHoleWedge = "insert.hole_wedge";
+inline constexpr std::string_view kHolePrism = "insert.hole_hexagonal_prism";
+inline constexpr std::string_view kHoleTetrahedron = "insert.hole_tetrahedron";
+inline constexpr std::string_view kHoleTorus = "insert.hole_torus";
+inline constexpr std::string_view kHoleTube = "insert.hole_tube";
 // For as long as its keys are held.
 inline constexpr std::string_view kWithoutSnapping = "arrange.without_snapping";
 

@@ -23,6 +23,7 @@ struct SaveNote {
     kObjectSettings,  // Print settings of an object that is now part of a group.
     kNewFilaments,    // The file has no place for filaments from another one.
     kLeftOutParts,    // Such as holes, which only a Bambu Studio project can have.
+    kUncutParts,      // The same in a file of Mulciber, which keeps them, but only for itself.
     kFilaments,       // For the same reason, colors take their place.
   };
 

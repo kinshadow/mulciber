@@ -18,6 +18,7 @@
 #include "core/document/arrange.h"
 #include "core/geometry/primitives.h"
 #include "core/io/package.h"
+#include "core/io/primitive_records.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_reader.h"
 #include "core/io/replacement_file.h"
@@ -215,7 +216,7 @@ TEST_F(ProjectWriterTest, TellsWhatAPlainFileCannotHave) {
   scene.objects.at(0).parts.push_back(hole);
   const std::vector<SaveNote> notes = NotesFor(scene, {}, nullptr);
   ASSERT_EQ(notes.size(), 2U);
-  EXPECT_EQ(notes[0].kind, SaveNote::Kind::kLeftOutParts);
+  EXPECT_EQ(notes[0].kind, SaveNote::Kind::kUncutParts);
   EXPECT_EQ(notes[0].object, scene.objects.at(0).name);
   EXPECT_EQ(notes[1].kind, SaveNote::Kind::kFilaments);
   EXPECT_TRUE(NotesFor(scene, scene, nullptr).empty());
@@ -223,8 +224,41 @@ TEST_F(ProjectWriterTest, TellsWhatAPlainFileCannotHave) {
   const fs::path path = folder() / "plain.3mf";
   ASSERT_FALSE(WriteProject(scene, path, "1.0"));
   const LoadedProject project = MustLoad(path);
-  ASSERT_EQ(project.scene.objects.at(0).parts.size(), 1U);
-  EXPECT_EQ(project.scene.objects[0].parts[0].color, (Color{1, 2, 3, 255}));
+  EXPECT_EQ(project.scene.objects.at(0).parts.at(0).color, (Color{1, 2, 3, 255}));
+}
+
+TEST_F(ProjectWriterTest, KeepsHolesWhereOtherProgramsDoNotPrintThem) {
+  Scene scene = BoxScene();
+  Object& object = scene.objects.at(0);
+  const Primitive cylinder = DefaultPrimitive(PrimitiveShape::kCylinder);
+  Part hole;
+  hole.name = "Hole & more";
+  hole.role = PartRole::kNegative;
+  hole.mesh = MakePrimitive(cylinder);
+  hole.primitive = cylinder;
+  hole.transform = Matrix4::Translation({1.0 / 3, 2, -1});
+  Part modifier = hole;
+  modifier.role = PartRole::kModifier;
+  object.parts.push_back(hole);
+  object.parts.insert(object.parts.begin(), modifier);
+
+  const fs::path path = folder() / "hole.3mf";
+  ASSERT_FALSE(WriteProject(scene, path, "1.0"));
+  const Object read = MustLoad(path).scene.objects.at(0);
+  ASSERT_EQ(read.parts.size(), object.parts.size());
+  EXPECT_EQ(read.parts.front().role, PartRole::kModifier);
+  EXPECT_EQ(read.parts.back().role, PartRole::kNegative);
+  EXPECT_EQ(read.parts.back().name, "Hole & more");
+  EXPECT_EQ(read.parts.back().primitive, cylinder);
+  EXPECT_EQ(read.parts.back().transform, hole.transform);
+  EXPECT_EQ(HashOf(*read.parts.back().mesh), HashOf(*hole.mesh));
+
+  // Another program that knows nothing about them has only what is printed.
+  auto opened = Package::Open(path);
+  ASSERT_TRUE(std::holds_alternative<Package>(opened));
+  const fs::path other = folder() / "other.3mf";
+  ASSERT_FALSE(std::get<Package>(opened).WriteCopy(other, {{"Metadata/mulciber.json", "{}"}}));
+  EXPECT_EQ(MustLoad(other).scene.objects.at(0).parts.size(), object.parts.size() - 2);
 }
 
 TEST_F(ProjectWriterTest, KeepsColors) {

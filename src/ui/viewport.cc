@@ -18,6 +18,7 @@
 
 #include "controls.h"
 #include "core/document/organize.h"
+#include "core/document/part_edit.h"
 #include "scroll_input.h"
 #include "user_settings.h"
 
@@ -350,6 +351,7 @@ void Viewport::AddCombining(ViewportFrame& frame) const {
   }
   // The boxes show what goes in, since it may no longer be in the scene.
   frame.selection.clear();
+  frame.boxes.clear();
   for (const Bounds& bounds : solid_tool_->BaseBounds()) {
     frame.boxes.push_back({bounds, selection_color_});
   }
@@ -441,7 +443,7 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   if (document_ && id == action::kZoomToSelection) {
-    if (const auto bounds = document_->scene()->WorldBounds(document_->selection())) {
+    if (const auto bounds = document_->arranged_scene()->WorldBounds(document_->selection())) {
       FitTo(*bounds);
     }
     return;
@@ -491,7 +493,7 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   constexpr std::array kToolActions = {action::kMerge, action::kSubtract, action::kIntersect,
-                                       action::kSplit, action::kMeasure};
+                                       action::kSplit, action::kCutHoles, action::kMeasure};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -501,7 +503,8 @@ void Viewport::trigger(const QString& action) {
   constexpr std::array kModes = {std::pair(action::kMerge, SolidTool::Mode::kMerge),
                                  std::pair(action::kSubtract, SolidTool::Mode::kSubtract),
                                  std::pair(action::kIntersect, SolidTool::Mode::kIntersect),
-                                 std::pair(action::kSplit, SolidTool::Mode::kSplit)};
+                                 std::pair(action::kSplit, SolidTool::Mode::kSplit),
+                                 std::pair(action::kCutHoles, SolidTool::Mode::kCutHoles)};
   for (const auto& [mode_action, mode] : kModes) {
     if (id == mode_action) {
       if (solid_tool_) {
@@ -723,7 +726,7 @@ Frames Viewport::ToolFrames() const {
   if (tool_ == ArrangeTool::kMove) {
     options.pivot = Pivot::kSelection;  // Moving has no pivot.
   }
-  return MakeFrames(*document_->scene(), document_->selection(), options);
+  return MakeFrames(*document_->arranged_scene(), document_->selection(), options);
 }
 
 void Viewport::UpdateHandleFrame() {
@@ -842,7 +845,10 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
     return;
   }
   std::optional<Scene> scene =
-      TransformedIn(*document_->scene(), drag_frames_, moved.Change(proportional_));
+      TransformedIn(*document_->arranged_scene(), drag_frames_, moved.Change(proportional_));
+  if (scene) {
+    scene = document_->WithArranged(*std::move(scene));
+  }
   if (!scene) {
     return;
   }
@@ -951,9 +957,15 @@ bool Viewport::Arrange(std::string_view action) {
       action::kInsertPyramid, action::kInsertSphere,      action::kInsertWedge,
       action::kInsertPrism,   action::kInsertTetrahedron, action::kInsertTorus,
       action::kInsertTube};
+  constexpr std::array<std::string_view, kPrimitiveShapeCount> kHoles = {
+      action::kHoleBox,    action::kHoleCylinder, action::kHoleCone,  action::kHolePyramid,
+      action::kHoleSphere, action::kHoleWedge,    action::kHolePrism, action::kHoleTetrahedron,
+      action::kHoleTorus,  action::kHoleTube};
   const auto insert = std::ranges::find(kInserts, action);
+  const auto hole = std::ranges::find(kHoles, action);
   const auto mirror = std::ranges::find(kMirrors, action);
-  if (!is_nudge && mirror == kMirrors.end() && insert == kInserts.end() && found == simple.end()) {
+  if (!is_nudge && mirror == kMirrors.end() && insert == kInserts.end() && hole == kHoles.end() &&
+      found == simple.end()) {
     return false;
   }
   if (!document_) {
@@ -966,6 +978,8 @@ bool Viewport::Arrange(std::string_view action) {
   } else if (insert != kInserts.end()) {
     document_->AddPrimitive(static_cast<PrimitiveShape>(insert - kInserts.begin()),
                             MiddleOnPlate());
+  } else if (hole != kHoles.end()) {
+    document_->InsertHole(static_cast<PrimitiveShape>(hole - kHoles.begin()));
   } else {
     found->second();
   }
@@ -1010,6 +1024,13 @@ void Viewport::PickAt(const QPointF& position) {
   }
 }
 
+bool Viewport::IsHelper(const PickHit& hit) const {
+  const auto& objects = document_->scene()->objects;
+  const auto object = std::ranges::find(objects, hit.instance.object, &Object::id);
+  return object != objects.end() && hit.part < object->parts.size() &&
+         object->parts[hit.part].role != PartRole::kNormal;
+}
+
 void Viewport::Click(const Press& press) {
   // A second click that means nothing special is like any other.
   auto action = press.is_double_click
@@ -1045,7 +1066,12 @@ void Viewport::Click(const Press& press) {
   }
   const std::optional<PickHit> hit = PickFrom(RayAt(press.start));
   if (*action == action::kSelect) {
-    document_->SetSelection(hit ? Selection{hit->instance} : Selection{});
+    if (hit && document_->selection() == Selection{hit->instance} && IsHelper(*hit)) {
+      // A second click takes a hole or a modifier by itself.
+      document_->SelectPart(hit->instance, hit->part);
+    } else {
+      document_->SetSelection(hit ? Selection{hit->instance} : Selection{});
+    }
   } else if (*action == action::kToggleSelected && hit) {
     document_->ToggleSelected(hit->instance);
   }
@@ -1134,7 +1160,7 @@ Vec3d Viewport::AnchorFor(std::string_view action, const QPointF& position) {
   }
   if (document_ && action == action::kOrbit &&
       ControlOptions().orbit_center == OrbitCenter::kSelectionThenPointer) {
-    if (const auto selected = document_->scene()->WorldBounds(document_->selection())) {
+    if (const auto selected = document_->arranged_scene()->WorldBounds(document_->selection())) {
       return selected->center();
     }
   }
@@ -1223,11 +1249,21 @@ ViewportFrame Viewport::frame() const {
   result.selection_color = selection_color_;
   result.edge_color = edge_color_;
   result.style = UserSettings::Instance().settings().view_style;
+  result.negative_color = cutter_color_;
   result.hole_color = hole_color_;
   result.crowded_edge_color = crowded_edge_color_;
   result.crossing_color = crossing_color_;
   if (document_) {
     result.selection = document_->selection();
+    if (const auto& part = document_->selected_part()) {
+      // Only the part has a box.
+      const InstanceId copy = *result.selection.begin();
+      const auto alone = WithOnlyPart(*result.scene, copy, *part);
+      if (const auto bounds = alone ? alone->WorldBounds(result.selection) : std::nullopt) {
+        result.boxes.push_back({*bounds, selection_color_});
+      }
+      result.selection.clear();
+    }
     result.reports = document_->reports();
     result.shows_faults = show_faults_;
   }

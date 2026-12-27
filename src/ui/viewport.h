@@ -238,6 +238,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Vec3d AnchorAt(const QPointF& position);
   // What an action turns around or moves with. For orbiting, the user chooses (VI10).
   Vec3d AnchorFor(std::string_view action, const QPointF& position);
+  // True for a part that isn't printed.
+  bool IsHelper(const PickHit& hit) const;
   void Click(const Press& press);
   void SetSelectionBox(const QRectF& box);
   void FitTo(const Bounds& bounds);

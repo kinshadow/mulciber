@@ -97,6 +97,13 @@ class DocumentModel : public QObject {
   Q_PROPERTY(double primitiveWall READ primitiveWall NOTIFY primitiveChanged)
   // How smooth it is, or 0 if it isn't round.
   Q_PROPERTY(int primitiveSides READ primitiveSides NOTIFY primitiveChanged)
+  // The role of the selected part, a number from mulciber::PartRole, or -1 if whole objects are
+  // selected.
+  Q_PROPERTY(int selectedPartRole READ selectedPartRole NOTIFY selectedShapesChanged)
+  // True if insertHole() can add a hole: one object is selected, or one of its parts.
+  Q_PROPERTY(bool canInsertHole READ canInsertHole NOTIFY selectedShapesChanged)
+  // True if a selected object has holes that aren't cut yet.
+  Q_PROPERTY(bool hasHoles READ hasHoles NOTIFY selectedShapesChanged)
   // True if a selected object can be taken apart into its parts.
   Q_PROPERTY(bool canUngroup READ canUngroup NOTIFY selectedShapesChanged)
   // True while only some objects are shown. See isolateSelection().
@@ -130,11 +137,24 @@ class DocumentModel : public QObject {
   const std::vector<InstanceId>& selection_order() const { return selection_order_; }
   int selectedCount() const { return static_cast<int>(selection_.size()); }
   void SetSelection(Selection selection);
+  // Selects one part of an object, which can then be arranged, copied and deleted by itself, in all
+  // copies of the object. selection() is the copy. If the object has only that part, or a locked
+  // copy, the whole object is selected.
+  void SelectPart(const InstanceId& instance, std::size_t part);
+  const std::optional<std::size_t>& selected_part() const { return selected_part_; }
+  int selectedPartRole() const;
+  // The scene, but if a part is selected, its object has only that. So what is done to selection()
+  // in this scene is done to the part.
+  const ScenePtr& arranged_scene() const { return arranged_scene_ ? arranged_scene_ : scene(); }
+  // The scene after a change to selection() in arranged_scene().
+  std::optional<Scene> WithArranged(Scene arranged) const;
   void ToggleSelected(const InstanceId& instance);
   Q_INVOKABLE void selectAll();
   // Selects what isn't selected, and nothing else.
   Q_INVOKABLE void invertSelection();
   Q_INVOKABLE void clearSelection();
+  bool canInsertHole() const;
+  bool hasHoles() const;
 
   // The exact bounds of the selection in the world.
   const std::optional<Bounds>& selection_bounds() const { return selection_bounds_; }
@@ -203,7 +223,7 @@ class DocumentModel : public QObject {
   bool usesObjectAxes() const { return options_.uses_object_axes; }
   void setUsesObjectAxes(bool value);
   // As the options say.
-  Frames SelectionFrames() const { return MakeFrames(*scene(), selection_, options_); }
+  Frames SelectionFrames() const { return MakeFrames(*arranged_scene(), selection_, options_); }
   bool canPaste() const { return !copied_.empty(); }
 
   // What is wrong with each mesh, as far as it was checked. Never null.
@@ -289,6 +309,8 @@ class DocumentModel : public QObject {
 
   // Adds one and selects it, in the free place that is nearest to `target`.
   void AddPrimitive(PrimitiveShape shape, const Vec3d& target);
+  // Adds a hole to the selected object, and selects that. See WithHole().
+  void InsertHole(PrimitiveShape shape);
   // Adds a 20 mm cube, in the middle of the first plate if that is free.
   Q_INVOKABLE void addBox();
   int primitiveShape() const;
@@ -341,6 +363,15 @@ class DocumentModel : public QObject {
   using OpenResult = std::variant<LoadedProject, ImportedFile, LoadError>;
 
   void SceneChanged();
+  void Select(Selection selection, std::optional<std::size_t> part);
+  void UsePart(std::optional<std::size_t> part);
+  // One undo step for a change to selection() in arranged_scene().
+  void CommitArranged(const QString& name, Scene arranged);
+  void RemoveSelection(const QString& name);
+  // Adds a part to the selected object, and selects it.
+  void AddPart(const Part& part, const Matrix4& world, const QString& name);
+  // The only selected object, or null.
+  const Object* SelectedObject() const;
   void UpdateSelectionBounds();
   void AddCopies(const Scene& source, const Selection& selection, const QString& name);
   void EndIsolation();
@@ -352,6 +383,7 @@ class DocumentModel : public QObject {
            const Vec3d& target);
   struct SelectedPrimitive {
     ObjectId object{};
+    std::size_t part = 0;
     Primitive primitive;
     Vec3d scale;  // How much larger it is along its own axes than its settings say.
   };
@@ -401,14 +433,18 @@ class DocumentModel : public QObject {
   Document document_;
   Selection selection_;
   std::vector<InstanceId> selection_order_;
-  Selection isolated_out_;   // What isolateSelection() hides.
-  ScenePtr isolated_scene_;  // The one that this is about.
+  std::optional<std::size_t> selected_part_;  // In the object of the only selected copy.
+  std::size_t part_count_ = 0;                // Of that object, while a part is selected.
+  ScenePtr arranged_scene_;                   // Null unless a part is selected.
+  Selection isolated_out_;                    // What isolateSelection() hides.
+  ScenePtr isolated_scene_;                   // The one that this is about.
   bool is_separating_ = false;
   std::optional<Bounds> selection_bounds_;
   QList<double> selection_size_;
   ArrangeOptions options_;
   ScenePtr copied_scene_;  // What copied_ is about. Null until something is copied.
   Selection copied_;
+  bool is_part_copied_ = false;
   MeshChecker checker_;
   // The file whose unit is asked for, and where it is.
   std::optional<ImportedFile> imported_;

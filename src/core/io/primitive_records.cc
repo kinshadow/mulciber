@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <utility>
 
 namespace mulciber {
@@ -14,6 +16,13 @@ namespace {
 constexpr std::array<std::string_view, kPrimitiveShapeCount> kShapeNames = {
     "box",   "cylinder",        "cone",        "pyramid", "sphere",
     "wedge", "hexagonal_prism", "tetrahedron", "torus",   "tube"};
+
+// The same holds for these.
+constexpr std::array<std::pair<std::string_view, PartRole>, 4> kRoles = {
+    {{"negative_part", PartRole::kNegative},
+     {"modifier_part", PartRole::kModifier},
+     {"support_blocker", PartRole::kSupportBlocker},
+     {"support_enforcer", PartRole::kSupportEnforcer}}};
 
 const nlohmann::json& Value(const nlohmann::json& object, const char* key) {
   static const nlohmann::json none;
@@ -25,54 +34,65 @@ double NumberOr0(const nlohmann::json& value) {
   return value.is_number() ? value.get<double>() : 0;
 }
 
-}  // namespace
-
-std::string HashOf(const Mesh& mesh) {
-  // FNV-1a, one 32-bit number at a time.
-  std::uint64_t hash = 0xcbf29ce484222325;
-  const auto add = [&hash](std::uint32_t value) { hash = (hash ^ value) * 0x100000001b3; };
-  for (const Vec3f& vertex : mesh.vertices()) {
-    for (const float value : {vertex.x, vertex.y, vertex.z}) {
-      add(std::bit_cast<std::uint32_t>(value + 0.0F));  // Without a negative 0.
+// As in the 3MF format: the images of the axes, and then what is moved.
+nlohmann::json ToNumbers(const Matrix4& transform) {
+  nlohmann::json result = nlohmann::json::array();
+  for (std::size_t column = 0; column < 4; ++column) {
+    for (std::size_t row = 0; row < 3; ++row) {
+      result.push_back(transform.at(row, column));
     }
-  }
-  for (const Triangle& triangle : mesh.triangles()) {
-    std::ranges::for_each(triangle, add);
-  }
-  constexpr std::string_view kDigits = "0123456789abcdef";
-  std::string result;
-  for (int shift = 60; shift >= 0; shift -= 4) {
-    result += kDigits[(hash >> static_cast<unsigned>(shift)) & 0xfU];
   }
   return result;
 }
 
-std::string ToJson(const PrimitiveRecords& records) {
-  nlohmann::json list = nlohmann::json::array();
-  for (const auto& [object, record] : records) {
-    const Primitive& primitive = record.primitive;
-    nlohmann::json entry = {{"object", object},
-                            {"mesh", record.mesh_hash},
-                            {"shape", kShapeNames.at(static_cast<std::size_t>(primitive.shape))},
-                            {"size", {primitive.size.x, primitive.size.y, primitive.size.z}}};
-    if (primitive.wall > 0) {
-      entry["wall"] = primitive.wall;
-    }
-    if (primitive.sides > 0) {
-      entry["sides"] = primitive.sides;
-    }
-    list.push_back(std::move(entry));
+std::optional<Matrix4> ToTransform(const nlohmann::json& numbers) {
+  if (!numbers.is_array() || numbers.size() != 12) {
+    return std::nullopt;
   }
-  return nlohmann::json{{"version", 1}, {"primitives", std::move(list)}}.dump(1) + "\n";
+  Matrix4 result;
+  std::size_t i = 0;
+  for (const nlohmann::json& number : numbers) {
+    const double value = number.is_number() ? number.get<double>() : NAN;
+    if (!std::isfinite(value)) {
+      return std::nullopt;
+    }
+    result.at(i % 3, i / 3) = value;
+    ++i;
+  }
+  return result.Inverse() ? std::optional(result) : std::nullopt;
 }
 
-PrimitiveRecords ParsePrimitiveRecords(std::string_view json) {
+std::optional<OtherPartRecord> ToOtherPart(const nlohmann::json& entry) {
+  if (!entry.is_object()) {
+    return std::nullopt;
+  }
+  const nlohmann::json& object = Value(entry, "object");
+  const nlohmann::json& mesh_object = Value(entry, "mesh_object");
+  const nlohmann::json& mesh = Value(entry, "mesh");
+  const nlohmann::json& role = Value(entry, "role");
+  const nlohmann::json& place = Value(entry, "place");
+  const std::optional<Matrix4> transform = ToTransform(Value(entry, "transform"));
+  if (!object.is_number_unsigned() || !mesh_object.is_number_unsigned() || !mesh.is_string() ||
+      !role.is_string() || !place.is_number_unsigned() || !transform) {
+    return std::nullopt;
+  }
+  const auto* const found =
+      std::ranges::find(kRoles, std::string_view(role.get_ref<const std::string&>()),
+                        &std::pair<std::string_view, PartRole>::first);
+  if (found == kRoles.end()) {
+    return std::nullopt;
+  }
+  return OtherPartRecord{object.get<std::uint32_t>(), mesh_object.get<std::uint32_t>(),
+                         mesh.get<std::string>(),     found->second,
+                         place.get<std::size_t>(),    *transform};
+}
+
+PrimitiveRecords ToPrimitives(const nlohmann::json& list) {
   PrimitiveRecords result;
-  const nlohmann::json root = nlohmann::json::parse(json, nullptr, false);
-  if (!root.is_object() || Value(root, "version") != 1 || !Value(root, "primitives").is_array()) {
+  if (!list.is_array()) {
     return result;
   }
-  for (const nlohmann::json& entry : Value(root, "primitives")) {
+  for (const nlohmann::json& entry : list) {
     if (!entry.is_object()) {
       continue;
     }
@@ -97,6 +117,78 @@ PrimitiveRecords ParsePrimitiveRecords(std::string_view json) {
                               static_cast<int>(sides)};
     if (IsValid(primitive)) {
       result[object.get<std::uint32_t>()] = {mesh.get<std::string>(), primitive};
+    }
+  }
+  return result;
+}
+
+}  // namespace
+
+std::string HashOf(const Mesh& mesh) {
+  // FNV-1a, one 32-bit number at a time.
+  std::uint64_t hash = 0xcbf29ce484222325;
+  const auto add = [&hash](std::uint32_t value) { hash = (hash ^ value) * 0x100000001b3; };
+  for (const Vec3f& vertex : mesh.vertices()) {
+    for (const float value : {vertex.x, vertex.y, vertex.z}) {
+      add(std::bit_cast<std::uint32_t>(value + 0.0F));  // Without a negative 0.
+    }
+  }
+  for (const Triangle& triangle : mesh.triangles()) {
+    std::ranges::for_each(triangle, add);
+  }
+  constexpr std::string_view kDigits = "0123456789abcdef";
+  std::string result;
+  for (int shift = 60; shift >= 0; shift -= 4) {
+    result += kDigits[(hash >> static_cast<unsigned>(shift)) & 0xfU];
+  }
+  return result;
+}
+
+std::string ToJson(const OwnData& data) {
+  nlohmann::json list = nlohmann::json::array();
+  for (const auto& [object, record] : data.primitives) {
+    const Primitive& primitive = record.primitive;
+    nlohmann::json entry = {{"object", object},
+                            {"mesh", record.mesh_hash},
+                            {"shape", kShapeNames.at(static_cast<std::size_t>(primitive.shape))},
+                            {"size", {primitive.size.x, primitive.size.y, primitive.size.z}}};
+    if (primitive.wall > 0) {
+      entry["wall"] = primitive.wall;
+    }
+    if (primitive.sides > 0) {
+      entry["sides"] = primitive.sides;
+    }
+    list.push_back(std::move(entry));
+  }
+  nlohmann::json root = {{"version", 1}, {"primitives", std::move(list)}};
+  if (!data.other_parts.empty()) {
+    nlohmann::json& others = root["other_parts"];
+    for (const OtherPartRecord& record : data.other_parts) {
+      const auto* const role =
+          std::ranges::find(kRoles, record.role, &std::pair<std::string_view, PartRole>::second);
+      others.push_back({{"object", record.object},
+                        {"mesh_object", record.mesh_object},
+                        {"mesh", record.mesh_hash},
+                        {"role", role != kRoles.end() ? role->first : std::string_view()},
+                        {"place", record.place},
+                        {"transform", ToNumbers(record.transform)}});
+    }
+  }
+  return root.dump(1) + "\n";
+}
+
+OwnData ParseOwnData(std::string_view json) {
+  OwnData result;
+  const nlohmann::json root = nlohmann::json::parse(json, nullptr, false);
+  if (!root.is_object() || Value(root, "version") != 1) {
+    return result;
+  }
+  result.primitives = ToPrimitives(Value(root, "primitives"));
+  if (const nlohmann::json& others = Value(root, "other_parts"); others.is_array()) {
+    for (const nlohmann::json& entry : others) {
+      if (auto record = ToOtherPart(entry)) {
+        result.other_parts.push_back(*std::move(record));
+      }
     }
   }
   return result;

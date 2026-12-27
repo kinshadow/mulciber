@@ -44,8 +44,8 @@ class ObjectListModel : public QAbstractListModel {
   QVariant data(const QModelIndex& index, int role) const override;
   QHash<int, QByteArray> roleNames() const override;
 
-  // Selects the object of a row as `action` says, which is an ID such as Controls::clickAction()
-  // gives.
+  // Selects the object or the part of a row as `action` says, which is an ID such as
+  // Controls::clickAction() gives.
   Q_INVOKABLE void activate(int row, const QString& action);
 
   // Each is one undo step, unless nothing changes. Rows that don't fit are ignored.
@@ -73,6 +73,7 @@ class ObjectListModel : public QAbstractListModel {
     bool is_locked = false;
   };
   const Row* RowAt(int row) const;
+  bool IsSelected(const Row& row) const;
 
   void Rebuild();
   void AddObject(const Object& object, std::size_t index);

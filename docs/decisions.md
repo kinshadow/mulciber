@@ -56,6 +56,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D50 | A milestone M6.5 for images, text on curved surfaces and drawings. The other new ideas join M3 and M4 | Proposed | They need the textures and tool plugins of M6, and images should be there before baking in M7. No other milestone gets a new number | Renumbering M7 and M8; adding everything to M6, which is large already |
 | D51 | An image put on an object is an ordinary texture with coordinates, not a separate kind of decoration | Proposed | Showing, saving and baking then work as for imported models | Projecting the image each time it is drawn |
 | D52 | Drawings are made by a plugin that gives lines, arcs and texts on a page. Mulciber shows the page and writes the files | Proposed | Tests the plugin interface with something new, and plugins still need no windows and no PDF library | Building it into the app; letting the plugin write the PDF |
+| D53 | A hole is a real part of its object, as a negative part in Bambu Studio, and is cut only when asked | Proposed | It can be moved after saving and opening, and the slicer can cut it. Files that aren't Bambu projects keep holes in our own data | A hole that exists only while a tool is open |
 
 \* From memory; check before relying on it.
 

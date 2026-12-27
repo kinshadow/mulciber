@@ -978,7 +978,7 @@ void Updater::UpdateOwnData() {
     RemovePart(name);
     return;
   }
-  std::string text = ToJson(records);
+  std::string text = ToJson({records, {}});
   if (!Exists(name) || Read(name) != text) {
     changes_[name] = std::move(text);
   }

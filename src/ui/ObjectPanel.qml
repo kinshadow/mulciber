@@ -24,6 +24,9 @@ Pane {
     signal holeChosen(int row)
     property bool canRepair: true
 
+    // The user wants to cut the holes of what is selected.
+    signal cutHolesChosen
+
     readonly property alias faults: faultModel
 
     // Lets the user type another name for the selected object, or for the row with the keyboard.
@@ -258,6 +261,24 @@ Pane {
             visible: panel.document.primitiveShape >= 0
             document: panel.document
             onEscaped: panel.escaped()
+        }
+
+        RowLayout {
+            objectName: "holeRow"
+            Layout.margins: 8
+            visible: panel.document.hasHoles
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Holes can be moved until they are cut.")
+            }
+            Button {
+                objectName: "cutHolesButton"
+                enabled: panel.canRepair
+                text: panel.document.selectedPartRole === primitivePanel.holeRole ? qsTr("Cut This Hole") : qsTr("Cut Holes")
+                onClicked: panel.cutHolesChosen()
+            }
         }
 
         RowLayout {

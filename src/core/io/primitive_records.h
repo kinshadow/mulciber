@@ -1,11 +1,14 @@
 #ifndef MULCIBER_CORE_IO_PRIMITIVE_RECORDS_H_
 #define MULCIBER_CORE_IO_PRIMITIVE_RECORDS_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "core/document/document.h"
 #include "core/geometry/primitives.h"
 
 namespace mulciber {
@@ -26,14 +29,35 @@ struct PrimitiveRecord {
 // By the number of the object in the 3MF file that has the mesh.
 using PrimitiveRecords = std::map<std::uint32_t, PrimitiveRecord>;
 
+// A part that isn't printed, such as a hole. Its mesh is in the file, but nothing there uses it, so
+// that other programs don't print it.
+struct OtherPartRecord {
+  std::uint32_t object = 0;  // What it is a part of.
+  std::uint32_t mesh_object = 0;
+  std::string mesh_hash;
+  PartRole role = PartRole::kNegative;
+  std::size_t place = 0;  // Among all parts of its object.
+  Matrix4 transform;
+
+  friend bool operator==(const OtherPartRecord&, const OtherPartRecord&) = default;
+};
+
+struct OwnData {
+  PrimitiveRecords primitives;
+  std::vector<OtherPartRecord> other_parts;  // By object, and then by place.
+
+  bool empty() const { return primitives.empty() && other_parts.empty(); }
+  friend bool operator==(const OwnData&, const OwnData&) = default;
+};
+
 // Differs if another program changed the mesh, except by rare chance. Not meant to stop anyone from
 // faking it. The same on every platform.
 [[nodiscard]] std::string HashOf(const Mesh& mesh);
 
-[[nodiscard]] std::string ToJson(const PrimitiveRecords& records);
+[[nodiscard]] std::string ToJson(const OwnData& data);
 
 // Leaves out everything that isn't understood or valid.
-[[nodiscard]] PrimitiveRecords ParsePrimitiveRecords(std::string_view json);
+[[nodiscard]] OwnData ParseOwnData(std::string_view json);
 
 }  // namespace mulciber
 

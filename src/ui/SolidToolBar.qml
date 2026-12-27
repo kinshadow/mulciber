@@ -51,6 +51,8 @@ Pane {
                         return qsTr("Cut %1 with %2").arg(bar.tool.baseName).arg(others);
                     case 2:
                         return qsTr("Keep what %1 shares with %2").arg(bar.tool.baseName).arg(others);
+                    case 4:
+                        return qsTr("Cut the holes");
                     default:
                         return qsTr("Split along a plane");
                     }
@@ -72,6 +74,17 @@ Pane {
                 text: qsTr("Keep the cutters")
                 checked: bar.tool.keepsOthers
                 onToggled: bar.tool.keepsOthers = checked
+            }
+            CheckBox {
+                objectName: "makesHolesBox"
+                visible: bar.tool.mode === bar.subtractMode
+                text: qsTr("Only make a hole")
+                checked: bar.tool.makesHoles
+                onToggled: bar.tool.makesHoles = checked
+
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("The cutters become holes that can still be moved. They are cut later, here or by the slicer.")
             }
         }
 

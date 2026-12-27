@@ -86,6 +86,40 @@ CombineResult Replaced(Scene scene, const InstanceId& old, std::vector<Object> a
   return {Without(scene, removed), std::move(changed)};
 }
 
+// Adds the others to the base as negative parts.
+std::variant<CombineResult, CombineError> WithHolesOf(const Scene& scene,
+                                                      const CombineRequest& request,
+                                                      const Found& base,
+                                                      const std::vector<Found>& others) {
+  const std::optional<Matrix4> to_base = base.world.Inverse();
+  if (!to_base) {
+    return CombineError{};
+  }
+  Object result = *base.object;
+  result.id = request.new_id;
+  result.instances = {base.object->instances[request.base.index]};
+  for (const Found& other : others) {
+    for (Part part : other.object->parts) {
+      if (part.role == PartRole::kNegative) {
+        return CombineError{.kind = Kind::kCutterHasHoles, .object = other.object->id};
+      }
+      if (part.role == PartRole::kNormal) {
+        part.role = PartRole::kNegative;
+        part.transform = *to_base * other.world * part.transform;
+        part.surface = nullptr;
+        result.parts.push_back(std::move(part));
+      }
+    }
+  }
+  Selection removed;
+  if (!request.keeps_others) {
+    removed.insert(request.others.begin(), request.others.end());
+  }
+  std::vector<Object> added;
+  added.push_back(std::move(result));
+  return Replaced(scene, request.base, std::move(added), std::move(removed));
+}
+
 }  // namespace
 
 std::variant<CombineResult, CombineError> CombineObjects(const Scene& scene,
@@ -100,6 +134,9 @@ std::variant<CombineResult, CombineError> CombineObjects(const Scene& scene,
   }
   if (!base || others.empty()) {
     return CombineError{};
+  }
+  if (request.makes_holes && request.operation == BooleanOperation::kSubtract) {
+    return WithHolesOf(scene, request, *base, others);
   }
   // The base is the first group.
   const auto error_for = [&](const SolidError& error) {
@@ -184,6 +221,77 @@ std::variant<CombineResult, CombineError> CombineObjects(const Scene& scene,
   std::vector<Object> added;
   added.push_back(std::move(result));
   return Replaced(scene, request.base, std::move(added), std::move(removed));
+}
+
+std::variant<CombineResult, CombineError> CutHoles(const Scene& scene,
+                                                   const CutHolesRequest& request,
+                                                   SolidProgress& progress) {
+  CombineResult result{scene, {}};
+  const auto is_hole = [&](const Object& object, std::size_t part) {
+    return object.parts[part].role == PartRole::kNegative && request.part.value_or(part) == part;
+  };
+  std::size_t step_count = 0;
+  for (const Object& object : scene.objects) {
+    if (std::ranges::find(request.objects, object.id) != request.objects.end()) {
+      step_count += object.parts.size();
+    }
+  }
+  std::size_t step = 0;
+  bool has_cut = false;
+  for (Object& object : result.scene.objects) {
+    if (std::ranges::find(request.objects, object.id) == request.objects.end()) {
+      continue;
+    }
+    std::vector<Part> parts;
+    bool is_cut = false;
+    for (std::size_t i = 0; i < object.parts.size(); ++i) {
+      progress.StartStep(step++, step_count);
+      const Part& part = object.parts[i];
+      if (is_hole(object, i)) {
+        continue;
+      }
+      SolidGroup holes;
+      const std::optional<Matrix4> to_local = part.transform.Inverse();
+      if (part.role == PartRole::kNormal && to_local) {
+        const Bounds bounds = part.mesh->BoundsAfter(part.transform);
+        for (std::size_t j = 0; j < object.parts.size(); ++j) {
+          const Part& hole = object.parts[j];
+          if (is_hole(object, j) && MayTouch(bounds, hole.mesh->BoundsAfter(hole.transform))) {
+            holes.added.push_back({hole.mesh, *to_local * hole.transform});
+          }
+        }
+      }
+      if (holes.added.empty()) {
+        parts.push_back(part);
+        continue;
+      }
+      const std::vector<SolidGroup> groups = {{{{part.mesh, Matrix4()}}, {}}, std::move(holes)};
+      auto combined = CombineGroups(groups, BooleanOperation::kSubtract, progress);
+      if (const auto* error = std::get_if<SolidError>(&combined)) {
+        return ToCombineError(*error, object.id);
+      }
+      is_cut = true;
+      if (MeshPtr mesh = std::get<MeshPtr>(std::move(combined))) {
+        parts.push_back(WithMesh(part, std::move(mesh)));
+      }
+    }
+    if (!is_cut) {
+      continue;
+    }
+    if (std::ranges::none_of(parts,
+                             [](const Part& part) { return part.role == PartRole::kNormal; })) {
+      return CombineError{.kind = Kind::kNothingLeft, .object = object.id};
+    }
+    has_cut = true;
+    object.parts = std::move(parts);
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      result.changed.insert({object.id, i});
+    }
+  }
+  if (!has_cut) {
+    return CombineError{.kind = Kind::kNoContact};
+  }
+  return result;
 }
 
 std::variant<CombineResult, CombineError> SplitObjects(const Scene& scene,

@@ -13,6 +13,9 @@ FocusScope {
     // The user is done with the keyboard here.
     signal escaped
 
+    // From PartRole in core/document/document.h.
+    readonly property int holeRole: 1
+
     // True while a number is being typed, so that keys belong to it.
     readonly property bool hasKeyboard: activeFocus
 
@@ -27,7 +30,7 @@ FocusScope {
 
         Label {
             font.bold: true
-            text: qsTr("Shape")
+            text: panel.document.selectedPartRole === panel.holeRole ? qsTr("Hole") : qsTr("Shape")
         }
 
         Repeater {

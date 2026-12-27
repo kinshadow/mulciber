@@ -1,6 +1,7 @@
 #ifndef MULCIBER_CORE_DOCUMENT_COMBINE_H_
 #define MULCIBER_CORE_DOCUMENT_COMBINE_H_
 
+#include <cstddef>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -19,6 +20,13 @@ struct CombineRequest {
   std::vector<InstanceId> others;  // For kSubtract, what is taken away.
   bool keeps_others = false;       // Not for kMerge.
   ObjectId new_id{};               // For the result.
+  // For kSubtract: only makes negative parts of the others, so that the slicer cuts.
+  bool makes_holes = false;
+};
+
+struct CutHolesRequest {
+  std::vector<ObjectId> objects;
+  std::optional<std::size_t> part = {};  // Only this hole. Otherwise all of them.
 };
 
 // The numbers are used in the user interface.
@@ -40,9 +48,11 @@ struct CombineError {
     kTooLarge,
     kFailed,
     kCanceled,
+    kCutterHasHoles,  // Which can't be a hole.
   };
   Kind kind = Kind::kFailed;
-  std::optional<ObjectId> object = {};  // For kNotSolid, which one it is about.
+  // For kNotSolid and kCutterHasHoles, which one it is about.
+  std::optional<ObjectId> object = {};
 };
 
 struct CombineResult {
@@ -56,6 +66,12 @@ struct CombineResult {
 // others.
 [[nodiscard]] std::variant<CombineResult, CombineError> CombineObjects(
     const Scene& scene, const CombineRequest& request, SolidProgress& progress);
+
+// Cuts the negative parts out of the normal ones, in all copies of the objects, which stay the same
+// objects. The cut holes go. Objects without holes stay as they are.
+[[nodiscard]] std::variant<CombineResult, CombineError> CutHoles(const Scene& scene,
+                                                                 const CutHolesRequest& request,
+                                                                 SolidProgress& progress);
 
 // Cuts each part of the objects along a plane. Objects that it doesn't go through stay as they are.
 [[nodiscard]] std::variant<CombineResult, CombineError> SplitObjects(const Scene& scene,

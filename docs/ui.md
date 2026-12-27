@@ -92,8 +92,8 @@ nearest one that does.
 kept and cut. The others are the cutters, outlined differently and listed by name in the bar, with a
 Swap button (BO3). A choice of "keep the cutters" leaves them in place. The view shows the result.
 Apply makes it one undo step; Cancel, Escape, or any other change to the document or the selection
-drops it. If there is no result, the bar says why. In a Bambu project (later), "keep as negative
-part" does the subtraction in the slicer instead, so that it can still be moved.
+drops it. If there is no result, the bar says why. With **Only make a hole**, the
+cutters become holes of the first object instead, which can still be moved.
 
 - The result has the name, the place and the color of the first object. When merging, it is one part.
   When cutting, each part is cut by itself and keeps its color. Parts that nothing touches stay as
@@ -101,6 +101,21 @@ part" does the subtraction in the slicer instead, so that it can still be moved.
 - Of an object with several copies, only the selected copy changes.
 - An object that is not a solid is refused by name. The offer to repair it comes with repairing (BO5).
 - What is cut loses its painting, and the bar says so before (until BO6).
+
+**Holes** (PR5): with one object selected, Insert > As a Hole adds a shape that will be taken away from it.
+The hole is a part of the object, listed below it, and seen through in the color of the cutters.
+
+- It starts in the middle, at most half as wide as the object. A box, cylinder or prism goes through
+  from top to bottom, and the others sit in the top side.
+- The new hole is selected, so the handles, the numbers and the side panel change only the hole. Later,
+  click it in the list, or click the object and then the hole.
+- Any part that is chosen in the list can be moved, copied and deleted by itself in the same way. It
+  changes in all copies of the object, so not while one of them is locked.
+- Copied holes can be pasted into another object. Without a selected object, the shape becomes one.
+- **Cut Holes** (Combine menu and side panel) cuts them with a preview, as booleans do. If only one hole is
+  selected, the others stay. In a Bambu project, holes that aren't cut are cut by the slicer.
+- In other files, only Mulciber finds holes that aren't cut. The app says so before saving, and after
+  exporting.
 
 **Split:** a plane with an arrow to move it and two rings to turn it. The bar has its position, two
 angles, and what to keep: both sides, the one the arrow points to, or the other. The position is the
