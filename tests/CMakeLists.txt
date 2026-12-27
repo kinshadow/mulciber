@@ -31,6 +31,8 @@ add_executable(
   core/mesh_test.cc
   core/nearest_test.cc
   core/organize_test.cc
+  core/paint_layer_test.cc
+  core/paint_tree_test.cc
   core/part_edit_test.cc
   core/plates_test.cc
   core/package_test.cc

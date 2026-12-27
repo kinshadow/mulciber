@@ -27,8 +27,6 @@ struct ObjectRepair {
   Scene scene;
   // For each mesh that was changed, by the one before.
   std::map<MeshPtr, RepairOutcome> outcomes;
-  // Painting that divides triangles can't follow them when they change.
-  std::size_t lost_painting = 0;
 };
 
 struct ObjectRepairError {
@@ -43,13 +41,6 @@ struct ObjectRepairError {
 
 // About the most memory that it needs at one time.
 [[nodiscard]] std::uint64_t EstimateMemory(const Scene& scene, const ObjectRepairRequest& request);
-
-// What the colors of `old_mesh` become on `mesh`. Null if there are none left. Adds to
-// `lost_painting` how many triangles lose theirs.
-[[nodiscard]] SurfaceColorsPtr CarriedColors(const SurfaceColors& colors, const Mesh& old_mesh,
-                                             const Mesh& mesh,
-                                             const std::vector<TriangleSource>& sources,
-                                             std::size_t& lost_painting);
 
 }  // namespace mulciber
 

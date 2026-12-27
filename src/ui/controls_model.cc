@@ -107,6 +107,8 @@ constexpr std::array kTexts = {
     ActionText{action::kMeasure, kViews, QT_TRANSLATE_NOOP("Actions", "Measure")},
     ActionText{action::kSwitchMode, kViews,
                QT_TRANSLATE_NOOP("Actions", "Switch between print preview and design")},
+    ActionText{action::kNextPainting, kViews,
+               QT_TRANSLATE_NOOP("Actions", "Show the next kind of painting")},
     ActionText{action::kPlaceOrigin, kViews, QT_TRANSLATE_NOOP("Actions", "Place the origin")},
     ActionText{action::kGroundSettings, kViews, QT_TRANSLATE_NOOP("Actions", "Ground settings")},
     ActionText{action::kSnapToGrid, kArranging,

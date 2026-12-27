@@ -483,8 +483,8 @@ TEST_F(ProjectUpdaterTest, ADuplicateTakesItsSettingsAlongAndSharesTheMesh) {
 TEST_F(ProjectUpdaterTest, ACutObjectGetsNewMeshesAndLosesWhatWasAboutTheOld) {
   Open(BambuParts());
   Cut({scene().objects[2].id, 0}, {160, 20, 5});
-  EXPECT_EQ(NoteKinds(), (std::vector{SaveNote::Kind::kSlicing, SaveNote::Kind::kPainting,
-                                      SaveNote::Kind::kHeightSettings, SaveNote::Kind::kCutLink}));
+  EXPECT_EQ(NoteKinds(), (std::vector{SaveNote::Kind::kSlicing, SaveNote::Kind::kHeightSettings,
+                                      SaveNote::Kind::kCutLink}));
   Save();
   ASSERT_EQ(saved().objects.size(), 4U);
   EXPECT_EQ(saved().objects[2].name, "third");
@@ -500,6 +500,10 @@ TEST_F(ProjectUpdaterTest, ACutObjectGetsNewMeshesAndLosesWhatWasAboutTheOld) {
     EXPECT_NE(settings.find("secret_setting"), std::string::npos);
     EXPECT_EQ(settings.find("source_file"), std::string::npos);
     EXPECT_EQ(saved().objects[i].parts[0].filament, 1U);
+    // Both kinds of painting are still there.
+    const Part& part = saved().objects[i].parts[0];
+    EXPECT_EQ(part.surface == nullptr, i == 3);
+    EXPECT_EQ(part.file_data->attributes != nullptr, i == 3);
   }
   // Bambu Studio goes by the number alone when it shares meshes.
   std::multiset<int> ids;

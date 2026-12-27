@@ -60,6 +60,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D54 | Arranging lays the shadows of objects on a grid of small squares, largest first, and doesn't turn them | Proposed | Any shape and blocked area works the same way, it is quick, and nobody's strongest direction is changed | A library for nesting outlines, which packs closer but is slower |
 | D55 | The size of plates belongs to the document and can be undone; for a Bambu project it is only for looking | Proposed | Everyone who opens a file sees the same plate, and the settings of a printer never fit another plate by accident | A setting of the app, which would show the same file in another way on each computer |
 | D56 | The endless ground is one square per grid that moves with the camera, and a shader draws the lines from the size of a pixel | Proposed | No edge or gaps at any zoom, lines come and go slowly, and nothing has to be made anew while the view moves | Lines as geometry, which flicker far away and end somewhere |
+| D57 | Painting on a triangle that was cut is copied by dividing the new triangles as finely as needed, to 0.1 mm | Proposed | A large flat side has only two triangles, so one color for each piece would lose the picture on it | The color that covers most of each piece |
 
 \* From memory; check before relying on it.
 

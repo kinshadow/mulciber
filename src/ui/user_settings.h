@@ -159,6 +159,8 @@ class UserSettings : public QObject {
   void setGroundStep(double value);
   bool originInMiddle() const { return settings_.ground.origin == GroundOrigin::kMiddle; }
   void setOriginInMiddle(bool value);
+  // For SolidTool, which has them as properties.
+  void SetCutting(const CuttingSettings& value);
   bool snapsToGrid() const { return settings_.snaps_to_grid; }
   void setSnapsToGrid(bool value);
   bool showFaults() const { return settings_.show_faults; }

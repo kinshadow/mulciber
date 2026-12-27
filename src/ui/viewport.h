@@ -9,12 +9,14 @@
 #include <QTimer>
 #include <QtQmlIntegration>
 #include <optional>
+#include <set>
 #include <string_view>
 #include <vector>
 
 #include "axis_label_model.h"
 #include "core/view/camera.h"
 #include "core/view/handles.h"
+#include "core/view/paint_layer.h"
 #include "core/view/pick.h"
 #include "core/view/view_cube.h"
 #include "document_model.h"
@@ -61,6 +63,13 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(mulciber::AxisLabelModel* axisLabels READ axisLabels CONSTANT)
   // Where other items lie on this one, so that they don't hide labels.
   Q_PROPERTY(QList<QRectF> coveredAreas MEMBER covered_areas_ NOTIFY coveredAreasChanged)
+  // Numbers of PaintLayer: which painting is shown, and what the document has. That of colors is
+  // always there. If the document no longer has what is shown, those are shown.
+  Q_PROPERTY(int paintLayer READ paintLayer WRITE setPaintLayer NOTIFY paintLayerChanged)
+  Q_PROPERTY(QList<int> paintLayers READ paintLayers NOTIFY paintLayerChanged)
+  Q_PROPERTY(QColor unpaintedColor MEMBER unpainted_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor paintedHereColor MEMBER here_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor paintedNotHereColor MEMBER not_here_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor backgroundColor MEMBER background_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor gridColor MEMBER grid_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor objectColor MEMBER object_color_ NOTIFY colorsChanged)
@@ -106,6 +115,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointF measureSpot() const;
   const QStringList& plateLabels() const { return plate_labels_; }
   QList<QPointF> plateSpots() const;
+  int paintLayer() const { return static_cast<int>(paint_layer_); }
+  // Does nothing if the document has no such painting.
+  void setPaintLayer(int layer);
+  QList<int> paintLayers() const;
   AxisLabelModel* axisLabels() { return &axis_labels_; }
 
   RepairTool* repairTool() const { return repair_tool_; }
@@ -157,6 +170,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void plateLabelsChanged();
   void plateSpotsChanged();
   void coveredAreasChanged();
+  void paintLayerChanged();
   void azimuthChanged();
   void cameraChanged();
   void colorsChanged();
@@ -221,6 +235,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Boxes around what can't be printed where it is.
   void AddPlateFaults(ViewportFrame& frame) const;
   void UpdatePlateLabels();
+  void UpdatePaintLayers();
   void UpdateAxisLabels();
   // Between the lines of the grid that is shown, which in design may depend on the zoom.
   double GridStepNow() const;
@@ -300,6 +315,11 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   AxisLabelModel axis_labels_;
   QList<QRectF> covered_areas_;
   QColor object_color_ = Qt::lightGray;
+  QColor unpainted_color_ = Qt::lightGray;
+  QColor here_color_ = Qt::blue;
+  QColor not_here_color_ = Qt::red;
+  PaintLayer paint_layer_ = PaintLayer::kColors;
+  std::set<PaintLayer> paint_layers_ = {PaintLayer::kColors};
   QColor selection_color_ = Qt::blue;
   QColor cutter_color_ = Qt::darkRed;
   QColor edge_color_ = Qt::black;

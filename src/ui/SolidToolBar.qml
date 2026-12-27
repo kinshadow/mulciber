@@ -88,6 +88,68 @@ Pane {
             }
         }
 
+        RowLayout {
+            spacing: 8
+            visible: bar.tool.choosesPainting
+
+            CheckBox {
+                objectName: "keepsPaintingBox"
+                text: qsTr("Keep painting")
+                checked: bar.tool.keepsPainting
+                onToggled: {
+                    bar.tool.keepsPainting = checked;
+                    checked = Qt.binding(() => bar.tool.keepsPainting);
+                }
+
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Colors and painting stay on what is left. Without it, the result has one color.")
+            }
+            Label {
+                visible: surfacesBox.visible
+                enabled: surfacesBox.enabled
+                text: qsTr("Inside the cut")
+            }
+            ComboBox {
+                id: surfacesBox
+
+                objectName: "surfacesBox"
+                visible: count > 0
+                enabled: bar.tool.keepsPainting
+                implicitWidth: 180
+                model: bar.tool.surfaceChoices
+                textRole: "name"
+                currentIndex: bar.tool.surfaceChoice
+                onActivated: index => {
+                    bar.tool.surfaceChoice = index;
+                    currentIndex = Qt.binding(() => bar.tool.surfaceChoice);
+                }
+                Accessible.name: qsTr("Inside the cut")
+
+                delegate: ItemDelegate {
+                    id: choice
+
+                    required property int index
+                    required property surfaceChoice modelData
+
+                    width: ListView.view.width
+                    text: modelData.name
+                    highlighted: ListView.isCurrentItem
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 16
+                        height: 16
+                        visible: choice.modelData.color.a > 0
+                        color: choice.modelData.color
+                        border.color: choice.palette.mid
+                    }
+                }
+            }
+        }
+
         FocusScope {
             id: numbers
 
@@ -162,7 +224,7 @@ Pane {
                 visible: bar.tool.progress < 0
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: bar.tool.problem || (bar.tool.losesPainting ? qsTr("Painting on what is cut or merged will be lost.") : "")
+                text: bar.tool.problem
             }
             Button {
                 objectName: "solidToolRepair"

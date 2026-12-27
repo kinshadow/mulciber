@@ -1119,6 +1119,116 @@ TestCase {
         compare(model.objectCount, 2);
     }
 
+    function test_a_cut_keeps_the_painting_and_colors_its_inside() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const model = openFaulty();
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        view.solidTool = tool;
+        verify(!tool.choosesPainting);
+        // The gray solid on the right.
+        model.clearSelection();
+        view.trigger("view.zoom_to_fit");
+        view.trigger("view.top");
+        verify(waitForRendering(view));
+        mouseClick(view, 280, 150);
+        compare(model.selectedCount, 1);
+        view.trigger("edit.split");
+        verify(tool.choosesPainting && tool.keepsPainting);
+        compare(tool.surfaceChoices.map(choice => choice.name), ["As the object", "Filament 1", "Filament 2", "Filament 3", "Filament 4"]);
+        compare(tool.surfaceChoice, 0);
+        tool.surfaceChoice = 2;
+        compare(tool.surfaceChoice, 2);
+        tool.keptSide = 2;
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        view.trigger("view.top");
+        view.trigger("view.zoom_to_selection");
+        model.clearSelection();
+        verify(waitForRendering(view));
+        const image = grabImage(view);
+        verify(image.red(200, 150) > 150 && image.green(200, 150) < 60, "the cut is red");
+
+        // It is remembered, but only used if painting is kept.
+        model.undo();
+        model.clearSelection();
+        view.trigger("view.zoom_to_fit");
+        view.trigger("view.top");
+        verify(waitForRendering(view));
+        mouseClick(view, 280, 150);
+        compare(model.selectedCount, 1);
+        view.trigger("edit.split");
+        compare(tool.surfaceChoice, 2);
+        tool.keepsPainting = false;
+        verify(tool.choosesPainting);
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        model.clearSelection();
+        verify(waitForRendering(view));
+        const gray = grabImage(view);
+        view.trigger("select.all");
+        view.trigger("edit.split");
+        tool.surfaceChoice = 0;
+        tool.keepsPainting = true;
+        verify(Math.abs(gray.red(200, 150) - gray.green(200, 150)) < 10, "the cut is gray");
+    }
+
+    function test_shows_each_kind_of_painting() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const model = createTemporaryObject(modelComponent, testCase);
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model,
+            unpaintedColor: "#808080",
+            paintedHereColor: "#0000ff",
+            paintedNotHereColor: "#ff0000"
+        });
+        compare(view.paintLayers, [0]);
+        view.trigger("view.next_painting");
+        compare(view.paintLayer, 0);
+        model.open(Qt.resolvedUrl("../data/supported.3mf"));
+        tryCompare(model, "objectCount", 1);
+        compare(view.paintLayers, [0, 1]);
+        view.trigger("view.top");
+        view.trigger("view.zoom_to_fit");
+        const spots = () => {
+            verify(waitForRendering(view));
+            const image = grabImage(view);
+            // On both halves of the top, beside the line between them.
+            return [[210, 160], [190, 140]].map(([x, y]) => [image.red(x, y), image.green(x, y), image.blue(x, y)]);
+        };
+        for (const [red, green, blue] of spots())
+            verify(red > 150 && green > 150 && blue < 80, [red, green, blue]);
+        view.trigger("view.next_painting");
+        compare(view.paintLayer, 1);
+        const [front, back] = spots();
+        verify(front[2] > 150 && front[0] < 80, front);
+        verify(back[0] > 150 && back[2] < 80, back);
+        // This document has none of that kind.
+        view.paintLayer = 3;
+        compare(view.paintLayer, 1);
+        model.clear();
+        compare(view.paintLayer, 0);
+        compare(view.paintLayers, [0]);
+    }
+
+    function test_merging_asks_about_colors_only_if_they_differ() {
+        const [model, view, tool] = overlappingBoxes();
+        view.trigger("edit.merge");
+        verify(!tool.choosesPainting);
+        compare(tool.surfaceChoices.length, 0);
+        view.trigger("edit.subtract");
+        compare(tool.surfaceChoices.length, 2);
+        tool.makesHoles = true;
+        verify(!tool.choosesPainting);
+        tool.makesHoles = false;
+    }
+
     function test_combining_ends_when_the_document_changes() {
         const [model, view, tool] = overlappingBoxes();
         view.trigger("edit.merge");
@@ -1141,7 +1251,7 @@ TestCase {
         view.solidTool = tool;
         model.selectAll();
         view.trigger("edit.merge");
-        verify(tool.losesPainting);
+        verify(tool.choosesPainting);
         tryVerify(() => tool.problem !== "");
         verify(!tool.canApply);
         verify(tool.problem.includes(tool.baseName), tool.problem);

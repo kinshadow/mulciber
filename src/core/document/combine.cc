@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "core/document/arrange.h"
+#include "core/document/carried_surface.h"
 
 namespace mulciber {
 namespace {
@@ -38,19 +39,100 @@ CombineError ToCombineError(const SolidError& error, ObjectId object) {
   return {.kind = Kind::kFailed};
 }
 
-// `to_local` goes from the world to where the result is.
-SolidGroup GroupOf(const Found& found, const Matrix4& to_local) {
-  SolidGroup result;
-  for (const Part& part : found.object->parts) {
-    const PlacedMesh placed{part.mesh, to_local * found.world * part.transform};
-    if (part.role == PartRole::kNormal) {
-      result.added.push_back(placed);
-    } else if (part.role == PartRole::kNegative) {
-      result.removed.push_back(placed);
+// How the triangles of a mesh are used.
+enum class Use {
+  kSurface,  // They stay on the outside, with what is on them.
+  kCut,      // They become a new surface.
+};
+
+// Meshes to combine, and what their triangles bring along to the result.
+class Ingredients {
+ public:
+  Ingredients(const Scene& scene, const PaintingChoice& choice) : choice_(choice) {
+    if (choice.new_surfaces == PaintingChoice::NewSurfaces::kFilament &&
+        choice.filament < scene.filaments.size()) {
+      new_filament_ = choice.filament;
     }
   }
-  return result;
-}
+
+  // All parts of a group must be added before the next group. `transform` goes from the part to the
+  // result.
+  void Add(const Part& part, const Matrix4& transform, Use use, bool is_removed = false) {
+    const bool brings_own =
+        choice_.is_kept &&
+        (use == Use::kSurface || choice_.new_surfaces == PaintingChoice::NewSurfaces::kCutter);
+    Source source{{}, is_removed};
+    if (brings_own) {
+      source.surface = {.part = &part,
+                        .transform = transform,
+                        .filament = {},
+                        .has_attributes = use == Use::kSurface};
+    } else {
+      source.surface = NewSurface();
+    }
+    // Only then does it matter which triangle it was.
+    const bool is_traced =
+        brings_own && (part.surface != nullptr || (part.file_data && part.file_data->attributes));
+    const PlacedMesh placed{part.mesh, transform, is_traced};
+    (is_removed ? groups_.back().removed : groups_.back().added).push_back(placed);
+    sources_.back().push_back(source);
+  }
+
+  // `to_local` goes from the world to where the result is.
+  void AddGroup(const Found& found, const Matrix4& to_local, Use use) {
+    StartGroup();
+    for (const Part& part : found.object->parts) {
+      const Matrix4 transform = to_local * found.world * part.transform;
+      if (part.role == PartRole::kNormal) {
+        Add(part, transform, use);
+      } else if (part.role == PartRole::kNegative) {
+        // Inside its object, it is always what cuts.
+        Add(part, transform, Use::kCut, true);
+      }
+    }
+  }
+
+  void StartGroup() {
+    groups_.emplace_back();
+    sources_.emplace_back();
+  }
+
+  const std::vector<SolidGroup>& groups() const { return groups_; }
+
+  // In the order of SolidTriangle::mesh.
+  std::vector<SurfaceSource> Sources() const {
+    std::vector<SurfaceSource> result;
+    for (const std::vector<Source>& group : sources_) {
+      for (const bool is_removed : {false, true}) {
+        for (const Source& source : group) {
+          if (source.is_removed == is_removed) {
+            result.push_back(source.surface);
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  // Of a surface that no part brings.
+  SurfaceSource NewSurface() const {
+    return {.part = nullptr,
+            .transform = {},
+            .filament = choice_.is_kept ? new_filament_ : std::nullopt,
+            .has_attributes = false};
+  }
+
+ private:
+  struct Source {
+    SurfaceSource surface;
+    bool is_removed = false;
+  };
+
+  PaintingChoice choice_;
+  std::optional<std::size_t> new_filament_;
+  std::vector<SolidGroup> groups_;
+  std::vector<std::vector<Source>> sources_;
+};
 
 bool MayTouch(const Bounds& a, const Bounds& b) {
   return a.minimum.x <= b.maximum.x && b.minimum.x <= a.maximum.x && a.minimum.y <= b.maximum.y &&
@@ -65,11 +147,23 @@ bool MayTouch(const Bounds& bounds, const Found& other) {
   });
 }
 
-Part WithMesh(Part part, MeshPtr mesh) {
-  part.mesh = std::move(mesh);
+// `to_world` goes from the part. If painting isn't kept, `sources` is empty.
+Part WithMesh(Part part, SolidMesh mesh, const std::vector<SurfaceSource>& sources,
+              const Matrix4& to_world, const SolidProgress& progress) {
+  part.mesh = std::move(mesh.mesh);
   part.surface = nullptr;
   part.primitive.reset();
+  if (!sources.empty()) {
+    CarrySurface(part, mesh.origins, sources, FinestPaint(to_world),
+                 [&] { return progress.is_canceled(); });
+  }
   return part;
+}
+
+// Empty if painting isn't kept.
+template <typename Request>
+std::vector<SurfaceSource> SourcesFor(const Ingredients& ingredients, const Request& request) {
+  return request.painting.is_kept ? ingredients.Sources() : std::vector<SurfaceSource>();
 }
 
 // Puts `added` in the place of the copy `old`, and takes away `removed`.
@@ -171,11 +265,12 @@ std::variant<CombineResult, CombineError> CombineObjects(const Scene& scene,
       return CombineError{};
     }
     const Matrix4 to_local = *inverse;
-    std::vector<SolidGroup> groups;
+    Ingredients ingredients(scene, request.painting);
     if (is_merge) {
-      groups.push_back(GroupOf(*base, to_local));
+      ingredients.AddGroup(*base, to_local, Use::kSurface);
     } else {
-      groups.push_back({{{part.mesh, Matrix4()}}, {}});
+      ingredients.StartGroup();
+      ingredients.Add(part, Matrix4(), Use::kSurface);
       const Bounds bounds = part.mesh->BoundsAfter(world);
       if (request.operation == BooleanOperation::kSubtract &&
           std::ranges::none_of(others,
@@ -185,16 +280,20 @@ std::variant<CombineResult, CombineError> CombineObjects(const Scene& scene,
       }
     }
     for (const Found& other : others) {
-      groups.push_back(GroupOf(other, to_local));
+      ingredients.AddGroup(other, to_local, is_merge ? Use::kSurface : Use::kCut);
     }
-    auto combined = CombineGroups(groups, request.operation, progress);
+    auto combined = CombineGroups(ingredients.groups(), request.operation, progress);
     if (const auto* error = std::get_if<SolidError>(&combined)) {
       return error_for(*error);
     }
     has_changed = true;
-    if (MeshPtr mesh = std::get<MeshPtr>(std::move(combined))) {
-      result.parts.push_back(WithMesh(part, std::move(mesh)));
+    if (auto& mesh = std::get<SolidMesh>(combined); mesh.mesh) {
+      result.parts.push_back(
+          WithMesh(part, std::move(mesh), SourcesFor(ingredients, request), world, progress));
     }
+  }
+  if (progress.is_canceled()) {
+    return CombineError{.kind = Kind::kCanceled};
   }
   if (!has_changed) {
     return CombineError{.kind = Kind::kNoContact};
@@ -250,29 +349,35 @@ std::variant<CombineResult, CombineError> CutHoles(const Scene& scene,
       if (is_hole(object, i)) {
         continue;
       }
-      SolidGroup holes;
+      Ingredients ingredients(scene, request.painting);
+      ingredients.StartGroup();
+      ingredients.Add(part, Matrix4(), Use::kSurface);
+      ingredients.StartGroup();
       const std::optional<Matrix4> to_local = part.transform.Inverse();
       if (part.role == PartRole::kNormal && to_local) {
         const Bounds bounds = part.mesh->BoundsAfter(part.transform);
         for (std::size_t j = 0; j < object.parts.size(); ++j) {
           const Part& hole = object.parts[j];
           if (is_hole(object, j) && MayTouch(bounds, hole.mesh->BoundsAfter(hole.transform))) {
-            holes.added.push_back({hole.mesh, *to_local * hole.transform});
+            ingredients.Add(hole, *to_local * hole.transform, Use::kCut);
           }
         }
       }
-      if (holes.added.empty()) {
+      if (ingredients.groups().back().added.empty()) {
         parts.push_back(part);
         continue;
       }
-      const std::vector<SolidGroup> groups = {{{{part.mesh, Matrix4()}}, {}}, std::move(holes)};
-      auto combined = CombineGroups(groups, BooleanOperation::kSubtract, progress);
+      auto combined = CombineGroups(ingredients.groups(), BooleanOperation::kSubtract, progress);
       if (const auto* error = std::get_if<SolidError>(&combined)) {
         return ToCombineError(*error, object.id);
       }
       is_cut = true;
-      if (MeshPtr mesh = std::get<MeshPtr>(std::move(combined))) {
-        parts.push_back(WithMesh(part, std::move(mesh)));
+      if (auto& mesh = std::get<SolidMesh>(combined); mesh.mesh) {
+        const Matrix4 to_world = object.instances.empty()
+                                     ? part.transform
+                                     : object.instances.front().transform * part.transform;
+        parts.push_back(
+            WithMesh(part, std::move(mesh), SourcesFor(ingredients, request), to_world, progress));
       }
     }
     if (!is_cut) {
@@ -287,6 +392,9 @@ std::variant<CombineResult, CombineError> CutHoles(const Scene& scene,
     for (std::size_t i = 0; i < object.instances.size(); ++i) {
       result.changed.insert({object.id, i});
     }
+  }
+  if (progress.is_canceled()) {
+    return CombineError{.kind = Kind::kCanceled};
   }
   if (!has_cut) {
     return CombineError{.kind = Kind::kNoContact};
@@ -346,16 +454,24 @@ std::variant<CombineResult, CombineError> SplitObjects(const Scene& scene,
         (has_above ? above : below).parts.push_back(part);
         continue;
       }
-      auto split = SplitByPlane(part.mesh, point, normal, progress);
+      Ingredients ingredients(scene, request.painting);
+      ingredients.StartGroup();
+      ingredients.Add(part, Matrix4(), Use::kSurface);
+      std::vector<SurfaceSource> sources = SourcesFor(ingredients, request);
+      if (!sources.empty()) {
+        sources.push_back(ingredients.NewSurface());  // On the plane.
+      }
+      auto split =
+          SplitByPlane(ingredients.groups().front().added.front(), point, normal, progress);
       if (const auto* error = std::get_if<SolidError>(&split)) {
         return ToCombineError(*error, found->object->id);
       }
       auto& halves = std::get<SplitMesh>(split);
-      if (halves.above) {
-        above.parts.push_back(WithMesh(part, std::move(halves.above)));
+      if (halves.above.mesh) {
+        above.parts.push_back(WithMesh(part, std::move(halves.above), sources, world, progress));
       }
-      if (halves.below) {
-        below.parts.push_back(WithMesh(part, std::move(halves.below)));
+      if (halves.below.mesh) {
+        below.parts.push_back(WithMesh(part, std::move(halves.below), sources, world, progress));
       }
     }
     if (above.parts.empty() || below.parts.empty()) {
@@ -380,6 +496,9 @@ std::variant<CombineResult, CombineError> SplitObjects(const Scene& scene,
     }
     result.changed = std::move(moved);
     result.changed.merge(replaced.changed);
+  }
+  if (progress.is_canceled()) {
+    return CombineError{.kind = Kind::kCanceled};
   }
   if (!has_cut) {
     return CombineError{.kind = Kind::kNoContact};

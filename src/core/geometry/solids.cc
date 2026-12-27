@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstdint>
 #include <exception>
+#include <numeric>
 #include <span>
 #include <utility>
 
@@ -49,7 +50,8 @@ void Check(const Manifold& solid) {
   }
 }
 
-manifold::MeshGL ToMeshGl(std::span<const Vec3f> vertices, std::span<const Triangle> triangles) {
+manifold::MeshGL ToMeshGl(std::span<const Vec3f> vertices, std::span<const Triangle> triangles,
+                          std::uint32_t id) {
   manifold::MeshGL result;
   result.numProp = 3;
   result.vertProperties.reserve(vertices.size() * 3);
@@ -60,30 +62,50 @@ manifold::MeshGL ToMeshGl(std::span<const Vec3f> vertices, std::span<const Trian
   for (const Triangle& triangle : triangles) {
     result.triVerts.insert(result.triVerts.end(), triangle.begin(), triangle.end());
   }
+  result.runIndex = {0, static_cast<std::uint32_t>(result.triVerts.size())};
+  result.runOriginalID = {id};
+  return result;
+}
+
+// `id` marks the triangles, so that they can be recognized in a result.
+manifold::MeshGL ToMeshGl(const Mesh& mesh, std::uint32_t id, bool is_traced) {
+  manifold::MeshGL result = ToMeshGl(mesh.vertices(), mesh.triangles(), id);
+  if (is_traced) {
+    result.faceID.resize(mesh.triangles().size());
+    std::iota(result.faceID.begin(), result.faceID.end(), 0U);
+  }
   return result;
 }
 
 // The same mesh, except that corners at the same position are one.
-manifold::MeshGL JoinedMeshGl(const Mesh& mesh) {
+manifold::MeshGL JoinedMeshGl(const Mesh& mesh, std::uint32_t id, bool is_traced) {
   const std::vector<std::uint32_t> joined = JoinVertices(mesh.vertices());
   std::vector<Triangle> triangles;
   triangles.reserve(mesh.triangles().size());
-  for (const Triangle& triangle : mesh.triangles()) {
+  std::vector<std::uint32_t> numbers;
+  for (std::uint32_t i = 0; i < mesh.triangles().size(); ++i) {
+    const Triangle& triangle = mesh.triangles()[i];
     const Triangle now{joined[triangle[0]], joined[triangle[1]], joined[triangle[2]]};
     if (now[0] != now[1] && now[1] != now[2] && now[2] != now[0]) {
       triangles.push_back(now);
+      numbers.push_back(i);
     }
   }
-  return ToMeshGl(mesh.vertices(), triangles);
+  manifold::MeshGL result = ToMeshGl(mesh.vertices(), triangles, id);
+  if (is_traced) {
+    result.faceID = std::move(numbers);
+  }
+  return result;
 }
 
-Manifold ToSolid(const PlacedMesh& placed, std::size_t group, SolidProgress& progress) {
+Manifold ToSolid(const PlacedMesh& placed, std::uint32_t id, std::size_t group,
+                 SolidProgress& progress) {
   manifold::ExecutionContext& context = progress.impl().context;
   const Mesh& mesh = *placed.mesh;
-  Manifold solid = context.FromMeshGL(ToMeshGl(mesh.vertices(), mesh.triangles()));
+  Manifold solid = context.FromMeshGL(ToMeshGl(mesh, id, placed.is_traced));
   if (solid.Status() == Manifold::Error::NotManifold) {
     // Files may give each triangle corners of its own.
-    solid = context.FromMeshGL(JoinedMeshGl(mesh));
+    solid = context.FromMeshGL(JoinedMeshGl(mesh, id, placed.is_traced));
   }
   if (solid.Status() == Manifold::Error::Cancelled) {
     throw SolidFailure({.kind = Kind::kCanceled});
@@ -102,11 +124,12 @@ Manifold ToSolid(const PlacedMesh& placed, std::size_t group, SolidProgress& pro
   return solid.Transform(transform);
 }
 
-// Null if there is nothing in it.
-MeshPtr ToMesh(const Manifold& solid) {
+// The mesh is null if there is nothing in it. The meshes that went in have `mesh_count` marks from
+// `first_id` on, in their order. Triangles without one of these count as from the next mesh.
+SolidMesh ToMesh(const Manifold& solid, std::uint32_t first_id, std::uint32_t mesh_count) {
   Check(solid);
   if (solid.IsEmpty()) {
-    return nullptr;
+    return {};
   }
   const manifold::MeshGL output = solid.GetMeshGL();
   std::vector<Vec3f> vertices;
@@ -120,11 +143,19 @@ MeshPtr ToMesh(const Manifold& solid) {
   for (std::size_t i = 0; i < output.triVerts.size(); i += 3) {
     triangles.push_back({output.triVerts[i], output.triVerts[i + 1], output.triVerts[i + 2]});
   }
+  std::vector<SolidTriangle> origins(triangles.size());
+  for (std::size_t run = 0; run < output.runOriginalID.size(); ++run) {
+    const std::uint32_t mesh = std::min(output.runOriginalID[run] - first_id, mesh_count);
+    for (std::size_t i = output.runIndex[run] / 3; i < output.runIndex[run + 1] / 3; ++i) {
+      // Empty if no mesh is traced.
+      origins[i] = {mesh, output.faceID.empty() ? 0 : output.faceID[i]};
+    }
+  }
   Mesh::CreateResult mesh = Mesh::Create(std::move(vertices), std::move(triangles));
   if (!std::holds_alternative<MeshPtr>(mesh)) {
     throw SolidFailure({.kind = Kind::kFailed});
   }
-  return std::get<MeshPtr>(std::move(mesh));
+  return {std::get<MeshPtr>(std::move(mesh)), std::move(origins)};
 }
 
 manifold::OpType ToOpType(BooleanOperation operation) {
@@ -174,10 +205,16 @@ void SolidProgress::StartStep(std::size_t index, std::size_t count) {
   impl_->has_started = false;
 }
 
-std::variant<MeshPtr, SolidError> CombineGroups(const std::vector<SolidGroup>& groups,
-                                                BooleanOperation operation,
-                                                SolidProgress& progress) {
-  return WithoutThrowing([&]() -> MeshPtr {
+std::variant<SolidMesh, SolidError> CombineGroups(const std::vector<SolidGroup>& groups,
+                                                  BooleanOperation operation,
+                                                  SolidProgress& progress) {
+  return WithoutThrowing([&]() -> SolidMesh {
+    std::uint32_t mesh_count = 0;
+    for (const SolidGroup& group : groups) {
+      mesh_count += static_cast<std::uint32_t>(group.added.size() + group.removed.size());
+    }
+    const std::uint32_t first_id = Manifold::ReserveIDs(mesh_count);
+    std::uint32_t next_id = first_id;
     std::vector<Manifold> solids;
     solids.reserve(groups.size());
     for (std::size_t i = 0; i < groups.size(); ++i) {
@@ -185,33 +222,34 @@ std::variant<MeshPtr, SolidError> CombineGroups(const std::vector<SolidGroup>& g
         std::vector<Manifold> parts;
         parts.reserve(meshes.size());
         for (const PlacedMesh& mesh : meshes) {
-          parts.push_back(ToSolid(mesh, i, progress));
+          parts.push_back(ToSolid(mesh, next_id++, i, progress));
         }
         return Manifold::BatchBoolean(parts, manifold::OpType::Add);
       };
-      solids.push_back(groups[i].removed.empty()
-                           ? merged(groups[i].added)
-                           : merged(groups[i].added) - merged(groups[i].removed));
+      Manifold added = merged(groups[i].added);
+      solids.push_back(groups[i].removed.empty() ? std::move(added)
+                                                 : added - merged(groups[i].removed));
     }
     // Nothing was combined so far. This does it all.
     progress.impl().has_started = true;
     const Manifold result =
         Manifold::BatchBoolean(solids, ToOpType(operation)).WithContext(progress.impl().context);
     Check(result);
-    return ToMesh(result);
+    return ToMesh(result, first_id, mesh_count);
   });
 }
 
-std::variant<SplitMesh, SolidError> SplitByPlane(const MeshPtr& mesh, const Vec3d& point,
+std::variant<SplitMesh, SolidError> SplitByPlane(const PlacedMesh& mesh, const Vec3d& point,
                                                  const Vec3d& normal, SolidProgress& progress) {
   return WithoutThrowing([&] {
-    const Manifold solid = ToSolid({mesh, Matrix4()}, 0, progress);
+    const std::uint32_t id = Manifold::ReserveIDs(1);
+    const Manifold solid = ToSolid(mesh, id, 0, progress);
     const Vec3d unit = Normalized(normal);
     const auto [above, below] = solid.SplitByPlane({unit.x, unit.y, unit.z}, Dot(unit, point));
     if (progress.is_canceled()) {
       throw SolidFailure({.kind = Kind::kCanceled});
     }
-    return SplitMesh{ToMesh(above), ToMesh(below)};
+    return SplitMesh{ToMesh(above, id, 1), ToMesh(below, id, 1)};
   });
 }
 

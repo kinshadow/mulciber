@@ -61,7 +61,6 @@ unknown.
 - **Confirmed by hand:** Bambu Studio shows mirrored objects correctly (TR5). Version 2.8.2 says "invalid
   config" for every 3MF file without print settings, which is harmless. From 2.8.3 on, its source no
   longer counts that as invalid.
-- **Until painting comes in M3,** cutting or combining a painted object removes its painting.
 
 ### M3 so far
 
@@ -87,6 +86,10 @@ unknown.
 - **Done:** design mode (PV1, PV7 to PV12).
 - **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
   can be from 0.2.0 to the version after it.
+- **Done:** keeping colors and painting when objects are cut, merged or repaired, with a choice for the
+  surfaces inside a cut (BO6, BO14). Bambu Studio's slicer took a painted cube with a hole that was cut
+  in Mulciber, and used every filament.
+- **Done:** showing painting for supports, the seam and fuzzy skin (CO5 without editing).
 
 ## Try these first
 

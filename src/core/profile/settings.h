@@ -164,6 +164,26 @@ struct GroundSettings {
   friend bool operator==(const GroundSettings&, const GroundSettings&) = default;
 };
 
+// What surfaces inside a cut look like. In the order of PaintingChoice::NewSurfaces.
+enum class CutSurfaces { kObject, kCutter, kFilament };
+
+// Of a project, counted from 1 to kMaximumFilament.
+struct FilamentNumber {
+  int number = 1;
+
+  friend bool operator==(const FilamentNumber&, const FilamentNumber&) = default;
+};
+inline constexpr int kMaximumFilament = 1000;
+
+// For merging, subtracting, intersecting and splitting.
+struct CuttingSettings {
+  bool keeps_painting = true;
+  CutSurfaces surfaces = CutSurfaces::kObject;
+  FilamentNumber filament;  // For kFilament.
+
+  friend bool operator==(const CuttingSettings&, const CuttingSettings&) = default;
+};
+
 // Everything that the user can configure. The defaults are those of a new user.
 struct Settings {
   Appearance appearance = Appearance::kSystem;
@@ -183,6 +203,7 @@ struct Settings {
   ViewMode view_mode = ViewMode::kPreview;
   GroundSettings ground;
   bool snaps_to_grid = false;  // When moving, instead of going in steps.
+  CuttingSettings cutting;
   // Programs to open models in, if not Bambu Studio. In UTF-8, by the name of the system:
   // "windows", "macos" or "linux".
   std::map<std::string, std::string> slicer_paths;

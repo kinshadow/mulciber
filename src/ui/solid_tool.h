@@ -1,6 +1,8 @@
 #ifndef MULCIBER_UI_SOLID_TOOL_H_
 #define MULCIBER_UI_SOLID_TOOL_H_
 
+#include <QColor>
+#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -13,10 +15,24 @@
 #include <vector>
 
 #include "core/document/combine.h"
+#include "core/profile/settings.h"
 #include "core/view/tilted_plane.h"
 #include "document_model.h"
 
 namespace mulciber {
+
+// One entry of a list for the user.
+struct SurfaceChoice {
+  Q_GADGET
+  QML_VALUE_TYPE(surfaceChoice)
+  Q_PROPERTY(QString name MEMBER name CONSTANT)
+  Q_PROPERTY(QColor color MEMBER color CONSTANT)  // Transparent if it depends on the objects.
+
+ public:
+  QString name;
+  QColor color;
+  CuttingSettings setting;  // What is remembered if the user takes it.
+};
 
 // Merges, subtracts, intersects or splits the selected objects. Shows the result before it is
 // applied, and works in the background. Ends when the document or the selection changes.
@@ -51,8 +67,14 @@ class SolidTool : public QObject {
   Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)
   // True if that is an object that isn't a solid.
   Q_PROPERTY(bool needsRepair READ needsRepair NOTIFY stateChanged)
-  // True if an object is painted, since that isn't carried over.
-  Q_PROPERTY(bool losesPainting READ losesPainting NOTIFY requestChanged)
+  // Whether colors and painting stay on what is left. Remembered in the settings, as is the next.
+  Q_PROPERTY(bool keepsPainting READ keepsPainting WRITE setKeepsPainting NOTIFY requestChanged)
+  // True if that makes a difference.
+  Q_PROPERTY(bool choosesPainting READ choosesPainting NOTIFY requestChanged)
+  // What color the surfaces inside a cut can get, or empty if there is nothing to choose.
+  Q_PROPERTY(
+      QList<mulciber::SurfaceChoice> surfaceChoices READ surfaceChoices NOTIFY requestChanged)
+  Q_PROPERTY(int surfaceChoice READ surfaceChoice WRITE setSurfaceChoice NOTIFY requestChanged)
 
  public:
   // The numbers are used in QML. The first three are those of BooleanOperation.
@@ -86,7 +108,12 @@ class SolidTool : public QObject {
   QString problem() const { return problem_; }
   bool needsRepair() const { return broken_object_.has_value(); }
   std::optional<ObjectId> broken_object() const { return broken_object_; }
-  bool losesPainting() const;
+  bool keepsPainting() const { return painting_.keeps_painting; }
+  void setKeepsPainting(bool value);
+  bool choosesPainting() const;
+  QList<SurfaceChoice> surfaceChoices() const;
+  int surfaceChoice() const;
+  void setSurfaceChoice(int index);
 
   // Begins with what is selected. The first object that was selected is the one that is kept.
   // Does nothing if too few are selected: merging, subtracting and intersecting need two. Cutting
@@ -125,6 +152,8 @@ class SolidTool : public QObject {
   // `may_wait` lets work that is running finish first, so that dragging shows something.
   void RequestChanged(bool may_wait);
   void StopWork();
+  void UseSettings();
+  PaintingChoice painting() const;
   void StartWork();
   void Receive(const std::shared_ptr<SolidProgress>& work, const Result& result);
   void ShowProgress();
@@ -141,6 +170,7 @@ class SolidTool : public QObject {
   bool keeps_others_ = false;
   bool makes_holes_ = false;
   KeptSide kept_side_ = KeptSide::kBoth;
+  CuttingSettings painting_;
   Bounds selection_bounds_;
   Vec3d plane_corner_;  // Where its position is measured from, in the world.
   TiltedPlane plane_;

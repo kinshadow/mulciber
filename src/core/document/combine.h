@@ -12,7 +12,19 @@
 namespace mulciber {
 
 // Merging, subtracting, intersecting and splitting objects. All of them may take long, and can run
-// in any thread. What is cut loses its painting, and is no longer a primitive.
+// in any thread. What is cut is no longer a primitive.
+
+// What happens to colors and painting of single triangles.
+struct PaintingChoice {
+  // Surfaces inside a cut get the color of the object, or that of what cut them with its painting,
+  // or a filament. A plane has no color, so kCutter is then like kObject.
+  enum class NewSurfaces { kObject, kCutter, kFilament };
+
+  // Otherwise all of it goes. When merging, what is kept includes the color of each object.
+  bool is_kept = true;
+  NewSurfaces new_surfaces = NewSurfaces::kObject;
+  std::size_t filament = 0;  // For kFilament. If there is no such filament, like kObject.
+};
 
 struct CombineRequest {
   BooleanOperation operation = BooleanOperation::kMerge;
@@ -22,11 +34,13 @@ struct CombineRequest {
   ObjectId new_id{};               // For the result.
   // For kSubtract: only makes negative parts of the others, so that the slicer cuts.
   bool makes_holes = false;
+  PaintingChoice painting = {};
 };
 
 struct CutHolesRequest {
   std::vector<ObjectId> objects;
   std::optional<std::size_t> part = {};  // Only this hole. Otherwise all of them.
+  PaintingChoice painting = {};
 };
 
 // The numbers are used in the user interface.
@@ -38,6 +52,7 @@ struct SplitRequest {
   Vec3d normal{0, 0, 1};
   KeptSide kept = KeptSide::kBoth;
   std::vector<ObjectId> new_ids;  // Two for each of `objects`.
+  PaintingChoice painting = {};
 };
 
 struct CombineError {
@@ -60,10 +75,10 @@ struct CombineResult {
   Selection changed;  // What came out of it.
 };
 
-// A merged object is one part in the color of the base. When subtracting or intersecting, each part
-// of the base is cut by itself. Negative parts count as holes, except those of the base, which stay
-// what they are. Modifiers and supports of the base stay, and when merging, also those of the
-// others.
+// A merged object is one part with the filament or the color of the base. When subtracting or
+// intersecting, each part of the base is cut by itself. Negative parts count as holes, except those
+// of the base, which stay what they are. Modifiers and supports of the base stay, and when merging,
+// also those of the others.
 [[nodiscard]] std::variant<CombineResult, CombineError> CombineObjects(
     const Scene& scene, const CombineRequest& request, SolidProgress& progress);
 

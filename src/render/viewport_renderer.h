@@ -16,6 +16,7 @@
 #include "core/view/camera.h"
 #include "core/view/ground.h"
 #include "core/view/handles.h"
+#include "core/view/paint_layer.h"
 #include "core/view/plate_lines.h"
 #include "core/view/tilted_plane.h"
 #include "core/view/view_style.h"
@@ -59,6 +60,11 @@ struct ViewportFrame {
   std::optional<GroundFrame> ground;
   QColor object_color;    // For parts without a color of their own.
   QColor negative_color;  // For parts that are taken away from the others.
+  // Not kColors: only what is painted there has colors, and everything else is `unpainted_color`.
+  PaintLayer paint_layer = PaintLayer::kColors;
+  QColor unpainted_color;
+  QColor here_color;
+  QColor not_here_color;
   QColor selection_color;
   QColor edge_color;  // Of the triangles, if `style` shows them.
   QColor hole_color;

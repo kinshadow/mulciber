@@ -1620,6 +1620,13 @@ ApplicationWindow {
                 actionId: "view.ground_settings"
             }
             MenuSeparator {}
+            ViewItem {
+                objectName: "nextPaintingItem"
+                text: qsTr("Ne&xt Kind of Painting")
+                actionId: "view.next_painting"
+                view: viewport
+                enabled: view.visible && viewport.paintLayers.length > 1
+            }
             ActionItem {
                 action: showCubeAction
                 actionId: "view.show_cube"
@@ -1947,7 +1954,7 @@ ApplicationWindow {
                 target.trigger();
         }
         showFaults: UserSettings.showFaults
-        coveredAreas: [modeSwitch, viewCube, transformBar, sectionBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height))
+        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height))
         selectionColor: systemPalette.highlight
         cutterColor: "#c000c0"
         edgeColor: Qt.alpha(systemPalette.windowText, 0.6)
@@ -1958,6 +1965,9 @@ ApplicationWindow {
         backgroundColor: systemPalette.window
         gridColor: Qt.alpha(systemPalette.windowText, 0.35)
         objectColor: "#e08a3c"
+        unpaintedColor: "#c8c8c8"
+        paintedHereColor: "#2f6fd8"
+        paintedNotHereColor: "#d32f2f"
         xAxisColor: "#d32f2f"
         yAxisColor: "#2e8b30"
         zAxisColor: "#2f6fd8"
@@ -2030,6 +2040,17 @@ ApplicationWindow {
                 radius: 3
             }
         }
+    }
+
+    PaintingPane {
+        id: paintingPane
+
+        objectName: "paintingPane"
+        anchors.left: modeSwitch.left
+        anchors.top: modeSwitch.bottom
+        anchors.topMargin: 8
+        visible: window.viewportAvailable && viewport.paintLayers.length > 1
+        view: viewport
     }
 
     Pane {

@@ -210,7 +210,6 @@ void RepairTool::Finish(const ObjectRepair& repair) {
     return;
   }
   outcomes_ = repair.outcomes;
-  lost_painting_ = repair.lost_painting;
   is_applying_ = true;
   document_->Apply(request_.only_mesh ? tr("Fill Hole") : tr("Repair"), repair.scene,
                    document_->selection());
@@ -267,9 +266,6 @@ void RepairTool::DescribeResult() {
     report_.append(tr("No corner was moved by more than %1 %2.")
                        .arg(QLocale().toString(largest_move / user.unitMillimeters(), 'g', 2),
                             user.unitName()));
-  }
-  if (lost_painting_ > 0) {
-    report_.append(tr("Triangles that lost their painting: %L1").arg(lost_painting_));
   }
 }
 
@@ -343,7 +339,6 @@ void RepairTool::Close() {
   request_ = {};
   outcomes_.clear();
   has_changed_ = false;
-  lost_painting_ = 0;
   report_.clear();
 }
 

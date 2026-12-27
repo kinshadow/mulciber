@@ -8,8 +8,10 @@
 #include <variant>
 #include <vector>
 
+#include "core/document/carried_surface.h"
 #include "core/geometry/primitives.h"
 #include "core/mesh_ops/runner/operations.h"
+#include "core/view/colored_surface.h"
 #include "mesh_shapes.h"
 
 namespace mulciber {
@@ -94,7 +96,6 @@ TEST_F(RepairObjectsTest, ColorsAndPaintingStayOnTheirTriangles) {
   scene.objects[0].parts[0].surface = std::make_shared<const SurfaceColors>(colors);
   const auto result = Repair(scene, {kBroken});
   const auto& repair = std::get<ObjectRepair>(result);
-  EXPECT_EQ(repair.lost_painting, 0U);
   const Part& before = scene.objects[0].parts[0];
   const Part& after = repair.scene.objects[0].parts[0];
   ASSERT_TRUE(after.surface);
@@ -114,31 +115,44 @@ TEST_F(RepairObjectsTest, ColorsAndPaintingStayOnTheirTriangles) {
   EXPECT_EQ(corners_of(after, after.surface->painted[1].triangle), corners_of(before, 9));
 }
 
-TEST_F(RepairObjectsTest, CutTrianglesBlendColorsAndLoseDividedPainting) {
+TEST_F(RepairObjectsTest, CutTrianglesBlendColorsAndKeepTheirPainting) {
   const Shape old_shape{{{0, 0, 0}, {10, 0, 0}, {0, 10, 0}}, {{0, 1, 2}}};
   const Shape cut{{{0, 0, 0}, {5, 0, 0}, {0, 10, 0}, {10, 0, 0}}, {{0, 1, 2}, {1, 3, 2}}};
   const Color black{0, 0, 0, 255};
   const Color white{200, 200, 200, 255};
+  Part before;
+  before.mesh = old_shape.ToMesh();
   SurfaceColors colors;
   colors.corners = {{0, {black, white, black}}};
-  colors.painted = {{0, 4, 0}};
-  colors.paint_text = "4823";
-  const std::vector<TriangleSource> sources = {{0, true}, {0, true}};
-  std::size_t lost = 0;
-  const SurfaceColorsPtr carried =
-      CarriedColors(colors, *old_shape.ToMesh(), *cut.ToMesh(), sources, lost);
-  EXPECT_EQ(lost, 2U);
-  ASSERT_TRUE(carried);
-  ASSERT_EQ(carried->corners.size(), 2U);
-  EXPECT_EQ(carried->corners[0].colors[1], (Color{100, 100, 100, 255}));
-  EXPECT_EQ(carried->corners[1].colors[1], white);
-  // Painted in one piece, so both halves are.
-  colors.paint_text = "8";
-  colors.painted = {{0, 1, 0}};
-  lost = 0;
-  EXPECT_EQ(
-      CarriedColors(colors, *old_shape.ToMesh(), *cut.ToMesh(), sources, lost)->painted.size(), 2U);
-  EXPECT_EQ(lost, 0U);
+  colors.painted = {{0, 5, 0}};
+  colors.paint_text = "48483";  // The four quarters, in filaments 1 and 2.
+  before.surface = std::make_shared<const SurfaceColors>(colors);
+  Part after = before;
+  after.mesh = cut.ToMesh();
+  const std::vector<SolidTriangle> origins = {{0, 0}, {0, 0}};
+  const std::vector<SurfaceSource> sources = {{.part = &before, .transform = {}}};
+  CarrySurface(after, origins, sources, 0.1);
+  ASSERT_TRUE(after.surface);
+  ASSERT_EQ(after.surface->corners.size(), 2U);
+  EXPECT_EQ(after.surface->corners[0].colors[1], (Color{100, 100, 100, 255}));
+  EXPECT_EQ(after.surface->corners[1].colors[1], white);
+  const std::vector<Color> filaments = {black, white};
+  const auto white_area = [&](const Part& part) {
+    const ColoredSurface surface =
+        MakeColoredSurface(*part.mesh, *part.surface, filaments, {9, 9, 9, 255});
+    double area = 0;
+    for (const Triangle& t : surface.triangles) {
+      const Vec3d a = ToDouble(surface.vertices[t[0]].position);
+      area += surface.vertices[t[0]].color == white
+                  ? Length(Cross(ToDouble(surface.vertices[t[1]].position) - a,
+                                 ToDouble(surface.vertices[t[2]].position) - a)) /
+                        2
+                  : 0;
+    }
+    return area;
+  };
+  EXPECT_NEAR(white_area(before), 25, 1e-4);
+  EXPECT_NEAR(white_area(after), 25, 0.5);
 }
 
 TEST_F(RepairObjectsTest, NamesTheObjectThatNeedsTooMuch) {

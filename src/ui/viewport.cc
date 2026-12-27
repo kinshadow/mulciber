@@ -224,6 +224,37 @@ QList<QPointF> Viewport::plateSpots() const {
   return result;
 }
 
+void Viewport::UpdatePaintLayers() {
+  std::set<PaintLayer> now =
+      document_ ? LayersOf(*document_->scene()) : std::set{PaintLayer::kColors};
+  if (now == paint_layers_) {
+    return;
+  }
+  paint_layers_ = std::move(now);
+  if (!paint_layers_.contains(paint_layer_)) {
+    paint_layer_ = PaintLayer::kColors;
+    update();
+  }
+  emit paintLayerChanged();
+}
+
+void Viewport::setPaintLayer(int layer) {
+  const auto chosen = static_cast<PaintLayer>(layer);
+  if (chosen != paint_layer_ && paint_layers_.contains(chosen)) {
+    paint_layer_ = chosen;
+    update();
+    emit paintLayerChanged();
+  }
+}
+
+QList<int> Viewport::paintLayers() const {
+  QList<int> result;
+  for (const PaintLayer layer : paint_layers_) {
+    result.append(static_cast<int>(layer));
+  }
+  return result;
+}
+
 void Viewport::setDocument(DocumentModel* document) {
   if (document == document_) {
     return;
@@ -237,6 +268,7 @@ void Viewport::setDocument(DocumentModel* document) {
       anchor_position_.reset();
       CancelHandleDrag();
       UpdatePlateLabels();
+      UpdatePaintLayers();
       update();
     });
     connect(document_, &DocumentModel::platesChecked, this, &QQuickItem::update);
@@ -702,6 +734,11 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kSwitchMode) {
     settings.setDesignMode(!settings.designMode());
+    return;
+  }
+  if (id == action::kNextPainting) {
+    const auto next = paint_layers_.upper_bound(paint_layer_);
+    setPaintLayer(static_cast<int>(next == paint_layers_.end() ? PaintLayer::kColors : *next));
     return;
   }
   if (id == action::kSnapToGrid) {
@@ -1470,6 +1507,10 @@ ViewportFrame Viewport::frame() const {
     }
   }
   result.object_color = object_color_;
+  result.paint_layer = paint_layer_;
+  result.unpainted_color = unpainted_color_;
+  result.here_color = here_color_;
+  result.not_here_color = not_here_color_;
   result.selection_color = selection_color_;
   result.edge_color = edge_color_;
   result.style = UserSettings::Instance().settings().view_style;

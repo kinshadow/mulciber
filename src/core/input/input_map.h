@@ -64,6 +64,7 @@ inline constexpr std::string_view kXray = "view.xray";
 inline constexpr std::string_view kSection = "view.section";
 inline constexpr std::string_view kMeasure = "view.measure";
 inline constexpr std::string_view kSwitchMode = "view.switch_mode";
+inline constexpr std::string_view kNextPainting = "view.next_painting";
 inline constexpr std::string_view kPlaceOrigin = "view.place_origin";
 inline constexpr std::string_view kGroundSettings = "view.ground_settings";
 inline constexpr std::string_view kShowCube = "view.show_cube";
