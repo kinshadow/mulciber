@@ -15,6 +15,7 @@ add_executable(
   mulciber_core_tests
   core/arrange_test.cc
   core/boolean_test.cc
+  core/bridge_test.cc
   core/camera_test.cc
   core/colored_surface_test.cc
   core/combine_test.cc
