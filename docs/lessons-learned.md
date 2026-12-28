@@ -265,7 +265,8 @@ which took the keyboard.
 
 Texts are wider on macOS, so what just fits in a window elsewhere can be outside it there, and a click on it
 is lost without a message. Scroll to an item before clicking it (`clickTool` in `tests/qml/tst_main.qml`).
-A smaller window shows the same failure on any system.
+A smaller window shows the same failure on any system. The same happened on Windows, whose rows are taller,
+when one more plugin made a list longer than its page (`scrollTo` in `tests/qml/tst_plugins.qml`).
 
 ### Test output on Windows
 
