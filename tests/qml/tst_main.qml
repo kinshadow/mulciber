@@ -1179,6 +1179,77 @@ TestCase {
         compare(box.currentIndex, 0);
     }
 
+    // A box from x = `closed` to `open`, without the side there.
+    function openBoxStl(closed, open) {
+        const at = (x, corner) => `${x} ${[0, 10, 10, 0][corner % 4]} ${[0, 0, 10, 10][corner % 4]}`;
+        const triangles = [[at(closed, 0), at(closed, 2), at(closed, 1)], [at(closed, 0), at(closed, 3), at(closed, 2)]];
+        for (let i = 0; i < 4; ++i)
+            triangles.push([at(closed, i), at(closed, i + 1), at(open, i + 1)], [at(closed, i), at(open, i + 1), at(open, i)]);
+        const facets = triangles.map(corners => {
+            const ordered = open > closed ? corners : [corners[0], corners[2], corners[1]];
+            return `facet normal 0 0 0\nouter loop\n${ordered.map(corner => "vertex " + corner).join("\n")}\nendloop\nendfacet`;
+        });
+        return `solid a\n${facets.join("\n")}\nendsolid a\n`;
+    }
+
+    function test_openings_are_paired_by_clicking_them() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const files = [testFiles.url("left.stl"), testFiles.url("right.stl")];
+        testFiles.write(files[0], openBoxStl(0, 10));
+        testFiles.write(files[1], openBoxStl(24, 14));
+        model.add(files, Qt.point(100, 100));
+        tryCompare(model, "objectCount", 2);
+        view.trigger("select.all");
+        // They are placed beside each other.
+        fuzzyCompare(model.selectionSize[0], 25, 0.01);
+        view.trigger("view.top");
+        view.trigger("view.zoom_to_fit");
+        const tool = findChild(window, "solidTool") as SolidTool;
+        view.trigger("edit.join");
+        tryVerify(() => !tool.isWorking);
+        verify(!tool.canApply);
+        verify(tool.joinsOpenings);
+        const problem = tool.problem;
+        compare(tool.hint, problem);
+
+        // Looks for the edge nearest to the middle on each side.
+        const clickBeside = direction => {
+            const before = tool.hint;
+            for (let x = 0; x < view.width / 2; x += 4) {
+                mouseClick(view, view.width / 2 + direction * x, view.height / 2);
+                if (tool.hint !== before || tool.isWorking)
+                    return;
+            }
+            fail("nothing there");
+        };
+        clickBeside(-1);
+        verify(tool.hint !== problem);
+        verify(!tool.pairsByHand);
+        clickBeside(1);
+        verify(tool.pairsByHand);
+        tryVerify(() => tool.canApply);
+        verify(tool.note.includes("1"), tool.note);
+        const button = findChild(window, "pairAutomaticallyButton") as Item;
+        verify(button.visible);
+        verify(waitForPolish(window));
+        mouseClick(button);
+        verify(!tool.pairsByHand);
+        tryVerify(() => !tool.isWorking);
+        verify(!tool.canApply);
+        verify(!button.visible);
+
+        clickBeside(-1);
+        clickBeside(1);
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        compare(model.objectCount, 1);
+        compare(model.undoName, "Join");
+        // Those of both, and two for each side between them.
+        compare(model.triangleCount, 28);
+    }
+
     function test_the_bar_for_combining_replaces_the_one_for_moving() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

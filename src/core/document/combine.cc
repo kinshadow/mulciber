@@ -1,7 +1,9 @@
 #include "core/document/combine.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <memory>
 #include <utility>
 
 #include "core/document/arrange.h"
@@ -393,42 +395,143 @@ std::optional<CombineError> WithoutPartner(const std::vector<Found>& objects,
   return CombineError{.kind = Kind::kNoPartner, .object = objects[index].object->id};
 }
 
-// Merges solids and what is between them. The mesh is where `to_local` puts it.
-std::variant<Part, CombineError> JoinSolids(const Scene& scene, const JoinRequest& request,
-                                            const std::vector<Found>& objects,
-                                            const JoinedParts& parts, const Part& first,
-                                            const Matrix4& to_local, SolidProgress& progress,
-                                            JoinReport& report) {
-  std::vector<bool> has_partner(objects.size(), false);
-  std::vector<MeshPtr> fillings;
-  for (std::size_t i = 0; i < parts.meshes.size(); ++i) {
-    for (std::size_t j = i + 1; j < parts.meshes.size(); ++j) {
-      if (parts.objects[i] == parts.objects[j]) {
-        continue;
+// What is between two of the solids.
+struct Joint {
+  std::size_t first = 0;  // Numbers of parts.
+  std::size_t second = 0;
+  FaceGaps gaps;
+};
+
+// All joints of part `second` with those before it. Adds them to `joints`.
+std::optional<SolidError> AddJoints(const JoinedParts& parts, std::size_t second,
+                                    double largest_gap, SolidProgress& progress,
+                                    std::vector<Joint>& joints) {
+  for (std::size_t first = 0; first < second; ++first) {
+    if (parts.objects[first] == parts.objects[second]) {
+      continue;
+    }
+    auto found = FillFaceGaps(*parts.meshes[first], *parts.meshes[second], largest_gap, progress);
+    if (const auto* error = std::get_if<SolidError>(&found)) {
+      return *error;
+    }
+    auto& gaps = std::get<FaceGaps>(found);
+    if (!gaps.fillings.empty()) {
+      joints.push_back({first, second, std::move(gaps)});
+    }
+  }
+  return std::nullopt;
+}
+
+// The joints between all objects, one object after the other. If wanted, each is first moved so
+// that its holes are in line with those before it.
+std::variant<std::vector<Joint>, SolidError> FindJoints(const JoinRequest& request,
+                                                        std::vector<Found>& objects,
+                                                        JoinedParts& parts,
+                                                        SolidProgress& progress) {
+  std::vector<Joint> joints;
+  for (std::size_t object = 1; object < objects.size(); ++object) {
+    const std::size_t known = joints.size();
+    const auto add = [&]() -> std::optional<SolidError> {
+      for (std::size_t part = 0; part < parts.meshes.size(); ++part) {
+        if (parts.objects[part] != object) {
+          continue;
+        }
+        if (const auto error = AddJoints(parts, part, request.largest_gap, progress, joints)) {
+          return error;
+        }
       }
-      auto found = FillFaceGaps(*parts.meshes[i], *parts.meshes[j], request.largest_gap, progress);
-      if (const auto* error = std::get_if<SolidError>(&found)) {
-        return ToCombineError(*error, objects[parts.objects[i]].object->id);
-      }
-      for (MeshPtr& filling : std::get<std::vector<MeshPtr>>(found)) {
-        has_partner[parts.objects[i]] = true;
-        has_partner[parts.objects[j]] = true;
-        fillings.push_back(std::move(filling));
+      return std::nullopt;
+    };
+    if (const auto error = add()) {
+      return *error;
+    }
+    if (!request.lines_up_holes) {
+      continue;
+    }
+    Vec3d sum;
+    std::size_t count = 0;
+    for (std::size_t i = known; i < joints.size(); ++i) {
+      for (const HolePair& pair : joints[i].gaps.pairs) {
+        sum = sum + pair.shift;
+        ++count;
       }
     }
+    if (count == 0 || Length(sum) == 0) {
+      continue;
+    }
+    const Matrix4 move = Matrix4::Translation(sum * (1 / static_cast<double>(count)));
+    objects[object].world = move * objects[object].world;
+    for (std::size_t part = 0; part < parts.meshes.size(); ++part) {
+      if (parts.objects[part] == object) {
+        parts.transforms[part] = move * parts.transforms[part];
+        parts.meshes[part] = Moved(*parts.meshes[part], move);
+      }
+    }
+    joints.resize(known);
+    if (const auto error = add()) {
+      return *error;
+    }
+  }
+  return joints;
+}
+
+void ReportHoles(const std::vector<Joint>& joints, const JoinedParts& parts,
+                 const std::vector<InstanceId>& ids, JoinReport& report) {
+  std::vector<JoinEdge>& edges = report.edges.list;
+  for (const Joint& joint : joints) {
+    const InstanceId first = ids[parts.objects[joint.first]];
+    const InstanceId second = ids[parts.objects[joint.second]];
+    for (const HolePair& pair : joint.gaps.pairs) {
+      edges.push_back({pair.first.outline, first, edges.size() + 1});
+      edges.push_back({pair.second.outline, second, edges.size() - 1});
+      report.largest_shift_mm = std::max(report.largest_shift_mm, Length(pair.shift));
+      // Round holes with different numbers of corners differ a little.
+      constexpr double kSameArea = 0.03;
+      report.sizes_differ |= std::abs(pair.first.area - pair.second.area) >
+                             kSameArea * std::max(pair.first.area, pair.second.area);
+    }
+    for (const FaceHole& hole : joint.gaps.covered_in_first) {
+      edges.push_back({hole.outline, first});
+    }
+    for (const FaceHole& hole : joint.gaps.covered_in_second) {
+      edges.push_back({hole.outline, second});
+    }
+  }
+}
+
+// Merges solids and what is between them. The mesh is where `to_local` puts it.
+std::variant<Part, CombineError> JoinSolids(const Scene& scene, const JoinRequest& request,
+                                            const std::vector<InstanceId>& ids,
+                                            std::vector<Found>& objects, JoinedParts& parts,
+                                            const Part& first, const Matrix4& to_local,
+                                            SolidProgress& progress, JoinReport& report) {
+  auto found = FindJoints(request, objects, parts, progress);
+  if (const auto* error = std::get_if<SolidError>(&found)) {
+    return ToCombineError(*error, objects.front().object->id);
+  }
+  auto& joints = std::get<std::vector<Joint>>(found);
+  std::vector<bool> has_partner(objects.size(), false);
+  for (const Joint& joint : joints) {
+    has_partner[parts.objects[joint.first]] = true;
+    has_partner[parts.objects[joint.second]] = true;
+    report.joined_faces += joint.gaps.fillings.size();
   }
   if (const auto error = WithoutPartner(objects, has_partner)) {
     return *error;
   }
-  report.joined_faces = fillings.size();
+  ReportHoles(joints, parts, ids, report);
 
   Ingredients ingredients(scene, request.painting);
   for (const Found& object : objects) {
     ingredients.AddGroup(object, to_local, Use::kSurface);
   }
+  // Where the fillings begin among the meshes of the result.
+  const auto first_filling = static_cast<std::uint32_t>(ingredients.Sources().size());
   ingredients.StartGroup();
-  for (MeshPtr& filling : fillings) {
-    ingredients.AddFilling(std::move(filling), to_local);
+  for (Joint& joint : joints) {
+    for (MeshPtr& filling : joint.gaps.fillings) {
+      ingredients.AddFilling(std::move(filling), to_local);
+    }
   }
   // Holes that are still parts go through it as well.
   for (const Found& object : objects) {
@@ -447,32 +550,39 @@ std::variant<Part, CombineError> JoinSolids(const Scene& scene, const JoinReques
   if (!mesh.mesh) {
     return CombineError{.kind = Kind::kNothingLeft};
   }
+  for (std::uint32_t i = 0; i < mesh.origins.size(); ++i) {
+    if (mesh.origins[i].mesh >= first_filling) {
+      report.added.push_back(i);
+    }
+  }
   return WithMesh(first, std::move(mesh), SourcesFor(ingredients, request),
                   to_local.Inverse().value_or(Matrix4()), progress);
 }
 
 // Joins surfaces at their openings.
 std::variant<Part, CombineError> JoinSurfaces(const JoinRequest& request,
+                                              const std::vector<InstanceId>& ids,
                                               const std::vector<Found>& objects,
                                               const JoinedParts& parts,
                                               const std::vector<Opening>& openings,
                                               const Part& first, const Matrix4& to_local,
                                               SolidProgress& progress, JoinReport& report) {
-  const std::vector<OpeningPair> pairs = PairOpenings(openings, request.largest_gap);
+  const std::vector<OpeningPair> pairs =
+      PairOpenings(openings, request.largest_gap, request.choice);
   std::vector<bool> has_partner(objects.size(), false);
-  std::vector<bool> is_joined(openings.size(), false);
+  report.edges.are_openings = true;
+  for (const Opening& opening : openings) {
+    report.edges.list.push_back({opening.outline, ids[parts.objects[opening.mesh]]});
+  }
   for (const OpeningPair& pair : pairs) {
-    is_joined[pair.first] = true;
-    is_joined[pair.second] = true;
+    report.edges.list[pair.first].partner = pair.second;
+    report.edges.list[pair.second].partner = pair.first;
     const std::size_t one = parts.objects[openings[pair.first].mesh];
     const std::size_t two = parts.objects[openings[pair.second].mesh];
     if (one != two) {
       has_partner[one] = true;
       has_partner[two] = true;
     }
-  }
-  for (std::size_t i = 0; i < openings.size(); ++i) {
-    (is_joined[i] ? report.edges.joined : report.edges.left).push_back(openings[i].outline);
   }
   if (const auto error = WithoutPartner(objects, has_partner)) {
     return *error;
@@ -492,6 +602,8 @@ std::variant<Part, CombineError> JoinSurfaces(const JoinRequest& request,
     return CombineError{};
   }
   auto& result = std::get<JoinedOpenings>(joined);
+  report.added = std::move(result.added);
+  report.moved = std::move(result.moved);
   report.has_ledges = result.way == JoinedOpenings::Way::kStep;
   result.mesh.mesh = Moved(*result.mesh.mesh, to_local);
   if (!result.mesh.mesh) {
@@ -527,12 +639,14 @@ std::variant<CombineResult, CombineError> JoinObjects(const Scene& scene,
   if (objects.size() != request.others.size() + 1 || objects.size() < 2) {
     return CombineError{};
   }
-  const Found& base = objects.front();
-  const std::optional<JoinedParts> parts = PartsToJoin(objects);
+  const Found base = objects.front();
+  std::optional<JoinedParts> parts = PartsToJoin(objects);
   if (!parts || parts->parts.empty() || parts->objects.front() != 0) {
     return CombineError{};
   }
   const Part& first = *parts->parts.front();
+  std::vector<InstanceId> ids = {request.base};
+  ids.insert(ids.end(), request.others.begin(), request.others.end());
   const std::optional<Matrix4> to_local = parts->transforms.front().Inverse();
   const std::optional<Matrix4> to_base = base.world.Inverse();
   if (!to_local || !to_base) {
@@ -541,10 +655,10 @@ std::variant<CombineResult, CombineError> JoinObjects(const Scene& scene,
   progress.StartStep(0, 1);
   const std::vector<Opening> openings = FindOpenings(parts->meshes);
   JoinReport report;
-  auto joined =
-      openings.empty()
-          ? JoinSolids(scene, request, objects, *parts, first, *to_local, progress, report)
-          : JoinSurfaces(request, objects, *parts, openings, first, *to_local, progress, report);
+  auto joined = openings.empty() ? JoinSolids(scene, request, ids, objects, *parts, first,
+                                              *to_local, progress, report)
+                                 : JoinSurfaces(request, ids, objects, *parts, openings, first,
+                                                *to_local, progress, report);
   if (progress.is_canceled()) {
     return CombineError{.kind = Kind::kCanceled};
   }
@@ -575,6 +689,36 @@ std::variant<CombineResult, CombineError> JoinObjects(const Scene& scene,
                                     {request.others.begin(), request.others.end()});
   replaced.join = std::move(report);
   return replaced;
+}
+
+Scene WithJoinColors(const CombineResult& result, const Color& added, const Color& moved) {
+  Scene scene = result.scene;
+  if (result.changed.empty() || (result.join.added.empty() && result.join.moved.empty())) {
+    return scene;
+  }
+  const auto object = std::ranges::find(scene.objects, result.changed.begin()->object, &Object::id);
+  if (object == scene.objects.end()) {
+    return scene;
+  }
+  Part& part = object->parts.front();
+  std::vector<SurfaceColors::Corners> marked;
+  for (const auto& [triangles, color] :
+       {std::pair(&result.join.added, added), std::pair(&result.join.moved, moved)}) {
+    for (const std::uint32_t triangle : *triangles) {
+      marked.push_back({triangle, {color, color, color}});
+    }
+  }
+  std::ranges::sort(marked, {}, &SurfaceColors::Corners::triangle);
+  const auto is_marked = [&](const auto& item) {
+    return std::ranges::binary_search(marked, item.triangle, {}, &SurfaceColors::Corners::triangle);
+  };
+  SurfaceColors colors = part.surface ? *part.surface : SurfaceColors{};
+  std::erase_if(colors.painted, is_marked);
+  std::erase_if(colors.corners, is_marked);
+  colors.corners.insert(colors.corners.end(), marked.begin(), marked.end());
+  std::ranges::sort(colors.corners, {}, &SurfaceColors::Corners::triangle);
+  part.surface = std::make_shared<const SurfaceColors>(std::move(colors));
+  return scene;
 }
 
 std::variant<CombineResult, CombineError> CutHoles(const Scene& scene,

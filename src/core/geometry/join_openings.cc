@@ -13,6 +13,7 @@
 #include <new>
 #include <utility>
 
+#include "core/geometry/border_loops.h"
 #include "core/geometry/bridge.h"
 #include "core/geometry/crossings.h"
 #include "core/geometry/joined_vertices.h"
@@ -25,7 +26,7 @@ namespace {
 using Way = JoinedOpenings::Way;
 using Edge = std::array<std::uint32_t, 2>;
 
-// Half of the area inside, along the direction in which the surface looks out of the opening.
+// Twice the area inside, along the direction in which the surface looks out of the opening.
 Vec3d OutOf(std::span<const Vec3d> outline) {
   Vec3d sum;
   for (std::size_t i = 0; i < outline.size(); ++i) {
@@ -33,69 +34,6 @@ Vec3d OutOf(std::span<const Vec3d> outline) {
     sum = sum + Cross(outline[(i + 1) % outline.size()] - outline[0], outline[i] - outline[0]);
   }
   return sum;
-}
-
-// An opening by the numbers of its corners.
-struct Loop {
-  std::vector<std::uint32_t> corners;
-  std::vector<std::uint32_t> triangles;  // Beside the edge from each corner to the next.
-};
-
-// `triangles` have the same number for all corners at the same place.
-std::vector<Loop> LoopsOf(std::span<const Triangle> triangles) {
-  std::map<Edge, std::uint32_t> single;
-  {
-    std::vector<std::pair<Edge, std::uint32_t>> edges;
-    edges.reserve(triangles.size() * 3);
-    for (std::uint32_t i = 0; i < triangles.size(); ++i) {
-      for (std::size_t side = 0; side < 3; ++side) {
-        edges.push_back({{triangles[i].at(side), triangles[i].at((side + 1) % 3)}, i});
-      }
-    }
-    std::ranges::sort(edges);
-    const auto has_other = [&](const Edge& edge) {
-      const auto found =
-          std::ranges::lower_bound(edges, Edge{edge[1], edge[0]}, {},
-                                   [](const auto& entry) -> const Edge& { return entry.first; });
-      return found != edges.end() && found->first == Edge{edge[1], edge[0]};
-    };
-    for (const auto& [edge, triangle] : edges) {
-      if (edge[0] != edge[1] && !has_other(edge)) {
-        single.try_emplace(edge, triangle);
-      }
-    }
-  }
-  std::vector<Loop> loops;
-  while (!single.empty()) {
-    Loop path;
-    std::map<std::uint32_t, std::size_t> places;  // Of the corners in the path.
-    std::uint32_t corner = single.begin()->first[0];
-    for (;;) {
-      if (const auto place = places.find(corner); place != places.end()) {
-        // Back at a corner, so what came since then is an opening.
-        const auto start = static_cast<std::ptrdiff_t>(place->second);
-        Loop loop;
-        loop.corners.assign(path.corners.begin() + start, path.corners.end());
-        loop.triangles.assign(path.triangles.begin() + start, path.triangles.end());
-        for (const std::uint32_t done : loop.corners) {
-          places.erase(done);
-        }
-        path.corners.resize(static_cast<std::size_t>(start));
-        path.triangles.resize(static_cast<std::size_t>(start));
-        loops.push_back(std::move(loop));
-      }
-      const auto next = single.lower_bound({corner, 0});
-      if (next == single.end() || next->first[0] != corner) {
-        break;  // Around, or at another fault of the mesh.
-      }
-      places[corner] = path.corners.size();
-      path.corners.push_back(corner);
-      path.triangles.push_back(next->second);
-      corner = next->first[1];
-      single.erase(next);
-    }
-  }
-  return loops;
 }
 
 double DistanceToEdge(const Vec3d& point, const Vec3d& from, const Vec3d& to) {
@@ -167,7 +105,7 @@ class Joiner {
         own.push_back({joined[triangle[0]] + first, joined[triangle[1]] + first,
                        joined[triangle[2]] + first});
       }
-      for (Loop& loop : LoopsOf(own)) {
+      for (BorderLoop& loop : BorderLoops(own)) {
         for (std::uint32_t& triangle : loop.triangles) {
           triangle += static_cast<std::uint32_t>(triangles_.size());
         }
@@ -188,17 +126,16 @@ class Joiner {
     for (const OpeningPair& pair : pairs_) {
       bands.push_back(BandFor(pair));
     }
-    if (std::optional<SolidMesh> moved = WithBands(bands, largest_move)) {
-      const bool has_moved = has_moved_;
-      return {std::move(*moved), has_moved ? Way::kMoved : Way::kBand};
+    if (std::optional<JoinedOpenings> joined = WithBands(bands, largest_move)) {
+      return std::move(*joined);
     }
     if (has_moved_) {
-      if (std::optional<SolidMesh> band = WithBands(bands, 0)) {
-        return {std::move(*band), Way::kBand};
+      if (std::optional<JoinedOpenings> joined = WithBands(bands, 0)) {
+        return std::move(*joined);
       }
     }
-    if (std::optional<SolidMesh> step = WithSteps()) {
-      return {std::move(*step), Way::kStep};
+    if (std::optional<JoinedOpenings> joined = WithSteps()) {
+      return std::move(*joined);
     }
     throw JoinFailure(JoinError::kCrossing);
   }
@@ -214,7 +151,7 @@ class Joiner {
     return found->lines.size();
   }
 
-  std::vector<Vec3d> OutlineOf(const Loop& loop) const {
+  std::vector<Vec3d> OutlineOf(const BorderLoop& loop) const {
     std::vector<Vec3d> outline;
     outline.reserve(loop.corners.size());
     for (const std::uint32_t corner : loop.corners) {
@@ -225,8 +162,8 @@ class Joiner {
 
   // With the numbers of all vertices.
   std::vector<Triangle> BandFor(const OpeningPair& pair) const {
-    const Loop& first = loops_.at(pair.first);
-    const Loop& second = loops_.at(pair.second);
+    const BorderLoop& first = loops_.at(pair.first);
+    const BorderLoop& second = loops_.at(pair.second);
     std::optional<std::vector<Triangle>> band = BridgeOutlines(OutlineOf(first), OutlineOf(second));
     if (!band) {
       throw JoinFailure(JoinError::kTooLong);
@@ -243,7 +180,7 @@ class Joiner {
   // For each corner at an opening, a triangle beside it.
   std::map<std::uint32_t, std::uint32_t> TrianglesAtCorners() const {
     std::map<std::uint32_t, std::uint32_t> result;
-    for (const Loop& loop : loops_) {
+    for (const BorderLoop& loop : loops_) {
       for (std::size_t i = 0; i < loop.corners.size(); ++i) {
         result.try_emplace(loop.corners[i], loop.triangles[i]);
       }
@@ -252,14 +189,15 @@ class Joiner {
   }
 
   // Nothing if surfaces would then cross each other.
-  std::optional<SolidMesh> WithBands(const std::vector<std::vector<Triangle>>& bands,
-                                     double largest_move) {
+  std::optional<JoinedOpenings> WithBands(const std::vector<std::vector<Triangle>>& bands,
+                                          double largest_move) {
     std::vector<Vec3d> vertices = vertices_;
     std::vector<std::uint32_t> now(vertices.size());
     for (std::uint32_t i = 0; i < now.size(); ++i) {
       now[i] = i;
     }
     has_moved_ = MoveTogether(bands, largest_move, vertices, now);
+    JoinedOpenings result{.mesh = {}, .way = has_moved_ ? Way::kMoved : Way::kBand};
     std::vector<Triangle> triangles;
     std::vector<SolidTriangle> origins;
     const auto add = [&](const Triangle& triangle, const SolidTriangle& origin) {
@@ -270,7 +208,14 @@ class Joiner {
       }
     };
     for (std::size_t i = 0; i < triangles_.size(); ++i) {
+      const std::size_t before = triangles.size();
       add(triangles_[i], origins_[i]);
+      if (has_moved_ && triangles.size() > before &&
+          std::ranges::any_of(triangles_[i], [&](std::uint32_t corner) {
+            return vertices[now[corner]] != vertices_[corner];
+          })) {
+        result.moved.push_back(static_cast<std::uint32_t>(before));
+      }
     }
     const std::size_t old_count = triangles.size();
     const std::map<std::uint32_t, std::uint32_t> beside = TrianglesAtCorners();
@@ -282,7 +227,15 @@ class Joiner {
     if (HasFolds(vertices, triangles, old_count)) {
       return std::nullopt;
     }
-    return Checked(vertices, triangles, std::move(origins));
+    for (std::size_t i = old_count; i < triangles.size(); ++i) {
+      result.added.push_back(static_cast<std::uint32_t>(i));
+    }
+    std::optional<SolidMesh> mesh = Checked(vertices, triangles, std::move(origins));
+    if (!mesh) {
+      return std::nullopt;
+    }
+    result.mesh = std::move(*mesh);
+    return result;
   }
 
   // Joins corners of two openings that a band connects, if both are near enough to meet halfway.
@@ -433,15 +386,17 @@ class Joiner {
 
   // Closes each mesh with a flat face in the plane between it and the other, and merges them.
   // Nothing if that isn't possible.
-  std::optional<SolidMesh> WithSteps() const {
+  std::optional<JoinedOpenings> WithSteps() const {
     if (pairs_.size() * 2 != loops_.size()) {
       return std::nullopt;  // Those that stay open can't be merged as solids.
     }
     std::vector<std::vector<Triangle>> triangles(mesh_count_);
     std::vector<std::vector<SolidTriangle>> origins(mesh_count_);
+    std::vector<std::size_t> old_counts(mesh_count_, 0);
     for (std::size_t i = 0; i < triangles_.size(); ++i) {
       triangles[origins_[i].mesh].push_back(triangles_[i]);
       origins[origins_[i].mesh].push_back(origins_[i]);
+      ++old_counts[origins_[i].mesh];
     }
     std::vector<Vec3d> vertices = vertices_;
     for (const End& end : Ends()) {
@@ -489,14 +444,18 @@ class Joiner {
       }
       return std::nullopt;
     }
-    auto& result = std::get<SolidMesh>(merged);
-    if (!result.mesh || !IsGood(*result.mesh)) {
+    JoinedOpenings result{.mesh = std::get<SolidMesh>(std::move(merged)), .way = Way::kStep};
+    if (!result.mesh.mesh || !IsGood(*result.mesh.mesh)) {
       return std::nullopt;
     }
-    for (SolidTriangle& origin : result.origins) {
+    for (std::size_t i = 0; i < result.mesh.origins.size(); ++i) {
+      SolidTriangle& origin = result.mesh.origins[i];
+      if (origin.triangle >= old_counts.at(origin.mesh)) {
+        result.added.push_back(static_cast<std::uint32_t>(i));
+      }
       origin = origins.at(origin.mesh).at(origin.triangle);
     }
-    return std::move(result);
+    return result;
   }
 
   // Walls from the openings along `out` to the plane, and a flat face there.
@@ -510,7 +469,7 @@ class Joiner {
     const Vec3d y = Cross(out, x);
     manifold::PolygonsIdx polygons;
     for (const std::size_t number : loops) {
-      const Loop& loop = loops_[number];
+      const BorderLoop& loop = loops_[number];
       const auto first = static_cast<std::uint32_t>(vertices.size());
       const std::size_t count = loop.corners.size();
       manifold::SimplePolygonIdx polygon;
@@ -552,7 +511,7 @@ class Joiner {
   std::vector<Vec3d> vertices_;
   std::vector<Triangle> triangles_;
   std::vector<SolidTriangle> origins_;
-  std::vector<Loop> loops_;  // In the order of FindOpenings().
+  std::vector<BorderLoop> loops_;  // In the order of FindOpenings().
   std::vector<std::size_t> loop_meshes_;
   std::size_t crossings_before_ = 0;
   bool has_moved_ = false;
@@ -571,7 +530,7 @@ std::vector<Opening> FindOpenings(std::span<const MeshPtr> meshes) {
         corner = joined[corner];
       }
     }
-    for (const Loop& loop : LoopsOf(triangles)) {
+    for (const BorderLoop& loop : BorderLoops(triangles)) {
       Opening opening{.mesh = i, .outline = {}};
       for (const std::uint32_t corner : loop.corners) {
         opening.outline.push_back(ToDouble(mesh.vertices()[corner]));
@@ -582,7 +541,23 @@ std::vector<Opening> FindOpenings(std::span<const MeshPtr> meshes) {
   return openings;
 }
 
-std::vector<OpeningPair> PairOpenings(std::span<const Opening> openings, double largest_gap) {
+std::vector<OpeningPair> PairOpenings(std::span<const Opening> openings, double largest_gap,
+                                      const PairingChoice& choice) {
+  std::vector<OpeningPair> pairs;
+  std::vector<bool> is_taken(openings.size(), false);
+  for (const OpeningPair& pair : choice.pairs) {
+    if (std::max(pair.first, pair.second) < openings.size() && !is_taken[pair.first] &&
+        !is_taken[pair.second] && openings[pair.first].mesh != openings[pair.second].mesh) {
+      is_taken[pair.first] = true;
+      is_taken[pair.second] = true;
+      pairs.push_back(pair);
+    }
+  }
+  for (const std::size_t opening : choice.left_open) {
+    if (opening < openings.size()) {
+      is_taken[opening] = true;
+    }
+  }
   std::vector<std::pair<double, OpeningPair>> candidates;
   std::vector<Bounds> bounds;
   std::vector<Vec3d> directions;
@@ -592,7 +567,8 @@ std::vector<OpeningPair> PairOpenings(std::span<const Opening> openings, double 
   }
   for (std::size_t i = 0; i < openings.size(); ++i) {
     for (std::size_t j = i + 1; j < openings.size(); ++j) {
-      if (openings[i].mesh == openings[j].mesh || Dot(directions[i], directions[j]) >= 0 ||
+      if (is_taken[i] || is_taken[j] || openings[i].mesh == openings[j].mesh ||
+          Dot(directions[i], directions[j]) >= 0 ||
           DistanceBetween(bounds[i], bounds[j]) > largest_gap) {
         continue;
       }
@@ -605,8 +581,6 @@ std::vector<OpeningPair> PairOpenings(std::span<const Opening> openings, double 
     }
   }
   std::ranges::stable_sort(candidates, {}, [](const auto& candidate) { return candidate.first; });
-  std::vector<OpeningPair> pairs;
-  std::vector<bool> is_taken(openings.size(), false);
   for (const auto& [distance, pair] : candidates) {
     if (!is_taken[pair.first] && !is_taken[pair.second]) {
       is_taken[pair.first] = true;

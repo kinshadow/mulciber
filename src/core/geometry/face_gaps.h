@@ -1,12 +1,37 @@
 #ifndef MULCIBER_CORE_GEOMETRY_FACE_GAPS_H_
 #define MULCIBER_CORE_GEOMETRY_FACE_GAPS_H_
 
+#include <variant>
 #include <vector>
 
 #include "core/geometry/mesh.h"
 #include "core/geometry/solids.h"
 
 namespace mulciber {
+
+// The edge of a hole in a flat face.
+struct FaceHole {
+  std::vector<Vec3d> outline;
+  Vec3d middle;
+  double area = 0;
+};
+
+// Two holes that meet where faces are joined.
+struct HolePair {
+  FaceHole first;
+  FaceHole second;
+
+  // Along the faces, how far the second would have to move to be in line with the first.
+  Vec3d shift;
+};
+
+struct FaceGaps {
+  std::vector<MeshPtr> fillings;  // One for each pair of faces.
+  std::vector<HolePair> pairs;
+  // Holes that the other solid covers.
+  std::vector<FaceHole> covered_in_first;
+  std::vector<FaceHole> covered_in_second;
+};
 
 // Solids that fill the space between two others, wherever flat faces of them look at each other and
 // are no more than `largest_gap` apart. Each covers only what both faces cover, so that holes that
@@ -15,10 +40,11 @@ namespace mulciber {
 //
 // Faces that lean toward each other by a few degrees count too, if all of their common part is near
 // enough. Curved faces don't, except for flat pieces of them that are large.
-[[nodiscard]] std::variant<std::vector<MeshPtr>, SolidError> FillFaceGaps(const Mesh& first,
-                                                                          const Mesh& second,
-                                                                          double largest_gap,
-                                                                          SolidProgress& progress);
+//
+// Also says which holes in these faces meet.
+[[nodiscard]] std::variant<FaceGaps, SolidError> FillFaceGaps(const Mesh& first, const Mesh& second,
+                                                              double largest_gap,
+                                                              SolidProgress& progress);
 
 }  // namespace mulciber
 

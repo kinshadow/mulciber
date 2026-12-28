@@ -48,7 +48,7 @@ MeshPtr Without(const MeshPtr& from, const Shape& cutter) {
 MeshPtr Joined(const MeshPtr& first, const MeshPtr& second, double largest_gap) {
   SolidProgress progress;
   const auto found = FillFaceGaps(*first, *second, largest_gap, progress);
-  const auto& fillings = std::get<std::vector<MeshPtr>>(found);
+  const std::vector<MeshPtr>& fillings = std::get<FaceGaps>(found).fillings;
   if (fillings.empty()) {
     return nullptr;
   }
@@ -128,6 +128,29 @@ TEST(FaceGapsTest, FacesMayLeanAndStandAnyway) {
   ASSERT_TRUE(also);
   ExpectOneSolid(*also);
   EXPECT_NEAR(VolumeOf(*also), VolumeOf(*joined), 0.05);
+}
+
+TEST(FaceGapsTest, FindsTheHolesThatMeetAndThoseThatAreCovered) {
+  // The first has holes at 2 and 7, the second at 2.3 and 5. The last one is only over material.
+  const MeshPtr first =
+      Without(Without(BoxShape({0, 0, 0}, {10, 10, 10}).ToMesh(), BoxShape({-1, 1, 4}, {11, 3, 6})),
+              BoxShape({-1, 7.5F, 4}, {11, 8.5F, 6}));
+  const MeshPtr second = Without(
+      Without(BoxShape({10, 0, 0}, {20, 7, 10}).ToMesh(), BoxShape({9, 1.3F, 4}, {21, 3.3F, 6})),
+      BoxShape({9, 4.5F, 4}, {21, 5.5F, 6}));
+  SolidProgress progress;
+  const auto found = FillFaceGaps(*first, *second, 0.5, progress);
+  const auto& gaps = std::get<FaceGaps>(found);
+  ASSERT_EQ(gaps.fillings.size(), 1U);
+  ASSERT_EQ(gaps.pairs.size(), 1U);
+  EXPECT_NEAR(gaps.pairs[0].first.area, 4, 1e-4);
+  EXPECT_NEAR(gaps.pairs[0].first.middle.y, 2, 1e-4);
+  EXPECT_NEAR(gaps.pairs[0].shift.y, -0.3, 1e-4);
+  EXPECT_NEAR(gaps.pairs[0].shift.x, 0, 1e-9);
+  // The one at 8 is beside the second box, so it isn't covered.
+  EXPECT_TRUE(gaps.covered_in_first.empty());
+  ASSERT_EQ(gaps.covered_in_second.size(), 1U);
+  EXPECT_NEAR(gaps.covered_in_second[0].middle.y, 5, 1e-4);
 }
 
 // --- Surfaces with openings ---
@@ -341,6 +364,57 @@ TEST(JoinOpeningsTest, OnlyOpeningsThatLookAtEachOtherAreNearEnough) {
   EXPECT_EQ(pairs_with(Cup(Circle(12, 5), 20, 10.6F).ToMesh(), 0.5), 0U);
   // This one looks the same way.
   EXPECT_EQ(pairs_with(Cup(Circle(12, 5), 5, 10.4F).ToMesh(), 0.5), 0U);
+}
+
+TEST(JoinOpeningsTest, PairsCanBeChosen) {
+  // One has two openings, and the farther one is wanted.
+  const std::vector<MeshPtr> meshes = {Cup(Circle(12, 5), 0, 10, false).ToMesh(),
+                                       Cup(Circle(12, 5), 30, 13).ToMesh(),
+                                       Cup(Circle(12, 5), -20, -0.2F).ToMesh()};
+  const std::vector<Opening> openings = FindOpenings(meshes);
+  ASSERT_EQ(openings.size(), 4U);
+  const auto of_mesh = [&](std::size_t mesh, bool is_high) {
+    return static_cast<std::size_t>(
+        std::ranges::find_if(openings,
+                             [&](const Opening& opening) {
+                               return opening.mesh == mesh && (opening.outline[0].z > 5) == is_high;
+                             }) -
+        openings.begin());
+  };
+  const OpeningPair high{of_mesh(0, true), of_mesh(1, true)};
+  EXPECT_EQ(PairOpenings(openings, 0.5).size(), 1U);
+  const std::vector<OpeningPair> both =
+      PairOpenings(openings, 0.5, {.pairs = {high}, .left_open = {}});
+  ASSERT_EQ(both.size(), 2U);
+  EXPECT_EQ(both[0], high);
+  EXPECT_EQ(PairOpenings(openings, 0.5, {.pairs = {high}, .left_open = {of_mesh(2, false)}}),
+            std::vector{high});
+  // Not within one mesh, and not twice.
+  EXPECT_EQ(PairOpenings(openings, 0,
+                         {.pairs = {{of_mesh(0, true), of_mesh(0, false)}, high, high, {9, 0}},
+                          .left_open = {}}),
+            std::vector{high});
+}
+
+TEST(JoinOpeningsTest, SaysWhatIsNew) {
+  const Shape low = Cup(Circle(24, 5), 0, 10);
+  const Shape high = Cup(Circle(24, 5), 20, 10.2F);
+  const std::size_t old_count = low.triangles.size() + high.triangles.size();
+  const Attempt band = Join({low.ToMesh(), high.ToMesh()}, 1, 0);
+  ASSERT_TRUE(band.has_worked());
+  EXPECT_EQ(band.joined().added.size(), 48U);
+  EXPECT_EQ(band.joined().added.front(), old_count);
+  EXPECT_TRUE(band.joined().moved.empty());
+  const Attempt moved = Join({low.ToMesh(), high.ToMesh()}, 1, 0.1);
+  ASSERT_TRUE(moved.has_worked());
+  EXPECT_TRUE(moved.joined().added.empty());
+  // The walls, but not what closes the far ends.
+  EXPECT_EQ(moved.joined().moved.size(), 96U);
+  // Edges that cross each other in one plane.
+  const Attempt step = Join({low.ToMesh(), Cup(Square(4.5), 20, 10).ToMesh()}, 6, 0);
+  ASSERT_TRUE(step.has_worked());
+  EXPECT_EQ(step.joined().way, Way::kStep);
+  EXPECT_FALSE(step.joined().added.empty());
 }
 
 TEST(JoinOpeningsTest, SurfacesThatPassThroughEachOtherAreRefused) {

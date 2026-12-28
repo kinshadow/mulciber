@@ -5,13 +5,16 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <utility>
 
+#include "core/geometry/border_loops.h"
 #include "core/geometry/joined_vertices.h"
 
 namespace mulciber {
@@ -175,12 +178,112 @@ MeshPtr InFrontOf(const Mesh& mesh, const FlatFace& face, double length) {
   return created != nullptr ? *created : nullptr;
 }
 
+// The outlines of a flat face, as seen from in front of it.
+class FaceOutlines {
+ public:
+  FaceOutlines(const Mesh& mesh, const FlatFace& face) : normal_(face.normal) {
+    for (const BorderLoop& loop : BorderLoops(face.triangles)) {
+      FaceHole outline;
+      for (const std::uint32_t corner : loop.corners) {
+        outline.outline.push_back(ToDouble(mesh.vertices()[corner]));
+      }
+      // The middle of the area, which doesn't depend on where the corners are close together.
+      const Vec3d& start = outline.outline.front();
+      double sum = 0;
+      Vec3d weighted;
+      for (std::size_t i = 1; i + 1 < outline.outline.size(); ++i) {
+        const Vec3d a = outline.outline[i] - start;
+        const Vec3d b = outline.outline[i + 1] - start;
+        const double part = Dot(Cross(a, b), normal_) / 2;
+        sum += part;
+        weighted = weighted + (a + b) * (part / 3);
+      }
+      if (sum == 0) {
+        continue;
+      }
+      outline.middle = start + weighted * (1 / sum);
+      outline.area = std::abs(sum);
+      // Around a hole, the edge goes the other way.
+      (sum > 0 ? outer_ : holes_).push_back(std::move(outline));
+    }
+  }
+
+  const std::vector<FaceHole>& holes() const { return holes_; }
+
+  // Whether something in front of the face is over its material.
+  bool Covers(const Vec3d& place) const {
+    const auto has = [&](const FaceHole& outline) { return Contains(outline, place); };
+    return std::ranges::any_of(outer_, has) && std::ranges::none_of(holes_, has);
+  }
+
+  // Seen along the normal.
+  bool Contains(const FaceHole& hole, const Vec3d& place) const {
+    const Vec3d x = Normalized(std::abs(normal_.x) < 0.7 ? Cross(normal_, {1, 0, 0})
+                                                         : Cross(normal_, {0, 1, 0}));
+    const Vec3d y = Cross(normal_, x);
+    bool is_inside = false;
+    for (std::size_t i = 0; i < hole.outline.size(); ++i) {
+      const Vec3d a = hole.outline[i] - place;
+      const Vec3d b = hole.outline[(i + 1) % hole.outline.size()] - place;
+      const double a_y = Dot(a, y);
+      const double b_y = Dot(b, y);
+      if ((a_y > 0) != (b_y > 0) && Dot(a, x) + (Dot(b, x) - Dot(a, x)) * a_y / (a_y - b_y) > 0) {
+        is_inside = !is_inside;
+      }
+    }
+    return is_inside;
+  }
+
+ private:
+  Vec3d normal_;
+  std::vector<FaceHole> outer_;
+  std::vector<FaceHole> holes_;
+};
+
+// Finds which holes meet when two faces are joined, and which are covered.
+void AddHoles(const FaceOutlines& first, const FaceOutlines& second, const Vec3d& normal,
+              FaceGaps& result) {
+  std::vector<bool> is_taken(second.holes().size(), false);
+  for (const FaceHole& hole : first.holes()) {
+    std::optional<std::size_t> partner;
+    double nearest = std::numeric_limits<double>::infinity();
+    Vec3d shift;
+    for (std::size_t i = 0; i < second.holes().size(); ++i) {
+      const FaceHole& other = second.holes()[i];
+      const auto is_in_hole = [&](const Vec3d& place) { return first.Contains(hole, place); };
+      const auto is_in_other = [&](const Vec3d& place) { return second.Contains(other, place); };
+      if (is_taken[i] || !(is_in_other(hole.middle) || is_in_hole(other.middle) ||
+                           std::ranges::any_of(hole.outline, is_in_other) ||
+                           std::ranges::any_of(other.outline, is_in_hole))) {
+        continue;
+      }
+      const Vec3d between = hole.middle - other.middle;
+      const Vec3d along = between - normal * Dot(between, normal);
+      if (Length(along) < nearest) {
+        nearest = Length(along);
+        partner = i;
+        shift = along;
+      }
+    }
+    if (partner) {
+      is_taken[*partner] = true;
+      result.pairs.push_back({hole, second.holes()[*partner], shift});
+    } else if (second.Covers(hole.middle)) {
+      result.covered_in_first.push_back(hole);
+    }
+  }
+  for (std::size_t i = 0; i < second.holes().size(); ++i) {
+    if (!is_taken[i] && first.Covers(second.holes()[i].middle)) {
+      result.covered_in_second.push_back(second.holes()[i]);
+    }
+  }
+}
+
 }  // namespace
 
-std::variant<std::vector<MeshPtr>, SolidError> FillFaceGaps(const Mesh& first, const Mesh& second,
-                                                            double largest_gap,
-                                                            SolidProgress& progress) {
-  std::vector<MeshPtr> result;
+std::variant<FaceGaps, SolidError> FillFaceGaps(const Mesh& first, const Mesh& second,
+                                                double largest_gap, SolidProgress& progress) {
+  FaceGaps result;
   const double reach = largest_gap + 2 * kReach;
   if (!Meet(Wider(first.bounds(), reach), second.bounds())) {
     return result;
@@ -224,7 +327,8 @@ std::variant<std::vector<MeshPtr>, SolidError> FillFaceGaps(const Mesh& first, c
         return gap <= largest_gap + 2 * kReach && gap >= -kReach;
       });
       if (is_near) {
-        result.push_back(filling);
+        result.fillings.push_back(filling);
+        AddHoles(FaceOutlines(first, a), FaceOutlines(second, b), a.normal, result);
       }
     }
   }

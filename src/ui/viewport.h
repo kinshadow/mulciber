@@ -233,6 +233,12 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Frames ToolFrames() const;
   // Whether the selection is being merged, cut or split.
   bool IsCombining() const { return solid_tool_ && solid_tool_->is_active(); }
+  // Whether openings can be clicked, to join them.
+  bool IsPairing() const { return IsCombining() && solid_tool_->join_edges().are_openings; }
+  void AddJoinEdges(ViewportFrame& frame) const;
+  // The number of the opening whose edge is there.
+  std::optional<std::size_t> OpeningUnder(const QPointF& position) const;
+  void HoverOpening(const std::optional<QPointF>& position);
   // What the handles belong to, if that is a plane.
   enum class PlaneUse { kNone, kSplit, kSection };
   PlaneUse plane_use() const;
@@ -328,6 +334,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   QPointer<DocumentModel> document_;
   QPointer<SolidTool> solid_tool_;
+  std::optional<std::size_t> hovered_opening_;
   QPointer<SectionView> section_;
   QPointer<MeasureTool> measure_tool_;
   QPointer<PlaceTool> place_tool_;

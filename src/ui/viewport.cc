@@ -3,6 +3,7 @@
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QHoverEvent>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QQuickWindow>
@@ -627,12 +628,73 @@ void Viewport::AddCombining(ViewportFrame& frame) const {
   if (HasPlane()) {
     frame.outlines.push_back({ClosedLine(solid_tool_->PlaneOutline()), cutter_color_});
   }
-  const JoinedEdges& edges = solid_tool_->joined_edges();
-  for (const std::vector<Vec3d>& outline : edges.joined) {
-    frame.outlines.push_back({ClosedLine(outline), repair_color_});
+  AddJoinEdges(frame);
+}
+
+void Viewport::AddJoinEdges(ViewportFrame& frame) const {
+  const std::vector<JoinEdge>& edges = solid_tool_->join_edges().list;
+  const auto middle = [](const JoinEdge& edge) {
+    Vec3d sum;
+    for (const Vec3d& corner : edge.outline) {
+      sum = sum + corner;
+    }
+    return sum * (1 / static_cast<double>(edge.outline.size()));
+  };
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    const JoinEdge& edge = edges[i];
+    const bool is_active = i == hovered_opening_ || i == solid_tool_->picked_opening();
+    const QColor usual = edge.partner ? repair_color_ : hole_color_;
+    Outline outline{ClosedLine(edge.outline), is_active ? active_handle_color_ : usual};
+    if (edge.partner && *edge.partner > i && *edge.partner < edges.size()) {
+      // From one to the other, so that it is clear which belong together.
+      outline.lines.push_back({middle(edge), middle(edges[*edge.partner])});
+    }
+    frame.outlines.push_back(std::move(outline));
   }
-  for (const std::vector<Vec3d>& outline : edges.left) {
-    frame.outlines.push_back({ClosedLine(outline), hole_color_});
+}
+
+std::optional<std::size_t> Viewport::OpeningUnder(const QPointF& position) const {
+  if (!IsPairing()) {
+    return std::nullopt;
+  }
+  constexpr double kReachPixels = 12;
+  const Matrix4 view = camera_.ViewMatrix();
+  std::optional<std::size_t> found;
+  double nearest = kReachPixels;
+  const std::vector<JoinEdge>& edges = solid_tool_->join_edges().list;
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    std::optional<QPointF> previous;
+    const std::vector<Vec3d>& outline = edges[i].outline;
+    for (std::size_t j = 0; j <= outline.size(); ++j) {
+      const auto seen =
+          camera_.Seen(view.TransformPoint(outline[j % outline.size()]), AspectRatio());
+      if (!seen) {
+        previous.reset();
+        continue;
+      }
+      const QPointF now(seen->x * width(), seen->y * height());
+      const QPointF from = previous.value_or(now);
+      const QPointF along = now - from;
+      const double square = QPointF::dotProduct(along, along);
+      const double part =
+          square > 0 ? std::clamp(QPointF::dotProduct(position - from, along) / square, 0.0, 1.0)
+                     : 0;
+      const double distance = QLineF(from + along * part, position).length();
+      if (distance < nearest) {
+        nearest = distance;
+        found = i;
+      }
+      previous = now;
+    }
+  }
+  return found;
+}
+
+void Viewport::HoverOpening(const std::optional<QPointF>& position) {
+  const std::optional<std::size_t> now = position ? OpeningUnder(*position) : std::nullopt;
+  if (now != hovered_opening_) {
+    hovered_opening_ = now;
+    update();
   }
 }
 
@@ -1025,6 +1087,9 @@ void Viewport::mouseUngrabEvent() {
 }
 
 void Viewport::hoverMoveEvent(QHoverEvent* event) {
+  if (IsPairing() || hovered_opening_) {
+    HoverOpening(event->position());
+  }
   if (IsPointing()) {
     // Only when the pointer rests, since looking for what is there takes time.
     hover_position_ = event->position();
@@ -1048,6 +1113,7 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   if (IsMakingScrewHoles()) {
     screw_tool_->Hover(std::nullopt, 0);
   }
+  HoverOpening(std::nullopt);
   if (!press_) {
     SetHovered(std::nullopt);
   }
@@ -1527,6 +1593,12 @@ void Viewport::Click(const Press& press) {
       screw_tool_->Click(*hit, ReachAt(hit->point));
     }
     return;
+  }
+  if (IsPairing() && Controls::IsHandleButton(press.button)) {
+    if (const auto opening = OpeningUnder(press.start)) {
+      solid_tool_->ClickOpening(*opening);
+      return;
+    }
   }
   if (!document_ || !action) {
     return;

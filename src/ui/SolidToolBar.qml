@@ -226,6 +226,27 @@ Pane {
                     onEntered: number => bar.tool.largestMove = number * UserSettings.unitMillimeters
                     onEscaped: bar.escaped()
                 }
+                CheckBox {
+                    objectName: "linesUpHolesBox"
+                    visible: bar.tool.canLineUpHoles
+                    text: qsTr("Line up the holes")
+                    checked: bar.tool.linesUpHoles
+                    onToggled: bar.tool.linesUpHoles = checked
+
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Moves %1, so that holes that meet are in line").arg(bar.tool.otherNames.join(", "))
+                }
+                Button {
+                    objectName: "pairAutomaticallyButton"
+                    visible: bar.tool.pairsByHand
+                    text: qsTr("Pair Automatically")
+                    onClicked: bar.tool.pairAutomatically()
+
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Forgets the openings that you paired or left open")
+                }
             }
         }
 
@@ -279,7 +300,7 @@ Pane {
                 visible: bar.tool.progress < 0
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: bar.tool.problem !== "" ? bar.tool.problem : bar.tool.note
+                text: bar.tool.hint
             }
             Button {
                 objectName: "solidToolRepair"

@@ -2,6 +2,7 @@
 #define MULCIBER_CORE_GEOMETRY_JOIN_OPENINGS_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <variant>
 #include <vector>
@@ -26,13 +27,21 @@ struct OpeningPair {
   friend bool operator==(const OpeningPair&, const OpeningPair&) = default;
 };
 
+// What was decided by hand.
+struct PairingChoice {
+  std::vector<OpeningPair> pairs;      // Of different meshes. However far they are apart.
+  std::vector<std::size_t> left_open;  // Openings that get no partner.
+};
+
 // All openings of the meshes.
 [[nodiscard]] std::vector<Opening> FindOpenings(std::span<const MeshPtr> meshes);
 
 // Those of different meshes that look at each other, and whose edges come within `largest_gap`
-// millimeters somewhere. The nearest ones first. Each opening is in one pair at most.
+// millimeters somewhere. The nearest ones first. Each opening is in one pair at most. What was
+// chosen comes before that.
 [[nodiscard]] std::vector<OpeningPair> PairOpenings(std::span<const Opening> openings,
-                                                    double largest_gap);
+                                                    double largest_gap,
+                                                    const PairingChoice& choice = {});
 
 struct JoinedOpenings {
   // How the openings were closed.
@@ -45,6 +54,8 @@ struct JoinedOpenings {
   // `origins` has the mesh and the triangle of each. New ones count as the triangle beside them.
   SolidMesh mesh;
   Way way = Way::kBand;
+  std::vector<std::uint32_t> added = {};  // The new triangles, by their numbers in the result.
+  std::vector<std::uint32_t> moved = {};  // Old ones of which a corner has moved.
 };
 
 enum class JoinError {

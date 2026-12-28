@@ -1037,12 +1037,43 @@ TestCase {
         compare(tool.problem, "");
         verify(tool.note.includes("1"), tool.note);
         compare(model.triangleCount, triangles);
+        verify(!tool.canLineUpHoles);
         tool.apply();
         compare(model.undoName, "Join");
         compare(model.objectCount, 1);
         near(model.selectionSize[0], 41);
         model.undo();
         compare(model.objectCount, 2);
+    }
+
+    function test_holes_are_lined_up_when_joining() {
+        const [model, view, tool] = boxWithHole();
+        view.trigger("edit.cut_holes");
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        model.selectAll();
+        const [x, y, z] = model.selectionPosition;
+        view.trigger("edit.duplicate");
+        compare(model.objectCount, 2);
+        // On top of the other one, but not quite.
+        model.moveSelectionTo(0, x + 0.6);
+        model.moveSelectionTo(1, y);
+        model.moveSelectionTo(2, z + 20.2);
+        model.selectAll();
+        near(model.selectionSize[0], 20.6);
+        view.trigger("edit.join");
+        tryVerify(() => tool.canApply);
+        verify(!tool.joinsOpenings);
+        verify(tool.canLineUpHoles);
+        verify(tool.note.includes("0.60"), tool.note);
+        tool.linesUpHoles = true;
+        tryVerify(() => tool.canApply);
+        verify(tool.canLineUpHoles);
+        verify(!tool.note.includes("0.60"), tool.note);
+        tool.apply();
+        compare(model.objectCount, 1);
+        near(model.selectionSize[0], 20, 0.001);
+        near(model.selectionSize[2], 40.2, 0.001);
     }
 
     function test_a_selected_hole_is_copied_and_deleted_by_itself() {

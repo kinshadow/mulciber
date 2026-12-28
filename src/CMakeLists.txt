@@ -6,7 +6,7 @@ function(add_core_library name)
   set_project_warnings(${name})
 endfunction()
 
-add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tree.cc core/geometry/bridge.cc
+add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tree.cc core/geometry/border_loops.cc core/geometry/bridge.cc
                  core/geometry/crossings.cc core/geometry/face_gaps.cc core/geometry/join_openings.cc
                  core/geometry/joined_vertices.cc core/geometry/mesh.cc
                  core/geometry/mesh_check.cc core/geometry/mesh_edges.cc

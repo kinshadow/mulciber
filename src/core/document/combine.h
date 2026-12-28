@@ -2,11 +2,13 @@
 #define MULCIBER_CORE_DOCUMENT_COMBINE_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <variant>
 #include <vector>
 
 #include "core/document/document.h"
+#include "core/geometry/join_openings.h"
 #include "core/geometry/solids.h"
 
 namespace mulciber {
@@ -63,19 +65,33 @@ struct JoinRequest {
   double largest_move = 0;   // How far corners at the edge of an opening may move to fit.
   ObjectId new_id{};         // For the result.
   PaintingChoice painting = {};
+  // Openings by hand, numbered as in JoinEdges.
+  PairingChoice choice = {};
+  // Moves the others along the faces, so that holes that meet are in line.
+  bool lines_up_holes = false;
 };
 
-// The edges of openings, in the world. Empty if all surfaces are closed.
-struct JoinedEdges {
-  std::vector<std::vector<Vec3d>> joined;  // Those that belong together.
-  std::vector<std::vector<Vec3d>> left;
+// The edge of an opening in a surface, or of a hole in a flat face that is joined.
+struct JoinEdge {
+  std::vector<Vec3d> outline;  // In the world.
+  InstanceId object;
+  std::optional<std::size_t> partner = {};  // The one that it is joined with.
+};
+struct JoinEdges {
+  bool are_openings = false;  // Otherwise holes.
+  std::vector<JoinEdge> list;
 };
 
 // What was joined.
 struct JoinReport {
   std::size_t joined_faces = 0;  // Pairs of flat faces, for solids.
-  JoinedEdges edges;             // For surfaces with openings.
-  bool has_ledges = false;       // Flat faces between the openings had to close them.
+  JoinEdges edges;
+  bool has_ledges = false;      // Flat faces between the openings had to close them.
+  double largest_shift_mm = 0;  // How far holes that meet are out of line.
+  bool sizes_differ = false;    // Some holes that meet don't have the same size.
+  // Triangles of the first part of the result.
+  std::vector<std::uint32_t> added;
+  std::vector<std::uint32_t> moved;  // A corner of them has moved to fit.
 };
 
 struct CombineError {
@@ -93,7 +109,7 @@ struct CombineError {
   Kind kind = Kind::kFailed;
   // For kNotSolid, kCutterHasHoles and kNoPartner, which one it is about.
   std::optional<ObjectId> object = {};
-  JoinedEdges edges = {};  // When joining, also if it failed.
+  JoinEdges edges = {};  // When joining, also if it failed.
 };
 
 struct CombineResult {
@@ -115,6 +131,10 @@ struct CombineResult {
 [[nodiscard]] std::variant<CombineResult, CombineError> JoinObjects(const Scene& scene,
                                                                     const JoinRequest& request,
                                                                     SolidProgress& progress);
+
+// The scene of a joined result, with what is new or has moved in colors of its own.
+[[nodiscard]] Scene WithJoinColors(const CombineResult& result, const Color& added,
+                                   const Color& moved);
 
 // Cuts the negative parts out of the normal ones, in all copies of the objects, which stay the same
 // objects. The cut holes go. Objects without holes stay as they are.

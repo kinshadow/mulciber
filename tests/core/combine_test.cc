@@ -278,14 +278,69 @@ TEST(JoinObjectsTest, OpenSurfacesAreJoinedAtTheirOpenings) {
   for (const double largest_move : {0.0, 0.1}) {
     const CombineResult result = MustSucceed(TryJoin(scene, 0.5, largest_move));
     ASSERT_EQ(result.scene.objects.size(), 1U);
-    EXPECT_EQ(result.join.edges.joined.size(), 2U);
-    EXPECT_TRUE(result.join.edges.left.empty());
+    ASSERT_EQ(result.join.edges.list.size(), 2U);
+    EXPECT_TRUE(result.join.edges.are_openings);
+    EXPECT_EQ(result.join.edges.list[0].partner, 1U);
+    EXPECT_EQ(result.join.edges.list[1].object, kOther);
+    EXPECT_EQ(result.join.added.empty(), largest_move > 0);
+    EXPECT_EQ(result.join.moved.empty(), largest_move == 0);
     const Part& part = result.scene.objects[0].parts.at(0);
     EXPECT_TRUE(CheckMesh(*part.mesh).is_solid());
     EXPECT_NEAR(VolumeOf(result.scene), 2020, 0.1);
     // The second one keeps its color.
     EXPECT_TRUE(part.surface);
   }
+}
+
+TEST(JoinObjectsTest, HolesCanBeLinedUp) {
+  Scene scene;
+  const auto with_hole = [](double y) {
+    const Object whole = MakeObject(1,
+                                    {MakePart(MakeBox({10, 10, 10})),
+                                     MakePart(MakeBox({12, 2, 2}), {0, y, 4}, PartRole::kNegative)},
+                                    Matrix4());
+    Scene single;
+    single.objects = {whole};
+    SolidProgress progress;
+    return MustSucceed(CutHoles(single, {.objects = {ObjectId{1}}}, progress)).scene.objects[0];
+  };
+  scene.objects = {with_hole(0), with_hole(0.7)};
+  scene.objects[1].id = kOther.object;
+  scene.objects[1].instances[0].transform = Matrix4::Translation({10.2, 0, 0});
+  const CombineResult as_is = MustSucceed(TryJoin(scene));
+  EXPECT_NEAR(as_is.join.largest_shift_mm, 0.7, 1e-4);
+  EXPECT_FALSE(as_is.join.sizes_differ);
+  EXPECT_EQ(as_is.join.edges.list.size(), 2U);
+  EXPECT_FALSE(as_is.join.edges.are_openings);
+  EXPECT_FALSE(as_is.join.added.empty());
+
+  SolidProgress progress;
+  const CombineResult lined_up = MustSucceed(JoinObjects(
+      scene, {.base = kBase, .others = {kOther}, .new_id = kNew, .lines_up_holes = true},
+      progress));
+  EXPECT_NEAR(lined_up.join.largest_shift_mm, 0, 1e-4);
+  const auto bounds = lined_up.scene.WorldBounds(lined_up.changed);
+  ASSERT_TRUE(bounds);
+  // Only the second one has moved, along the face.
+  EXPECT_NEAR(bounds->size().y, 10.7, 1e-4);
+  EXPECT_NEAR(bounds->size().x, 20.2, 1e-4);
+  EXPECT_NEAR(VolumeOf(lined_up.scene), 2 * 960 + 0.2 * (9.3 * 10 - 4), 0.1);
+}
+
+TEST(JoinObjectsTest, NewTrianglesGetAColorInThePreview) {
+  Scene scene;
+  scene.objects = {MakeObject(1, {MakePart(MakeOpenBox())}, Matrix4()),
+                   MakeObject(2, {MakePart(MakeOpenBox())}, Mirrored(10.2))};
+  const CombineResult result = MustSucceed(TryJoin(scene));
+  const Color green{0, 255, 0, 255};
+  const Scene shown = WithJoinColors(result, green, {});
+  EXPECT_FALSE(result.scene.objects[0].parts[0].surface);
+  const SurfaceColorsPtr surface = shown.objects.at(0).parts.at(0).surface;
+  ASSERT_TRUE(surface);
+  ASSERT_EQ(surface->corners.size(), result.join.added.size());
+  EXPECT_EQ(surface->corners.size(), 8U);
+  EXPECT_EQ(surface->corners[0].triangle, result.join.added[0]);
+  EXPECT_EQ(surface->corners[0].colors[0], green);
 }
 
 TEST(JoinObjectsTest, SaysWhichObjectHasNoPartner) {
@@ -298,7 +353,8 @@ TEST(JoinObjectsTest, SaysWhichObjectHasNoPartner) {
   const auto& error = std::get<CombineError>(result);
   EXPECT_EQ(error.kind, Kind::kNoPartner);
   EXPECT_EQ(error.object, ObjectId{1});
-  EXPECT_EQ(error.edges.left.size(), 1U);
+  ASSERT_EQ(error.edges.list.size(), 1U);
+  EXPECT_FALSE(error.edges.list[0].partner);
 }
 
 TEST(CutHolesTest, CutsEveryPartInAllCopies) {
