@@ -11,9 +11,6 @@
 #include <vector>
 
 namespace mulciber {
-namespace {
-
-// Of what will be printed, or of everything if that is nothing.
 Bounds ExactBounds(const Object& object, const Matrix4& world) {
   const bool has_printed = std::ranges::any_of(
       object.parts, [](const Part& part) { return part.role == PartRole::kNormal; });
@@ -42,6 +39,9 @@ std::optional<Bounds> ExactBoundsAfter(const Matrix4& matrix, const Scene& scene
   return result;
 }
 
+namespace {
+
+// Of what will be printed, or of everything if that is nothing.
 Matrix4 FromAxes(const Vec3d& x, const Vec3d& y, const Vec3d& z) {
   Matrix4 result;
   std::size_t column = 0;
@@ -164,8 +164,12 @@ std::optional<Bounds> ExactBounds(const Scene& scene, const Selection& selection
 
 Frames MakeFrames(const Scene& scene, const Selection& selection, const ArrangeOptions& options) {
   Frames result;
-  const auto whole =
-      options.pivot == Pivot::kSelection ? ExactBounds(scene, selection) : std::optional<Bounds>();
+  // The middle is that of a box along the axes, so it depends on them.
+  const Matrix4 plane = options.plane.value_or(Matrix4());
+  const Matrix4 to_plane = plane.Inverse().value_or(Matrix4());
+  const auto whole = options.pivot == Pivot::kSelection
+                         ? ExactBoundsAfter(to_plane, scene, selection)
+                         : std::optional<Bounds>();
   for (const Object& object : scene.objects) {
     for (std::size_t i = 0; i < object.instances.size(); ++i) {
       const InstanceId id{object.id, i};
@@ -175,11 +179,11 @@ Frames MakeFrames(const Scene& scene, const Selection& selection, const ArrangeO
       const Matrix4 world = scene.WorldTransform(object.instances[i]);
       Vec3d origin = options.point;
       if (whole) {
-        origin = whole->center();
+        origin = plane.TransformPoint(whole->center());
       } else if (options.pivot == Pivot::kEachObject) {
-        origin = ExactBounds(object, world).center();
+        origin = plane.TransformPoint(ExactBounds(object, to_plane * world).center());
       }
-      const Matrix4 axes = options.uses_object_axes ? AxesOf(world) : Matrix4();
+      const Matrix4 axes = options.uses_object_axes ? AxesOf(world) : AxesOf(plane);
       result.emplace(id, Matrix4::Translation(origin) * axes);
     }
   }

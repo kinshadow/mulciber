@@ -514,6 +514,26 @@ void Measure(Sketch& s) {
   s.Arrow({12, 6}, {2.5, 6});
 }
 
+void WorkPlane(Sketch& s) {
+  s.Polygon({{2, 16}, {9, 9}, {22, 9}, {15, 16}}, Fill::kLight);
+  s.Line({{8.5, 16}, {15.5, 9}});
+  s.Line({{5.5, 12.5}, {18.5, 12.5}});
+  s.Arrow({12, 12.5}, {12, 2.5});
+}
+
+void CheckFit(Sketch& s) {
+  s.Shape(Sketch::Rectangle(2.5, 2.5, 12, 12), Fill::kLight);
+  s.Shape(Sketch::Rectangle(9.5, 9.5, 12, 12), Fill::kLight);
+  s.Shape(Sketch::Rectangle(9.5, 9.5, 5, 5));
+}
+
+void CenterOfMass(Sketch& s) {
+  s.Polygon({{7, 3}, {21, 3}, {15, 17}, {8, 17}}, Fill::kLight);
+  s.Shape(Sketch::Rectangle(11, 7, 3, 3));
+  s.Dashed(Sketch::Open({{12.5, 10}, {12.5, 21}}));
+  s.Line({{3, 21}, {21, 21}});
+}
+
 void Faults(Sketch& s) {
   s.Polygon({{12, 3}, {22, 20.5}, {2, 20.5}}, Fill::kLight);
   s.Line({{12, 9.5}, {12, 14.5}});
@@ -589,6 +609,9 @@ constexpr std::array kPictures = {
     Picture{action::kXray, XRay},
     Picture{action::kSection, Section},
     Picture{action::kMeasure, Measure},
+    Picture{action::kWorkPlane, WorkPlane},
+    Picture{action::kCheckFit, CheckFit},
+    Picture{action::kBalance, CenterOfMass},
     Picture{action::kShowFaults, Faults},
     Picture{action::kShowCube, ViewCube},
     Picture{action::kIsolate, Isolate},

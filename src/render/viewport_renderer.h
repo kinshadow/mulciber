@@ -13,6 +13,7 @@
 
 #include "core/document/document.h"
 #include "core/geometry/mesh_check.h"
+#include "core/geometry/nearest.h"
 #include "core/view/camera.h"
 #include "core/view/ground.h"
 #include "core/view/handles.h"
@@ -39,9 +40,16 @@ struct Outline {
   std::vector<Vec3d> markers = {};  // Small diamonds.
 };
 
-// What is drawn instead of the plates.
+// Areas in one color, on top of everything. Shared, since they can be large.
+struct Highlight {
+  std::shared_ptr<const std::vector<Facet>> facets;  // Never null.
+  QColor color;
+};
+
+// An endless grid, on the ground or on a work plane.
 struct GroundFrame {
-  Vec3d origin;
+  Matrix4 frame;  // From the grid to the world. Its axes have length 1.
+  bool replaces_plates = true;
   bool shows_grid = true;
   bool shows_front_grid = false;
   bool shows_side_grid = false;
@@ -93,6 +101,7 @@ struct ViewportFrame {
   std::optional<SplitLook> split;
   std::vector<FrameBox> boxes;
   std::vector<Outline> outlines;
+  std::vector<Highlight> highlights;
   std::vector<HandleLine> handles;
   QColor x_axis_color;
   QColor y_axis_color;

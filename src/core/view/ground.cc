@@ -52,13 +52,14 @@ struct Interval {
 
 class Labeler {
  public:
-  Labeler(const Camera& camera, const ViewSize& size, const Vec3d& origin, double smallest_mm,
+  Labeler(const Camera& camera, const ViewSize& size, const Matrix4& frame, double smallest_mm,
           const std::function<ViewSize(const AxisLabel&)>& size_of,
           const std::vector<ViewArea>& covered)
       : camera_(camera),
         view_(camera.ViewMatrix()),
         size_(size),
-        origin_(origin),
+        frame_(frame),
+        origin_(frame.TransformPoint({})),
         smallest_(smallest_mm),
         size_of_(size_of),
         boxes_(covered) {}
@@ -112,11 +113,13 @@ class Labeler {
     return value >= interval.from && value <= interval.to;
   }
 
+  Vec3d AlongAxis(Axis axis) const { return frame_.TransformVector(Direction(axis)); }
+
   // The part of an axis that can be seen, as distances from the origin.
   std::optional<Interval> SeenPart(Axis axis) const {
     const Vec3d start = view_.TransformPoint(origin_);
-    const Vec3d change = view_.TransformVector(Direction(axis));
-    const double middle = Dot(camera_.target - origin_, Direction(axis));
+    const Vec3d change = view_.TransformVector(AlongAxis(axis));
+    const double middle = Dot(camera_.target - origin_, AlongAxis(axis));
     // Where the ground hasn't faded much yet.
     const double reach = 0.4 * kReach * camera_.distance_mm;
     Interval result{middle - reach, middle + reach};
@@ -153,7 +156,7 @@ class Labeler {
 
   // Where a label is, or nothing if it would be cut off or on another one.
   std::optional<ViewArea> Fit(AxisLabel& label, const std::vector<ViewArea>& others) const {
-    const Vec3d along = Direction(label.axis);
+    const Vec3d along = AlongAxis(label.axis);
     const auto spot = SpotOf(label.distance_mm, along);
     // Which way the axis goes there.
     const auto next = SpotOf(label.distance_mm + camera_.distance_mm * 1e-3, along);
@@ -240,6 +243,7 @@ class Labeler {
   const Camera& camera_;
   Matrix4 view_;
   ViewSize size_;
+  Matrix4 frame_;
   Vec3d origin_;
   double smallest_;
   const std::function<ViewSize(const AxisLabel&)>& size_of_;
@@ -249,10 +253,12 @@ class Labeler {
 
 }  // namespace
 
-GroundPatch PatchOfGrid(const Camera& camera, const Vec3d& origin, Axis normal, double step_mm) {
-  const Vec3d along = normal == Axis::kX ? Direction(Axis::kY) : Direction(Axis::kX);
-  const Vec3d across = normal == Axis::kZ ? Direction(Axis::kY) : Direction(Axis::kZ);
-  const Vec3d out = Direction(normal);
+GroundPatch PatchOfGrid(const Camera& camera, const Matrix4& frame, Axis normal, double step_mm) {
+  const Vec3d origin = frame.TransformPoint({});
+  const auto axis = [&frame](Axis which) { return frame.TransformVector(Direction(which)); };
+  const Vec3d along = normal == Axis::kX ? axis(Axis::kY) : axis(Axis::kX);
+  const Vec3d across = normal == Axis::kZ ? axis(Axis::kY) : axis(Axis::kZ);
+  const Vec3d out = axis(normal);
   const double reach = ReachOf(camera, Dot(camera.Position() - origin, out));
   const Vec3d from_origin = camera.target - origin;
   const Vec3d middle = camera.target - out * Dot(from_origin, out);
@@ -262,13 +268,19 @@ GroundPatch PatchOfGrid(const Camera& camera, const Vec3d& origin, Axis normal, 
           .grid_y_mm = WithoutLargeSteps(Dot(from_origin, across), reach, step_mm)};
 }
 
-GroundPatch PatchOfAxis(const Camera& camera, const Vec3d& origin, Axis axis) {
-  const Vec3d along = Direction(axis);
-  const double turn = camera.azimuth_degrees * std::numbers::pi / 180;
+GroundPatch PatchOfAxis(const Camera& camera, const Matrix4& frame, Axis axis) {
+  const Vec3d origin = frame.TransformPoint({});
+  const Vec3d along = frame.TransformVector(Direction(axis));
   // Flat on the ground, or for the upright axis, toward the camera.
-  const Vec3d across = axis == Axis::kX   ? Direction(Axis::kY)
-                       : axis == Axis::kY ? Direction(Axis::kX)
-                                          : Vec3d{std::cos(turn), std::sin(turn), 0};
+  Vec3d across = frame.TransformVector(Direction(axis == Axis::kX ? Axis::kY : Axis::kX));
+  if (axis == Axis::kZ) {
+    const Vec3d back = camera.ViewMatrix().Inverse().value_or(Matrix4()).TransformVector({0, 0, 1});
+    const Vec3d beside = Cross(along, back);
+    constexpr double kFromItsEnd = 1e-6;
+    if (Length(beside) > kFromItsEnd) {
+      across = Normalized(beside);
+    }
+  }
   const Vec3d middle = origin + along * Dot(camera.target - origin, along);
   const double reach = ReachOf(camera, Length(camera.Position() - middle));
   return {.place = Place(middle, along, across, reach), .size_mm = 2 * reach};
@@ -281,11 +293,11 @@ double VisibleStep(const Camera& camera, const ViewSize& size, double unit_mm) {
   return unit_mm * std::max(std::pow(10, std::ceil(std::log10(steps))), kLeastSteps);
 }
 
-std::vector<AxisLabel> LabelsOfAxes(const Camera& camera, const ViewSize& size, const Vec3d& origin,
-                                    double step_mm, double smallest_mm,
+std::vector<AxisLabel> LabelsOfAxes(const Camera& camera, const ViewSize& size,
+                                    const Matrix4& frame, double step_mm, double smallest_mm,
                                     const std::function<ViewSize(const AxisLabel&)>& size_of,
                                     const std::vector<ViewArea>& covered) {
-  Labeler labeler(camera, size, origin, smallest_mm, size_of, covered);
+  Labeler labeler(camera, size, frame, smallest_mm, size_of, covered);
   for (const Axis axis : {Axis::kX, Axis::kY, Axis::kZ}) {
     labeler.AddLetter(axis);
   }

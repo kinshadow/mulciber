@@ -98,7 +98,7 @@ Scene WithoutPart(const Scene& scene, ObjectId object, std::size_t part) {
 }
 
 std::optional<AddedHole> WithHole(const Scene& scene, const InstanceId& copy, PrimitiveShape shape,
-                                  std::string name) {
+                                  std::string name, const std::optional<Matrix4>& plane) {
   constexpr double kMarginMm = 1;
   const std::optional<Bounds> bounds = ExactBounds(scene, {copy});
   const Object* const object = FindObject(scene, copy);
@@ -115,8 +115,11 @@ std::optional<AddedHole> WithHole(const Scene& scene, const InstanceId& copy, Pr
   primitive.size = primitive.size * factor;
   primitive.wall *= factor;
   Vec3d place = bounds->center();
-  if (shape == PrimitiveShape::kBox || shape == PrimitiveShape::kCylinder ||
-      shape == PrimitiveShape::kPrism) {
+  if (plane) {
+    // Half of it goes in.
+    place = {0, 0, -primitive.size.z / 2};
+  } else if (shape == PrimitiveShape::kBox || shape == PrimitiveShape::kCylinder ||
+             shape == PrimitiveShape::kPrism) {
     // Beyond both sides, so that no thin skin is left there.
     primitive.size.z = bounds->size().z + 2 * kMarginMm;
     place.z = bounds->minimum.z - kMarginMm;
@@ -130,7 +133,8 @@ std::optional<AddedHole> WithHole(const Scene& scene, const InstanceId& copy, Pr
   part.mesh = MakePrimitive(primitive);
   part.primitive = primitive;
   const std::size_t number = object->parts.size();
-  auto result = WithPartAdded(scene, copy, std::move(part), Matrix4::Translation(place));
+  auto result = WithPartAdded(scene, copy, std::move(part),
+                              plane.value_or(Matrix4()) * Matrix4::Translation(place));
   return result ? std::optional(AddedHole{*std::move(result), number}) : std::nullopt;
 }
 

@@ -1937,6 +1937,69 @@ TestCase {
         verify(!tool.isActive);
     }
 
+    function test_works_on_a_plane() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "workPlaneBar");
+        const sign = findChild(window, "workPlaneSign");
+        const tool = findChild(window, "workPlaneTool");
+        view.trigger("insert.box");
+        verify(findChild(window, "zeroLabel").text.includes("plate"));
+        view.trigger("view.work_plane");
+        verify(tool.isActive && bar.visible && !sign.visible);
+        view.trigger("view.front");
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryVerify(() => tool.hasPlane);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "workPlaneDone"));
+        verify(!tool.isActive && tool.hasPlane && sign.visible && !bar.visible);
+        verify(findChild(window, "zeroLabel").text.includes("work plane"));
+        // The new one stands on the front of the first.
+        view.trigger("insert.cylinder");
+        fuzzyCompare(model.selectionPosition[0], 0, 0.01);
+        fuzzyCompare(model.selectionPosition[1], 0, 0.01);
+        fuzzyCompare(model.selectionPosition[2], 0, 0.01);
+        waitForItemPolished(sign);
+        mouseClick(findChild(sign, "leaveWorkPlane"));
+        verify(!tool.hasPlane && !sign.visible);
+        model.clear();
+        view.trigger("view.work_plane");
+        tool.startOnGround();
+        verify(model.hasWorkPlane);
+        model.clear();
+        verify(!model.hasWorkPlane && !tool.hasPlane);
+    }
+
+    function test_checks_stay_while_objects_are_moved() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const fit = findChild(window, "fitTool");
+        const balance = findChild(window, "balanceTool");
+        const fitBar = findChild(window, "fitBar");
+        const balanceBar = findChild(window, "balanceBar");
+        const fitItem = findChild(window, "checkFitItem");
+        verify(!fitItem.enabled);
+        view.trigger("insert.box");
+        view.trigger("insert.box");
+        model.moveSelectionTo(0, model.selectionPosition[0]);
+        view.trigger("view.section");
+        view.trigger("view.check_fit");
+        view.trigger("view.balance");
+        verify(fit.isActive && balance.isActive && fitItem.checked);
+        verify(findChild(window, "transformBar").visible);
+        const section = findChild(window, "sectionBar");
+        waitForItemPolished(balanceBar);
+        verify(fitBar.y >= section.y + section.height && balanceBar.y >= fitBar.y + fitBar.height);
+        tryVerify(() => !fit.isWorking && !balance.isWorking);
+        compare(balance.lines.length, 2);
+        view.trigger("view.check_fit");
+        view.trigger("view.balance");
+        verify(!fitBar.visible && !balanceBar.visible);
+    }
+
     function test_bars_for_the_section_and_measuring_fit_beside_the_objects() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

@@ -115,6 +115,8 @@ unknown.
 - **Done:** joining objects that lie against each other, with their holes and openings (BO9 to BO13).
 - **Done:** moving a flat face, with the sides following (DT9).
 - **Done:** copies in rows, in a circle and mirrored at a plane, also of a hole in an object (TR7, DT10).
+- **Done:** a work plane on a face or at any height and angle (DT11), checking fit (DT15), and the center
+  of mass with a warning if something would fall over (DT17).
 
 ## Try these first
 

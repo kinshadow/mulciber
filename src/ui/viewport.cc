@@ -156,9 +156,17 @@ void Viewport::UpdatePlateLabels() {
   emit plateSpotsChanged();
 }
 
+Matrix4 Viewport::GridFrame() const {
+  return document_->work_plane().value_or(Matrix4::Translation(document_->origin()));
+}
+
+bool Viewport::ShowsEndlessGrid() const {
+  return document_ && (DocumentModel::IsDesign() || document_->hasWorkPlane());
+}
+
 double Viewport::GridStepNow() const {
   const Settings& settings = UserSettings::Instance().settings();
-  if (!DocumentModel::IsDesign()) {
+  if (!ShowsEndlessGrid()) {
     return settings.plates.grid_step.mm;
   }
   const double fixed = settings.ground.step.mm;
@@ -169,8 +177,7 @@ double Viewport::GridStepNow() const {
 void Viewport::UpdateAxisLabels() {
   const Settings& settings = UserSettings::Instance().settings();
   std::vector<AxisLabelModel::Row> rows;
-  if (document_ && DocumentModel::IsDesign() && settings.ground.show_labels && width() > 0 &&
-      height() > 0) {
+  if (ShowsEndlessGrid() && settings.ground.show_labels && width() > 0 && height() > 0) {
     const double unit = UserSettings::Instance().unitMillimeters();
     const auto text_of = [unit](const AxisLabel& label) {
       constexpr std::array kLetters = {'X', 'Y', 'Z'};
@@ -192,7 +199,7 @@ void Viewport::UpdateAxisLabels() {
     }
     const double fixed = settings.ground.step.mm;
     for (const AxisLabel& label :
-         LabelsOfAxes(camera_, Size(), document_->origin(), fixed > 0 ? fixed : unit, GridStepNow(),
+         LabelsOfAxes(camera_, Size(), GridFrame(), fixed > 0 ? fixed : unit, GridStepNow(),
                       size_of, covered)) {
       const bool is_origin = !label.is_letter && label.distance_mm == 0;
       rows.push_back(
@@ -436,6 +443,63 @@ void Viewport::setCopyTool(CopyTool* tool) {
   emit copyToolChanged();
 }
 
+void Viewport::setWorkPlaneTool(WorkPlaneTool* tool) {
+  if (tool == work_plane_tool_) {
+    return;
+  }
+  if (work_plane_tool_) {
+    disconnect(work_plane_tool_, nullptr, this, nullptr);
+  }
+  work_plane_tool_ = tool;
+  if (work_plane_tool_) {
+    connect(work_plane_tool_, &WorkPlaneTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit workPlaneToolChanged();
+}
+
+void Viewport::setFitTool(FitTool* tool) {
+  if (tool == fit_tool_) {
+    return;
+  }
+  if (fit_tool_) {
+    disconnect(fit_tool_, nullptr, this, nullptr);
+  }
+  fit_tool_ = tool;
+  if (fit_tool_) {
+    connect(fit_tool_, &FitTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit fitToolChanged();
+}
+
+void Viewport::setBalanceTool(BalanceTool* tool) {
+  if (tool == balance_tool_) {
+    return;
+  }
+  if (balance_tool_) {
+    disconnect(balance_tool_, nullptr, this, nullptr);
+  }
+  balance_tool_ = tool;
+  if (balance_tool_) {
+    connect(balance_tool_, &BalanceTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit balanceToolChanged();
+}
+
 void Viewport::setRepairTool(RepairTool* tool) {
   if (tool == repair_tool_) {
     return;
@@ -555,6 +619,9 @@ void Viewport::HoverForTool() {
   }
   if (IsCopying() && document_ && hover_position_ && !press_) {
     copy_tool_->Hover(PickFrom(RayAt(*hover_position_)));
+  }
+  if (IsChoosingPlane() && document_ && hover_position_ && !press_) {
+    work_plane_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
   if (IsMovingFace() && document_ && hover_position_ && !press_) {
     // The arrow is in front of all faces.
@@ -820,6 +887,9 @@ void Viewport::StopPointing() {
   if (copy_tool_) {
     copy_tool_->setActive(false);
   }
+  if (work_plane_tool_) {
+    work_plane_tool_->setActive(false);
+  }
 }
 
 template <typename Tool>
@@ -892,6 +962,8 @@ void Viewport::trigger(const QString& action) {
       face_tool_->back();
     } else if (IsCopying()) {
       copy_tool_->back();
+    } else if (IsChoosingPlane()) {
+      work_plane_tool_->back();
     } else if (IsMeasuring()) {
       // First what was clicked goes, and then the tool.
       if (measure_tool_->clicked().empty()) {
@@ -920,7 +992,7 @@ void Viewport::trigger(const QString& action) {
   constexpr std::array kToolActions = {
       action::kMerge,    action::kSubtract, action::kIntersect,    action::kSplit,
       action::kCutHoles, action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
-      action::kJoin,     action::kMoveFace, action::kMakeCopies};
+      action::kJoin,     action::kMoveFace, action::kMakeCopies,   action::kWorkPlane};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -963,6 +1035,22 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kMakeCopies) {
     SwitchPointing(copy_tool_.data());
+    return;
+  }
+  if (id == action::kWorkPlane) {
+    SwitchPointing(work_plane_tool_.data());
+    return;
+  }
+  if (id == action::kCheckFit) {
+    if (fit_tool_) {
+      fit_tool_->setActive(!fit_tool_->isActive());
+    }
+    return;
+  }
+  if (id == action::kBalance) {
+    if (balance_tool_) {
+      balance_tool_->setActive(!balance_tool_->isActive());
+    }
     return;
   }
   if (id == action::kSection) {
@@ -1124,7 +1212,8 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
     FinishHandleDrag();
     SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
-             !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsCopying()) {
+             !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsCopying() &&
+             !IsChoosingPlane()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -1184,6 +1273,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsCopying()) {
     copy_tool_->Hover(std::nullopt);
+  }
+  if (IsChoosingPlane()) {
+    work_plane_tool_->Hover(std::nullopt);
   }
   HoverOpening(std::nullopt);
   if (!press_) {
@@ -1385,13 +1477,16 @@ std::optional<Snapping::Grid> Viewport::GridToSnapTo() const {
   if (HasPlane() || !bounds || document_->usesObjectAxes()) {
     return std::nullopt;
   }
+  if (const auto& on_plane = document_->bounds_on_plane()) {
+    return Snapping::Grid{*on_plane, {}, GridStepNow()};
+  }
   return Snapping::Grid{*bounds, document_->ZeroNear(bounds->center()), GridStepNow()};
 }
 
 void Viewport::FindLevelsToSnapTo() {
   snap_levels_.reset();
   ++drag_number_;
-  if (tool_ != ArrangeTool::kMove || document_->usesObjectAxes() ||
+  if (tool_ != ArrangeTool::kMove || document_->usesObjectAxes() || document_->hasWorkPlane() ||
       !UserSettings::Instance().snapsToObjects()) {
     return;
   }
@@ -1452,6 +1547,43 @@ void Viewport::AddSnaps(ViewportFrame& frame) const {
       outline.lines.push_back({corners.at(i), corners.at((i + 1) % corners.size())});
     }
     frame.outlines.push_back(std::move(outline));
+  }
+}
+
+void Viewport::AddChecks(ViewportFrame& frame) const {
+  // While something else is shown than the document, these would be at the wrong places.
+  if (frame.scene != document_->scene()) {
+    return;
+  }
+  constexpr float kAlpha = 0.45F;
+  const auto see_through = [](QColor color) {
+    color.setAlphaF(kAlpha);
+    return color;
+  };
+  if (fit_tool_ && fit_tool_->isActive()) {
+    if (const auto& surface = fit_tool_->near_places()) {
+      frame.highlights.push_back({surface, see_through(crossing_color_)});
+    }
+    if (const auto& surface = fit_tool_->overlaps()) {
+      frame.highlights.push_back({surface, see_through(hole_color_)});
+    }
+  }
+  if (balance_tool_ && balance_tool_->isActive()) {
+    for (const BalanceTool::Entry& entry : balance_tool_->entries()) {
+      if (!entry.balance) {
+        continue;
+      }
+      const Balance& balance = *entry.balance;
+      const Vec3d foot{balance.center.x, balance.center.y, balance_tool_->ground()};
+      Outline outline{{}, balance.falls() ? hole_color_ : active_handle_color_, {balance.center}};
+      if (balance.is_on_ground) {
+        outline.lines.push_back({balance.center, foot});
+        for (std::size_t i = 0; i < balance.base.size(); ++i) {
+          outline.lines.push_back({balance.base[i], balance.base[(i + 1) % balance.base.size()]});
+        }
+      }
+      frame.outlines.push_back(std::move(outline));
+    }
   }
 }
 
@@ -1699,6 +1831,12 @@ void Viewport::Click(const Press& press) {
     }
     return;
   }
+  if (document_ && IsChoosingPlane() && Controls::IsHandleButton(press.button)) {
+    if (const auto hit = PickFrom(RayAt(press.start))) {
+      work_plane_tool_->Click(*hit);
+    }
+    return;
+  }
   if (document_ && IsCopying() && Controls::IsHandleButton(press.button)) {
     if (const auto hit = PickFrom(RayAt(press.start))) {
       copy_tool_->Click(*hit);
@@ -1932,20 +2070,21 @@ ViewportFrame Viewport::frame() const {
   result.plate_look = {.shows_grid = plates.show_grid,
                        .grid_step_mm = plates.grid_step.mm,
                        .shows_height = plates.show_height};
-  if (document_ && DocumentModel::IsDesign()) {
+  if (ShowsEndlessGrid()) {
     const GroundSettings& ground = UserSettings::Instance().settings().ground;
     const bool is_fixed = ground.step.mm > 0;
     result.ground = {
-        .origin = document_->origin(),
+        .frame = GridFrame(),
+        .replaces_plates = DocumentModel::IsDesign(),
         .shows_grid = ground.show_grid,
-        .shows_front_grid = ground.show_front_grid,
-        .shows_side_grid = ground.show_side_grid,
+        .shows_front_grid = ground.show_front_grid && !document_->hasWorkPlane(),
+        .shows_side_grid = ground.show_side_grid && !document_->hasWorkPlane(),
         .shows_axes = ground.show_axes,
         .step_mm = is_fixed ? ground.step.mm : UserSettings::Instance().unitMillimeters(),
         .has_smaller_steps = !is_fixed};
     result.grid_color = grid_color_;
     if (ground.show_origin) {
-      result.outlines.push_back({{}, active_handle_color_, {document_->origin()}});
+      result.outlines.push_back({{}, active_handle_color_, {GridFrame().TransformPoint({})}});
     }
   }
   result.object_color = object_color_;
@@ -2025,8 +2164,14 @@ ViewportFrame Viewport::frame() const {
       AddFeature(result, *face, cutter_color_);
     }
   }
+  if (IsChoosingPlane()) {
+    if (const auto& hovered = work_plane_tool_->hovered()) {
+      AddFeature(result, *hovered, active_handle_color_);
+    }
+  }
   if (document_) {
     AddSnaps(result);
+    AddChecks(result);
   }
   if (IsRepairing()) {
     AddRepair(result);

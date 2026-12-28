@@ -30,6 +30,8 @@ struct ArrangeOptions {
   Pivot pivot = Pivot::kSelection;
   Vec3d point = {};               // In the world, for Pivot::kPoint.
   bool uses_object_axes = false;  // Or else those of the plate (TR10).
+  // From a work plane to the world, whose axes are used instead of those of the plate.
+  std::optional<Matrix4> plane = std::nullopt;
 };
 
 // For each selected copy, what it is changed around and along: the axes and the origin of the
@@ -47,10 +49,17 @@ using Frames = std::map<InstanceId, Matrix4>;
 [[nodiscard]] std::optional<Scene> TransformedIn(const Scene& scene, const Frames& frames,
                                                  const Matrix4& change);
 
+// Of one object at a place, with everything if nothing of it will be printed.
+[[nodiscard]] Bounds ExactBounds(const Object& object, const Matrix4& world);
+
 // The bounds of what will be printed of the selected copies, in the world. If that is nothing, such
 // as for a lone modifier, of everything. Looks at every vertex if it has to, so don't call it for
 // each picture. Nothing if no copy is selected.
 [[nodiscard]] std::optional<Bounds> ExactBounds(const Scene& scene, const Selection& selection);
+
+// The same, after `matrix` was applied to the world.
+[[nodiscard]] std::optional<Bounds> ExactBoundsAfter(const Matrix4& matrix, const Scene& scene,
+                                                     const Selection& selection);
 
 // Applies `change`, which is in the world, to the selected copies. Nothing if that would flatten
 // them, or put them farther than a kilometer away.

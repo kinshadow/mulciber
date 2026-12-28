@@ -25,17 +25,6 @@ QString AreaText(double square_mm) {
              : MeasureTool::tr("%1 cm²").arg(UserSettings::FormatNumber(square_mm / 100, 2));
 }
 
-QString VolumeText(double cubic_mm) {
-  const UserSettings& user = UserSettings::Instance();
-  if (user.settings().units == LengthUnit::kInches) {
-    return MeasureTool::tr("%1 in³").arg(
-        UserSettings::FormatNumber(cubic_mm / (25.4 * 25.4 * 25.4), 3));
-  }
-  return cubic_mm < 1000
-             ? MeasureTool::tr("%1 mm³").arg(UserSettings::FormatNumber(cubic_mm, 2))
-             : MeasureTool::tr("%1 cm³").arg(UserSettings::FormatNumber(cubic_mm / 1000, 2));
-}
-
 QString LengthText(double millimeters) { return UserSettings::Instance().LengthText(millimeters); }
 
 }  // namespace
@@ -244,7 +233,8 @@ std::optional<NearestPoints> MeasureTool::line() const {
 
 QString MeasureTool::PositionText(const Vec3d& point) const {
   // From where all numbers begin.
-  const Vec3d place = point - document_->ZeroNear(point);
+  const Matrix4 zero = document_->ZeroFrameNear(point);
+  const Vec3d place = zero.Inverse().value_or(Matrix4()).TransformPoint(point);
   const UserSettings& user = UserSettings::Instance();
   return tr("%1, %2, %3 %4")
       .arg(user.LengthNumber(place.x), user.LengthNumber(place.y), user.LengthNumber(place.z),
@@ -303,6 +293,9 @@ QStringList MeasureTool::names() const {
   }
   QStringList result = {tr("Distance"), tr("Left to right"), tr("Front to back"),
                         tr("Up and down")};
+  if (document_->hasWorkPlane()) {
+    result = {tr("Distance"), tr("Along X"), tr("Along Y"), tr("Off the plane")};
+  }
   if (measurement_->between_planes_mm) {
     result.append(tr("Between the planes"));
   }
@@ -316,7 +309,11 @@ QStringList MeasureTool::values() const {
   if (!measurement_) {
     return {};
   }
-  const Vec3d along = measurement_->nearest.on_second - measurement_->nearest.on_first;
+  const NearestPoints& nearest = measurement_->nearest;
+  const Vec3d along = document_->ZeroFrameNear(nearest.on_first)
+                          .Inverse()
+                          .value_or(Matrix4())
+                          .TransformVector(nearest.on_second - nearest.on_first);
   QStringList result = {distance(), LengthText(std::abs(along.x)), LengthText(std::abs(along.y)),
                         LengthText(std::abs(along.z))};
   if (measurement_->between_planes_mm) {
@@ -421,8 +418,9 @@ QString MeasureTool::selectionText() const {
   const QString volume =
       !is_closed_ ? tr("volume unknown, since it isn't closed")
       : amounts_->has_negative_parts
-          ? tr("volume %1 before negative parts").arg(VolumeText(amounts_->volume_mm3))
-          : tr("volume %1").arg(VolumeText(amounts_->volume_mm3));
+          ? tr("volume %1 before negative parts")
+                .arg(UserSettings::Instance().VolumeText(amounts_->volume_mm3))
+          : tr("volume %1").arg(UserSettings::Instance().VolumeText(amounts_->volume_mm3));
   return tr("Selected: %1 × %2 × %3 %4, %5, surface %6")
       .arg(user.LengthNumber(size.x), user.LengthNumber(size.y), user.LengthNumber(size.z),
            user.unitName(), volume, AreaText(amounts_->area_mm2));

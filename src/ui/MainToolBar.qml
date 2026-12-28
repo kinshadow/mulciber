@@ -16,6 +16,9 @@ ToolBar {
     required property bool screwIsOn
     required property bool faceIsOn
     required property bool copiesIsOn
+    required property bool workPlaneIsOn
+    required property bool fitIsOn
+    required property bool balanceIsOn
     // For those of the window.
     required property bool canSave
 
@@ -179,6 +182,13 @@ ToolBar {
                             text: qsTr("Add Files")
                         }
                         Gap {}
+                        Tool {
+                            actionId: "view.work_plane"
+                            text: qsTr("Work Plane")
+                            isToggle: true
+                            isOn: bar.workPlaneIsOn
+                            usable: bar.view.visible
+                        }
                         Tool {
                             actionId: "insert.screw_hole"
                             text: qsTr("Screw Hole")
@@ -516,6 +526,22 @@ ToolBar {
                             isToggle: true
                             isOn: bar.measureIsOn
                             usable: bar.view.visible
+                        }
+                        Tool {
+                            actionId: "view.check_fit"
+                            text: qsTr("Check Fit")
+                            isToggle: true
+                            isOn: bar.fitIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "view.balance"
+                            text: qsTr("Center of Mass")
+                            isToggle: true
+                            isOn: bar.balanceIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
                         }
                         Gap {}
                         Tool {
