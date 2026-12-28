@@ -401,6 +401,13 @@ void Split(Sketch& s) {
   s.Dashed(Sketch::Open({{1.5, 20.5}, {22.5, 2}}));
 }
 
+void MoveFace(Sketch& s) {
+  // A box whose top goes up.
+  s.Shape(Sketch::Rectangle(3, 14, 18, 7.5), Fill::kLight);
+  s.Dashed(Sketch::Open({{3, 14}, {3, 9}, {21, 9}, {21, 14}}));
+  s.Arrow({12, 14}, {12, 1.8});
+}
+
 void Repair(Sketch& s) {
   // A wrench.
   QPainterPath path(QPointF(14.6, 3.4));
@@ -562,6 +569,7 @@ constexpr std::array kPictures = {
     Picture{action::kSubtract, Subtract},
     Picture{action::kIntersect, Intersect},
     Picture{action::kSplit, Split},
+    Picture{action::kMoveFace, MoveFace},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},

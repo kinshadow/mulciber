@@ -14,6 +14,7 @@ ToolBar {
     required property bool measureIsOn
     required property bool placeIsOn
     required property bool screwIsOn
+    required property bool faceIsOn
     // For those of the window.
     required property bool canSave
 
@@ -388,6 +389,14 @@ ToolBar {
                             text: qsTr("Split")
                             usable: bar.hasSelection
                             need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.move_face"
+                            text: qsTr("Move Face")
+                            isToggle: true
+                            isOn: bar.faceIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
                         }
                         Gap {}
                         Tool {

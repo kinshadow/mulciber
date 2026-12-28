@@ -1868,6 +1868,36 @@ TestCase {
         verify(!tool.isActive);
     }
 
+    function test_moves_a_face() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "faceBar");
+        const tool = findChild(window, "faceTool");
+        const item = findChild(window, "moveFaceItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("insert.screw_hole");
+        view.trigger("edit.move_face");
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "screwTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        view.trigger("view.top");
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryVerify(() => tool.hasFace);
+        tool.distance = -5;
+        tryVerify(() => tool.canApply);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "faceApply"));
+        compare(view.document.undoName, "Move Face");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+    }
+
     function test_bars_for_the_section_and_measuring_fit_beside_the_objects() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

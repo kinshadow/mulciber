@@ -398,6 +398,25 @@ void Viewport::setScrewTool(ScrewTool* tool) {
   emit screwToolChanged();
 }
 
+void Viewport::setFaceTool(FaceTool* tool) {
+  if (tool == face_tool_) {
+    return;
+  }
+  if (face_tool_) {
+    disconnect(face_tool_, nullptr, this, nullptr);
+  }
+  face_tool_ = tool;
+  if (face_tool_) {
+    connect(face_tool_, &FaceTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit faceToolChanged();
+}
+
 void Viewport::setRepairTool(RepairTool* tool) {
   if (tool == repair_tool_) {
     return;
@@ -514,6 +533,11 @@ void Viewport::HoverForTool() {
   if (IsMakingScrewHoles() && document_ && hover_position_ && !press_) {
     const auto hit = PickFrom(RayAt(*hover_position_));
     screw_tool_->Hover(hit, hit ? ReachAt(hit->point) : 0);
+  }
+  if (IsMovingFace() && document_ && hover_position_ && !press_) {
+    // The arrow is in front of all faces.
+    face_tool_->Hover(HandleUnder(*hover_position_) ? std::nullopt
+                                                    : PickFrom(RayAt(*hover_position_)));
   }
 }
 
@@ -768,6 +792,9 @@ void Viewport::StopPointing() {
   if (screw_tool_) {
     screw_tool_->setActive(false);
   }
+  if (face_tool_) {
+    face_tool_->setActive(false);
+  }
 }
 
 template <typename Tool>
@@ -836,6 +863,8 @@ void Viewport::trigger(const QString& action) {
       place_tool_->back();
     } else if (IsMakingScrewHoles()) {
       screw_tool_->back();
+    } else if (IsMovingFace()) {
+      face_tool_->back();
     } else if (IsMeasuring()) {
       // First what was clicked goes, and then the tool.
       if (measure_tool_->clicked().empty()) {
@@ -862,9 +891,9 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   constexpr std::array kToolActions = {
-      action::kMerge,        action::kSubtract,  action::kIntersect,
-      action::kSplit,        action::kCutHoles,  action::kMeasure,
-      action::kPlaceAgainst, action::kScrewHole, action::kJoin};
+      action::kMerge,    action::kSubtract, action::kIntersect,    action::kSplit,
+      action::kCutHoles, action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
+      action::kJoin,     action::kMoveFace};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -899,6 +928,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kScrewHole) {
     SwitchPointing(screw_tool_.data());
+    return;
+  }
+  if (id == action::kMoveFace) {
+    SwitchPointing(face_tool_.data());
     return;
   }
   if (id == action::kSection) {
@@ -1060,7 +1093,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
     FinishHandleDrag();
     SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
-             !IsPlacing() && !IsMakingScrewHoles()) {
+             !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -1115,6 +1148,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   if (IsMakingScrewHoles()) {
     screw_tool_->Hover(std::nullopt, 0);
   }
+  if (IsMovingFace()) {
+    face_tool_->Hover(std::nullopt);
+  }
   HoverOpening(std::nullopt);
   if (!press_) {
     SetHovered(std::nullopt);
@@ -1154,6 +1190,14 @@ std::vector<HandleLine> Viewport::Handles() const {
         lines.push_back(line);
       }
     }
+    return lines;
+  }
+  if (IsMovingFace() && face_tool_->hasFace()) {
+    const Matrix4 frame = face_tool_->HandleFrame();
+    std::vector<HandleLine> lines =
+        MakeHandles(ArrangeTool::kMove, camera_, frame,
+                    HandleLength(camera_, frame.TransformPoint({}), Size()));
+    std::erase_if(lines, [](const HandleLine& line) { return line.handle != Handle::kZ; });
     return lines;
   }
   if (IsCombining() || IsPointing() || IsRepairing()) {
@@ -1221,6 +1265,14 @@ void Viewport::StartHandleDrag(Handle handle, const QPointF& position) {
     hovered_ = handle;
     return;
   }
+  if (IsMovingFace()) {
+    const Matrix4 frame = face_tool_->HandleFrame();
+    face_drag_start_ = face_tool_->distance();
+    handle_drag_.emplace(ArrangeTool::kMove, handle, frame,
+                         HandleLength(camera_, frame.TransformPoint({}), Size()), RayAt(position));
+    hovered_ = handle;
+    return;
+  }
   if (document_ && handle_frame_) {
     const Matrix4 frame = *handle_frame_;
     drag_frames_ = ToolFrames();
@@ -1245,6 +1297,10 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
                 .others = ObjectsToSnapTo()};
   }
   HandleDrag moved = *handle_drag_;
+  if (IsMovingFace()) {
+    MoveFaceHandle(moved, position, snapping);
+    return;
+  }
   moved.MoveTo(RayAt(position), snapping);
   if (HasPlane()) {
     MovePlane(moved);
@@ -1278,6 +1334,16 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
       break;
   }
   update();
+}
+
+void Viewport::MoveFaceHandle(HandleDrag moved, const QPointF& position, Snapping snapping) {
+  // Those only fit the axes of the world.
+  snapping.grid.reset();
+  snapping.others.reset();
+  moved.MoveTo(RayAt(position), snapping);
+  handle_drag_ = moved;
+  face_tool_->setDistance(face_drag_start_ + moved.movement().z);
+  SetDragText(UserSettings::Instance().LengthText(face_tool_->distance()));
 }
 
 std::optional<Snapping::Grid> Viewport::GridToSnapTo() const {
@@ -1366,8 +1432,9 @@ void Viewport::FinishHandleDrag() {
   if (!handle_drag_) {
     return;
   }
-  if (HasPlane()) {
+  if (HasPlane() || IsMovingFace()) {
     handle_drag_.reset();
+    SetDragText({});
     update();
     return;
   }
@@ -1386,6 +1453,8 @@ void Viewport::CancelHandleDrag() {
     snap_levels_.reset();
     if (HasPlane()) {
       SetPlaneFrame(drag_plane_);
+    } else if (IsMovingFace()) {
+      face_tool_->setDistance(face_drag_start_);
     }
     preview_.reset();
     SetDragText({});
@@ -1593,6 +1662,14 @@ void Viewport::Click(const Press& press) {
   if (document_ && IsMakingScrewHoles() && Controls::IsHandleButton(press.button)) {
     if (const auto hit = PickFrom(RayAt(press.start))) {
       screw_tool_->Click(*hit, ReachAt(hit->point));
+    }
+    return;
+  }
+  if (document_ && IsMovingFace() && Controls::IsHandleButton(press.button)) {
+    // A click on the arrow does nothing.
+    const auto hit = press.handle ? std::nullopt : PickFrom(RayAt(press.start));
+    if (hit) {
+      face_tool_->Click(*hit);
     }
     return;
   }
@@ -1884,6 +1961,17 @@ ViewportFrame Viewport::frame() const {
     }
     if (const ScenePtr& preview = screw_tool_->preview()) {
       result.scene = preview;
+    }
+  }
+  if (IsMovingFace()) {
+    if (const auto& hovered = face_tool_->hovered()) {
+      AddFeature(result, *hovered, active_handle_color_);
+    }
+    if (const ScenePtr& preview = face_tool_->preview()) {
+      result.scene = preview;
+    }
+    if (const auto& face = face_tool_->face()) {
+      AddFeature(result, *face, cutter_color_);
     }
   }
   if (document_) {

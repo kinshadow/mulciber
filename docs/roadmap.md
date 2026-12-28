@@ -113,6 +113,7 @@ unknown.
 - **Done:** holes for screws, inserts and nuts (DT8), and typing a measured distance (DT2).
 - **Done:** a toolbar with tabs, icons and toggles (U9, U10).
 - **Done:** joining objects that lie against each other, with their holes and openings (BO9 to BO13).
+- **Done:** moving a flat face, with the sides following (DT9).
 
 ## Try these first
 

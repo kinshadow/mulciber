@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -634,6 +634,13 @@ ApplicationWindow {
         id: placeTool
 
         objectName: "placeTool"
+        document: documentModel
+    }
+
+    FaceTool {
+        id: faceTool
+
+        objectName: "faceTool"
         document: documentModel
     }
 
@@ -1084,6 +1091,15 @@ ApplicationWindow {
             actionId: "edit.split"
             view: viewport
             selectionNeeded: 1
+        }
+        ActionItem {
+            objectName: "moveFaceItem"
+            text: qsTr("Move &Face…")
+            actionId: "edit.move_face"
+            checkable: true
+            checked: faceTool.isActive
+            enabled: window.viewportAvailable && documentModel.objectCount > 0
+            onTriggered: viewport.trigger("edit.move_face")
         }
         ViewItem {
             text: qsTr("&Cut Holes")
@@ -1844,6 +1860,7 @@ ApplicationWindow {
         measureIsOn: measureTool.isActive
         placeIsOn: placeTool.isActive
         screwIsOn: screwTool.isActive
+        faceIsOn: faceTool.isActive
         canSave: saveAction.enabled
         onActionChosen: id => {
             const target = window.windowActions[id];
@@ -1934,6 +1951,7 @@ ApplicationWindow {
         measureTool: measureTool
         placeTool: placeTool
         screwTool: screwTool
+        faceTool: faceTool
         repairTool: repairTool
         onRenameRequested: objectPanel.rename()
         onWindowActionRequested: action => {
@@ -2102,7 +2120,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2166,6 +2184,18 @@ ApplicationWindow {
         onEscaped: viewport.forceActiveFocus()
     }
 
+    FaceBar {
+        id: faceBar
+
+        objectName: "faceBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && faceTool.isActive
+        tool: faceTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
     SectionBar {
         id: sectionBar
 
@@ -2180,7 +2210,7 @@ ApplicationWindow {
 
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : repairBar.visible ? repairBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : repairBar.visible ? repairBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -2211,6 +2241,7 @@ ApplicationWindow {
             measureTool.isActive = false;
             placeTool.isActive = false;
             screwTool.isActive = false;
+            faceTool.isActive = false;
             repairTool.startHole(faults, row);
         }
     }

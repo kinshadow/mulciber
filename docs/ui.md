@@ -32,7 +32,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 |---|---|
 | **Insert** | The ten shapes, add files, screw hole, shape as a hole. Later text and SVG |
 | **Object** | Move, rotate, scale; duplicate, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
-| **Edit** | Merge, subtract, intersect, split; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
+| **Edit** | Merge, subtract, intersect, join, split; move face; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure; only the selection; faults, view cube |
 | **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
 
@@ -258,7 +258,7 @@ see the preview, apply.
 | **Push together** | See [below](#snapping-and-pushing-together) |
 | **Align** | See [below](#aligning) |
 | **Screw hole** | See [below](#screw-holes) |
-| **Move face** | Drag the arrow on a flat face, or type how far |
+| **Move face** | See [below](#moving-a-face) |
 | **Copies** | Rows, grids, in a circle, or mirrored |
 | **Work plane** | Click a face to work on it. A bar shows that one is in use, with a button to go back to the ground |
 | **Check fit** | Shows overlaps, and gaps smaller than a chosen one |
@@ -282,6 +282,22 @@ The view shows the result at once, and **Apply** makes it one undo step.
 - Escape goes back by one click, and at last closes the tool.
 - Faces and holes are also found if their corners are a little off, as in files with few digits
   ([S12](roadmap.md#try-these-first)).
+
+### Moving a face
+
+**Combine → Move Face**, also on the Edit tab. Click a flat face, then drag its arrow or type how far.
+Negative numbers push it in. **Apply** makes it one undo step, and the next face can be clicked.
+
+- The sides follow in their own directions: a slanted side keeps its slope, and a hole its shape. Colors
+  and painting stay.
+- A face that is pushed in cuts away what is in its way, such as a space inside. A pocket whose floor is
+  pushed out at the other side becomes a hole. A face that is pulled out becomes one with what it meets.
+  What is added has the color of the part.
+- Sides that lean by less than 20 degrees from the face aren't followed, as at rounded edges. There,
+  straight walls are made.
+- If the sides would meet before that distance, as in a pyramid, the bar says so. That can come early
+  where a slanted face ends at a round hole, since the short edges there vanish first.
+- All copies of the object change. The object must be closed.
 
 ### Screw holes
 
