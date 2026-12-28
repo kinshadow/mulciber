@@ -22,11 +22,12 @@ struct GroundPatch {
   double grid_y_mm = 0;
 };
 
-// Which way a grid lies, by the axis that is square to it.
-[[nodiscard]] GroundPatch PatchOfGrid(const Camera& camera, const Vec3d& origin, Axis normal,
+// `frame` has the origin and the axes, which have length 1. `normal` tells which way the grid lies,
+// by the axis that is square to it.
+[[nodiscard]] GroundPatch PatchOfGrid(const Camera& camera, const Matrix4& frame, Axis normal,
                                       double step_mm);
 // Its middle line is on an axis, and is where its second coordinate on the grid is 0.
-[[nodiscard]] GroundPatch PatchOfAxis(const Camera& camera, const Vec3d& origin, Axis axis);
+[[nodiscard]] GroundPatch PatchOfAxis(const Camera& camera, const Matrix4& frame, Axis axis);
 
 // The smallest step of a grid that is easy to see at the target: `unit_mm` times a power of 10.
 [[nodiscard]] double VisibleStep(const Camera& camera, const ViewSize& size, double unit_mm);
@@ -50,7 +51,7 @@ struct ViewArea {
 // room. None is cut off, on another one or in one of the `covered` areas. `size_of` tells how large
 // the text of a label is.
 [[nodiscard]] std::vector<AxisLabel> LabelsOfAxes(
-    const Camera& camera, const ViewSize& size, const Vec3d& origin, double step_mm,
+    const Camera& camera, const ViewSize& size, const Matrix4& frame, double step_mm,
     double smallest_mm, const std::function<ViewSize(const AxisLabel&)>& size_of,
     const std::vector<ViewArea>& covered = {});
 

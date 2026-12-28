@@ -30,10 +30,10 @@ above a big viewport, a list on the side, and numbers at the bottom.
 
 | Tab | Commands |
 |---|---|
-| **Insert** | The ten shapes, add files, screw hole, shape as a hole. Later text and SVG |
-| **Object** | Move, rotate, scale; duplicate, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
-| **Edit** | Merge, subtract, intersect, split; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
-| **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure; only the selection; faults, view cube |
+| **Insert** | The ten shapes, add files, work plane, screw hole, shape as a hole. Later text and SVG |
+| **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
+| **Edit** | Merge, subtract, intersect, join, split; move face; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
+| **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
 
 - Every command is in a menu as well, with its shortcut.
@@ -167,15 +167,15 @@ place of the first selected object. Its parts are listed below it.
 
 What the Object menu has works now: **Arrange on Plates** (A), **Add Plate**, **Move to Plate**,
 **Delete Plate** and **Plate Settings**. A switch at the top of the viewport, the View menu and the key
-G choose how the same document is shown. The work plane comes in M4.
+G choose how the same document is shown.
 
 | | Print preview | Design |
 |---|---|---|
 | Ground | Plates with their grid, size, name and number | An endless grid that fades with distance |
 | Marked | Outside a plate, too high, areas that can't be used | The origin and the axes, with letters and distances |
 | Positions from | The front left corner of the plate | The origin |
-| New objects go | To a free place on a plate | Where the user looks, or on the work plane |
-| Own tools | Arrange, add plate, move to plate | Work plane, upright grids |
+| New objects go | To a free place on a plate | Where the user looks |
+| Own tools | Arrange, add plate, move to plate | Upright grids |
 
 - **Switching** changes nothing in the document, and isn't an undo step. The mode is remembered.
 - **Plate Settings** has a list of printers with their sizes, and own ones by name. Also the shape,
@@ -258,12 +258,65 @@ see the preview, apply.
 | **Push together** | See [below](#snapping-and-pushing-together) |
 | **Align** | See [below](#aligning) |
 | **Screw hole** | See [below](#screw-holes) |
-| **Move face** | Drag the arrow on a flat face, or type how far |
-| **Copies** | Rows, grids, in a circle, or mirrored |
-| **Work plane** | Click a face to work on it. A bar shows that one is in use, with a button to go back to the ground |
-| **Check fit** | Shows overlaps, and gaps smaller than a chosen one |
+| **Move face** | See [below](#moving-a-face) |
+| **Copies** | See [below](#making-copies) |
+| **Work plane** | See [below](#work-plane) |
+| **Check fit** | See [below](#checking-fit) |
+| **Center of mass** | See [below](#center-of-mass) |
 | **Outline** (M6) | Draw on the work plane, then raise, cut or turn it |
 | **Round edges**, **offset**, **thread** (M6) | Choose edges, a part or a hole, and type the size |
+
+### Making copies
+
+**Edit → Make Copies**, also on the Object tab. The view shows the copies at once, and **Apply** adds them as
+one undo step. After that, the original and all copies are selected.
+
+- **In rows:** how many along X, Y and Z, and the gaps between them. A negative gap lets them overlap.
+- **In a circle:** how many, and over which angle. A click on a round hole or a pin makes them go around its
+  axis, and one on a flat face around its middle. Without a click, choose an axis and the radius. The
+  original is then at the right of the circle. **Turn along** is off if all should look the same way.
+- **Mirrored:** one copy beside the original, with a gap. A click on a flat face mirrors there instead.
+- All numbers count the original too. There can be up to 1000.
+- Each copy is an object of its own. If a part is selected, such as a hole, its copies stay in the object.
+  Then the middle of the object is used for the circle and for mirroring.
+- Copies aren't moved out of the way, so they can lie on other objects or beside the plate.
+- The numbers stay until the app is closed. Escape forgets the click, and at last closes the tool.
+
+### Work plane
+
+**View → Work Plane**, also on the Insert tab. Click a flat face to work on it, in either mode. The bar has
+numbers for the height above the face, for turning, and for leaning around X and Y. **Start on the Ground**
+gives a plane to raise and lean freely.
+
+- The grid and the axes then lie on the plane. In the print preview, the plates are still shown.
+- X is level, and Y goes up the face.
+- New shapes and holes go to the middle of the plane, or beside what already stands there.
+- Positions, sizes, measured distances, the handles and snapping to the grid follow the plane.
+- These still use the plates or the ground: Settle, Lay Face, aligning, pushing, the arrow keys, pasting,
+  and files that are added. Nothing snaps to other objects while there is a plane.
+- **Done** closes the bar, and the plane stays. A sign below the mode switch says so, with buttons to change
+  it and to go back to the ground.
+- The plane doesn't move with its face. It isn't an undo step, isn't saved, and ends with the document.
+
+### Checking fit
+
+**View → Check Fit**. Marks in red where objects overlap, and in another color where they are nearer to each
+other than the smallest gap, which is 0.2 mm at first. A list says by how much. Nothing is changed.
+
+- It stays open and follows while objects are moved.
+- If something is selected, only what is beside it is checked. Hidden objects are left out.
+- Holes count, so a pin in its hole is checked against the wall of the hole.
+- Parts of one object aren't checked against each other.
+- If an object isn't closed, only its surface is compared, and the list says so.
+
+### Center of mass
+
+**View → Center of Mass**. Shows the center of what is selected, or of all objects, with a line down to the
+ground and the outline of what it stands on. The outline is red if the object would fall over.
+
+- The list says how far an object can lean before it falls. Below 10°, it "stands badly".
+- Objects are weighed as if they were solid. With walls and little infill, the center can be elsewhere.
+- Each object is checked by itself, also if it touches another. Supports and brims don't count.
 
 ### Placing objects against each other
 
@@ -282,6 +335,22 @@ The view shows the result at once, and **Apply** makes it one undo step.
 - Escape goes back by one click, and at last closes the tool.
 - Faces and holes are also found if their corners are a little off, as in files with few digits
   ([S12](roadmap.md#try-these-first)).
+
+### Moving a face
+
+**Combine → Move Face**, also on the Edit tab. Click a flat face, then drag its arrow or type how far.
+Negative numbers push it in. **Apply** makes it one undo step, and the next face can be clicked.
+
+- The sides follow in their own directions: a slanted side keeps its slope, and a hole its shape. Colors
+  and painting stay.
+- A face that is pushed in cuts away what is in its way, such as a space inside. A pocket whose floor is
+  pushed out at the other side becomes a hole. A face that is pulled out becomes one with what it meets.
+  What is added has the color of the part.
+- Sides that lean by less than 20 degrees from the face aren't followed, as at rounded edges. There,
+  straight walls are made.
+- If the sides would meet before that distance, as in a pyramid, the bar says so. That can come early
+  where a slanted face ends at a round hole, since the short edges there vanish first.
+- All copies of the object change. The object must be closed.
 
 ### Screw holes
 

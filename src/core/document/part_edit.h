@@ -34,13 +34,15 @@ namespace mulciber {
 
 // Adds a hole to an object, and gives the number of the new part. It is at most half as wide as the
 // object. A box, a cylinder or a prism goes through it from top to bottom. Other shapes are in the
-// middle of its top side, half inside. Nothing if there is no such copy.
+// middle of its top side, half inside. With `plane`, which goes from a work plane to the world, all
+// are at its origin, half inside. Nothing if there is no such copy.
 struct AddedHole {
   Scene scene;
   std::size_t part = 0;
 };
 [[nodiscard]] std::optional<AddedHole> WithHole(const Scene& scene, const InstanceId& copy,
-                                                PrimitiveShape shape, std::string name);
+                                                PrimitiveShape shape, std::string name,
+                                                const std::optional<Matrix4>& plane = std::nullopt);
 
 [[nodiscard]] bool HasHoles(const Object& object);
 

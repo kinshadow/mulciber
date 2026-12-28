@@ -95,6 +95,8 @@ class DocumentModel : public QObject {
   // True if numbers are measured from origin(), and false if from the corner of a plate.
   Q_PROPERTY(bool measuresFromOrigin READ IsDesign NOTIFY originChanged)
   // True if the user chose a point for it.
+  // Whether new shapes, positions and the grid are on a work plane.
+  Q_PROPERTY(bool hasWorkPlane READ hasWorkPlane NOTIFY originChanged)
   Q_PROPERTY(bool hasPlacedOrigin READ hasPlacedOrigin NOTIFY originChanged)
   // Whether objects are changed along their own axes, rather than those of the plate.
   Q_PROPERTY(
@@ -305,6 +307,18 @@ class DocumentModel : public QObject {
   // settings of that are about places on its own plate, which the file keeps.
   void SetBed(const Bed& bed);
 
+  // From the work plane to the world, if there is one (DT11). It isn't a part of the document, and
+  // lasts until another one is opened.
+  const std::optional<Matrix4>& work_plane() const { return options_.plane; }
+  bool hasWorkPlane() const { return options_.plane.has_value(); }
+  // Of the selection, along the axes of the work plane. Nothing if there isn't one.
+  const std::optional<Bounds>& bounds_on_plane() const { return bounds_on_plane_; }
+  void SetWorkPlane(const std::optional<Matrix4>& plane);
+  // The height of the plates or the ground, which things stand on.
+  double GroundHeight() const { return PlaceOptions().ground_mm; }
+  // Where numbers near a point are measured from, with the axes: the work plane, or ZeroNear().
+  Matrix4 ZeroFrameNear(const Vec3d& point) const;
+
   // Whether the settings say that the document is shown on an endless ground instead of plates.
   static bool IsDesign();
   // In design, where the axes and all numbers begin, in the world.
@@ -505,6 +519,7 @@ class DocumentModel : public QObject {
   bool is_separating_ = false;
   std::optional<Bounds> selection_bounds_;
   QList<double> selection_size_;
+  std::optional<Bounds> bounds_on_plane_;  // Of the selection, on the work plane if there is one.
   ArrangeOptions options_;
   ScenePtr copied_scene_;  // What copied_ is about. Null until something is copied.
   Selection copied_;

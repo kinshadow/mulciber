@@ -30,7 +30,7 @@ std::vector<AxisLabel> Labels(const Camera& camera, double unit = 1) {
 TEST(GroundTest, PatchIsUnderTheCameraAndReachesFar) {
   for (const double distance : {1.0, 300.0, 1e6}) {
     const Camera camera = CameraAt(distance);
-    const GroundPatch patch = PatchOfGrid(camera, {10, 5, 0}, Axis::kZ, 1);
+    const GroundPatch patch = PatchOfGrid(camera, Matrix4::Translation({10, 5, 0}), Axis::kZ, 1);
     const Vec3d middle = patch.place.TransformPoint({0.5, 0.5, 0});
     EXPECT_NEAR(middle.x, 40, distance * 1e-9 + 1e-9);
     EXPECT_NEAR(middle.y, 25, distance * 1e-9 + 1e-9);
@@ -51,7 +51,7 @@ TEST(GroundTest, FarFromTheOriginTheNumbersStaySmallAndTheLinesStayWhereTheyAre)
 }
 
 TEST(GroundTest, UprightGridsAndAxesGoThroughTheOrigin) {
-  const Vec3d origin{3, 4, 5};
+  const Matrix4 origin = Matrix4::Translation({3, 4, 5});
   const Camera camera = CameraAt(200);
   for (const double along : {0.0, 0.3, 1.0}) {
     for (const double across : {0.0, 0.7, 1.0}) {

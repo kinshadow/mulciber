@@ -24,6 +24,7 @@
 #include "core/document/part_edit.h"
 #include "core/document/plates.h"
 #include "core/document/push.h"
+#include "core/document/work_plane.h"
 #include "core/geometry/primitives.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_updater.h"
@@ -585,6 +586,7 @@ void DocumentModel::Show(Scene scene, const std::filesystem::path& path) {
     setPivot(static_cast<int>(Pivot::kSelection));  // The point was about the old objects.
   }
   placed_origin_.reset();
+  SetWorkPlane(std::nullopt);
   path_ = path;
   saved_scene_ = document_.scene();
   is_unsaved_ = false;
@@ -1142,11 +1144,19 @@ void DocumentModel::UpdateSelectionBounds() {
     const Frames frames = MakeFrames(*arranged_scene(), selection_,
                                      {.pivot = Pivot::kPoint, .uses_object_axes = true});
     size = SizeIn(*arranged_scene(), selection_, frames.begin()->second);
-  } else if (bounds) {
+  } else if (bounds && !options_.plane) {
     size = bounds->size();
   }
+  std::optional<Bounds> on_plane;
+  if (const auto to_plane = options_.plane ? options_.plane->Inverse() : std::nullopt) {
+    on_plane = ExactBoundsAfter(*to_plane, *arranged_scene(), selection_);
+  }
+  if (on_plane && !options_.uses_object_axes) {
+    size = on_plane->size();
+  }
   const QList<double> sizes = size ? QList<double>{size->x, size->y, size->z} : QList<double>();
-  if (bounds != selection_bounds_ || sizes != selection_size_) {
+  if (bounds != selection_bounds_ || sizes != selection_size_ || on_plane != bounds_on_plane_) {
+    bounds_on_plane_ = on_plane;
     selection_bounds_ = bounds;
     selection_size_ = sizes;
     emit selectionBoundsChanged();
@@ -1156,6 +1166,10 @@ void DocumentModel::UpdateSelectionBounds() {
 QList<double> DocumentModel::selectionPosition() const {
   if (!selection_bounds_ || selection_.empty()) {
     return {};
+  }
+  if (bounds_on_plane_) {
+    const Vec3d middle = bounds_on_plane_->center();
+    return {middle.x, middle.y, bounds_on_plane_->minimum.z};
   }
   const InstanceId& first = *selection_.begin();
   const auto object = std::ranges::find(scene()->objects, first.object, &Object::id);
@@ -1228,9 +1242,9 @@ void DocumentModel::TransformInFrames(const Frames& frames, const Matrix4& chang
 void DocumentModel::moveSelectionTo(int axis, double millimeters) {
   const QList<double> position = selectionPosition();
   if (axis >= 0 && axis < position.size()) {
-    TransformSelection(
-        Matrix4::Translation(Direction(static_cast<Axis>(axis)) * (millimeters - position[axis])),
-        tr("Move"));
+    const Vec3d along =
+        options_.plane.value_or(Matrix4()).TransformVector(Direction(static_cast<Axis>(axis)));
+    TransformSelection(Matrix4::Translation(along * (millimeters - position[axis])), tr("Move"));
   }
 }
 
@@ -1332,6 +1346,19 @@ Vec3d DocumentModel::ZeroOf(std::size_t plate) const {
 
 Vec3d DocumentModel::ZeroNear(const Vec3d& point) const {
   return ZeroOf(NearestPlate(*scene(), point));
+}
+
+void DocumentModel::SetWorkPlane(const std::optional<Matrix4>& plane) {
+  if (plane != options_.plane) {
+    options_.plane = plane;
+    UpdateSelectionBounds();
+    emit originChanged();
+    emit arrangeOptionsChanged();
+  }
+}
+
+Matrix4 DocumentModel::ZeroFrameNear(const Vec3d& point) const {
+  return options_.plane ? *options_.plane : Matrix4::Translation(ZeroNear(point));
 }
 
 FreePlaceOptions DocumentModel::PlaceOptions() const {
@@ -1765,7 +1792,8 @@ void DocumentModel::redo() {
 void DocumentModel::Add(const QString& name, MeshPtr mesh,
                         const std::optional<Primitive>& primitive, const Vec3d& target) {
   Scene scene = *document_.scene();
-  const Instance place = FreePlace(scene, mesh->bounds(), target, PlaceOptions());
+  const Instance place = options_.plane ? PlaceOnPlane(scene, mesh->bounds(), *options_.plane)
+                                        : FreePlace(scene, mesh->bounds(), target, PlaceOptions());
   const std::string object_name = name.toStdString();
   Part part;
   part.name = object_name;
@@ -1790,7 +1818,7 @@ void DocumentModel::InsertHole(PrimitiveShape shape) {
   }
   const InstanceId copy = *selection_.begin();
   const QString name = NameOf(shape);
-  if (auto result = WithHole(*document_.scene(), copy, shape, name.toStdString())) {
+  if (auto result = WithHole(*document_.scene(), copy, shape, name.toStdString(), options_.plane)) {
     //: The name of an undo step. %1 is a shape, such as "Box".
     CommitChange(tr("Add %1 as Hole").arg(name), std::move(result->scene));
     SelectPart(copy, result->part);

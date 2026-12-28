@@ -271,6 +271,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     overlays_.clear();
     handle_overlays_.clear();
     split_lines_ = {};
+    highlights_.clear();
     split_lines_source_.reset();
     grid_.reset();
     box_.reset();
@@ -730,7 +731,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
     constexpr std::size_t kMostPatches = 6;
     std::size_t slots_needed = kMostPatches + scene.plates.size() + frame_.selection.size() +
-                               handle_overlays_.size() + outlines_.size() + frame_.boxes.size();
+                               handle_overlays_.size() + outlines_.size() +
+                               frame_.highlights.size() + frame_.boxes.size();
     for (const Object& object : scene.objects) {
       // The part, its edges, its three kinds of faults, and two for where it is cut.
       slots_needed += object.instances.size() * object.parts.size() * 7;
@@ -779,7 +781,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     for (const GroundItem& item : patches) {
       ground_slots_.push_back(write(item.patch.place, item.color, item.numbers));
     }
-    for (std::size_t i = 0; i < scene.plates.size() && !frame_.ground; ++i) {
+    const bool shows_plates = !frame_.ground || !frame_.ground->replaces_plates;
+    for (std::size_t i = 0; i < scene.plates.size() && shows_plates; ++i) {
       grid_slots_.push_back(write(Matrix4::Translation(scene.PlateOrigin(i)), frame_.grid_color));
     }
     for (const Object& object : scene.objects) {
@@ -815,6 +818,12 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         if (frame_.split->gap_mm == 0) {
           break;  // The other is at the same place.
         }
+      }
+    }
+    for (const Highlight& highlight : frame_.highlights) {
+      const GpuOverlay& overlay = highlights_.at(highlight.facets);
+      if (overlay.vertex_count > 0) {
+        overlay_items_.push_back({&overlay, write(Matrix4(), highlight.color)});
       }
     }
     for (std::size_t i = 0; i < outlines_.size(); ++i) {
@@ -941,6 +950,21 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       split_lines_ = UploadOverlay(updates, vertices);
       split_lines_source_ = lines;
     }
+    std::map<std::shared_ptr<const std::vector<Facet>>, GpuOverlay> used;
+    for (const Highlight& highlight : frame_.highlights) {
+      KeepOrMake(highlights_, used, highlight.facets, [&] {
+        std::vector<OverlayVertex> vertices;
+        vertices.reserve(highlight.facets->size() * 3);
+        for (const Facet& facet : *highlight.facets) {
+          for (const Vec3d& corner : facet) {
+            const Vec3f place = ToFloat(corner);
+            vertices.push_back({place, place, {0, 0}});
+          }
+        }
+        return UploadOverlay(updates, vertices);
+      });
+    }
+    highlights_ = std::move(used);
     outlines_.clear();
     for (const Outline& outline : frame_.outlines) {
       std::vector<OverlayVertex> vertices;
@@ -1032,7 +1056,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
          {std::pair{Axis::kZ, ground.shows_grid}, std::pair{Axis::kY, ground.shows_front_grid},
           std::pair{Axis::kX, ground.shows_side_grid}}) {
       if (is_shown) {
-        const GroundPatch patch = PatchOfGrid(frame_.camera, ground.origin, axis, ground.step_mm);
+        const GroundPatch patch = PatchOfGrid(frame_.camera, ground.frame, axis, ground.step_mm);
         result.push_back(
             {patch,
              frame_.grid_color,
@@ -1044,7 +1068,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       for (const auto& [axis, color] :
            {std::pair{Axis::kX, frame_.x_axis_color}, std::pair{Axis::kY, frame_.y_axis_color},
             std::pair{Axis::kZ, frame_.z_axis_color}}) {
-        result.push_back({PatchOfAxis(frame_.camera, ground.origin, axis), color, {0, 0, 0, 0}});
+        result.push_back({PatchOfAxis(frame_.camera, ground.frame, axis), color, {0, 0, 0, 0}});
       }
     }
     return result;
@@ -1072,7 +1096,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::map<std::shared_ptr<const MeshReport>, Overlay> overlays_;
   std::vector<HandleOverlay> handle_overlays_;
   std::vector<GpuOverlay> outlines_;  // For frame_.outlines.
-  GpuOverlay split_lines_;            // Made from split_lines_source_.
+  std::map<std::shared_ptr<const std::vector<Facet>>, GpuOverlay> highlights_;
+  GpuOverlay split_lines_;  // Made from split_lines_source_.
   std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> split_lines_source_;
   std::unique_ptr<QRhiBuffer> box_;
   std::unique_ptr<QRhiBuffer> square_;

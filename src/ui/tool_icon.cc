@@ -284,6 +284,13 @@ void Duplicate(Sketch& s) {
   s.Shape(Sketch::Rectangle(3, 8, 13, 13), Fill::kLight);
 }
 
+void MakeCopies(Sketch& s) {
+  s.Shape(Sketch::Rectangle(3, 3, 7, 7));
+  s.Shape(Sketch::Rectangle(14, 3, 7, 7), Fill::kLight);
+  s.Shape(Sketch::Rectangle(3, 14, 7, 7), Fill::kLight);
+  s.Shape(Sketch::Rectangle(14, 14, 7, 7), Fill::kLight);
+}
+
 void Mirror(Sketch& s) {
   s.Dashed(Sketch::Open({{12, 2}, {12, 22}}));
   s.Polygon({{9, 5}, {9, 19}, {2, 19}});
@@ -401,6 +408,13 @@ void Split(Sketch& s) {
   s.Dashed(Sketch::Open({{1.5, 20.5}, {22.5, 2}}));
 }
 
+void MoveFace(Sketch& s) {
+  // A box whose top goes up.
+  s.Shape(Sketch::Rectangle(3, 14, 18, 7.5), Fill::kLight);
+  s.Dashed(Sketch::Open({{3, 14}, {3, 9}, {21, 9}, {21, 14}}));
+  s.Arrow({12, 14}, {12, 1.8});
+}
+
 void Repair(Sketch& s) {
   // A wrench.
   QPainterPath path(QPointF(14.6, 3.4));
@@ -500,6 +514,26 @@ void Measure(Sketch& s) {
   s.Arrow({12, 6}, {2.5, 6});
 }
 
+void WorkPlane(Sketch& s) {
+  s.Polygon({{2, 16}, {9, 9}, {22, 9}, {15, 16}}, Fill::kLight);
+  s.Line({{8.5, 16}, {15.5, 9}});
+  s.Line({{5.5, 12.5}, {18.5, 12.5}});
+  s.Arrow({12, 12.5}, {12, 2.5});
+}
+
+void CheckFit(Sketch& s) {
+  s.Shape(Sketch::Rectangle(2.5, 2.5, 12, 12), Fill::kLight);
+  s.Shape(Sketch::Rectangle(9.5, 9.5, 12, 12), Fill::kLight);
+  s.Shape(Sketch::Rectangle(9.5, 9.5, 5, 5));
+}
+
+void CenterOfMass(Sketch& s) {
+  s.Polygon({{7, 3}, {21, 3}, {15, 17}, {8, 17}}, Fill::kLight);
+  s.Shape(Sketch::Rectangle(11, 7, 3, 3));
+  s.Dashed(Sketch::Open({{12.5, 10}, {12.5, 21}}));
+  s.Line({{3, 21}, {21, 21}});
+}
+
 void Faults(Sketch& s) {
   s.Polygon({{12, 3}, {22, 20.5}, {2, 20.5}}, Fill::kLight);
   s.Line({{12, 9.5}, {12, 14.5}});
@@ -548,6 +582,7 @@ constexpr std::array kPictures = {
     Picture{action::kRotateTool, Rotate},
     Picture{action::kScaleTool, Scale},
     Picture{action::kDuplicate, Duplicate},
+    Picture{action::kMakeCopies, MakeCopies},
     Picture{action::kPlaceAgainst, PlaceAgainst},
     Picture{action::kSettle, Settle},
     Picture{action::kLayFace, LayFace},
@@ -562,6 +597,7 @@ constexpr std::array kPictures = {
     Picture{action::kSubtract, Subtract},
     Picture{action::kIntersect, Intersect},
     Picture{action::kSplit, Split},
+    Picture{action::kMoveFace, MoveFace},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},
@@ -573,6 +609,9 @@ constexpr std::array kPictures = {
     Picture{action::kXray, XRay},
     Picture{action::kSection, Section},
     Picture{action::kMeasure, Measure},
+    Picture{action::kWorkPlane, WorkPlane},
+    Picture{action::kCheckFit, CheckFit},
+    Picture{action::kBalance, CenterOfMass},
     Picture{action::kShowFaults, Faults},
     Picture{action::kShowCube, ViewCube},
     Picture{action::kIsolate, Isolate},

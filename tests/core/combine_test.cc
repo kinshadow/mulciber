@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "core/document/arrange.h"
+#include "core/document/face_move.h"
 #include "core/geometry/mesh_check.h"
 #include "core/geometry/primitives.h"
 #include "core/view/colored_surface.h"
@@ -355,6 +356,54 @@ TEST(JoinObjectsTest, SaysWhichObjectHasNoPartner) {
   EXPECT_EQ(error.object, ObjectId{1});
   ASSERT_EQ(error.edges.list.size(), 1U);
   EXPECT_FALSE(error.edges.list[0].partner);
+}
+
+TEST(FaceMoveTest, MovesItInTheWorldAndKeepsColors) {
+  Matrix4 twice;
+  for (std::size_t i = 0; i < 3; ++i) {
+    twice.at(i, i) = 2;
+  }
+  Scene scene;
+  scene.objects = {MakeObject(1, {MakePart(MakeBox({10, 10, 10}))}, twice)};
+  Part& part = scene.objects[0].parts[0];
+  const Color red{255, 0, 0, 255};
+  part.surface = std::make_shared<const SurfaceColors>(
+      SurfaceColors{.corners = {{0, {red, red, red}}}, .painted = {}, .paint_text = {}});
+  part.primitive = Primitive{.shape = PrimitiveShape::kBox, .size = {10, 10, 10}};
+  // The first two triangles are the bottom, and the next two the top.
+  SolidProgress progress;
+  FaceMoveRequest request{.copy = kBase, .part = 0, .triangle = 2, .distance_mm = 4};
+  const auto longer = WithFaceMoved(scene, request, progress);
+  ASSERT_TRUE(std::holds_alternative<Scene>(longer));
+  EXPECT_NEAR(VolumeOf(std::get<Scene>(longer)), 20 * 20 * 24, 0.01);
+  const Part& moved = std::get<Scene>(longer).objects[0].parts[0];
+  EXPECT_EQ(moved.surface, part.surface);
+  EXPECT_FALSE(moved.primitive);
+
+  // Where something has to be cut away, the old surfaces keep theirs too.
+  Scene hollow;
+  SolidProgress cutting;
+  scene.objects[0].parts.push_back(MakePart(MakeBox({4, 4, 2}), {0, 0, 6}, PartRole::kNegative));
+  hollow = MustSucceed(CutHoles(scene, {.objects = {ObjectId{1}}}, cutting)).scene;
+  const auto triangles = hollow.objects[0].parts[0].mesh->triangles();
+  const auto vertices = hollow.objects[0].parts[0].mesh->vertices();
+  for (std::size_t i = 0; i < triangles.size(); ++i) {
+    if (std::ranges::all_of(triangles[i],
+                            [&](std::uint32_t corner) { return vertices[corner].z == 10; })) {
+      request.triangle = i;
+    }
+  }
+  request.distance_mm = -10;
+  const auto shorter = WithFaceMoved(hollow, request, progress);
+  ASSERT_TRUE(std::holds_alternative<Scene>(shorter));
+  EXPECT_NEAR(VolumeOf(std::get<Scene>(shorter)), 20 * 20 * 10, 0.5);
+  const SurfaceColorsPtr surface = std::get<Scene>(shorter).objects[0].parts[0].surface;
+  ASSERT_TRUE(surface);
+  EXPECT_EQ(surface->corners.size(), 1U);
+
+  request.part = 7;
+  EXPECT_EQ(std::get<MoveFaceError>(WithFaceMoved(hollow, request, progress)),
+            MoveFaceError::kFailed);
 }
 
 TEST(CutHolesTest, CutsEveryPartInAllCopies) {

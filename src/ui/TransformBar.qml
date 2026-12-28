@@ -118,7 +118,7 @@ Pane {
             Label {
                 objectName: "zeroLabel"
                 visible: bar.view.arrangeTool === bar.moveTool
-                text: bar.document.measuresFromOrigin ? qsTr("from the origin") : qsTr("from the plate's corner")
+                text: bar.document.hasWorkPlane ? qsTr("from the work plane") : bar.document.measuresFromOrigin ? qsTr("from the origin") : qsTr("from the plate's corner")
             }
             CheckBox {
                 objectName: "proportionalBox"
@@ -161,7 +161,7 @@ Pane {
             ComboBox {
                 objectName: "axesBox"
                 implicitWidth: 140
-                model: [bar.document.measuresFromOrigin ? qsTr("World axes") : qsTr("Plate's axes"), qsTr("Object's axes")]
+                model: [bar.document.hasWorkPlane ? qsTr("Work plane's axes") : bar.document.measuresFromOrigin ? qsTr("World axes") : qsTr("Plate's axes"), qsTr("Object's axes")]
                 onModelChanged: currentIndex = Qt.binding(() => bar.document.usesObjectAxes ? 1 : 0)
                 currentIndex: bar.document.usesObjectAxes ? 1 : 0
                 onActivated: index => bar.document.usesObjectAxes = index === 1

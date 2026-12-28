@@ -1,7 +1,9 @@
 #include "core/document/printed_surface.h"
 
 #include <cstddef>
+#include <optional>
 #include <utility>
+#include <variant>
 
 namespace mulciber {
 
@@ -31,6 +33,36 @@ void AddPrintedSurface(const Object& object, const Matrix4& to_place, std::vecto
       }
     }
   }
+}
+
+std::optional<PrintedSolid> FindPrintedSolid(const Object& object, const Matrix4& to_place,
+                                             SolidProgress& progress) {
+  SolidGroup group;
+  for (const Part& part : object.parts) {
+    if (part.role == PartRole::kNormal) {
+      group.added.push_back({part.mesh, to_place * part.transform});
+    } else if (part.role == PartRole::kNegative) {
+      group.removed.push_back({part.mesh, to_place * part.transform});
+    }
+  }
+  PrintedSolid result;
+  if (group.added.size() > 1 || (!group.added.empty() && !group.removed.empty())) {
+    const auto combined = CombineGroups({group}, BooleanOperation::kMerge, progress);
+    if (progress.is_canceled()) {
+      return std::nullopt;
+    }
+    if (const auto* solid = std::get_if<SolidMesh>(&combined)) {
+      if (solid->mesh) {
+        Object merged;
+        merged.parts.emplace_back().mesh = solid->mesh;
+        AddPrintedSurface(merged, {}, result.facets);
+      }
+      return result;
+    }
+    result.is_solid = false;
+  }
+  AddPrintedSurface(object, to_place, result.facets);
+  return result;
 }
 
 }  // namespace mulciber

@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || copyTool.isActive || workPlaneTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -634,6 +634,41 @@ ApplicationWindow {
         id: placeTool
 
         objectName: "placeTool"
+        document: documentModel
+    }
+
+    CopyTool {
+        id: copyTool
+
+        objectName: "copyTool"
+        document: documentModel
+    }
+
+    WorkPlaneTool {
+        id: workPlaneTool
+
+        objectName: "workPlaneTool"
+        document: documentModel
+    }
+
+    FitTool {
+        id: fitTool
+
+        objectName: "fitTool"
+        document: documentModel
+    }
+
+    BalanceTool {
+        id: balanceTool
+
+        objectName: "balanceTool"
+        document: documentModel
+    }
+
+    FaceTool {
+        id: faceTool
+
+        objectName: "faceTool"
         document: documentModel
     }
 
@@ -1085,6 +1120,15 @@ ApplicationWindow {
             view: viewport
             selectionNeeded: 1
         }
+        ActionItem {
+            objectName: "moveFaceItem"
+            text: qsTr("Move &Face…")
+            actionId: "edit.move_face"
+            checkable: true
+            checked: faceTool.isActive
+            enabled: window.viewportAvailable && documentModel.objectCount > 0
+            onTriggered: viewport.trigger("edit.move_face")
+        }
         ViewItem {
             text: qsTr("&Cut Holes")
             actionId: "edit.cut_holes"
@@ -1300,6 +1344,15 @@ ApplicationWindow {
                 actionId: "edit.duplicate"
                 view: viewport
                 selectionNeeded: 1
+            }
+            ActionItem {
+                objectName: "copiesItem"
+                text: qsTr("&Make Copies…")
+                actionId: "edit.copies"
+                checkable: true
+                checked: copyTool.isActive
+                enabled: viewport.visible && documentModel.selectedCount > 0
+                onTriggered: viewport.trigger("edit.copies")
             }
             ViewItem {
                 text: qsTr("D&elete")
@@ -1775,6 +1828,33 @@ ApplicationWindow {
                 action: measureAction
                 actionId: "view.measure"
             }
+            ActionItem {
+                objectName: "checkFitItem"
+                text: qsTr("Check F&it")
+                actionId: "view.check_fit"
+                checkable: true
+                checked: fitTool.isActive
+                enabled: viewport.visible && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("view.check_fit")
+            }
+            ActionItem {
+                objectName: "balanceItem"
+                text: qsTr("Center of Mass (&K)")
+                actionId: "view.balance"
+                checkable: true
+                checked: balanceTool.isActive
+                enabled: viewport.visible && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("view.balance")
+            }
+            ActionItem {
+                objectName: "workPlaneItem"
+                text: qsTr("&Work Plane…")
+                actionId: "view.work_plane"
+                checkable: true
+                checked: workPlaneTool.isActive
+                enabled: viewport.visible
+                onTriggered: viewport.trigger("view.work_plane")
+            }
             MenuSeparator {}
             ActionItem {
                 action: orthographicAction
@@ -1844,6 +1924,11 @@ ApplicationWindow {
         measureIsOn: measureTool.isActive
         placeIsOn: placeTool.isActive
         screwIsOn: screwTool.isActive
+        faceIsOn: faceTool.isActive
+        copiesIsOn: copyTool.isActive
+        workPlaneIsOn: workPlaneTool.isActive || documentModel.hasWorkPlane
+        fitIsOn: fitTool.isActive
+        balanceIsOn: balanceTool.isActive
         canSave: saveAction.enabled
         onActionChosen: id => {
             const target = window.windowActions[id];
@@ -1934,6 +2019,11 @@ ApplicationWindow {
         measureTool: measureTool
         placeTool: placeTool
         screwTool: screwTool
+        faceTool: faceTool
+        copyTool: copyTool
+        workPlaneTool: workPlaneTool
+        fitTool: fitTool
+        balanceTool: balanceTool
         repairTool: repairTool
         onRenameRequested: objectPanel.rename()
         onWindowActionRequested: action => {
@@ -1942,7 +2032,7 @@ ApplicationWindow {
                 target.trigger();
         }
         showFaults: UserSettings.showFaults
-        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height))
+        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height))
         selectionColor: systemPalette.highlight
         cutterColor: "#c000c0"
         edgeColor: Qt.alpha(systemPalette.windowText, 0.6)
@@ -2075,6 +2165,43 @@ ApplicationWindow {
         }
     }
 
+    Pane {
+        id: workPlaneSign
+
+        objectName: "workPlaneSign"
+        anchors.left: modeSwitch.left
+        anchors.top: modeSwitch.bottom
+        anchors.topMargin: 8
+        padding: 6
+        visible: window.viewportAvailable && documentModel.hasWorkPlane && !workPlaneTool.isActive
+
+        background: Rectangle {
+            color: systemPalette.window
+            border.color: systemPalette.highlight
+            radius: 4
+        }
+
+        RowLayout {
+            spacing: 6
+
+            Label {
+                text: qsTr("On a work plane")
+            }
+            Button {
+                objectName: "changeWorkPlane"
+                focusPolicy: Qt.TabFocus
+                text: qsTr("Change")
+                onClicked: viewport.trigger("view.work_plane")
+            }
+            Button {
+                objectName: "leaveWorkPlane"
+                focusPolicy: Qt.TabFocus
+                text: qsTr("Back to Ground")
+                onClicked: workPlaneTool.leavePlane()
+            }
+        }
+    }
+
     ViewCube {
         id: viewCube
 
@@ -2102,7 +2229,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2166,6 +2293,42 @@ ApplicationWindow {
         onEscaped: viewport.forceActiveFocus()
     }
 
+    FaceBar {
+        id: faceBar
+
+        objectName: "faceBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && faceTool.isActive
+        tool: faceTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    CopiesBar {
+        id: copiesBar
+
+        objectName: "copiesBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && copyTool.isActive
+        tool: copyTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    WorkPlaneBar {
+        id: workPlaneBar
+
+        objectName: "workPlaneBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && workPlaneTool.isActive
+        tool: workPlaneTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
     SectionBar {
         id: sectionBar
 
@@ -2178,9 +2341,34 @@ ApplicationWindow {
         onEscaped: viewport.forceActiveFocus()
     }
 
+    FitBar {
+        id: fitBar
+
+        objectName: "fitBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.top: sectionBar.visible ? sectionBar.bottom : sectionBar.top
+        anchors.topMargin: sectionBar.visible ? 8 : 0
+        visible: window.viewportAvailable && fitTool.isActive
+        tool: fitTool
+        overlapColor: viewport.holeColor
+        nearColor: viewport.crossingColor
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    BalanceBar {
+        id: balanceBar
+
+        objectName: "balanceBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.top: fitBar.visible ? fitBar.bottom : fitBar.top
+        anchors.topMargin: fitBar.visible ? 8 : 0
+        visible: window.viewportAvailable && balanceTool.isActive
+        tool: balanceTool
+    }
+
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : repairBar.visible ? repairBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : repairBar.visible ? repairBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -2211,6 +2399,9 @@ ApplicationWindow {
             measureTool.isActive = false;
             placeTool.isActive = false;
             screwTool.isActive = false;
+            faceTool.isActive = false;
+            copyTool.isActive = false;
+            workPlaneTool.isActive = false;
             repairTool.startHole(faults, row);
         }
     }

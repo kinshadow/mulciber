@@ -48,6 +48,7 @@ constexpr std::array kTexts = {
     ActionText{action::kCopy, kEditing, QT_TRANSLATE_NOOP("Actions", "Copy")},
     ActionText{action::kPaste, kEditing, QT_TRANSLATE_NOOP("Actions", "Paste")},
     ActionText{action::kDuplicate, kEditing, QT_TRANSLATE_NOOP("Actions", "Duplicate")},
+    ActionText{action::kMakeCopies, kEditing, QT_TRANSLATE_NOOP("Actions", "Make copies")},
     ActionText{action::kDelete, kEditing, QT_TRANSLATE_NOOP("Actions", "Delete")},
     ActionText{action::kRename, kEditing, QT_TRANSLATE_NOOP("Actions", "Rename")},
     ActionText{action::kGroup, kEditing, QT_TRANSLATE_NOOP("Actions", "Group")},
@@ -105,6 +106,9 @@ constexpr std::array kTexts = {
     ActionText{action::kXray, kViews, QT_TRANSLATE_NOOP("Actions", "X-ray")},
     ActionText{action::kSection, kViews, QT_TRANSLATE_NOOP("Actions", "Section view")},
     ActionText{action::kMeasure, kViews, QT_TRANSLATE_NOOP("Actions", "Measure")},
+    ActionText{action::kWorkPlane, kViews, QT_TRANSLATE_NOOP("Actions", "Choose a work plane")},
+    ActionText{action::kCheckFit, kViews, QT_TRANSLATE_NOOP("Actions", "Check fit")},
+    ActionText{action::kBalance, kViews, QT_TRANSLATE_NOOP("Actions", "Show the center of mass")},
     ActionText{action::kSwitchMode, kViews,
                QT_TRANSLATE_NOOP("Actions", "Switch between print preview and design")},
     ActionText{action::kNextPainting, kViews,
@@ -227,6 +231,7 @@ constexpr std::array kTexts = {
     ActionText{action::kSubtract, kSolids, QT_TRANSLATE_NOOP("Actions", "Subtract")},
     ActionText{action::kIntersect, kSolids, QT_TRANSLATE_NOOP("Actions", "Intersect")},
     ActionText{action::kSplit, kSolids, QT_TRANSLATE_NOOP("Actions", "Split")},
+    ActionText{action::kMoveFace, kSolids, QT_TRANSLATE_NOOP("Actions", "Move a face")},
     ActionText{action::kCutHoles, kSolids, QT_TRANSLATE_NOOP("Actions", "Cut holes")},
 };
 

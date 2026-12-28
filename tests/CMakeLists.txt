@@ -18,6 +18,10 @@ add_executable(
   core/bridge_test.cc
   core/camera_test.cc
   core/colored_surface_test.cc
+  core/balance_test.cc
+  core/copies_test.cc
+  core/fit_test.cc
+  core/work_plane_test.cc
   core/combine_test.cc
   core/document_test.cc
   core/ground_test.cc
@@ -32,6 +36,7 @@ add_executable(
   core/mesh_features_test.cc
   core/place_test.cc
   core/push_test.cc
+  core/move_face_test.cc
   core/screw_hole_test.cc
   core/snap_levels_test.cc
   core/surface_fit_test.cc

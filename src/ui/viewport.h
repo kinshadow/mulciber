@@ -14,13 +14,17 @@
 #include <vector>
 
 #include "axis_label_model.h"
+#include "balance_tool.h"
+#include "copy_tool.h"
 #include "core/view/camera.h"
 #include "core/view/handles.h"
 #include "core/view/paint_layer.h"
 #include "core/view/pick.h"
 #include "core/view/view_cube.h"
 #include "document_model.h"
+#include "face_tool.h"
 #include "fault_list_model.h"
+#include "fit_tool.h"
 #include "measure_tool.h"
 #include "place_tool.h"
 #include "render/viewport_renderer.h"
@@ -28,6 +32,7 @@
 #include "screw_tool.h"
 #include "section_view.h"
 #include "solid_tool.h"
+#include "work_plane_tool.h"
 
 namespace mulciber {
 
@@ -54,6 +59,13 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
                  measureToolChanged)
   Q_PROPERTY(
       mulciber::ScrewTool* screwTool READ screwTool WRITE setScrewTool NOTIFY screwToolChanged)
+  Q_PROPERTY(mulciber::CopyTool* copyTool READ copyTool WRITE setCopyTool NOTIFY copyToolChanged)
+  Q_PROPERTY(mulciber::WorkPlaneTool* workPlaneTool READ workPlaneTool WRITE setWorkPlaneTool NOTIFY
+                 workPlaneToolChanged)
+  Q_PROPERTY(mulciber::FitTool* fitTool READ fitTool WRITE setFitTool NOTIFY fitToolChanged)
+  Q_PROPERTY(mulciber::BalanceTool* balanceTool READ balanceTool WRITE setBalanceTool NOTIFY
+                 balanceToolChanged)
+  Q_PROPERTY(mulciber::FaceTool* faceTool READ faceTool WRITE setFaceTool NOTIFY faceToolChanged)
   Q_PROPERTY(
       mulciber::PlaceTool* placeTool READ placeTool WRITE setPlaceTool NOTIFY placeToolChanged)
   // Shows what is being repaired. May be null.
@@ -122,6 +134,16 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setPlaceTool(PlaceTool* tool);
   ScrewTool* screwTool() const { return screw_tool_; }
   void setScrewTool(ScrewTool* tool);
+  CopyTool* copyTool() const { return copy_tool_; }
+  void setCopyTool(CopyTool* tool);
+  WorkPlaneTool* workPlaneTool() const { return work_plane_tool_; }
+  void setWorkPlaneTool(WorkPlaneTool* tool);
+  FitTool* fitTool() const { return fit_tool_; }
+  void setFitTool(FitTool* tool);
+  BalanceTool* balanceTool() const { return balance_tool_; }
+  void setBalanceTool(BalanceTool* tool);
+  FaceTool* faceTool() const { return face_tool_; }
+  void setFaceTool(FaceTool* tool);
   QPointF measureSpot() const;
   const QStringList& plateLabels() const { return plate_labels_; }
   QList<QPointF> plateSpots() const;
@@ -177,6 +199,11 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void measureToolChanged();
   void placeToolChanged();
   void screwToolChanged();
+  void faceToolChanged();
+  void copyToolChanged();
+  void workPlaneToolChanged();
+  void fitToolChanged();
+  void balanceToolChanged();
   void repairToolChanged();
   void measureSpotChanged();
   void plateLabelsChanged();
@@ -250,8 +277,15 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsMeasuring() const { return measure_tool_ && measure_tool_->isActive(); }
   bool IsPlacing() const { return place_tool_ && place_tool_->isActive(); }
   bool IsMakingScrewHoles() const { return screw_tool_ && screw_tool_->isActive(); }
+  bool IsCopying() const { return copy_tool_ && copy_tool_->isActive(); }
+  bool IsChoosingPlane() const { return work_plane_tool_ && work_plane_tool_->isActive(); }
+  bool IsMovingFace() const { return face_tool_ && face_tool_->isActive(); }
+  void MoveFaceHandle(HandleDrag moved, const QPointF& position, Snapping snapping);
   // Clicks choose places, and there is nothing to drag.
-  bool IsPointing() const { return IsMeasuring() || IsPlacing() || IsMakingScrewHoles(); }
+  bool IsPointing() const {
+    return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsCopying() ||
+           IsChoosingPlane();
+  }
   // Ends all tools for which clicks choose places.
   void StopPointing();
   // For the action of such a tool: ends it, or ends all others and starts it.
@@ -266,12 +300,17 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void UpdateAxisLabels();
   // Between the lines of the grid that is shown, which in design may depend on the zoom.
   double GridStepNow() const;
+  // The work plane, or else the ground.
+  Matrix4 GridFrame() const;
+  bool ShowsEndlessGrid() const;
   std::optional<Snapping::Grid> GridToSnapTo() const;
   // For the drag that begins. Large models take a moment, during which nothing snaps to others.
   void FindLevelsToSnapTo();
   std::optional<Snapping::Others> ObjectsToSnapTo() const;
   // Shows what the drag snapped to.
   void AddSnaps(ViewportFrame& frame) const;
+  // What the tools show that stay on while objects are moved.
+  void AddChecks(ViewportFrame& frame) const;
   // The corner of the triangle that was hit if that is under the pointer too.
   Vec3d PreciseSpot(const PickHit& hit) const;
   void AddMeasuring(ViewportFrame& frame) const;
@@ -339,6 +378,12 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<MeasureTool> measure_tool_;
   QPointer<PlaceTool> place_tool_;
   QPointer<ScrewTool> screw_tool_;
+  QPointer<FaceTool> face_tool_;
+  QPointer<CopyTool> copy_tool_;
+  QPointer<WorkPlaneTool> work_plane_tool_;
+  QPointer<FitTool> fit_tool_;
+  QPointer<BalanceTool> balance_tool_;
+  double face_drag_start_ = 0;  // How far the face was moved when its arrow was taken.
   QPointer<RepairTool> repair_tool_;
   QTimer hover_timer_;
   std::optional<QPointF> hover_position_;

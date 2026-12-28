@@ -311,6 +311,15 @@ QString UserSettings::LengthText(double millimeters) const {
   return tr("%1 %2").arg(LengthNumber(millimeters), unitName());
 }
 
+QString UserSettings::VolumeText(double cubic_mm) const {
+  if (settings().units == LengthUnit::kInches) {
+    constexpr double kInch = 25.4;
+    return tr("%1 in³").arg(FormatNumber(cubic_mm / (kInch * kInch * kInch), 3));
+  }
+  return cubic_mm < 1000 ? tr("%1 mm³").arg(FormatNumber(cubic_mm, 2))
+                         : tr("%1 cm³").arg(FormatNumber(cubic_mm / 1000, 2));
+}
+
 void UserSettings::setSnapDistance(double value) {
   Set(settings_.snap_distance_mm, SnapStep{std::clamp(value, 0.0, kMaximumSnapStep)});
 }

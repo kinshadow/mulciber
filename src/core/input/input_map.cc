@@ -131,6 +131,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kCopy, ActionKind::kOnce},
     ActionInfo{action::kPaste, ActionKind::kOnce},
     ActionInfo{action::kDuplicate, ActionKind::kOnce},
+    ActionInfo{action::kMakeCopies, ActionKind::kOnce},
     ActionInfo{action::kDelete, ActionKind::kOnce},
     ActionInfo{action::kRename, ActionKind::kOnce},
     ActionInfo{action::kGroup, ActionKind::kOnce},
@@ -181,6 +182,9 @@ constexpr std::array kActions = {
     ActionInfo{action::kXray, ActionKind::kOnce},
     ActionInfo{action::kSection, ActionKind::kOnce},
     ActionInfo{action::kMeasure, ActionKind::kOnce},
+    ActionInfo{action::kWorkPlane, ActionKind::kOnce},
+    ActionInfo{action::kCheckFit, ActionKind::kOnce},
+    ActionInfo{action::kBalance, ActionKind::kOnce},
     ActionInfo{action::kSwitchMode, ActionKind::kOnce},
     ActionInfo{action::kNextPainting, ActionKind::kOnce},
     ActionInfo{action::kPlaceOrigin, ActionKind::kOnce},
@@ -265,6 +269,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kSubtract, ActionKind::kOnce},
     ActionInfo{action::kIntersect, ActionKind::kOnce},
     ActionInfo{action::kSplit, ActionKind::kOnce},
+    ActionInfo{action::kMoveFace, ActionKind::kOnce},
     ActionInfo{action::kCutHoles, ActionKind::kOnce},
 };
 

@@ -397,6 +397,12 @@ TestCase {
         return findChild(findChild(window, "mainToolBar").contentItem, "tool:" + actionId) as IconButton;
     }
 
+    // Clicks a button of the toolbar. How wide a tab is depends on the font, so it may have to be scrolled.
+    function clickTool(window: var, tool: IconButton) {
+        findChild(window, "mainToolBar").show(tool);
+        mouseClick(tool);
+    }
+
     // Opens a tab of the toolbar.
     function showTab(window: var, index: int) {
         findChild(window, "mainToolBar").currentTab = index;
@@ -410,11 +416,11 @@ TestCase {
         showTab(window, 3);
         const [shaded, wireframe] = ["shaded", "wireframe"].map(name => toolOf(window, "view." + name));
         verify(shaded.isOn && !wireframe.isOn);
-        mouseClick(wireframe);
+        clickTool(window, wireframe);
         compare(UserSettings.viewStyle, 2);
         verify(!shaded.isOn && wireframe.isOn);
         // Another click changes nothing, since one of them is always on.
-        mouseClick(wireframe);
+        clickTool(window, wireframe);
         compare(UserSettings.viewStyle, 2);
         verify(wireframe.isOn && findChild(wireframe, "onMark").visible);
         UserSettings.viewStyle = 0;
@@ -422,9 +428,9 @@ TestCase {
 
         const [perspective, orthographic] = ["perspective", "orthographic"].map(name => toolOf(window, name));
         verify(perspective.isOn);
-        mouseClick(perspective);
+        clickTool(window, perspective);
         verify(!UserSettings.orthographic);
-        mouseClick(orthographic);
+        clickTool(window, orthographic);
         verify(UserSettings.orthographic && orthographic.isOn && !perspective.isOn);
         UserSettings.orthographic = false;
     }
@@ -436,13 +442,13 @@ TestCase {
         const view = findChild(window, "viewport") as Viewport;
         showTab(window, 3);
         const measure = toolOf(window, "view.measure");
-        mouseClick(measure);
+        clickTool(window, measure);
         verify(findChild(window, "measureTool").isActive && measure.isOn);
         view.trigger("view.measure");
         verify(!measure.isOn && !findChild(measure, "onMark").visible);
         const cube = toolOf(window, "view.show_cube");
         const before = UserSettings.showCube;
-        mouseClick(cube);
+        clickTool(window, cube);
         compare(UserSettings.showCube, !before);
         compare(cube.isOn, !before);
         UserSettings.showCube = before;
@@ -457,7 +463,7 @@ TestCase {
         showTab(window, 2);
         const merge = toolOf(window, "edit.merge");
         verify(!merge.usable);
-        mouseClick(merge);
+        clickTool(window, merge);
         compare(findChild(window, "solidTool").mode, -1);
         mouseMove(merge, 10, 10);
         tryVerify(() => merge.showsHint);
@@ -468,7 +474,7 @@ TestCase {
         view.trigger("select.all");
         verify(merge.usable);
         verify(!merge.hint.includes("two or more"));
-        mouseClick(merge);
+        clickTool(window, merge);
         compare(findChild(window, "solidTool").mode, 0);
     }
 
@@ -478,7 +484,7 @@ TestCase {
             skip("no graphics driver");
         const view = findChild(window, "viewport") as Viewport;
         view.trigger("insert.box");
-        mouseClick(toolOf(window, "holes"));
+        clickTool(window, toolOf(window, "holes"));
         const menu = findChild(window, "toolHoleMenu");
         tryCompare(menu, "opened", true);
         compare(menu.count, 10);
@@ -1072,7 +1078,7 @@ TestCase {
         model.undo();
 
         showTab(window, 1);
-        mouseClick(toolOf(window, "arrange.scale"));
+        clickTool(window, toolOf(window, "arrange.scale"));
         compare(view.arrangeTool, 2);
         type("Z", "10");
         fuzzyCompare(model.selectionSize[0], 10, 1e-9);
@@ -1866,6 +1872,138 @@ TestCase {
         view.forceActiveFocus();
         keyClick(Qt.Key_Escape);
         verify(!tool.isActive);
+    }
+
+    function test_moves_a_face() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "faceBar");
+        const tool = findChild(window, "faceTool");
+        const item = findChild(window, "moveFaceItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("insert.screw_hole");
+        view.trigger("edit.move_face");
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "screwTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        view.trigger("view.top");
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryVerify(() => tool.hasFace);
+        tool.distance = -5;
+        tryVerify(() => tool.canApply);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "faceApply"));
+        compare(view.document.undoName, "Move Face");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+    }
+
+    function test_makes_copies_of_a_hole_in_its_object() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "copiesBar");
+        const tool = findChild(window, "copyTool");
+        const item = findChild(window, "copiesItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        const x = model.selectionPosition[0];
+        view.trigger("insert.hole_cylinder");
+        model.moveSelectionTo(0, x + 6);
+        view.trigger("edit.move_face");
+        view.trigger("edit.copies");
+        verify(tool.isActive && item.checked && tool.isPart);
+        verify(!findChild(window, "faceTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        // The usual middle is that of the object.
+        tool.pattern = 1;
+        fuzzyCompare(tool.radius, 6, 0.01);
+        for (let pattern = 0; pattern < 3; ++pattern) {
+            tool.pattern = pattern;
+            waitForItemPolished(bar);
+            verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        }
+        mouseClick(findChild(bar, "copiesApply"));
+        compare(model.undoName, "Mirrored Copy");
+        model.selectAll();
+        compare(model.selectedCount, 1);
+
+        view.trigger("edit.copies");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+    }
+
+    function test_works_on_a_plane() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "workPlaneBar");
+        const sign = findChild(window, "workPlaneSign");
+        const tool = findChild(window, "workPlaneTool");
+        view.trigger("insert.box");
+        verify(findChild(window, "zeroLabel").text.includes("plate"));
+        view.trigger("view.work_plane");
+        verify(tool.isActive && bar.visible && !sign.visible);
+        view.trigger("view.front");
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryVerify(() => tool.hasPlane);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "workPlaneDone"));
+        verify(!tool.isActive && tool.hasPlane && sign.visible && !bar.visible);
+        verify(findChild(window, "zeroLabel").text.includes("work plane"));
+        // The new one stands on the front of the first.
+        view.trigger("insert.cylinder");
+        fuzzyCompare(model.selectionPosition[0], 0, 0.01);
+        fuzzyCompare(model.selectionPosition[1], 0, 0.01);
+        fuzzyCompare(model.selectionPosition[2], 0, 0.01);
+        waitForItemPolished(sign);
+        mouseClick(findChild(sign, "leaveWorkPlane"));
+        verify(!tool.hasPlane && !sign.visible);
+        model.clear();
+        view.trigger("view.work_plane");
+        tool.startOnGround();
+        verify(model.hasWorkPlane);
+        model.clear();
+        verify(!model.hasWorkPlane && !tool.hasPlane);
+    }
+
+    function test_checks_stay_while_objects_are_moved() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const fit = findChild(window, "fitTool");
+        const balance = findChild(window, "balanceTool");
+        const fitBar = findChild(window, "fitBar");
+        const balanceBar = findChild(window, "balanceBar");
+        const fitItem = findChild(window, "checkFitItem");
+        verify(!fitItem.enabled);
+        view.trigger("insert.box");
+        view.trigger("insert.box");
+        model.moveSelectionTo(0, model.selectionPosition[0]);
+        view.trigger("view.section");
+        view.trigger("view.check_fit");
+        view.trigger("view.balance");
+        verify(fit.isActive && balance.isActive && fitItem.checked);
+        verify(findChild(window, "transformBar").visible);
+        const section = findChild(window, "sectionBar");
+        waitForItemPolished(balanceBar);
+        verify(fitBar.y >= section.y + section.height && balanceBar.y >= fitBar.y + fitBar.height);
+        tryVerify(() => !fit.isWorking && !balance.isWorking);
+        compare(balance.lines.length, 2);
+        view.trigger("view.check_fit");
+        view.trigger("view.balance");
+        verify(!fitBar.visible && !balanceBar.visible);
     }
 
     function test_bars_for_the_section_and_measuring_fit_beside_the_objects() {
