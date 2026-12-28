@@ -118,6 +118,7 @@ unknown.
 - **Done:** a work plane on a face or at any height and angle (DT11), checking fit (DT15), and the center
   of mass with a warning if something would fall over (DT17).
 - **Done:** text as an object, and raised or cut on flat faces. It stays editable (PR6, ME4, ME7).
+- **Done:** solids from SVG drawings, with a part for each color (ME5).
 
 ## Try these first
 

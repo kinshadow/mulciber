@@ -30,7 +30,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 
 | Tab | Commands |
 |---|---|
-| **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. Later SVG |
+| **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
 | **Edit** | Merge, subtract, intersect, join, split; move face; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |

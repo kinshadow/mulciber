@@ -197,7 +197,7 @@ standard asks.
 
 | Library | Current | License | Used for | Linked |
 |---|---|---|---|---|
-| Qt 6.8 or later: Core, Gui, Quick, Quick Controls, Quick Dialogs, Svg | | LGPL-3.0 | UI, drawing | Dynamically |
+| Qt 6.8 or later: Core, Gui, Quick, Quick Controls, Quick Dialogs | | LGPL-3.0 | UI, drawing | Dynamically |
 | Qt Network | | LGPL-3.0 | Updates only | Dynamically |
 | Monocypher | 4.0.3 | BSD or CC0 | Checking update signatures | Statically |
 | Qt Shader Tools | | LGPL-3.0 | Building only | Not included |

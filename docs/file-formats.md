@@ -311,7 +311,7 @@ tested only on the developer's computer.
 | FBX | `.fbx` | 1.0, M3 | No | Assimp | Reads the unit and which way is up. Geometry and colors of materials |
 | Star Citizen archive | `.p4k` | 1.0, M7 | No | Own | Browsed, not opened as a model. Holds CryEngine models |
 | STEP | `.step`, `.stp` | 1.0, M6 | No | Open CASCADE | Exact surfaces become triangles, with a chosen precision |
-| SVG | `.svg` | 1.0, M4 | No | Qt SVG or own | Shapes are given a height; belongs to ME5 |
+| SVG | `.svg` | 1.0, M4 | No | Own | Shapes become solids 3 mm high (ME5). See [below](#svg) |
 | AMF | `.amf` | Later | No | Own | Replaced by 3MF, but still found |
 | IGES | `.igs`, `.iges` | Later | No | Open CASCADE | Comes at little cost with STEP |
 | VRML, X3D | `.wrl`, `.x3d` | Later | No | Assimp | VRML must be turned on when building Assimp |
@@ -321,6 +321,23 @@ tested only on the developer's computer.
 
 Assimp also claims `.stp`, but STEP files from CAD programs hold exact surfaces, which need a CAD
 kernel. That is why STEP has a separate, larger plugin.
+
+### SVG
+
+A drawing becomes one object that is 3 mm high. To change the height, type another Z size with
+**Proportional** off.
+
+- **Colors:** each becomes a part, named after it. Shapes hide what they cover, as in the drawing, so the
+  parts lie side by side. A drawing with one color has one part without a color.
+- **Size:** what the file says in mm, cm, in, pt or pc. Without that, 96 pixels are an inch, as in browsers.
+- **Read:** paths, all basic shapes, lines with their width, ends, corners and dashes, transforms, groups,
+  copies, symbols, clip paths and style sheets with names, classes, ids and what is inside of what.
+- **Left out, with a notice:** text that isn't turned into paths, pictures, masks, patterns, and shapes
+  that are mostly transparent, such as shadows. If everything is mostly transparent, everything is read.
+  A gradient becomes the color of its first stop.
+- Shapes outside the page are read too. Browsers cut them off.
+- Curves become lines that differ by at most 0.01 mm, and less in small drawings, so that they can be made
+  larger.
 
 ### Rules for every importer
 

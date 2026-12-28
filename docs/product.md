@@ -46,7 +46,7 @@ Bambu Studio and back undamaged.
 - Color objects and faces, linked to filaments in a Bambu project; put images on objects
 - Make drawings with views and measurements
 - Open and save 3MF, including Bambu Studio projects with several plates
-- Import STL, OBJ, COLLADA, PLY, glTF, OFF, 3DS, FBX and STEP through plugins; export STL, OBJ, PLY
+- Import STL, OBJ, COLLADA, PLY, glTF, OFF, 3DS, FBX, SVG and STEP through plugins; export STL, OBJ, PLY
   and glTF
 - Native plugins through a C interface, and Python plugins
 - Textured game models: import from Cryengine Converter, browse Star Citizen `.p4k` files, and bake

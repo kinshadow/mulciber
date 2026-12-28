@@ -192,6 +192,7 @@ those, and asks before it replaces one.
 | `stl` | STL | M1 |
 | `obj` | OBJ and MTL | M1 |
 | `assimp` | COLLADA, PLY, glTF, OFF, 3DS, FBX. Only reads | M3 |
+| `svg` | SVG. Only reads | M4 |
 | `ply` | PLY. Only writes | M3 |
 | `gltf` | glTF. Only writes | M3 |
 | `step` | STEP. A separate download if it makes the app much larger | M6 |

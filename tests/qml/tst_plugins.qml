@@ -22,7 +22,7 @@ TestCase {
         Plugins.remove(pluginId);
         testFiles.openProfile(testFiles.url("missing/profile.xml"));
         UserSettings.useDefaults();
-        compare(Plugins.items.length, 5);
+        compare(Plugins.items.length, 6);
     }
 
     function manifest(version: string): string {
