@@ -375,6 +375,17 @@ QPainterPath First() { return Sketch::Rectangle(2.5, 2.5, 12.5, 12.5); }
 QPainterPath Second() { return Sketch::Ellipse(14.5, 14.5, 7, 7); }
 
 void Merge(Sketch& s) { s.Shape(First().united(Second()), Fill::kLight); }
+void Join(Sketch& s) {
+  // Two blocks with a passage through both, and nothing between them.
+  s.Area(Sketch::Rectangle(2, 3, 20, 5), Fill::kLight);
+  s.Area(Sketch::Rectangle(2, 16, 20, 5), Fill::kLight);
+  s.Polygon({{2, 3}, {22, 3}, {22, 8}, {2, 8}});
+  s.Polygon({{2, 16}, {22, 16}, {22, 21}, {2, 21}});
+  s.Dashed(Sketch::Open({{12, 3}, {12, 8}}));
+  s.Dashed(Sketch::Open({{12, 16}, {12, 21}}));
+  s.Arrow({3, 12}, {10.5, 12});
+  s.Arrow({21, 12}, {13.5, 12});
+}
 void Subtract(Sketch& s) {
   s.Dashed(Second());
   s.Shape(First().subtracted(Second()), Fill::kLight);
@@ -547,6 +558,7 @@ constexpr std::array kPictures = {
     Picture{action::kSnapToObjects, Magnet},
     Picture{action::kSnapToGrid, SnapToGrid},
     Picture{action::kMerge, Merge},
+    Picture{action::kJoin, Join},
     Picture{action::kSubtract, Subtract},
     Picture{action::kIntersect, Intersect},
     Picture{action::kSplit, Split},

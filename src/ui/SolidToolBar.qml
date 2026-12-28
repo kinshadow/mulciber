@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The choices for merging, subtracting, intersecting and splitting.
+// The choices for merging, subtracting, intersecting, splitting and joining.
 Pane {
     id: bar
 
@@ -15,11 +15,12 @@ Pane {
     signal repairChosen
 
     // True while a number is being typed, so that keys belong to it.
-    readonly property bool hasKeyboard: numbers.activeFocus
+    readonly property bool hasKeyboard: numbers.activeFocus || distances.activeFocus
 
     // From SolidTool::Mode.
     readonly property int subtractMode: 1
     readonly property int splitMode: 3
+    readonly property int joinMode: 5
 
     padding: 8
 
@@ -53,6 +54,8 @@ Pane {
                         return qsTr("Keep what %1 shares with %2").arg(bar.tool.baseName).arg(others);
                     case 4:
                         return qsTr("Cut the holes");
+                    case 5:
+                        return qsTr("Join %1 with %2").arg(bar.tool.baseName).arg(others);
                     default:
                         return qsTr("Split along a plane");
                     }
@@ -192,6 +195,61 @@ Pane {
             }
         }
 
+        FocusScope {
+            id: distances
+
+            implicitWidth: distanceRow.implicitWidth
+            implicitHeight: distanceRow.implicitHeight
+            visible: bar.tool.mode === bar.joinMode
+
+            RowLayout {
+                id: distanceRow
+
+                spacing: 12
+
+                PlaneField {
+                    text: qsTr("Largest gap")
+                    fieldName: "largestGap"
+                    value: bar.tool.largestGap / UserSettings.unitMillimeters
+                    decimals: UserSettings.unitDecimals
+                    unit: UserSettings.unitName
+                    onEntered: number => bar.tool.largestGap = number * UserSettings.unitMillimeters
+                    onEscaped: bar.escaped()
+                }
+                PlaneField {
+                    visible: bar.tool.joinsOpenings
+                    text: qsTr("Move corners at most")
+                    fieldName: "largestMove"
+                    value: bar.tool.largestMove / UserSettings.unitMillimeters
+                    decimals: UserSettings.unitDecimals
+                    unit: UserSettings.unitName
+                    onEntered: number => bar.tool.largestMove = number * UserSettings.unitMillimeters
+                    onEscaped: bar.escaped()
+                }
+                CheckBox {
+                    objectName: "linesUpHolesBox"
+                    visible: bar.tool.canLineUpHoles
+                    text: qsTr("Line up the holes")
+                    checked: bar.tool.linesUpHoles
+                    onToggled: bar.tool.linesUpHoles = checked
+
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Moves %1, so that holes that meet are in line").arg(bar.tool.otherNames.join(", "))
+                }
+                Button {
+                    objectName: "pairAutomaticallyButton"
+                    visible: bar.tool.pairsByHand
+                    text: qsTr("Pair Automatically")
+                    onClicked: bar.tool.pairAutomatically()
+
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Forgets the openings that you paired or left open")
+                }
+            }
+        }
+
         RowLayout {
             spacing: 8
 
@@ -242,7 +300,7 @@ Pane {
                 visible: bar.tool.progress < 0
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: bar.tool.problem
+                text: bar.tool.hint
             }
             Button {
                 objectName: "solidToolRepair"

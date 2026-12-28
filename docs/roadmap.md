@@ -112,6 +112,7 @@ unknown.
   Corners and edges inside a slanted or curved shape aren't snapped to. For those there is Place Against.
 - **Done:** holes for screws, inserts and nuts (DT8), and typing a measured distance (DT2).
 - **Done:** a toolbar with tabs, icons and toggles (U9, U10).
+- **Done:** joining objects that lie against each other, with their holes and openings (BO9 to BO13).
 
 ## Try these first
 
@@ -132,7 +133,7 @@ Short experiments, before the code that depends on them:
 | S11 | M3 | Can an endless grid with labels stay free of flicker from 1 mm to 1 km, on each graphics API? **Yes with OpenGL:** over 80 zoom steps, lines always cover about 3 % of the view, and never change by 1 % of it from one step to the next. The builds test it on the other systems | Draw a large grid that moves with the view |
 | S12 | M4 | How well can flat faces, round holes and cylinders be recognized in meshes, also in rough ones? DT3, DT5, DT8 and BO10 need it. **Well, up to 0.01 mm of roughness,** see below | Let the user mark the edge of the hole |
 | S13 | M6 | Can edges of a mesh be rounded well enough without exact surfaces? | Offer bevels only, or only on primitives and STEP models |
-| S14 | M4 | Can openings of different shapes be bridged without surfaces that cross each other? BO13 needs it | Join only those that are alike, and fill the others with the repair tools |
+| S14 | M4 | Can openings of different shapes be bridged without surfaces that cross each other? BO13 needs it. **Yes, with two ways of doing it,** see below | Join only those that are alike, and fill the others with the repair tools |
 | S15 | M6.5 | Can text be laid on a rough, curved mesh with letters that keep their size, and stay solid? ME8 needs it | Project it straight onto the surface, which stretches letters on steep places |
 | S16 | M6.5 | Does Bambu Studio open a project that also holds 3MF textures, without a warning and without losing painting? CO8 needs it | Keep the image in a package part of our own |
 | S17 | M6.5 | Do outlines and sharp edges of ordinary STL files give a clean drawing, with hidden lines, in a few seconds? DW2 needs it | Draw hidden lines only for small models |
@@ -171,6 +172,21 @@ really took 1.2 GB. Manifold needed about 470 bytes for each triangle, and 600 a
 is still to be measured. The first real file, a helmet of 4.5 million triangles, took over 6 minutes and
 5.9 GB at first, because of 5,900 specks that cross each other. Without the specks it takes 40 s and
 0.7 GB.
+
+**S14: yes, with two ways of doing it.** A trial joined pairs of openings, and looked for crossings in
+the result:
+
+| Way | Shapes such as round, square, star, L and U | Random jagged outlines, flat or wavy | The same with every corner up or down at random |
+|---|---|---|---|
+| **Band:** triangles from one edge to the other, with the smallest area | 483 of 486 | 900 of 900 | 572 of 600 |
+| **Step:** both edges are carried straight on to a plane between them, and merged there | 486 of 486 | 900 of 900 | 600 of 600 |
+
+- So join with a band first, since it changes nothing of the objects and has no ledge. Look for crossings,
+  and use the step if there are any.
+- The step needs a plane that lies between the two edges, and outlines that don't cross themselves when
+  seen along the way. The trial only had such openings.
+- Openings that touch exactly in one plane need the step, because a band would fold flat.
+- A band between two edges of 1,000 corners takes 0.2 s, and 2 s with 3,000 (`core/geometry/bridge.h`).
 
 **S8: yes, but not with Qt alone.** On macOS and Linux, Qt says which device it was. On Windows it
 reports a trackpad as a wheel (seen on a real one), so the app reads the message from Windows. On that

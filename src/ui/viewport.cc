@@ -3,6 +3,7 @@
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QHoverEvent>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QQuickWindow>
@@ -627,6 +628,76 @@ void Viewport::AddCombining(ViewportFrame& frame) const {
   if (HasPlane()) {
     frame.outlines.push_back({ClosedLine(solid_tool_->PlaneOutline()), cutter_color_});
   }
+  AddJoinEdges(frame);
+}
+
+void Viewport::AddJoinEdges(ViewportFrame& frame) const {
+  const std::vector<JoinEdge>& edges = solid_tool_->join_edges().list;
+  const auto middle = [](const JoinEdge& edge) {
+    Vec3d sum;
+    for (const Vec3d& corner : edge.outline) {
+      sum = sum + corner;
+    }
+    return sum * (1 / static_cast<double>(edge.outline.size()));
+  };
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    const JoinEdge& edge = edges[i];
+    const bool is_active = i == hovered_opening_ || i == solid_tool_->picked_opening();
+    const QColor usual = edge.partner ? repair_color_ : hole_color_;
+    Outline outline{ClosedLine(edge.outline), is_active ? active_handle_color_ : usual};
+    if (edge.partner && *edge.partner > i && *edge.partner < edges.size()) {
+      // From one to the other, so that it is clear which belong together.
+      outline.lines.push_back({middle(edge), middle(edges[*edge.partner])});
+    }
+    frame.outlines.push_back(std::move(outline));
+  }
+}
+
+std::optional<std::size_t> Viewport::OpeningUnder(const QPointF& position) const {
+  if (!IsPairing()) {
+    return std::nullopt;
+  }
+  constexpr double kReachPixels = 12;
+  const Matrix4 view = camera_.ViewMatrix();
+  std::optional<std::size_t> found;
+  double nearest = kReachPixels;
+  const std::vector<JoinEdge>& edges = solid_tool_->join_edges().list;
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    QPointF previous;
+    bool has_previous = false;
+    const std::vector<Vec3d>& outline = edges[i].outline;
+    for (std::size_t j = 0; j <= outline.size(); ++j) {
+      const auto seen =
+          camera_.Seen(view.TransformPoint(outline[j % outline.size()]), AspectRatio());
+      if (!seen) {
+        has_previous = false;
+        continue;
+      }
+      const QPointF now(seen->x * width(), seen->y * height());
+      const QPointF from = has_previous ? previous : now;
+      const QPointF along = now - from;
+      const double square = QPointF::dotProduct(along, along);
+      const double part =
+          square > 0 ? std::clamp(QPointF::dotProduct(position - from, along) / square, 0.0, 1.0)
+                     : 0;
+      const double distance = QLineF(from + along * part, position).length();
+      if (distance < nearest) {
+        nearest = distance;
+        found = i;
+      }
+      previous = now;
+      has_previous = true;
+    }
+  }
+  return found;
+}
+
+void Viewport::HoverOpening(const std::optional<QPointF>& position) {
+  const std::optional<std::size_t> now = position ? OpeningUnder(*position) : std::nullopt;
+  if (now != hovered_opening_) {
+    hovered_opening_ = now;
+    update();
+  }
 }
 
 void Viewport::LogWhenShown() {
@@ -790,9 +861,10 @@ void Viewport::trigger(const QString& action) {
     }
     return;
   }
-  constexpr std::array kToolActions = {action::kMerge,        action::kSubtract, action::kIntersect,
-                                       action::kSplit,        action::kCutHoles, action::kMeasure,
-                                       action::kPlaceAgainst, action::kScrewHole};
+  constexpr std::array kToolActions = {
+      action::kMerge,        action::kSubtract,  action::kIntersect,
+      action::kSplit,        action::kCutHoles,  action::kMeasure,
+      action::kPlaceAgainst, action::kScrewHole, action::kJoin};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -803,7 +875,8 @@ void Viewport::trigger(const QString& action) {
                                  std::pair(action::kSubtract, SolidTool::Mode::kSubtract),
                                  std::pair(action::kIntersect, SolidTool::Mode::kIntersect),
                                  std::pair(action::kSplit, SolidTool::Mode::kSplit),
-                                 std::pair(action::kCutHoles, SolidTool::Mode::kCutHoles)};
+                                 std::pair(action::kCutHoles, SolidTool::Mode::kCutHoles),
+                                 std::pair(action::kJoin, SolidTool::Mode::kJoin)};
   for (const auto& [mode_action, mode] : kModes) {
     if (id == mode_action) {
       if (solid_tool_) {
@@ -1016,6 +1089,9 @@ void Viewport::mouseUngrabEvent() {
 }
 
 void Viewport::hoverMoveEvent(QHoverEvent* event) {
+  if (IsPairing() || hovered_opening_) {
+    HoverOpening(event->position());
+  }
   if (IsPointing()) {
     // Only when the pointer rests, since looking for what is there takes time.
     hover_position_ = event->position();
@@ -1039,6 +1115,7 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   if (IsMakingScrewHoles()) {
     screw_tool_->Hover(std::nullopt, 0);
   }
+  HoverOpening(std::nullopt);
   if (!press_) {
     SetHovered(std::nullopt);
   }
@@ -1518,6 +1595,12 @@ void Viewport::Click(const Press& press) {
       screw_tool_->Click(*hit, ReachAt(hit->point));
     }
     return;
+  }
+  if (IsPairing() && Controls::IsHandleButton(press.button)) {
+    if (const auto opening = OpeningUnder(press.start)) {
+      solid_tool_->ClickOpening(*opening);
+      return;
+    }
   }
   if (!document_ || !action) {
     return;

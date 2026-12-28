@@ -2,11 +2,13 @@
 #define MULCIBER_CORE_DOCUMENT_COMBINE_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <variant>
 #include <vector>
 
 #include "core/document/document.h"
+#include "core/geometry/join_openings.h"
 #include "core/geometry/solids.h"
 
 namespace mulciber {
@@ -55,6 +57,43 @@ struct SplitRequest {
   PaintingChoice painting = {};
 };
 
+// Joins objects that lie against each other.
+struct JoinRequest {
+  InstanceId base;  // Stays, with its name, its place and its colors.
+  std::vector<InstanceId> others;
+  double largest_gap = 0.5;  // Between two of them, in millimeters.
+  double largest_move = 0;   // How far corners at the edge of an opening may move to fit.
+  ObjectId new_id{};         // For the result.
+  PaintingChoice painting = {};
+  // Openings by hand, numbered as in JoinEdges.
+  PairingChoice choice = {};
+  // Moves the others along the faces, so that holes that meet are in line.
+  bool lines_up_holes = false;
+};
+
+// The edge of an opening in a surface, or of a hole in a flat face that is joined.
+struct JoinEdge {
+  std::vector<Vec3d> outline;  // In the world.
+  InstanceId object;
+  std::optional<std::size_t> partner = {};  // The one that it is joined with.
+};
+struct JoinEdges {
+  bool are_openings = false;  // Otherwise holes.
+  std::vector<JoinEdge> list;
+};
+
+// What was joined.
+struct JoinReport {
+  std::size_t joined_faces = 0;  // Pairs of flat faces, for solids.
+  JoinEdges edges;
+  bool has_ledges = false;      // Flat faces between the openings had to close them.
+  double largest_shift_mm = 0;  // How far holes that meet are out of line.
+  bool sizes_differ = false;    // Some holes that meet don't have the same size.
+  // Triangles of the first part of the result.
+  std::vector<std::uint32_t> added;
+  std::vector<std::uint32_t> moved;  // A corner of them has moved to fit.
+};
+
 struct CombineError {
   enum class Kind {
     kNotSolid,
@@ -64,15 +103,19 @@ struct CombineError {
     kFailed,
     kCanceled,
     kCutterHasHoles,  // Which can't be a hole.
+    kNoPartner,       // When joining: nothing of it is near enough to the others.
+    kCrossing,        // The same: surfaces would pass through each other.
   };
   Kind kind = Kind::kFailed;
-  // For kNotSolid and kCutterHasHoles, which one it is about.
+  // For kNotSolid, kCutterHasHoles and kNoPartner, which one it is about.
   std::optional<ObjectId> object = {};
+  JoinEdges edges = {};  // When joining, also if it failed.
 };
 
 struct CombineResult {
   Scene scene;
-  Selection changed;  // What came out of it.
+  Selection changed;     // What came out of it.
+  JoinReport join = {};  // Only for joining.
 };
 
 // A merged object is one part with the filament or the color of the base. When subtracting or
@@ -81,6 +124,17 @@ struct CombineResult {
 // also those of the others.
 [[nodiscard]] std::variant<CombineResult, CombineError> CombineObjects(
     const Scene& scene, const CombineRequest& request, SolidProgress& progress);
+
+// Joins solids at flat faces that look at each other, without a gap or a wall between them, so that
+// holes that meet stay open. If a surface isn't closed, joins all of them at their openings
+// instead, and nothing of what is inside is taken away. The result is one part, like after merging.
+[[nodiscard]] std::variant<CombineResult, CombineError> JoinObjects(const Scene& scene,
+                                                                    const JoinRequest& request,
+                                                                    SolidProgress& progress);
+
+// The scene of a joined result, with what is new or has moved in colors of its own.
+[[nodiscard]] Scene WithJoinColors(const CombineResult& result, const Color& added,
+                                   const Color& moved);
 
 // Cuts the negative parts out of the normal ones, in all copies of the objects, which stay the same
 // objects. The cut holes go. Objects without holes stay as they are.

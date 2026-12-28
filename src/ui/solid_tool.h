@@ -35,8 +35,8 @@ struct SurfaceChoice {
   CuttingSettings setting;  // What is remembered if the user takes it.
 };
 
-// Merges, subtracts, intersects or splits the selected objects. Shows the result before it is
-// applied, and works in the background. Ends when the document or the selection changes.
+// Merges, subtracts, intersects, splits or joins the selected objects. Shows the result before it
+// is applied, and works in the background. Ends when the document or the selection changes.
 class SolidTool : public QObject {
   Q_OBJECT
   QML_ELEMENT
@@ -66,6 +66,22 @@ class SolidTool : public QObject {
   Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
   // True if there is a result, and it is up to date.
   Q_PROPERTY(bool canApply READ canApply NOTIFY stateChanged)
+  // For joining, in millimeters: how far apart faces and openings may be, and how far corners at
+  // the edge of an opening may move to fit.
+  Q_PROPERTY(double largestGap READ largestGap WRITE setLargestGap NOTIFY requestChanged)
+  Q_PROPERTY(double largestMove READ largestMove WRITE setLargestMove NOTIFY requestChanged)
+  // True if there are openings, so that the second one matters.
+  Q_PROPERTY(bool joinsOpenings READ joinsOpenings NOTIFY stateChanged)
+  // True if openings were paired by hand.
+  Q_PROPERTY(bool pairsByHand READ pairsByHand NOTIFY requestChanged)
+  // For solids: whether the others are moved so that holes that meet are in line, and whether that
+  // makes a difference.
+  Q_PROPERTY(bool linesUpHoles READ linesUpHoles WRITE setLinesUpHoles NOTIFY requestChanged)
+  Q_PROPERTY(bool canLineUpHoles READ canLineUpHoles NOTIFY stateChanged)
+  // What the result is like, if there is something to say. Empty while there is none.
+  Q_PROPERTY(QString note READ note NOTIFY stateChanged)
+  // What to show of all these: what to do next, the problem, or the note.
+  Q_PROPERTY(QString hint READ hint NOTIFY stateChanged)
   // Why there is no result. Often empty.
   Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)
   // True if that is an object that isn't a solid.
@@ -81,7 +97,7 @@ class SolidTool : public QObject {
 
  public:
   // The numbers are used in QML. The first three are those of BooleanOperation.
-  enum class Mode { kNone = -1, kMerge, kSubtract, kIntersect, kSplit, kCutHoles };
+  enum class Mode { kNone = -1, kMerge, kSubtract, kIntersect, kSplit, kCutHoles, kJoin };
 
   explicit SolidTool(QObject* parent = nullptr);
   ~SolidTool() override;
@@ -111,6 +127,26 @@ class SolidTool : public QObject {
   double progress() const { return progress_; }
   bool canApply() const { return result_ != nullptr && running_ == nullptr; }
   QString problem() const { return problem_; }
+  double largestGap() const { return largest_gap_; }
+  void setLargestGap(double millimeters);
+  double largestMove() const { return largest_move_; }
+  void setLargestMove(double millimeters);
+  bool joinsOpenings() const { return edges_.are_openings; }
+  bool pairsByHand() const { return !choice_.pairs.empty() || !choice_.left_open.empty(); }
+  bool linesUpHoles() const { return lines_up_holes_; }
+  void setLinesUpHoles(bool value);
+  bool canLineUpHoles() const { return lines_up_holes_ || has_shifted_holes_; }
+  // Forgets the pairs that were made by hand.
+  Q_INVOKABLE void pairAutomatically();
+  QString note() const { return note_; }
+  QString hint() const;
+  // For Mode::kJoin: the openings, or the holes in the faces that are joined.
+  const JoinEdges& join_edges() const { return edges_; }
+  // The opening that was clicked and waits for another one.
+  std::optional<std::size_t> picked_opening() const { return picked_opening_; }
+  // The first click picks an opening, and the second its partner. The same one again leaves it
+  // open, or if it was left open, lets it find a partner by itself.
+  void ClickOpening(std::size_t opening);
   bool needsRepair() const { return broken_object_.has_value(); }
   std::optional<ObjectId> broken_object() const { return broken_object_; }
   bool keepsPainting() const { return painting_.keeps_painting; }
@@ -161,7 +197,11 @@ class SolidTool : public QObject {
   void previewChanged();
 
  private:
-  using Result = std::shared_ptr<const std::variant<CombineResult, CombineError>>;
+  struct Outcome {
+    std::variant<CombineResult, CombineError> result;
+    Scene preview;  // Empty if it is the result.
+  };
+  using Result = std::shared_ptr<const Outcome>;
 
   // `may_wait` lets work that is running finish first, so that dragging shows something.
   void RequestChanged(bool may_wait);
@@ -174,6 +214,8 @@ class SolidTool : public QObject {
   void ShowProgress();
   QString NameOf(ObjectId id) const;
   QString Describe(const CombineError& error) const;
+  QString Describe(const JoinReport& report) const;
+  void ForgetResult();
   // True if all objects are treated alike, so that none is the base.
   bool TreatsAllAlike() const { return mode_ == Mode::kSplit || mode_ == Mode::kCutHoles; }
   std::vector<Bounds> BoundsOf(const std::vector<InstanceId>& ids) const;
@@ -190,6 +232,11 @@ class SolidTool : public QObject {
   Vec3d plane_corner_;  // Where its position is measured from, in the world.
   TiltedPlane plane_;
   double pull_apart_ = 0;
+  double largest_gap_ = 0.5;
+  double largest_move_ = 0;
+  bool lines_up_holes_ = false;
+  PairingChoice choice_;
+  std::optional<std::size_t> picked_opening_;
   std::shared_ptr<const SplitView> split_view_;
 
   std::shared_ptr<SolidProgress> running_;  // Null while nothing is being worked out.
@@ -199,6 +246,9 @@ class SolidTool : public QObject {
   Result result_;     // Null unless it succeeded.
   ScenePtr preview_;  // From result_.
   QString problem_;
+  QString note_;
+  JoinEdges edges_;
+  bool has_shifted_holes_ = false;
   std::optional<ObjectId> broken_object_;
 };
 

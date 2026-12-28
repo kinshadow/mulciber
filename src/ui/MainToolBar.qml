@@ -372,7 +372,7 @@ ToolBar {
                         spacing: 1
 
                         Repeater {
-                            model: [["edit.merge", qsTr("Merge")], ["edit.subtract", qsTr("Subtract")], ["edit.intersect", qsTr("Intersect")]]
+                            model: [["edit.merge", qsTr("Merge")], ["edit.subtract", qsTr("Subtract")], ["edit.intersect", qsTr("Intersect")], ["edit.join", qsTr("Join")]]
 
                             Tool {
                                 required property var modelData

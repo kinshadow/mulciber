@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <utility>
 
 #include "user_settings.h"
@@ -60,6 +61,9 @@ void SolidTool::Start(Mode mode) {
     objects_ = selected;
   }
   mode_ = mode;
+  choice_ = {};
+  picked_opening_.reset();
+  lines_up_holes_ = false;
   hole_.reset();
   if (document_->selectedPartRole() == static_cast<int>(PartRole::kNegative)) {
     hole_ = document_->selected_part();
@@ -73,13 +77,20 @@ void SolidTool::Start(Mode mode) {
     pull_apart_ = 0;
     emit pullApartChanged();
   }
-  result_.reset();
-  preview_.reset();
-  problem_.clear();
-  broken_object_.reset();
+  ForgetResult();
   emit modeChanged();
   emit previewChanged();
   RequestChanged(false);
+}
+
+void SolidTool::ForgetResult() {
+  result_.reset();
+  preview_.reset();
+  problem_.clear();
+  note_.clear();
+  edges_ = {};
+  has_shifted_holes_ = false;
+  broken_object_.reset();
 }
 
 void SolidTool::cancel() {
@@ -90,10 +101,7 @@ void SolidTool::cancel() {
   mode_ = Mode::kNone;
   objects_.clear();
   split_view_.reset();
-  result_.reset();
-  preview_.reset();
-  problem_.clear();
-  broken_object_.reset();
+  ForgetResult();
   emit modeChanged();
   emit requestChanged();
   emit stateChanged();
@@ -109,9 +117,10 @@ void SolidTool::apply() {
                        : mode_ == Mode::kSubtract  ? tr("Subtract")
                        : mode_ == Mode::kIntersect ? tr("Intersect")
                        : mode_ == Mode::kCutHoles  ? tr("Cut Holes")
+                       : mode_ == Mode::kJoin      ? tr("Join")
                                                    : tr("Split");
   cancel();
-  const auto& changed = std::get<CombineResult>(*result);
+  const auto& changed = std::get<CombineResult>(result->result);
   document_->Apply(name, changed.scene, changed.changed);
 }
 
@@ -134,6 +143,64 @@ void SolidTool::setMakesHoles(bool value) {
     makes_holes_ = value;
     RequestChanged(false);
   }
+}
+
+void SolidTool::setLargestGap(double millimeters) {
+  if (std::isfinite(millimeters) && millimeters != largest_gap_) {
+    largest_gap_ = std::max(millimeters, 0.0);
+    RequestChanged(false);
+  }
+}
+
+void SolidTool::setLargestMove(double millimeters) {
+  if (std::isfinite(millimeters) && millimeters != largest_move_) {
+    largest_move_ = std::max(millimeters, 0.0);
+    RequestChanged(false);
+  }
+}
+
+void SolidTool::setLinesUpHoles(bool value) {
+  if (value != lines_up_holes_) {
+    lines_up_holes_ = value;
+    RequestChanged(false);
+  }
+}
+
+void SolidTool::pairAutomatically() {
+  choice_ = {};
+  picked_opening_.reset();
+  RequestChanged(false);
+}
+
+void SolidTool::ClickOpening(std::size_t opening) {
+  if (mode_ != Mode::kJoin || !edges_.are_openings || opening >= edges_.list.size()) {
+    return;
+  }
+  // Another one of the same object can't be its partner.
+  const std::size_t first = picked_opening_.value_or(opening);
+  if (!picked_opening_ ||
+      (first != opening && edges_.list[first].object == edges_.list[opening].object)) {
+    picked_opening_ = opening;
+    emit requestChanged();
+    emit stateChanged();
+    return;
+  }
+  picked_opening_.reset();
+  const bool was_left_open =
+      std::ranges::find(choice_.left_open, opening) != choice_.left_open.end();
+  // What was decided about them before no longer counts.
+  std::erase_if(choice_.pairs, [&](const OpeningPair& pair) {
+    return pair.first == first || pair.second == first || pair.first == opening ||
+           pair.second == opening;
+  });
+  std::erase_if(choice_.left_open,
+                [&](std::size_t other) { return other == first || other == opening; });
+  if (first != opening) {
+    choice_.pairs.push_back({first, opening});
+  } else if (!was_left_open) {
+    choice_.left_open.push_back(opening);
+  }
+  RequestChanged(false);
 }
 
 void SolidTool::setKeptSide(int side) {
@@ -242,8 +309,7 @@ void SolidTool::StartWork() {
   const ScenePtr scene = document_->scene();
   const auto run = [promise](auto calculate) {
     QThreadPool::globalInstance()->start([promise, calculate = std::move(calculate)] {
-      promise->addResult(
-          std::make_shared<const std::variant<CombineResult, CombineError>>(calculate()));
+      promise->addResult(std::make_shared<const Outcome>(calculate()));
       promise->finish();
     });
   };
@@ -257,13 +323,32 @@ void SolidTool::StartWork() {
     for (std::size_t i = 0; i < objects_.size() * 2; ++i) {
       request.new_ids.push_back(document_->NewObjectId());
     }
-    run([scene, work, request] { return SplitObjects(*scene, request, *work); });
+    run([scene, work, request] { return Outcome{SplitObjects(*scene, request, *work), {}}; });
   } else if (mode_ == Mode::kCutHoles) {
     CutHolesRequest request{.objects = {}, .part = hole_, .painting = painting()};
     for (const InstanceId& id : objects_) {
       request.objects.push_back(id.object);
     }
-    run([scene, work, request] { return CutHoles(*scene, request, *work); });
+    run([scene, work, request] { return Outcome{CutHoles(*scene, request, *work), {}}; });
+  } else if (mode_ == Mode::kJoin) {
+    const JoinRequest request{.base = objects_.front(),
+                              .others = {objects_.begin() + 1, objects_.end()},
+                              .largest_gap = largest_gap_,
+                              .largest_move = largest_move_,
+                              .new_id = document_->NewObjectId(),
+                              .painting = painting(),
+                              .choice = choice_,
+                              .lines_up_holes = lines_up_holes_};
+    run([scene, work, request] {
+      // New in green, and moved in blue.
+      constexpr Color kAdded{.red = 0x1e, .green = 0x9e, .blue = 0x3a, .alpha = 0xff};
+      constexpr Color kMoved{.red = 0x30, .green = 0x80, .blue = 0xe0, .alpha = 0xff};
+      Outcome outcome{JoinObjects(*scene, request, *work), {}};
+      if (const auto* joined = std::get_if<CombineResult>(&outcome.result)) {
+        outcome.preview = WithJoinColors(*joined, kAdded, kMoved);
+      }
+      return outcome;
+    });
   } else {
     const CombineRequest request{.operation = static_cast<BooleanOperation>(mode_),
                                  .base = objects_.front(),
@@ -272,7 +357,7 @@ void SolidTool::StartWork() {
                                  .new_id = document_->NewObjectId(),
                                  .makes_holes = makes_holes_,
                                  .painting = painting()};
-    run([scene, work, request] { return CombineObjects(*scene, request, *work); });
+    run([scene, work, request] { return Outcome{CombineObjects(*scene, request, *work), {}}; });
   }
   emit stateChanged();
 }
@@ -283,19 +368,26 @@ void SolidTool::Receive(const std::shared_ptr<SolidProgress>& work, const Result
   }
   const bool is_outdated = is_outdated_;
   StopWork();
-  result_.reset();
-  preview_.reset();
-  problem_.clear();
-  broken_object_.reset();
-  if (const auto* error = std::get_if<CombineError>(result.get())) {
+  ForgetResult();
+  if (const auto* error = std::get_if<CombineError>(&result->result)) {
+    edges_ = error->edges;
     problem_ = Describe(*error);
     if (error->kind == CombineError::Kind::kNotSolid) {
       broken_object_ = error->object;
     }
   } else {
     result_ = result;
+    if (mode_ == Mode::kJoin) {
+      const JoinReport& report = std::get<CombineResult>(result->result).join;
+      constexpr double kSeen = 0.02;
+      has_shifted_holes_ = report.largest_shift_mm > kSeen;
+      edges_ = report.edges;
+      note_ = Describe(report);
+    }
     // Shares the ownership.
-    preview_ = ScenePtr(result, &std::get<CombineResult>(*result).scene);
+    preview_ = ScenePtr(result, result->preview.objects.empty()
+                                    ? &std::get<CombineResult>(result->result).scene
+                                    : &result->preview);
   }
   if (is_outdated) {
     StartWork();
@@ -372,7 +464,7 @@ bool SolidTool::choosesPainting() const {
         continue;
       }
       first = first != nullptr ? first : &part;
-      if (mode_ == Mode::kMerge &&
+      if ((mode_ == Mode::kMerge || mode_ == Mode::kJoin) &&
           (part.filament != first->filament || part.color != first->color)) {
         return true;
       }
@@ -383,7 +475,7 @@ bool SolidTool::choosesPainting() const {
 
 QList<SurfaceChoice> SolidTool::surfaceChoices() const {
   QList<SurfaceChoice> result;
-  if (!document_ || !is_active() || mode_ == Mode::kMerge ||
+  if (!document_ || !is_active() || mode_ == Mode::kMerge || mode_ == Mode::kJoin ||
       (mode_ == Mode::kSubtract && makes_holes_)) {
     return result;
   }
@@ -462,6 +554,54 @@ std::vector<Bounds> SolidTool::OtherBounds() const {
                                               : BoundsOf({objects_.begin() + 1, objects_.end()});
 }
 
+QString SolidTool::hint() const {
+  if (picked_opening_) {
+    const auto& left = choice_.left_open;
+    return std::ranges::find(left, *picked_opening_) == left.end()
+               ? tr("Now click the opening that belongs to it, or the same one again to leave it "
+                    "open.")
+               : tr("Now click the opening that belongs to it, or the same one again to let it "
+                    "find "
+                    "one by itself.");
+  }
+  return problem_.isEmpty() ? note_ : problem_;
+}
+
+QString SolidTool::Describe(const JoinReport& report) const {
+  const auto joined = static_cast<std::size_t>(std::ranges::count_if(
+      report.edges.list, [](const JoinEdge& edge) { return edge.partner.has_value(); }));
+  const std::size_t left = report.edges.list.size() - joined;
+  QStringList sentences;
+  if (report.edges.are_openings) {
+    sentences.append(tr("Pairs of openings joined: %1.").arg(joined / 2));
+    if (report.has_ledges) {
+      sentences.append(tr("Flat faces between them close what differs."));
+    }
+    if (left > 0) {
+      sentences.append(tr("Openings left: %1. Repair can close them afterward.").arg(left));
+    }
+    return sentences.join(QLatin1Char(' '));
+  }
+  sentences.append(tr("Pairs of faces joined: %1.").arg(report.joined_faces));
+  if (joined > 0) {
+    sentences.append(tr("Holes that meet: %1.").arg(joined / 2));
+  }
+  if (has_shifted_holes_) {
+    const UserSettings& settings = UserSettings::Instance();
+    sentences.append(tr("They are up to %1 %2 out of line.")
+                         .arg(report.largest_shift_mm / settings.unitMillimeters(), 0, 'f',
+                              settings.unitDecimals())
+                         .arg(settings.unitName()));
+  }
+  if (report.sizes_differ) {
+    sentences.append(tr("Some differ in size, which leaves a step."));
+  }
+  if (left > 0) {
+    sentences.append(tr("Holes that the other object covers: %1.").arg(left));
+  }
+  return sentences.join(QLatin1Char(' '));
+}
+
 QString SolidTool::Describe(const CombineError& error) const {
   using Kind = CombineError::Kind;
   switch (error.kind) {
@@ -471,6 +611,20 @@ QString SolidTool::Describe(const CombineError& error) const {
     case Kind::kCutterHasHoles:
       return tr("“%1” has holes of its own, so it can't be a hole. Cut its holes first.")
           .arg(NameOf(error.object.value_or(ObjectId{})));
+    case Kind::kNoPartner: {
+      const QString name = NameOf(error.object.value_or(ObjectId{}));
+      return joinsOpenings()
+                 ? tr("No opening of “%1” is near one of the others. Move it closer, or allow a "
+                      "larger gap. You can also click two openings to join them.")
+                       .arg(name)
+                 : tr("No flat face of “%1” lies against one of the others. Move it closer, or "
+                      "allow a larger gap. If they overlap, use Merge.")
+                       .arg(name);
+    }
+    case Kind::kCrossing:
+      return tr(
+          "The surfaces would pass through each other. Move the objects apart a little, or "
+          "change how far corners may move.");
     case Kind::kNothingLeft:
       if (mode_ == Mode::kCutHoles) {
         return tr("Nothing would be left of “%1”. Make its holes smaller.")

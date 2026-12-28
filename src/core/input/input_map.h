@@ -126,6 +126,7 @@ inline constexpr std::string_view kSwitchAxes = "arrange.switch_axes";
 inline constexpr std::string_view kPlacePivot = "arrange.place_pivot";
 inline constexpr std::string_view kRepair = "edit.repair";
 inline constexpr std::string_view kMerge = "edit.merge";
+inline constexpr std::string_view kJoin = "edit.join";
 inline constexpr std::string_view kSubtract = "edit.subtract";
 inline constexpr std::string_view kCutHoles = "edit.cut_holes";
 inline constexpr std::string_view kIntersect = "edit.intersect";

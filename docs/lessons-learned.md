@@ -16,6 +16,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Dark mode can't be chosen in the app on some Linux systems | [Choosing light or dark](#choosing-light-or-dark) |
 | Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
+| The debug build has no warnings, and the same code fails in the release build | [Warnings that need optimizing](#warnings-that-need-optimizing) |
 | Numbers with fractions don't compile on macOS, or are read wrongly in some languages | [Reading fractions](#reading-fractions) |
 | A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
@@ -219,6 +220,17 @@ sign may be a comma.
 
 CMake adds flags for finding modules, which clang-tidy doesn't understand. If there are no modules:
 `set(CMAKE_CXX_SCAN_FOR_MODULES OFF)`.
+
+### Warnings that need optimizing
+
+GCC.
+
+- **Seen:** "may be used uninitialized" for a `std::optional` in a loop, and only on the build server.
+- **Cause:** GCC looks for this while it optimizes, so a debug build never says it. Here it was wrong: the
+  value was only read when there was one, but `value_or()` in a loop hid that from it.
+- **Fix:** a plain variable that always has a value, and a `bool` beside it. Before pushing, also build
+  with the release preset, since that is what the build server does.
+- **Code:** `Viewport::OpeningUnder()` in `src/ui/viewport.cc`.
 
 ## Tests
 
