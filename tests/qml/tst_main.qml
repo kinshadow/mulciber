@@ -397,6 +397,12 @@ TestCase {
         return findChild(findChild(window, "mainToolBar").contentItem, "tool:" + actionId) as IconButton;
     }
 
+    // Clicks a button of the toolbar. How wide a tab is depends on the font, so it may have to be scrolled.
+    function clickTool(window: var, tool: IconButton) {
+        findChild(window, "mainToolBar").show(tool);
+        mouseClick(tool);
+    }
+
     // Opens a tab of the toolbar.
     function showTab(window: var, index: int) {
         findChild(window, "mainToolBar").currentTab = index;
@@ -410,11 +416,11 @@ TestCase {
         showTab(window, 3);
         const [shaded, wireframe] = ["shaded", "wireframe"].map(name => toolOf(window, "view." + name));
         verify(shaded.isOn && !wireframe.isOn);
-        mouseClick(wireframe);
+        clickTool(window, wireframe);
         compare(UserSettings.viewStyle, 2);
         verify(!shaded.isOn && wireframe.isOn);
         // Another click changes nothing, since one of them is always on.
-        mouseClick(wireframe);
+        clickTool(window, wireframe);
         compare(UserSettings.viewStyle, 2);
         verify(wireframe.isOn && findChild(wireframe, "onMark").visible);
         UserSettings.viewStyle = 0;
@@ -422,9 +428,9 @@ TestCase {
 
         const [perspective, orthographic] = ["perspective", "orthographic"].map(name => toolOf(window, name));
         verify(perspective.isOn);
-        mouseClick(perspective);
+        clickTool(window, perspective);
         verify(!UserSettings.orthographic);
-        mouseClick(orthographic);
+        clickTool(window, orthographic);
         verify(UserSettings.orthographic && orthographic.isOn && !perspective.isOn);
         UserSettings.orthographic = false;
     }
@@ -436,13 +442,13 @@ TestCase {
         const view = findChild(window, "viewport") as Viewport;
         showTab(window, 3);
         const measure = toolOf(window, "view.measure");
-        mouseClick(measure);
+        clickTool(window, measure);
         verify(findChild(window, "measureTool").isActive && measure.isOn);
         view.trigger("view.measure");
         verify(!measure.isOn && !findChild(measure, "onMark").visible);
         const cube = toolOf(window, "view.show_cube");
         const before = UserSettings.showCube;
-        mouseClick(cube);
+        clickTool(window, cube);
         compare(UserSettings.showCube, !before);
         compare(cube.isOn, !before);
         UserSettings.showCube = before;
@@ -457,7 +463,7 @@ TestCase {
         showTab(window, 2);
         const merge = toolOf(window, "edit.merge");
         verify(!merge.usable);
-        mouseClick(merge);
+        clickTool(window, merge);
         compare(findChild(window, "solidTool").mode, -1);
         mouseMove(merge, 10, 10);
         tryVerify(() => merge.showsHint);
@@ -468,7 +474,7 @@ TestCase {
         view.trigger("select.all");
         verify(merge.usable);
         verify(!merge.hint.includes("two or more"));
-        mouseClick(merge);
+        clickTool(window, merge);
         compare(findChild(window, "solidTool").mode, 0);
     }
 
@@ -478,7 +484,7 @@ TestCase {
             skip("no graphics driver");
         const view = findChild(window, "viewport") as Viewport;
         view.trigger("insert.box");
-        mouseClick(toolOf(window, "holes"));
+        clickTool(window, toolOf(window, "holes"));
         const menu = findChild(window, "toolHoleMenu");
         tryCompare(menu, "opened", true);
         compare(menu.count, 10);
@@ -1072,7 +1078,7 @@ TestCase {
         model.undo();
 
         showTab(window, 1);
-        mouseClick(toolOf(window, "arrange.scale"));
+        clickTool(window, toolOf(window, "arrange.scale"));
         compare(view.arrangeTool, 2);
         type("Z", "10");
         fuzzyCompare(model.selectionSize[0], 10, 1e-9);
