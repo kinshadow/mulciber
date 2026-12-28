@@ -1921,6 +1921,36 @@ TestCase {
         verify(!tool.isActive);
     }
 
+    function test_hollows_an_object() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "hollowBar");
+        const tool = findChild(window, "hollowTool");
+        const item = findChild(window, "hollowItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("edit.move_face");
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "edit.hollow"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "faceTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        tryVerify(() => tool.canApply);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "hollowApply"));
+        compare(view.document.undoName, "Hollow");
+        verify(!bar.visible);
+        view.trigger("edit.hollow");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+        compare(view.document.selectedCount, 1);
+    }
+
     function test_makes_copies_of_a_hole_in_its_object() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

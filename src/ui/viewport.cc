@@ -481,6 +481,25 @@ void Viewport::setTextTool(TextTool* tool) {
   emit textToolChanged();
 }
 
+void Viewport::setHollowTool(HollowTool* tool) {
+  if (tool == hollow_tool_) {
+    return;
+  }
+  if (hollow_tool_) {
+    disconnect(hollow_tool_, nullptr, this, nullptr);
+  }
+  hollow_tool_ = tool;
+  if (hollow_tool_) {
+    connect(hollow_tool_, &HollowTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit hollowToolChanged();
+}
+
 void Viewport::setFitTool(FitTool* tool) {
   if (tool == fit_tool_) {
     return;
@@ -644,6 +663,9 @@ void Viewport::HoverForTool() {
   }
   if (IsPlacingText() && document_ && hover_position_ && !press_) {
     text_tool_->Hover(PickFrom(RayAt(*hover_position_)));
+  }
+  if (IsHollowing() && document_ && hover_position_ && !press_) {
+    hollow_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
   if (IsMovingFace() && document_ && hover_position_ && !press_) {
     // The arrow is in front of all faces.
@@ -915,6 +937,9 @@ void Viewport::StopPointing() {
   if (text_tool_) {
     text_tool_->setActive(false);
   }
+  if (hollow_tool_) {
+    hollow_tool_->setActive(false);
+  }
 }
 
 template <typename Tool>
@@ -991,6 +1016,8 @@ void Viewport::trigger(const QString& action) {
       work_plane_tool_->back();
     } else if (IsPlacingText()) {
       text_tool_->back();
+    } else if (IsHollowing()) {
+      hollow_tool_->setActive(false);
     } else if (IsMeasuring()) {
       // First what was clicked goes, and then the tool.
       if (measure_tool_->clicked().empty()) {
@@ -1017,10 +1044,10 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   constexpr std::array kToolActions = {
-      action::kMerge,     action::kSubtract, action::kIntersect,    action::kSplit,
-      action::kCutHoles,  action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
-      action::kJoin,      action::kMoveFace, action::kMakeCopies,   action::kWorkPlane,
-      action::kTextOnFace};
+      action::kMerge,      action::kSubtract, action::kIntersect,    action::kSplit,
+      action::kCutHoles,   action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
+      action::kJoin,       action::kMoveFace, action::kMakeCopies,   action::kWorkPlane,
+      action::kTextOnFace, action::kHollow};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -1071,6 +1098,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kTextOnFace) {
     SwitchPointing(text_tool_.data());
+    return;
+  }
+  if (id == action::kHollow) {
+    SwitchPointing(hollow_tool_.data());
     return;
   }
   if (id == action::kCheckFit) {
@@ -1245,7 +1276,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
     SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
              !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsCopying() &&
-             !IsChoosingPlane() && !IsPlacingText()) {
+             !IsChoosingPlane() && !IsPlacingText() && !IsHollowing()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -1302,6 +1333,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsMovingFace()) {
     face_tool_->Hover(std::nullopt);
+  }
+  if (IsHollowing()) {
+    hollow_tool_->Hover(std::nullopt);
   }
   if (IsCopying()) {
     copy_tool_->Hover(std::nullopt);
@@ -1879,6 +1913,12 @@ void Viewport::Click(const Press& press) {
     }
     return;
   }
+  if (document_ && IsHollowing() && Controls::IsHandleButton(press.button)) {
+    if (const auto hit = PickFrom(RayAt(press.start))) {
+      hollow_tool_->Click(*hit);
+    }
+    return;
+  }
   if (document_ && IsCopying() && Controls::IsHandleButton(press.button)) {
     if (const auto hit = PickFrom(RayAt(press.start))) {
       copy_tool_->Click(*hit);
@@ -2209,6 +2249,14 @@ ViewportFrame Viewport::frame() const {
   if (IsChoosingPlane()) {
     if (const auto& hovered = work_plane_tool_->hovered()) {
       AddFeature(result, *hovered, active_handle_color_);
+    }
+  }
+  if (IsHollowing()) {
+    if (const auto& hovered = hollow_tool_->hovered()) {
+      AddFeature(result, *hovered, active_handle_color_);
+    }
+    if (const ScenePtr& preview = hollow_tool_->preview()) {
+      result.scene = preview;
     }
   }
   if (IsPlacingText()) {

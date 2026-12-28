@@ -32,7 +32,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 |---|---|
 | **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
-| **Edit** | Merge, subtract, intersect, join, split; move face; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
+| **Edit** | Merge, subtract, intersect, join, split; move face, hollow; cut holes, separate; repair; delete. Later extrude down, simplify, smooth, and **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
 
@@ -351,6 +351,22 @@ Negative numbers push it in. **Apply** makes it one undo step, and the next face
 - If the sides would meet before that distance, as in a pyramid, the bar says so. That can come early
   where a slanted face ends at a round hole, since the short edges there vanish first.
 - All copies of the object change. The object must be closed.
+
+### Hollowing
+
+**Combine → Hollow**, also on the Edit tab, with one object selected. The space inside is found first, which
+takes from less than a second to about half a minute. **Apply** makes it one undo step.
+
+- **Wall** is the least thickness everywhere, so also around holes and spaces that are already there. Places
+  that are thinner than two walls stay solid. Spaces smaller than a cube as wide as the wall aren't made.
+- Click the object to add a **drain hole**, straight into the face. **Drain at Bottom** puts one below the
+  lowest place inside. A hole that wouldn't reach the inside isn't added.
+- The bar says how much material goes. X-Ray and Section View show the inside before it is applied.
+- Walls may be thinner by up to 4 % (0.08 mm for 2 mm), and more only for thin walls in large objects: 0.2 mm
+  for walls of 1 mm in a box of 250 mm. In sharp corners they are thicker.
+- Parts that touch count as one, so there is no wall between them. Colors and painting outside stay.
+- All copies of the object change. If they have other sizes, the wall is that thick in the selected one.
+  The object must be closed.
 
 ### Screw holes
 

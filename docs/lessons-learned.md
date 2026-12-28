@@ -35,6 +35,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | An app sends more about the user than was meant | [What Qt adds to a request](#what-qt-adds-to-a-request) |
 | Finding the shortest distance is quick for most shapes and takes minutes for a few | [Surfaces with an even gap](#surfaces-with-an-even-gap) |
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
+| A simplified mesh is refused as not solid, though the one before was fine | [Simplifying that leaves faults](#simplifying-that-leaves-faults) |
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
 | Memory runs out, or an object is nowhere, although every number was checked | [A view without a size](#a-view-without-a-size) |
 | Close up, everything disappears, though it is right in front of the camera | [Something far away hides what is near](#something-far-away-hides-what-is-near) |
@@ -533,6 +534,18 @@ Qt 6.8.
   and divide an edge that can't be separated. Try damage of one kind at a time to find the step, and
   no damage at all to check the test.
 - **Code:** `src/core/mesh_ops/split_shared/`, `StandardRepair` in `src/core/mesh_ops/runner/repair.cc`
+
+### Simplifying that leaves faults
+
+- **Seen:** the inside of a hollow ball came back with 6.8 million triangles, although it should have been
+  simplified to far fewer. A box was fine.
+- **Cause:** `meshopt_simplify` left about 50 edges among a million with four triangles instead of two.
+  Then the mesh wasn't a solid, and a fallback used the one before. Corners that lie on each other by
+  rounding made it worse, since it takes them for one.
+- **Fix:** move such corners apart by the smallest step there is. Look for wrong edges after simplifying,
+  lock the corners around them, and simplify the original again. Two or three rounds end with none.
+- A fallback that works hides a fault: print how often it is used while measuring.
+- **Code:** `Simplified` in `src/core/geometry/cavity.cc`
 
 ### Specks that nobody sees
 

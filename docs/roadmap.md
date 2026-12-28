@@ -9,7 +9,7 @@ much time goes into it.
 | **M1** | Viewer | Opens 3MF, Bambu projects, STL and OBJ; views, checks with holes highlighted, object list; save without changes; plugin worker; user profile | It is the better way to look at a downloaded model. BA3 passes for the whole test set |
 | **M2** | Editor | Primitives, arranging, customizable controls, booleans, split, Bambu saving; recovery; Windows installer; **first public Windows preview** | "Open a project, cut a hole, print it" works from start to end |
 | **M3** | Formats and depth | Updates from inside the app; COLLADA, PLY, glTF, OFF, 3DS, FBX; export; plugin manager; section, measure, repair, holes; plates that can be configured and arranged, with print preview and design modes; painting kept through booleans, if wanted; the framework for mesh operations, with canceling, memory limit and live display | Someone else's native plugin can be installed |
-| **M4** | 3D Builder and design tools | First: placing objects against each other, aligning, snapping, screw holes, joining touching objects with their holes, a clear view of where a split will cut, and a toolbar with icons and toggles. Then: text as a primitive and on flat faces, SVG, emboss, hollow, simplify, smooth, extrude down, coloring | Two halves of a case can be lined up, screwed together and checked for fit. Every "Must" in the comparison table is done |
+| **M4** | 3D Builder and design tools | First: placing objects against each other, aligning, snapping, screw holes, joining touching objects with their holes, a clear view of where a split will cut, and a toolbar with icons and toggles. Then: text as a primitive and on flat faces, SVG, hollow, simplify, smooth, extrude down, coloring | Two halves of a case can be lined up, screwed together and checked for fit. Every "Must" in the comparison table is done |
 | **M5** | Mesh editing | Mesh editing mode: selection, shells, vertices, extracting, extruding in any direction, partial smoothing and simplifying; advanced repair and scripts | A scan with fragments, holes and crossing surfaces can be made printable without another program |
 | **M6** | Python and CAD | Python plugins, tool plugins, STEP, brush, textures; flat outlines made into solids, rounded edges, exact offsets, threads | Both example plugins work on a clean computer |
 | **M6.5** | Pictures, text and drawings | Text on curved surfaces; images on objects, ready to be baked in M7; a plugin that makes drawings with measurements | A mug can get a name and a picture, and a bracket can be handed over as a drawing with its sizes |
@@ -119,6 +119,9 @@ unknown.
   of mass with a warning if something would fall over (DT17).
 - **Done:** text as an object, and raised or cut on flat faces. It stays editable (PR6, ME4, ME7).
 - **Done:** solids from SVG drawings, with a part for each color (ME5).
+- Embossing (ME4) is done with text on a face. Curved surfaces and pictures come later (ME8).
+- **Done:** hollowing, with drain holes (ME3). It uses a coarser grid than S5 did, and meshoptimizer: a bumpy
+  sphere of 150 mm with 200,000 triangles takes 4 s, and a ball of 250 mm 13 s (walls of 2 mm).
 
 ## Try these first
 

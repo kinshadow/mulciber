@@ -106,7 +106,7 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 | Repair (RE3, AR) | Own modules, run as a script, 13 s for 2.5 million triangles. Crossing shells are united by Manifold. From M5, if still not solid, offer to wrap: rebuild from a distance field, which loses detail and says so |
 | Simplify (ME1, AE8) | meshoptimizer, then check that it is still a solid |
 | Smooth (ME2, AE9) | Own; Taubin smoothing, which doesn't shrink the model |
-| Hollow (ME3) | Offset surface from a distance field, then subtract |
+| Hollow (ME3) | Surface at one distance inside, from a distance field that is only calculated near it, on all cores. Fewer triangles with meshoptimizer, then subtract |
 | Extrude down (ME6) | Cut at the height, extrude the outline to the plate, merge |
 | Extrude (AE14) | Move the selection, and join its outline to the old surface with new triangles |
 | Baking (BK) | Sample the texture over each triangle, and split until each piece has one filament |
@@ -117,7 +117,7 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 Mesh operations are separate modules that can't depend on each other.
 [`mesh-editing.md`](mesh-editing.md#modules) has the interface and the rules.
 
-Hollowing worked in a trial (S5 in the roadmap). Rebuilding from a distance field is the least certain.
+Rebuilding from a distance field is the least certain.
 
 ## Input
 

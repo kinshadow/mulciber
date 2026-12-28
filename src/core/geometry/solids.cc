@@ -19,6 +19,7 @@ struct SolidProgress::Impl {
   std::atomic<std::size_t> step = 0;
   std::atomic<std::size_t> step_count = 1;
   std::atomic<bool> has_started = false;
+  std::atomic<double> fraction = 0;  // Until then.
 };
 
 namespace {
@@ -194,7 +195,8 @@ bool SolidProgress::is_canceled() const { return impl_->context.Cancelled(); }
 
 double SolidProgress::fraction() const {
   // The context says 1 before its first work.
-  const double within = impl_->has_started ? std::clamp(impl_->context.Progress(), 0.0, 1.0) : 0;
+  const double within =
+      impl_->has_started ? std::clamp(impl_->context.Progress(), 0.0, 1.0) : impl_->fraction.load();
   return std::min(
       1.0, (static_cast<double>(impl_->step) + within) / static_cast<double>(impl_->step_count));
 }
@@ -203,6 +205,11 @@ void SolidProgress::StartStep(std::size_t index, std::size_t count) {
   impl_->step_count = std::max<std::size_t>(count, 1);
   impl_->step = index;
   impl_->has_started = false;
+  impl_->fraction = 0;
+}
+
+void SolidProgress::SetFraction(double fraction) {
+  impl_->fraction = std::clamp(fraction, 0.0, 1.0);
 }
 
 std::variant<SolidMesh, SolidError> CombineGroups(const std::vector<SolidGroup>& groups,
