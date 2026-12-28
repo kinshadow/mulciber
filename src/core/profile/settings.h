@@ -198,6 +198,7 @@ struct Settings {
   LengthUnit units = LengthUnit::kMillimeters;
   bool show_faults = true;
   bool show_cube = true;
+  bool show_tool_names = true;  // Below the icons of the toolbar.
   ViewStyle view_style = ViewStyle::kShaded;
   Projection projection = Projection::kPerspective;
   int undo_memory_mib = 1024;  // From kMinimumUndoMemory to kMaximumUndoMemory.

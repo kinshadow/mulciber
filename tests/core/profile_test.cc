@@ -77,6 +77,7 @@ Settings AllChanged() {
       .units = LengthUnit::kInches,
       .show_faults = false,
       .show_cube = false,
+      .show_tool_names = false,
       .view_style = ViewStyle::kWireframe,
       .projection = Projection::kOrthographic,
       .undo_memory_mib = 256,

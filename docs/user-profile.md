@@ -45,8 +45,8 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="system" units="mm" />
-  <view showFaults="true" showCube="true" style="shaded" projection="perspective"
-        mode="preview" /> <!-- Or design -->
+  <view showFaults="true" showCube="true" showToolNames="true" style="shaded"
+        projection="perspective" mode="preview" /> <!-- Or design -->
   <undo memoryMiB="1024" />
   <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true" /> <!-- 0: no limit -->
   <cutting keepPainting="true" newSurfaces="object" filament="1" /> <!-- Or cutter, or filament -->

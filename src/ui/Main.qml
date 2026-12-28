@@ -299,6 +299,7 @@ ApplicationWindow {
             "help.about": aboutAction,
             "view.show_cube": showCubeAction,
             "view.show_faults": showFaultsAction,
+            "view.show_tool_names": showToolNamesAction,
             "view.ground_settings": groundSettingsAction,
             "arrange.plate_settings": plateSettingsAction
         })
@@ -977,6 +978,16 @@ ApplicationWindow {
     }
 
     Action {
+        id: showToolNamesAction
+
+        text: qsTr("Show Names in the Tool&bar")
+        shortcut: window.firstShortcut("view.show_tool_names")
+        checkable: true
+        checked: UserSettings.showToolNames
+        onTriggered: UserSettings.showToolNames = checked
+    }
+
+    Action {
         id: showFaultsAction
 
         text: qsTr("Show F&aults")
@@ -1322,7 +1333,9 @@ ApplicationWindow {
         }
 
         InsertMenu {}
-        CombineMenu {}
+        CombineMenu {
+            objectName: "combineMenu"
+        }
 
         ActionMenu {
             title: qsTr("&Object")
@@ -1599,6 +1612,7 @@ ApplicationWindow {
         }
 
         ActionMenu {
+            objectName: "viewMenu"
             title: qsTr("&View")
 
             ActionItem {
@@ -1698,6 +1712,10 @@ ApplicationWindow {
             ActionItem {
                 action: showCubeAction
                 actionId: "view.show_cube"
+            }
+            ActionItem {
+                action: showToolNamesAction
+                actionId: "view.show_tool_names"
             }
             ActionItem {
                 action: showFaultsAction
@@ -1812,127 +1830,21 @@ ApplicationWindow {
         }
     }
 
-    header: ToolBar {
-        RowLayout {
-            anchors.fill: parent
-
-            ActionButton {
-                action: openAction
-                actionId: "file.open"
-                text: qsTr("Open")
-            }
-            ActionButton {
-                objectName: "saveButton"
-                action: saveAction
-                actionId: "file.save"
-            }
-            ToolButton {
-                objectName: "insertButton"
-                text: qsTr("Insert")
-                enabled: window.viewportAvailable
-                down: pressed || insertMenu.visible
-                onClicked: insertMenu.popup(this, 0, height)
-
-                InsertMenu {
-                    id: insertMenu
-
-                    objectName: "insertMenu"
-                }
-            }
-            ToolButton {
-                objectName: "combineButton"
-                text: qsTr("Combine")
-                enabled: window.viewportAvailable && documentModel.objectCount > 0
-                down: pressed || combineMenu.visible
-                onClicked: combineMenu.popup(this, 0, height)
-
-                CombineMenu {
-                    id: combineMenu
-
-                    objectName: "combineMenu"
-                }
-            }
-            ToolSeparator {}
-            ActionButton {
-                objectName: "moveButton"
-                action: moveAction
-                actionId: "arrange.move"
-            }
-            ActionButton {
-                objectName: "rotateButton"
-                action: rotateAction
-                actionId: "arrange.rotate"
-            }
-            ActionButton {
-                objectName: "scaleButton"
-                action: scaleAction
-                actionId: "arrange.scale"
-            }
-            ToolSeparator {}
-            ActionButton {
-                action: zoomToFitAction
-                actionId: "view.zoom_to_fit"
-            }
-            ActionButton {
-                objectName: "measureButton"
-                action: measureAction
-                actionId: "view.measure"
-            }
-            ToolButton {
-                objectName: "viewStyleButton"
-                text: qsTr("View Style")
-                enabled: window.viewportAvailable
-                down: pressed || styleMenu.visible
-                onClicked: styleMenu.popup(this, 0, height)
-
-                ActionMenu {
-                    id: styleMenu
-
-                    objectName: "styleMenu"
-
-                    ActionItem {
-                        action: shadedAction
-                        actionId: "view.shaded"
-                    }
-                    ActionItem {
-                        action: edgesAction
-                        actionId: "view.edges"
-                    }
-                    ActionItem {
-                        action: wireframeAction
-                        actionId: "view.wireframe"
-                    }
-                    ActionItem {
-                        action: xrayAction
-                        actionId: "view.xray"
-                    }
-                    MenuSeparator {}
-                    ActionItem {
-                        action: sectionAction
-                        actionId: "view.section"
-                    }
-                    MenuSeparator {}
-                    ActionItem {
-                        action: orthographicAction
-                        actionId: "view.switch_projection"
-                    }
-                }
-            }
-            Item {
-                Layout.fillWidth: true
-            }
-            ActionButton {
-                objectName: "undoButton"
-                action: undoAction
-                actionId: "edit.undo"
-                // The menu names the step. Here the width shouldn't change with it.
-                text: qsTr("Undo")
-            }
-            ActionButton {
-                action: redoAction
-                actionId: "edit.redo"
-                text: qsTr("Redo")
-            }
+    header: MainToolBar {
+        objectName: "mainToolBar"
+        view: viewport
+        document: documentModel
+        sectionIsOn: sectionView.isActive
+        measureIsOn: measureTool.isActive
+        placeIsOn: placeTool.isActive
+        screwIsOn: screwTool.isActive
+        canSave: saveAction.enabled
+        onActionChosen: id => {
+            const target = window.windowActions[id];
+            if (target)
+                target.trigger();
+            else
+                viewport.trigger(id);
         }
     }
 

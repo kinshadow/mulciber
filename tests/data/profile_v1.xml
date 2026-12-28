@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="dark" units="in" />
-  <view showFaults="false" showCube="false" style="wireframe" projection="orthographic" mode="design" />
+  <view showFaults="false" showCube="false" showToolNames="false" style="wireframe" projection="orthographic" mode="design" />
   <undo memoryMiB="256" />
   <repair memoryLimitMiB="4096" warnAboutMemory="false" showProgress="false" />
   <cutting keepPainting="false" newSurfaces="filament" filament="3" />

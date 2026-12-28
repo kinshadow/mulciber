@@ -14,6 +14,12 @@ TestCase {
         Main {}
     }
 
+    Component {
+        id: iconComponent
+
+        ToolIcon {}
+    }
+
     function cleanup() {
         UserSettings.designMode = false;
         UserSettings.originInMiddle = false;
@@ -28,16 +34,10 @@ TestCase {
 
         if (!window.viewportAvailable)
             skip("no graphics driver");
-        mouseClick(findChild(window, "insertButton"));
-        const menu = findChild(window, "insertMenu");
-        tryCompare(menu, "opened", true);
-        // The shapes, a line, screw holes, and the menu for other holes.
-        compare(menu.count, 13);
-        mouseClick(menu.itemAt(0));
+        mouseClick(toolOf(window, "insert.box"));
         compare(model.objectCount, 1);
         compare(model.undoName, "Add Box");
-        tryCompare(menu, "visible", false);
-        mouseClick(findChild(window, "undoButton"));
+        mouseClick(toolOf(window, "edit.undo"));
         compare(model.objectCount, 0);
     }
 
@@ -392,16 +392,155 @@ TestCase {
         verify(list.itemAtIndex(1).selected);
     }
 
+    // A button of the toolbar.
+    function toolOf(window: var, actionId: string): IconButton {
+        return findChild(findChild(window, "mainToolBar").contentItem, "tool:" + actionId) as IconButton;
+    }
+
+    // Opens a tab of the toolbar.
+    function showTab(window: var, index: int) {
+        findChild(window, "mainToolBar").currentTab = index;
+        verify(waitForPolish(window));
+    }
+
     function test_the_toolbar_changes_the_view_style() {
         const window = createTemporaryObject(mainComponent, testCase);
         if (!window.viewportAvailable)
             skip("no graphics driver");
-        mouseClick(findChild(window, "viewStyleButton"));
-        const menu = findChild(window, "styleMenu");
-        tryCompare(menu, "opened", true);
-        mouseClick(menu.itemAt(2));
+        showTab(window, 3);
+        const [shaded, wireframe] = ["shaded", "wireframe"].map(name => toolOf(window, "view." + name));
+        verify(shaded.isOn && !wireframe.isOn);
+        mouseClick(wireframe);
         compare(UserSettings.viewStyle, 2);
+        verify(!shaded.isOn && wireframe.isOn);
+        // Another click changes nothing, since one of them is always on.
+        mouseClick(wireframe);
+        compare(UserSettings.viewStyle, 2);
+        verify(wireframe.isOn && findChild(wireframe, "onMark").visible);
         UserSettings.viewStyle = 0;
+        verify(!findChild(wireframe, "onMark").visible);
+
+        const [perspective, orthographic] = ["perspective", "orthographic"].map(name => toolOf(window, name));
+        verify(perspective.isOn);
+        mouseClick(perspective);
+        verify(!UserSettings.orthographic);
+        mouseClick(orthographic);
+        verify(UserSettings.orthographic && orthographic.isOn && !perspective.isOn);
+        UserSettings.orthographic = false;
+    }
+
+    function test_toggles_of_the_toolbar_follow_what_they_stand_for() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const view = findChild(window, "viewport") as Viewport;
+        showTab(window, 3);
+        const measure = toolOf(window, "view.measure");
+        mouseClick(measure);
+        verify(findChild(window, "measureTool").isActive && measure.isOn);
+        view.trigger("view.measure");
+        verify(!measure.isOn && !findChild(measure, "onMark").visible);
+        const cube = toolOf(window, "view.show_cube");
+        const before = UserSettings.showCube;
+        mouseClick(cube);
+        compare(UserSettings.showCube, !before);
+        compare(cube.isOn, !before);
+        UserSettings.showCube = before;
+        compare(findChild(cube, "onMark").visible, before);
+    }
+
+    function test_the_toolbar_says_what_is_needed() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const view = findChild(window, "viewport") as Viewport;
+        showTab(window, 2);
+        const merge = toolOf(window, "edit.merge");
+        verify(!merge.usable);
+        mouseClick(merge);
+        compare(findChild(window, "solidTool").mode, -1);
+        mouseMove(merge, 10, 10);
+        tryVerify(() => merge.showsHint);
+        verify(merge.hint.includes("two or more"), merge.hint);
+        mouseMove(view, 10, 10);
+        view.trigger("insert.box");
+        view.trigger("insert.box");
+        view.trigger("select.all");
+        verify(merge.usable);
+        verify(!merge.hint.includes("two or more"));
+        mouseClick(merge);
+        compare(findChild(window, "solidTool").mode, 0);
+    }
+
+    function test_menus_of_the_toolbar_open() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const view = findChild(window, "viewport") as Viewport;
+        view.trigger("insert.box");
+        mouseClick(toolOf(window, "holes"));
+        const menu = findChild(window, "toolHoleMenu");
+        tryCompare(menu, "opened", true);
+        compare(menu.count, 10);
+        mouseClick(menu.itemAt(1));
+        verify(view.document.hasHoles);
+        compare(view.document.undoName, "Add Cylinder as Hole");
+    }
+
+    function test_every_button_of_the_toolbar_has_a_picture() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const bar = findChild(window, "mainToolBar");
+        const buttons = [];
+        const visit = item => {
+            if (item.objectName.startsWith("tool:"))
+                buttons.push(item);
+            for (const child of item.children)
+                visit(child);
+        };
+        visit(bar.contentItem);
+        verify(buttons.length > 40, buttons.length);
+        const known = iconComponent.createObject(testCase, {
+            name: ""
+        }).names();
+        for (const button of buttons)
+            verify(known.includes(button.actionId), button.actionId);
+        const high = bar.height;
+        UserSettings.showToolNames = false;
+        verify(waitForPolish(window));
+        verify(bar.height < high);
+        // The tooltip has the name then.
+        verify(toolOf(window, "insert.box").hint.includes("Box"));
+        UserSettings.showToolNames = true;
+    }
+
+    function test_a_narrow_toolbar_scrolls() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        window.minimumWidth = 700;
+        window.width = 700;
+        showTab(window, 1);
+        const bar = findChild(window, "mainToolBar");
+        const [left, right] = ["scrollToolsLeft", "scrollToolsRight"].map(name => findChild(window, name));
+        const last = toolOf(window, "arrange.snap_to_grid");
+        const isInside = item => {
+            const x = item.mapToItem(bar, 0, 0).x;
+            return x >= 0 && x + item.width <= bar.width;
+        };
+        tryVerify(() => right.visible && !left.enabled);
+        verify(!isInside(last));
+        for (let i = 0; i < 10 && right.enabled; ++i)
+            mouseClick(right);
+        verify(isInside(last) && left.enabled);
+        // Another tab begins at its left end, and what the keyboard reaches comes into view.
+        showTab(window, 3);
+        verify(!left.enabled);
+        const cube = toolOf(window, "view.show_cube");
+        verify(!isInside(cube));
+        bar.show(cube);
+        verify(isInside(cube));
     }
 
     function test_the_object_list_marks_faults_and_selects() {
@@ -932,7 +1071,8 @@ TestCase {
         fuzzyCompare(model.selectionSize[0], 20 * Math.SQRT2, 1e-3);
         model.undo();
 
-        mouseClick(findChild(window, "scaleButton"));
+        showTab(window, 1);
+        mouseClick(toolOf(window, "arrange.scale"));
         compare(view.arrangeTool, 2);
         type("Z", "10");
         fuzzyCompare(model.selectionSize[0], 10, 1e-9);
