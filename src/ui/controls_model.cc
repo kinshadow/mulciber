@@ -222,6 +222,8 @@ constexpr std::array kTexts = {
     ActionText{action::kHoleTube, kSolids, QT_TRANSLATE_NOOP("Actions", "Insert a tube as a hole")},
     ActionText{action::kRepair, kSolids, QT_TRANSLATE_NOOP("Actions", "Repair")},
     ActionText{action::kMerge, kSolids, QT_TRANSLATE_NOOP("Actions", "Merge")},
+    ActionText{action::kJoin, kSolids,
+               QT_TRANSLATE_NOOP("Actions", "Join objects that lie against each other")},
     ActionText{action::kSubtract, kSolids, QT_TRANSLATE_NOOP("Actions", "Subtract")},
     ActionText{action::kIntersect, kSolids, QT_TRANSLATE_NOOP("Actions", "Intersect")},
     ActionText{action::kSplit, kSolids, QT_TRANSLATE_NOOP("Actions", "Split")},

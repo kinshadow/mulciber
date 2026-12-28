@@ -1015,6 +1015,36 @@ TestCase {
         compare(tool.mode, -1);
     }
 
+    function test_joins_boxes_that_lie_against_each_other() {
+        const [model, view, tool] = boxWithHole();
+        model.selectAll();
+        view.trigger("edit.delete");
+        view.trigger("insert.box");
+        const left = model.selectionPosition[0];
+        view.trigger("insert.box");
+        model.moveSelectionTo(0, left + 21);
+        model.selectAll();
+        const triangles = model.triangleCount;
+        view.trigger("edit.join");
+        compare(tool.mode, 5);
+        tryVerify(() => !tool.isWorking);
+        // They are 1 mm apart.
+        verify(!tool.canApply);
+        verify(tool.problem.includes("larger gap"), tool.problem);
+        verify(!tool.joinsOpenings);
+        tool.largestGap = 1.5;
+        tryVerify(() => tool.canApply);
+        compare(tool.problem, "");
+        verify(tool.note.includes("1"), tool.note);
+        compare(model.triangleCount, triangles);
+        tool.apply();
+        compare(model.undoName, "Join");
+        compare(model.objectCount, 1);
+        near(model.selectionSize[0], 41);
+        model.undo();
+        compare(model.objectCount, 2);
+    }
+
     function test_a_selected_hole_is_copied_and_deleted_by_itself() {
         const [model, view, tool] = boxWithHole();
         const left = model.selectionPosition[0];

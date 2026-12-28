@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -194,6 +195,110 @@ TEST(CombineObjectsTest, CanLeaveTheCuttingToTheSlicer) {
   const auto error = ErrorOf(CombineObjects(scene, request, progress)).value_or(CombineError{});
   EXPECT_EQ(error.kind, Kind::kCutterHasHoles);
   EXPECT_EQ(error.object, kOther.object);
+}
+
+std::variant<CombineResult, CombineError> TryJoin(const Scene& scene, double largest_gap = 0.5,
+                                                  double largest_move = 0) {
+  SolidProgress progress;
+  return JoinObjects(scene,
+                     {.base = kBase,
+                      .others = {kOther},
+                      .largest_gap = largest_gap,
+                      .largest_move = largest_move,
+                      .new_id = kNew},
+                     progress);
+}
+
+// A box of 10 mm that is open on the side of the largest x.
+MeshPtr MakeOpenBox() {
+  const MeshPtr box = MakeBox({10, 10, 10});
+  const float side = static_cast<float>(box->bounds().maximum.x);
+  std::vector<Triangle> triangles;
+  for (const Triangle& triangle : box->triangles()) {
+    if (std::ranges::any_of(
+            triangle, [&](std::uint32_t corner) { return box->vertices()[corner].x < side; })) {
+      triangles.push_back(triangle);
+    }
+  }
+  return std::get<MeshPtr>(
+      Mesh::Create({box->vertices().begin(), box->vertices().end()}, std::move(triangles)));
+}
+
+// Turned over from left to right.
+Matrix4 Mirrored(double x) {
+  Matrix4 result = Matrix4::Translation({x, 0, 0});
+  result.at(0, 0) = -1;
+  return result;
+}
+
+TEST(JoinObjectsTest, SolidsBecomeOneWithoutAGap) {
+  Scene scene;
+  // The base is twice as large as its mesh, and the gap is still measured in the world.
+  Matrix4 twice;
+  for (std::size_t i = 0; i < 3; ++i) {
+    twice.at(i, i) = 2;
+  }
+  scene.objects = {
+      MakeObject(1, {MakePart(MakeBox({10, 10, 10}))}, twice),
+      MakeObject(2, {MakePart(MakeBox({10, 10, 10}))}, Matrix4::Translation({15.4, 0, 0}))};
+  const CombineResult result = MustSucceed(TryJoin(scene));
+  ASSERT_EQ(result.scene.objects.size(), 1U);
+  EXPECT_EQ(result.scene.objects[0].name, "Object 1");
+  EXPECT_EQ(result.scene.objects[0].id, kNew);
+  EXPECT_EQ(result.join.joined_faces, 1U);
+  EXPECT_NEAR(VolumeOf(result.scene), 9000 + 0.4 * 100, 0.1);
+  EXPECT_TRUE(CheckMesh(*result.scene.objects[0].parts.at(0).mesh).is_solid());
+
+  const auto too_far = TryJoin(scene, 0.3);
+  ASSERT_TRUE(std::holds_alternative<CombineError>(too_far));
+  EXPECT_EQ(std::get<CombineError>(too_far).kind, Kind::kNoPartner);
+}
+
+TEST(JoinObjectsTest, HolesThatAreStillPartsGoThroughTheGap) {
+  Scene scene;
+  // It goes through both, and belongs to the first.
+  scene.objects = {
+      MakeObject(1,
+                 {MakePart(MakeBox({10, 10, 10})),
+                  MakePart(MakeBox({30, 2, 2}), {5, 0, 0}, PartRole::kNegative)},
+                 Matrix4()),
+      MakeObject(2, {MakePart(MakeBox({10, 10, 10}))}, Matrix4::Translation({10.5, 0, 0}))};
+  const CombineResult result = MustSucceed(TryJoin(scene));
+  ASSERT_EQ(result.scene.objects.at(0).parts.size(), 1U);
+  // As when merging, the hole of one object doesn't cut the other.
+  EXPECT_NEAR(VolumeOf(result.scene), 960 + 1000 + 0.5 * 96, 0.1);
+}
+
+TEST(JoinObjectsTest, OpenSurfacesAreJoinedAtTheirOpenings) {
+  Scene scene;
+  scene.objects = {MakeObject(1, {MakePart(MakeOpenBox())}, Matrix4()),
+                   MakeObject(2, {MakePart(MakeOpenBox())}, Mirrored(10.2))};
+  scene.objects[0].parts[0].color = Color{255, 0, 0, 255};
+  scene.objects[1].parts[0].color = Color{0, 0, 255, 255};
+  for (const double largest_move : {0.0, 0.1}) {
+    const CombineResult result = MustSucceed(TryJoin(scene, 0.5, largest_move));
+    ASSERT_EQ(result.scene.objects.size(), 1U);
+    EXPECT_EQ(result.join.edges.joined.size(), 2U);
+    EXPECT_TRUE(result.join.edges.left.empty());
+    const Part& part = result.scene.objects[0].parts.at(0);
+    EXPECT_TRUE(CheckMesh(*part.mesh).is_solid());
+    EXPECT_NEAR(VolumeOf(result.scene), 2020, 0.1);
+    // The second one keeps its color.
+    EXPECT_TRUE(part.surface);
+  }
+}
+
+TEST(JoinObjectsTest, SaysWhichObjectHasNoPartner) {
+  Scene scene;
+  scene.objects = {
+      MakeObject(1, {MakePart(MakeOpenBox())}, Matrix4()),
+      MakeObject(2, {MakePart(MakeBox({10, 10, 10}))}, Matrix4::Translation({10.2, 0, 0}))};
+  const auto result = TryJoin(scene);
+  ASSERT_TRUE(std::holds_alternative<CombineError>(result));
+  const auto& error = std::get<CombineError>(result);
+  EXPECT_EQ(error.kind, Kind::kNoPartner);
+  EXPECT_EQ(error.object, ObjectId{1});
+  EXPECT_EQ(error.edges.left.size(), 1U);
 }
 
 TEST(CutHolesTest, CutsEveryPartInAllCopies) {

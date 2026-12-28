@@ -73,13 +73,19 @@ void SolidTool::Start(Mode mode) {
     pull_apart_ = 0;
     emit pullApartChanged();
   }
-  result_.reset();
-  preview_.reset();
-  problem_.clear();
-  broken_object_.reset();
+  ForgetResult();
   emit modeChanged();
   emit previewChanged();
   RequestChanged(false);
+}
+
+void SolidTool::ForgetResult() {
+  result_.reset();
+  preview_.reset();
+  problem_.clear();
+  note_.clear();
+  edges_ = {};
+  broken_object_.reset();
 }
 
 void SolidTool::cancel() {
@@ -90,10 +96,7 @@ void SolidTool::cancel() {
   mode_ = Mode::kNone;
   objects_.clear();
   split_view_.reset();
-  result_.reset();
-  preview_.reset();
-  problem_.clear();
-  broken_object_.reset();
+  ForgetResult();
   emit modeChanged();
   emit requestChanged();
   emit stateChanged();
@@ -109,6 +112,7 @@ void SolidTool::apply() {
                        : mode_ == Mode::kSubtract  ? tr("Subtract")
                        : mode_ == Mode::kIntersect ? tr("Intersect")
                        : mode_ == Mode::kCutHoles  ? tr("Cut Holes")
+                       : mode_ == Mode::kJoin      ? tr("Join")
                                                    : tr("Split");
   cancel();
   const auto& changed = std::get<CombineResult>(*result);
@@ -132,6 +136,20 @@ void SolidTool::setKeepsOthers(bool value) {
 void SolidTool::setMakesHoles(bool value) {
   if (value != makes_holes_) {
     makes_holes_ = value;
+    RequestChanged(false);
+  }
+}
+
+void SolidTool::setLargestGap(double millimeters) {
+  if (std::isfinite(millimeters) && millimeters != largest_gap_) {
+    largest_gap_ = std::max(millimeters, 0.0);
+    RequestChanged(false);
+  }
+}
+
+void SolidTool::setLargestMove(double millimeters) {
+  if (std::isfinite(millimeters) && millimeters != largest_move_) {
+    largest_move_ = std::max(millimeters, 0.0);
     RequestChanged(false);
   }
 }
@@ -264,6 +282,14 @@ void SolidTool::StartWork() {
       request.objects.push_back(id.object);
     }
     run([scene, work, request] { return CutHoles(*scene, request, *work); });
+  } else if (mode_ == Mode::kJoin) {
+    const JoinRequest request{.base = objects_.front(),
+                              .others = {objects_.begin() + 1, objects_.end()},
+                              .largest_gap = largest_gap_,
+                              .largest_move = largest_move_,
+                              .new_id = document_->NewObjectId(),
+                              .painting = painting()};
+    run([scene, work, request] { return JoinObjects(*scene, request, *work); });
   } else {
     const CombineRequest request{.operation = static_cast<BooleanOperation>(mode_),
                                  .base = objects_.front(),
@@ -283,17 +309,20 @@ void SolidTool::Receive(const std::shared_ptr<SolidProgress>& work, const Result
   }
   const bool is_outdated = is_outdated_;
   StopWork();
-  result_.reset();
-  preview_.reset();
-  problem_.clear();
-  broken_object_.reset();
+  ForgetResult();
   if (const auto* error = std::get_if<CombineError>(result.get())) {
+    edges_ = error->edges;
     problem_ = Describe(*error);
     if (error->kind == CombineError::Kind::kNotSolid) {
       broken_object_ = error->object;
     }
   } else {
     result_ = result;
+    if (mode_ == Mode::kJoin) {
+      const JoinReport& report = std::get<CombineResult>(*result).join;
+      edges_ = report.edges;
+      note_ = Describe(report);
+    }
     // Shares the ownership.
     preview_ = ScenePtr(result, &std::get<CombineResult>(*result).scene);
   }
@@ -372,7 +401,7 @@ bool SolidTool::choosesPainting() const {
         continue;
       }
       first = first != nullptr ? first : &part;
-      if (mode_ == Mode::kMerge &&
+      if ((mode_ == Mode::kMerge || mode_ == Mode::kJoin) &&
           (part.filament != first->filament || part.color != first->color)) {
         return true;
       }
@@ -383,7 +412,7 @@ bool SolidTool::choosesPainting() const {
 
 QList<SurfaceChoice> SolidTool::surfaceChoices() const {
   QList<SurfaceChoice> result;
-  if (!document_ || !is_active() || mode_ == Mode::kMerge ||
+  if (!document_ || !is_active() || mode_ == Mode::kMerge || mode_ == Mode::kJoin ||
       (mode_ == Mode::kSubtract && makes_holes_)) {
     return result;
   }
@@ -462,6 +491,21 @@ std::vector<Bounds> SolidTool::OtherBounds() const {
                                               : BoundsOf({objects_.begin() + 1, objects_.end()});
 }
 
+QString SolidTool::Describe(const JoinReport& report) const {
+  if (report.edges.joined.empty()) {
+    return tr("Pairs of faces joined: %1.").arg(report.joined_faces);
+  }
+  QStringList sentences = {tr("Pairs of openings joined: %1.").arg(report.edges.joined.size() / 2)};
+  if (report.has_ledges) {
+    sentences.append(tr("Flat faces between them close what differs."));
+  }
+  if (!report.edges.left.empty()) {
+    sentences.append(
+        tr("Openings left: %1. Repair can close them afterward.").arg(report.edges.left.size()));
+  }
+  return sentences.join(QLatin1Char(' '));
+}
+
 QString SolidTool::Describe(const CombineError& error) const {
   using Kind = CombineError::Kind;
   switch (error.kind) {
@@ -471,6 +515,20 @@ QString SolidTool::Describe(const CombineError& error) const {
     case Kind::kCutterHasHoles:
       return tr("“%1” has holes of its own, so it can't be a hole. Cut its holes first.")
           .arg(NameOf(error.object.value_or(ObjectId{})));
+    case Kind::kNoPartner: {
+      const QString name = NameOf(error.object.value_or(ObjectId{}));
+      return joinsOpenings()
+                 ? tr("No opening of “%1” is near one of the others. Move it closer, or allow a "
+                      "larger gap.")
+                       .arg(name)
+                 : tr("No flat face of “%1” lies against one of the others. Move it closer, or "
+                      "allow a larger gap. If they overlap, use Merge.")
+                       .arg(name);
+    }
+    case Kind::kCrossing:
+      return tr(
+          "The surfaces would pass through each other. Move the objects apart a little, or "
+          "change how far corners may move.");
     case Kind::kNothingLeft:
       if (mode_ == Mode::kCutHoles) {
         return tr("Nothing would be left of “%1”. Make its holes smaller.")

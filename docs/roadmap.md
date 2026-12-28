@@ -112,6 +112,8 @@ unknown.
   Corners and edges inside a slanted or curved shape aren't snapped to. For those there is Place Against.
 - **Done:** holes for screws, inserts and nuts (DT8), and typing a measured distance (DT2).
 - **Done:** a toolbar with tabs, icons and toggles (U9, U10).
+- **Partly done:** joining objects that lie against each other (BO9 to BO13). Pairing by hand, showing
+  the pairs of holes, and coloring what is new are missing (BO10, BO12, BO13).
 
 ## Try these first
 

@@ -334,18 +334,24 @@ The view shows the result at once, and **Apply** makes it one undo step.
   already inside of.
 - Only what will be printed counts, and hidden objects don't.
 
-**Join** is in the Combine menu, beside Merge (BO9 to BO13). It is for objects that lie directly
-against each other:
+**Join** is in the Combine menu and on the Edit tab, beside Merge (BO9 to BO13). It is for objects that
+lie directly against each other. Select them and choose it. The result is shown before it is applied.
 
-- Holes that meet stay open, so that they are one passage through the result.
-- Openings of surfaces that aren't closed are made to fit, and joined into one closed object. Edges that
-  are close are aligned. Where they are apart or differ in shape, new triangles bridge them. The preview
-  colors what is moved and what is added.
-- If the result still isn't closed, the bar says how many openings are left, and offers to fill them.
-- The preview draws a line between holes or openings that belong together, and marks those without a
-  partner. Clicking two of them pairs them by hand.
-- **Largest gap** says how far apart they may be, and **Move at most** how far corners may move. With 0,
-  the original surfaces stay exactly as they are, and only new triangles are added.
+- **Closed objects** are joined at flat faces that look at each other. The gap is filled where both faces
+  are, and no wall is left. Holes that meet stay open, so that they are one passage through the result.
+- **Surfaces with openings** are joined at the openings, into one closed object. New triangles go from
+  edge to edge. If they would cross each other, or the openings touch and differ in shape, both edges go
+  straight on to a flat face between them instead, and the bar says so.
+- The edges of openings that belong together are green, and those without a partner are red. The bar says
+  how many will be left, and Repair can close them afterward.
+- **Largest gap** says how far apart faces or openings may be. It is 0.5 mm at first.
+- **Move corners at most** is for openings. Corners of both edges that are near enough meet halfway. With
+  0, the original surfaces stay exactly as they are, and only new triangles are added.
+- If an object has nothing near the others, the bar names it.
+
+Still to come: pairing openings by hand, showing the pairs of holes in closed objects, and coloring what
+is moved and added. Curved faces that lie against each other aren't joined, except where they have large
+flat pieces. Use Merge if the objects overlap.
 
 ## Text and images
 

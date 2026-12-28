@@ -23,6 +23,7 @@ add_executable(
   core/ground_test.cc
   core/handles_test.cc
   core/input_map_test.cc
+  core/join_test.cc
   core/libraries_test.cc
   core/crossings_test.cc
   core/mesh_check_test.cc

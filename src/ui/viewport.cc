@@ -627,6 +627,13 @@ void Viewport::AddCombining(ViewportFrame& frame) const {
   if (HasPlane()) {
     frame.outlines.push_back({ClosedLine(solid_tool_->PlaneOutline()), cutter_color_});
   }
+  const JoinedEdges& edges = solid_tool_->joined_edges();
+  for (const std::vector<Vec3d>& outline : edges.joined) {
+    frame.outlines.push_back({ClosedLine(outline), repair_color_});
+  }
+  for (const std::vector<Vec3d>& outline : edges.left) {
+    frame.outlines.push_back({ClosedLine(outline), hole_color_});
+  }
 }
 
 void Viewport::LogWhenShown() {
@@ -790,9 +797,10 @@ void Viewport::trigger(const QString& action) {
     }
     return;
   }
-  constexpr std::array kToolActions = {action::kMerge,        action::kSubtract, action::kIntersect,
-                                       action::kSplit,        action::kCutHoles, action::kMeasure,
-                                       action::kPlaceAgainst, action::kScrewHole};
+  constexpr std::array kToolActions = {
+      action::kMerge,        action::kSubtract,  action::kIntersect,
+      action::kSplit,        action::kCutHoles,  action::kMeasure,
+      action::kPlaceAgainst, action::kScrewHole, action::kJoin};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -803,7 +811,8 @@ void Viewport::trigger(const QString& action) {
                                  std::pair(action::kSubtract, SolidTool::Mode::kSubtract),
                                  std::pair(action::kIntersect, SolidTool::Mode::kIntersect),
                                  std::pair(action::kSplit, SolidTool::Mode::kSplit),
-                                 std::pair(action::kCutHoles, SolidTool::Mode::kCutHoles)};
+                                 std::pair(action::kCutHoles, SolidTool::Mode::kCutHoles),
+                                 std::pair(action::kJoin, SolidTool::Mode::kJoin)};
   for (const auto& [mode_action, mode] : kModes) {
     if (id == mode_action) {
       if (solid_tool_) {

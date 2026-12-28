@@ -35,8 +35,8 @@ struct SurfaceChoice {
   CuttingSettings setting;  // What is remembered if the user takes it.
 };
 
-// Merges, subtracts, intersects or splits the selected objects. Shows the result before it is
-// applied, and works in the background. Ends when the document or the selection changes.
+// Merges, subtracts, intersects, splits or joins the selected objects. Shows the result before it
+// is applied, and works in the background. Ends when the document or the selection changes.
 class SolidTool : public QObject {
   Q_OBJECT
   QML_ELEMENT
@@ -66,6 +66,14 @@ class SolidTool : public QObject {
   Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
   // True if there is a result, and it is up to date.
   Q_PROPERTY(bool canApply READ canApply NOTIFY stateChanged)
+  // For joining, in millimeters: how far apart faces and openings may be, and how far corners at
+  // the edge of an opening may move to fit.
+  Q_PROPERTY(double largestGap READ largestGap WRITE setLargestGap NOTIFY requestChanged)
+  Q_PROPERTY(double largestMove READ largestMove WRITE setLargestMove NOTIFY requestChanged)
+  // True if there are openings, so that the second one matters.
+  Q_PROPERTY(bool joinsOpenings READ joinsOpenings NOTIFY stateChanged)
+  // What the result is like, if there is something to say. Empty while there is none.
+  Q_PROPERTY(QString note READ note NOTIFY stateChanged)
   // Why there is no result. Often empty.
   Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)
   // True if that is an object that isn't a solid.
@@ -81,7 +89,7 @@ class SolidTool : public QObject {
 
  public:
   // The numbers are used in QML. The first three are those of BooleanOperation.
-  enum class Mode { kNone = -1, kMerge, kSubtract, kIntersect, kSplit, kCutHoles };
+  enum class Mode { kNone = -1, kMerge, kSubtract, kIntersect, kSplit, kCutHoles, kJoin };
 
   explicit SolidTool(QObject* parent = nullptr);
   ~SolidTool() override;
@@ -111,6 +119,14 @@ class SolidTool : public QObject {
   double progress() const { return progress_; }
   bool canApply() const { return result_ != nullptr && running_ == nullptr; }
   QString problem() const { return problem_; }
+  double largestGap() const { return largest_gap_; }
+  void setLargestGap(double millimeters);
+  double largestMove() const { return largest_move_; }
+  void setLargestMove(double millimeters);
+  bool joinsOpenings() const { return !edges_.joined.empty() || !edges_.left.empty(); }
+  QString note() const { return note_; }
+  // For Mode::kJoin: the openings that belong together, and the others.
+  const JoinedEdges& joined_edges() const { return edges_; }
   bool needsRepair() const { return broken_object_.has_value(); }
   std::optional<ObjectId> broken_object() const { return broken_object_; }
   bool keepsPainting() const { return painting_.keeps_painting; }
@@ -174,6 +190,8 @@ class SolidTool : public QObject {
   void ShowProgress();
   QString NameOf(ObjectId id) const;
   QString Describe(const CombineError& error) const;
+  QString Describe(const JoinReport& report) const;
+  void ForgetResult();
   // True if all objects are treated alike, so that none is the base.
   bool TreatsAllAlike() const { return mode_ == Mode::kSplit || mode_ == Mode::kCutHoles; }
   std::vector<Bounds> BoundsOf(const std::vector<InstanceId>& ids) const;
@@ -190,6 +208,8 @@ class SolidTool : public QObject {
   Vec3d plane_corner_;  // Where its position is measured from, in the world.
   TiltedPlane plane_;
   double pull_apart_ = 0;
+  double largest_gap_ = 0.5;
+  double largest_move_ = 0;
   std::shared_ptr<const SplitView> split_view_;
 
   std::shared_ptr<SolidProgress> running_;  // Null while nothing is being worked out.
@@ -199,6 +219,8 @@ class SolidTool : public QObject {
   Result result_;     // Null unless it succeeded.
   ScenePtr preview_;  // From result_.
   QString problem_;
+  QString note_;
+  JoinedEdges edges_;
   std::optional<ObjectId> broken_object_;
 };
 

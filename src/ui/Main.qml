@@ -1072,6 +1072,12 @@ ApplicationWindow {
             view: viewport
             selectionNeeded: 2
         }
+        ViewItem {
+            text: qsTr("&Join…")
+            actionId: "edit.join"
+            view: viewport
+            selectionNeeded: 2
+        }
         MenuSeparator {}
         ViewItem {
             text: qsTr("S&plit…")
