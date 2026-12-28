@@ -64,7 +64,7 @@ Bambu Studio and back undamaged.
 | Editing print settings and presets | Meaning changes with each slicer version | Kept unchanged |
 | Constraint sketches and a feature history (parametric CAD) | A different, much larger product | Primitives stay adjustable until they are combined. Simple outlines with exact sizes, and the design tools (DT) |
 | Sculpting with brushes, rigging, animation, rendering | Not needed for printing | Mesh editing mode for exact changes; Blender |
-| 3D mice, touchscreens, shadows (in 1.0) | Few users, or little help for printing | Planned for later |
+| 3D mice, shadows (in 1.0) | Few users, or little help for printing | Planned for later |
 | Online model library, accounts, cloud storage | Principle 5 | Files |
 | Plugin store | Needs moderation and signing services | Install from a file |
 

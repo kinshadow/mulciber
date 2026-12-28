@@ -25,7 +25,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D19 | The memory limit is kept by the operations themselves, and is an estimate inside libraries | Owner | Works the same on all three platforms, and needs no copying | A separate process with a hard limit from the operating system, which macOS supports poorly* |
 | D20 | Holes are highlighted as soon as a file is opened | Owner | The user should know before printing | Only when asked, or only in mesh editing mode |
 | D21 | Every mouse, trackpad and keyboard input can be changed by the user | Owner | People come from different programs, and need different things | Presets only |
-| D22 | 3D mice, touchscreens and shadows wait until after 1.0 | Owner | Keeps 1.0 smaller | |
+| D22 | 3D mice and shadows wait until after 1.0. Touchscreens did too, until D58 | Owner | Keeps 1.0 smaller | |
 | D23 | All user configuration in one XML profile, whose place can be set with `MULCIBER_PROFILE` | Owner | Portable between computers and systems | Qt's settings, which use the registry on Windows |
 | D24 | An installer on Windows, made with Inno Setup | Owner; tool proposed | Installs without administrator rights, free to use. Run directly and not through CPack, with a script of our own | WiX (fee for some users); MSIX; NSIS |
 | D25 | The app updates itself from GitHub releases, if the user agrees. This replaces the rule of never using the network | Owner; asking first proposed | Users stay current without looking for new versions | Manual downloads only |
@@ -61,6 +61,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D55 | The size of plates belongs to the document and can be undone; for a Bambu project it is only for looking | Proposed | Everyone who opens a file sees the same plate, and the settings of a printer never fit another plate by accident | A setting of the app, which would show the same file in another way on each computer |
 | D56 | The endless ground is one square per grid that moves with the camera, and a shader draws the lines from the size of a pixel | Proposed | No edge or gaps at any zoom, lines come and go slowly, and nothing has to be made anew while the view moves | Lines as geometry, which flicker far away and end somewhere |
 | D57 | Painting on a triangle that was cut is copied by dividing the new triangles as finely as needed, to 0.1 mm | Proposed | A large flat side has only two triangles, so one color for each piece would lose the picture on it | The color that covers most of each piece |
+| D58 | A milestone M7.5 for a simple mode and touchscreens, before 1.0 | Owner; place proposed | Both change how every tool is reached, so they come when the tools are there, and before many people try the app | Later than 1.0; in M8 with the releases |
+| D59 | A surface that isn't closed gets its thickness on the hollow side at first | Proposed | Such surfaces are mostly the visible outside of something, whose size should stay | On the outer side; asking each time |
 
 \* From memory; check before relying on it.
 

@@ -56,6 +56,14 @@ above a big viewport, a list on the side, and numbers at the bottom.
 - **View → Show Names in the Toolbar** turns the names off, which makes the toolbar lower. The
   tooltips have them then.
 
+**Tooltips** (U11, U12, later in M4) say in a sentence what a button does, with its shortcut. For example:
+"Moves an object until one of its faces lies on another. T". **View → Show Tooltips** will
+turn them off.
+
+**Simple mode** (U13, U14, in M7.5) hides most of this for people who are new: only shapes, combining and
+a few ways to look remain. Which commands exactly is still open (Q11 in the [roadmap](roadmap.md)). It is
+the same window with less in it, so what is learned stays right. **Show Everything** is always in sight.
+
 ## How a tool works
 
 All tools work alike:
@@ -108,6 +116,9 @@ cutters become holes of the first object instead, which can still be moved.
 - Of an object with several copies, only the selected copy changes.
 - An object that is not a solid is refused by name. The offer to repair it comes with repairing (BO5).
 - Painting stays on what is left. See below.
+
+**Subtract from All** (BO16, later in M4) takes the selection away from every other object that it overlaps,
+such as one bolt from all plates of a stack. What is cut is outlined and listed before Apply.
 
 **Holes** (PR5): with one object selected, Insert > As a Hole adds a shape that will be taken away from it.
 The hole is a part of the object, listed below it, and seen through in the color of the cutters.
@@ -636,8 +647,8 @@ that no usual wheel makes for a trackpad. If that is wrong for a device, the set
 means** (detect, mouse wheel, trackpad) decides. Windows turns pinching into scrolling with Ctrl, so
 that zooms too. The log says what was detected.
 
-Later than 1.0: 3D mice such as SpaceMouse, and touchscreens. The table of actions leaves room for
-them.
+Touchscreens come in M7.5 (U15), and 3D mice such as SpaceMouse after 1.0. The table of actions leaves
+room for them.
 
 ## States and messages
 
