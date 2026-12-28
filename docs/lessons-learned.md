@@ -18,6 +18,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
 | The debug build has no warnings, and the same code fails in the release build | [Warnings that need optimizing](#warnings-that-need-optimizing) |
 | Numbers with fractions don't compile on macOS, or are read wrongly in some languages | [Reading fractions](#reading-fractions) |
+| Deleting a row of a list moves the keyboard elsewhere, or starts something in that row | [Rows that are going away](#rows-that-are-going-away) |
 | A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
@@ -233,6 +234,18 @@ GCC.
 - **Code:** `Viewport::OpeningUnder()` in `src/ui/viewport.cc`.
 
 ## Tests
+
+### Rows that are going away
+
+**Seen:** after undo had removed an object, typed letters went to the list and not to the text field.
+
+**Cause:** in Qt Quick, a row that is being removed from a list gets the `index` -1 before it is gone. Its
+bindings still run. -1 was also our number for "no row is being renamed", so the row opened its name field,
+which took the keyboard.
+
+**Fix:** check `index >= 0` where a row compares its number with one that can be -1.
+
+**Code:** `isRenamed` in `src/ui/ObjectPanel.qml`
 
 ### Unreliable UI tests
 

@@ -163,7 +163,7 @@ Part WithMesh(Part part, SolidMesh mesh, const std::vector<SurfaceSource>& sourc
               const Matrix4& to_world, const SolidProgress& progress) {
   part.mesh = std::move(mesh.mesh);
   part.surface = nullptr;
-  part.primitive.reset();
+  part.ForgetSettings();
   if (!sources.empty()) {
     CarrySurface(part, mesh.origins, sources, FinestPaint(to_world),
                  [&] { return progress.is_canceled(); });

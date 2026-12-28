@@ -30,7 +30,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 
 | Tab | Commands |
 |---|---|
-| **Insert** | The ten shapes, add files, work plane, screw hole, shape as a hole. Later text and SVG |
+| **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. Later SVG |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
 | **Edit** | Merge, subtract, intersect, join, split; move face; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
@@ -434,13 +434,31 @@ Merge if the objects overlap.
 
 | Tool | Due | How it works |
 |---|---|---|
-| **Text** | M4 | In the Insert menu, like the other primitives. Type in the side panel, and choose font, size, depth, spacing and alignment. It stays editable |
-| **Text on a face** | M4 | Click a flat face, and type. The bar has raised or cut, and the depth |
+| **Text** | Done | See [below](#text) |
+| **Text on a face** | Done | See [below](#text) |
 | **Text on any surface** | M6.5 | The same tool. The text follows the surface while it is dragged. The bar adds "only paint" |
 | **Image** | M6.5 | Choose a file and click an object, or select faces first. The bar has flat, cylinder, sphere or box, and repeat. Handles move, turn and scale the image |
 
 Images are for the screen until they become painting, since filament printers can't use them. The bar
 says so, and offers to convert them (CO6, and **bake** from M7).
+
+### Text
+
+**Insert → Text** puts text on the plate or the work plane. **Insert → Text on a Face** waits for a click on
+a flat face, and puts it there as a part of the object, raised or cut in. Then type in the side panel.
+
+- The panel has the font, bold, italic, the alignment of lines, and lying or standing, or raised or cut in.
+- The size is the height of a capital letter. The gap between letters is in percent of that, and the
+  distance of lines in percent of what the font wants.
+- Text can have several lines, and up to 1000 characters. Letters that overlap become one solid.
+- Typing is one undo step until the keyboard goes elsewhere. Escape goes back to the view.
+- The object is named after its text until it gets another name.
+- Raised text goes 0.1 mm into the face, so that it holds. The depth is what stands out.
+- Text on a face can be moved like any other part. It doesn't stick to the face or bend with it.
+- Text that is cut in is a hole: it can be moved until **Cut Holes** makes it final.
+- It stays text in files that Mulciber saves. If the font isn't on the computer, it looks the same and its
+  size can change, but other words need another font.
+- Characters that no font has as an outline are left out, such as some emoji, and the panel says so.
 
 ## Drawings
 

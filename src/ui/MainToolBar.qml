@@ -17,6 +17,7 @@ ToolBar {
     required property bool faceIsOn
     required property bool copiesIsOn
     required property bool workPlaneIsOn
+    required property bool textIsOn
     required property bool fitIsOn
     required property bool balanceIsOn
     // For those of the window.
@@ -180,6 +181,20 @@ ToolBar {
                         Tool {
                             actionId: "file.add"
                             text: qsTr("Add Files")
+                        }
+                        Gap {}
+                        Tool {
+                            actionId: "insert.text"
+                            text: qsTr("Text")
+                            usable: bar.view.visible
+                        }
+                        Tool {
+                            actionId: "insert.text_on_face"
+                            text: qsTr("Text on Face")
+                            isToggle: true
+                            isOn: bar.textIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
                         }
                         Gap {}
                         Tool {

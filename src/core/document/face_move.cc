@@ -25,7 +25,7 @@ std::variant<Scene, MoveFaceError> WithFaceMoved(const Scene& scene, const FaceM
   auto& face = std::get<MovedFace>(moved);
   Part& part = object->parts[request.part];
   part.mesh = std::move(face.mesh.mesh);
-  part.primitive.reset();
+  part.ForgetSettings();
   if (!face.has_same_triangles) {
     Part plain;
     plain.mesh = old.mesh;

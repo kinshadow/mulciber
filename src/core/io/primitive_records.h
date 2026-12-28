@@ -4,12 +4,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "core/document/document.h"
 #include "core/geometry/primitives.h"
+#include "core/geometry/text_shape.h"
 
 namespace mulciber {
 
@@ -28,6 +30,17 @@ struct PrimitiveRecord {
 
 // By the number of the object in the 3MF file that has the mesh.
 using PrimitiveRecords = std::map<std::uint32_t, PrimitiveRecord>;
+
+struct TextRecord {
+  std::string mesh_hash;
+  std::shared_ptr<const TextShape> text;  // Never null.
+
+  friend bool operator==(const TextRecord& a, const TextRecord& b) {
+    return a.mesh_hash == b.mesh_hash && *a.text == *b.text;
+  }
+};
+
+using TextRecords = std::map<std::uint32_t, TextRecord>;
 
 // A part that isn't printed, such as a hole. Its mesh is in the file, but nothing there uses it, so
 // that other programs don't print it.
@@ -48,12 +61,14 @@ struct OwnData {
   // Of a file that isn't a Bambu project.
   std::vector<Plate> plates = {{}};
   Bed bed = {};
+  TextRecords texts = {};
 
   // More than one, or a name.
   bool HasPlates() const { return plates.size() != 1 || !plates.front().name.empty(); }
   // Whether there is nothing worth keeping.
   bool empty() const {
-    return primitives.empty() && other_parts.empty() && !HasPlates() && bed == Bed{};
+    return primitives.empty() && texts.empty() && other_parts.empty() && !HasPlates() &&
+           bed == Bed{};
   }
   friend bool operator==(const OwnData&, const OwnData&) = default;
 };

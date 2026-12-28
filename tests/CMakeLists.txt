@@ -21,6 +21,7 @@ add_executable(
   core/balance_test.cc
   core/copies_test.cc
   core/fit_test.cc
+  core/text_shape_test.cc
   core/work_plane_test.cc
   core/combine_test.cc
   core/document_test.cc

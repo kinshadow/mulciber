@@ -117,6 +117,7 @@ unknown.
 - **Done:** copies in rows, in a circle and mirrored at a plane, also of a hole in an object (TR7, DT10).
 - **Done:** a work plane on a face or at any height and angle (DT11), checking fit (DT15), and the center
   of mass with a warning if something would fall over (DT17).
+- **Done:** text as an object, and raised or cut on flat faces. It stays editable (PR6, ME4, ME7).
 
 ## Try these first
 

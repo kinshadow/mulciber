@@ -80,7 +80,7 @@ std::variant<ObjectRepair, ObjectRepairError> RepairObjects(const Scene& scene,
       }
       const Part before = part;
       part.mesh = found->second.mesh;
-      part.primitive.reset();
+      part.ForgetSettings();
       CarryOver(part, before, found->second.sources);
     }
   }
