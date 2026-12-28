@@ -284,6 +284,13 @@ void Duplicate(Sketch& s) {
   s.Shape(Sketch::Rectangle(3, 8, 13, 13), Fill::kLight);
 }
 
+void MakeCopies(Sketch& s) {
+  s.Shape(Sketch::Rectangle(3, 3, 7, 7));
+  s.Shape(Sketch::Rectangle(14, 3, 7, 7), Fill::kLight);
+  s.Shape(Sketch::Rectangle(3, 14, 7, 7), Fill::kLight);
+  s.Shape(Sketch::Rectangle(14, 14, 7, 7), Fill::kLight);
+}
+
 void Mirror(Sketch& s) {
   s.Dashed(Sketch::Open({{12, 2}, {12, 22}}));
   s.Polygon({{9, 5}, {9, 19}, {2, 19}});
@@ -555,6 +562,7 @@ constexpr std::array kPictures = {
     Picture{action::kRotateTool, Rotate},
     Picture{action::kScaleTool, Scale},
     Picture{action::kDuplicate, Duplicate},
+    Picture{action::kMakeCopies, MakeCopies},
     Picture{action::kPlaceAgainst, PlaceAgainst},
     Picture{action::kSettle, Settle},
     Picture{action::kLayFace, LayFace},

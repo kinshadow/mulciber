@@ -131,6 +131,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kCopy, ActionKind::kOnce},
     ActionInfo{action::kPaste, ActionKind::kOnce},
     ActionInfo{action::kDuplicate, ActionKind::kOnce},
+    ActionInfo{action::kMakeCopies, ActionKind::kOnce},
     ActionInfo{action::kDelete, ActionKind::kOnce},
     ActionInfo{action::kRename, ActionKind::kOnce},
     ActionInfo{action::kGroup, ActionKind::kOnce},

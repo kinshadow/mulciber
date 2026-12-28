@@ -114,6 +114,7 @@ unknown.
 - **Done:** a toolbar with tabs, icons and toggles (U9, U10).
 - **Done:** joining objects that lie against each other, with their holes and openings (BO9 to BO13).
 - **Done:** moving a flat face, with the sides following (DT9).
+- **Done:** copies in rows, in a circle and mirrored at a plane, also of a hole in an object (TR7, DT10).
 
 ## Try these first
 

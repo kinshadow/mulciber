@@ -31,7 +31,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | Tab | Commands |
 |---|---|
 | **Insert** | The ten shapes, add files, screw hole, shape as a hole. Later text and SVG |
-| **Object** | Move, rotate, scale; duplicate, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
+| **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
 | **Edit** | Merge, subtract, intersect, join, split; move face; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure; only the selection; faults, view cube |
 | **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
@@ -259,11 +259,27 @@ see the preview, apply.
 | **Align** | See [below](#aligning) |
 | **Screw hole** | See [below](#screw-holes) |
 | **Move face** | See [below](#moving-a-face) |
-| **Copies** | Rows, grids, in a circle, or mirrored |
+| **Copies** | See [below](#making-copies) |
 | **Work plane** | Click a face to work on it. A bar shows that one is in use, with a button to go back to the ground |
 | **Check fit** | Shows overlaps, and gaps smaller than a chosen one |
 | **Outline** (M6) | Draw on the work plane, then raise, cut or turn it |
 | **Round edges**, **offset**, **thread** (M6) | Choose edges, a part or a hole, and type the size |
+
+### Making copies
+
+**Edit → Make Copies**, also on the Object tab. The view shows the copies at once, and **Apply** adds them as
+one undo step. After that, the original and all copies are selected.
+
+- **In rows:** how many along X, Y and Z, and the gaps between them. A negative gap lets them overlap.
+- **In a circle:** how many, and over which angle. A click on a round hole or a pin makes them go around its
+  axis, and one on a flat face around its middle. Without a click, choose an axis and the radius. The
+  original is then at the right of the circle. **Turn along** is off if all should look the same way.
+- **Mirrored:** one copy beside the original, with a gap. A click on a flat face mirrors there instead.
+- All numbers count the original too. There can be up to 1000.
+- Each copy is an object of its own. If a part is selected, such as a hole, its copies stay in the object.
+  Then the middle of the object is used for the circle and for mirroring.
+- Copies aren't moved out of the way, so they can lie on other objects or beside the plate.
+- The numbers stay until the app is closed. Escape forgets the click, and at last closes the tool.
 
 ### Placing objects against each other
 

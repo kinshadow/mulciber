@@ -15,6 +15,7 @@ ToolBar {
     required property bool placeIsOn
     required property bool screwIsOn
     required property bool faceIsOn
+    required property bool copiesIsOn
     // For those of the window.
     required property bool canSave
 
@@ -246,6 +247,14 @@ ToolBar {
                         Tool {
                             actionId: "edit.duplicate"
                             text: qsTr("Duplicate")
+                            usable: bar.hasSelection
+                            need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.copies"
+                            text: qsTr("Copies")
+                            isToggle: true
+                            isOn: bar.copiesIsOn
                             usable: bar.hasSelection
                             need: bar.needsSelection
                         }

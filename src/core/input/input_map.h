@@ -160,6 +160,7 @@ inline constexpr std::string_view kCut = "edit.cut";
 inline constexpr std::string_view kCopy = "edit.copy";
 inline constexpr std::string_view kPaste = "edit.paste";
 inline constexpr std::string_view kDuplicate = "edit.duplicate";
+inline constexpr std::string_view kMakeCopies = "edit.copies";
 inline constexpr std::string_view kDelete = "edit.delete";
 inline constexpr std::string_view kGroup = "edit.group";
 inline constexpr std::string_view kUngroup = "edit.ungroup";

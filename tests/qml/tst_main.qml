@@ -1898,6 +1898,45 @@ TestCase {
         verify(!tool.isActive);
     }
 
+    function test_makes_copies_of_a_hole_in_its_object() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "copiesBar");
+        const tool = findChild(window, "copyTool");
+        const item = findChild(window, "copiesItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        const x = model.selectionPosition[0];
+        view.trigger("insert.hole_cylinder");
+        model.moveSelectionTo(0, x + 6);
+        view.trigger("edit.move_face");
+        view.trigger("edit.copies");
+        verify(tool.isActive && item.checked && tool.isPart);
+        verify(!findChild(window, "faceTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        // The usual middle is that of the object.
+        tool.pattern = 1;
+        fuzzyCompare(tool.radius, 6, 0.01);
+        for (let pattern = 0; pattern < 3; ++pattern) {
+            tool.pattern = pattern;
+            waitForItemPolished(bar);
+            verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        }
+        mouseClick(findChild(bar, "copiesApply"));
+        compare(model.undoName, "Mirrored Copy");
+        model.selectAll();
+        compare(model.selectedCount, 1);
+
+        view.trigger("edit.copies");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+    }
+
     function test_bars_for_the_section_and_measuring_fit_beside_the_objects() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

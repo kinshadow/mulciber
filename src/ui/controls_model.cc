@@ -48,6 +48,7 @@ constexpr std::array kTexts = {
     ActionText{action::kCopy, kEditing, QT_TRANSLATE_NOOP("Actions", "Copy")},
     ActionText{action::kPaste, kEditing, QT_TRANSLATE_NOOP("Actions", "Paste")},
     ActionText{action::kDuplicate, kEditing, QT_TRANSLATE_NOOP("Actions", "Duplicate")},
+    ActionText{action::kMakeCopies, kEditing, QT_TRANSLATE_NOOP("Actions", "Make copies")},
     ActionText{action::kDelete, kEditing, QT_TRANSLATE_NOOP("Actions", "Delete")},
     ActionText{action::kRename, kEditing, QT_TRANSLATE_NOOP("Actions", "Rename")},
     ActionText{action::kGroup, kEditing, QT_TRANSLATE_NOOP("Actions", "Group")},

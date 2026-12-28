@@ -417,6 +417,25 @@ void Viewport::setFaceTool(FaceTool* tool) {
   emit faceToolChanged();
 }
 
+void Viewport::setCopyTool(CopyTool* tool) {
+  if (tool == copy_tool_) {
+    return;
+  }
+  if (copy_tool_) {
+    disconnect(copy_tool_, nullptr, this, nullptr);
+  }
+  copy_tool_ = tool;
+  if (copy_tool_) {
+    connect(copy_tool_, &CopyTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit copyToolChanged();
+}
+
 void Viewport::setRepairTool(RepairTool* tool) {
   if (tool == repair_tool_) {
     return;
@@ -533,6 +552,9 @@ void Viewport::HoverForTool() {
   if (IsMakingScrewHoles() && document_ && hover_position_ && !press_) {
     const auto hit = PickFrom(RayAt(*hover_position_));
     screw_tool_->Hover(hit, hit ? ReachAt(hit->point) : 0);
+  }
+  if (IsCopying() && document_ && hover_position_ && !press_) {
+    copy_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
   if (IsMovingFace() && document_ && hover_position_ && !press_) {
     // The arrow is in front of all faces.
@@ -795,6 +817,9 @@ void Viewport::StopPointing() {
   if (face_tool_) {
     face_tool_->setActive(false);
   }
+  if (copy_tool_) {
+    copy_tool_->setActive(false);
+  }
 }
 
 template <typename Tool>
@@ -865,6 +890,8 @@ void Viewport::trigger(const QString& action) {
       screw_tool_->back();
     } else if (IsMovingFace()) {
       face_tool_->back();
+    } else if (IsCopying()) {
+      copy_tool_->back();
     } else if (IsMeasuring()) {
       // First what was clicked goes, and then the tool.
       if (measure_tool_->clicked().empty()) {
@@ -893,7 +920,7 @@ void Viewport::trigger(const QString& action) {
   constexpr std::array kToolActions = {
       action::kMerge,    action::kSubtract, action::kIntersect,    action::kSplit,
       action::kCutHoles, action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
-      action::kJoin,     action::kMoveFace};
+      action::kJoin,     action::kMoveFace, action::kMakeCopies};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -932,6 +959,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kMoveFace) {
     SwitchPointing(face_tool_.data());
+    return;
+  }
+  if (id == action::kMakeCopies) {
+    SwitchPointing(copy_tool_.data());
     return;
   }
   if (id == action::kSection) {
@@ -1093,7 +1124,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
     FinishHandleDrag();
     SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
-             !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace()) {
+             !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsCopying()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -1150,6 +1181,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsMovingFace()) {
     face_tool_->Hover(std::nullopt);
+  }
+  if (IsCopying()) {
+    copy_tool_->Hover(std::nullopt);
   }
   HoverOpening(std::nullopt);
   if (!press_) {
@@ -1665,6 +1699,12 @@ void Viewport::Click(const Press& press) {
     }
     return;
   }
+  if (document_ && IsCopying() && Controls::IsHandleButton(press.button)) {
+    if (const auto hit = PickFrom(RayAt(press.start))) {
+      copy_tool_->Click(*hit);
+    }
+    return;
+  }
   if (document_ && IsMovingFace() && Controls::IsHandleButton(press.button)) {
     // A click on the arrow does nothing.
     const auto hit = press.handle ? std::nullopt : PickFrom(RayAt(press.start));
@@ -1961,6 +2001,17 @@ ViewportFrame Viewport::frame() const {
     }
     if (const ScenePtr& preview = screw_tool_->preview()) {
       result.scene = preview;
+    }
+  }
+  if (IsCopying()) {
+    if (const auto& hovered = copy_tool_->hovered()) {
+      AddFeature(result, *hovered, active_handle_color_);
+    }
+    if (const ScenePtr& preview = copy_tool_->preview()) {
+      result.scene = preview;
+    }
+    if (const auto& place = copy_tool_->place()) {
+      AddFeature(result, *place, cutter_color_);
     }
   }
   if (IsMovingFace()) {

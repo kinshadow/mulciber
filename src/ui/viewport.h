@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "axis_label_model.h"
+#include "copy_tool.h"
 #include "core/view/camera.h"
 #include "core/view/handles.h"
 #include "core/view/paint_layer.h"
@@ -55,6 +56,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
                  measureToolChanged)
   Q_PROPERTY(
       mulciber::ScrewTool* screwTool READ screwTool WRITE setScrewTool NOTIFY screwToolChanged)
+  Q_PROPERTY(mulciber::CopyTool* copyTool READ copyTool WRITE setCopyTool NOTIFY copyToolChanged)
   Q_PROPERTY(mulciber::FaceTool* faceTool READ faceTool WRITE setFaceTool NOTIFY faceToolChanged)
   Q_PROPERTY(
       mulciber::PlaceTool* placeTool READ placeTool WRITE setPlaceTool NOTIFY placeToolChanged)
@@ -124,6 +126,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setPlaceTool(PlaceTool* tool);
   ScrewTool* screwTool() const { return screw_tool_; }
   void setScrewTool(ScrewTool* tool);
+  CopyTool* copyTool() const { return copy_tool_; }
+  void setCopyTool(CopyTool* tool);
   FaceTool* faceTool() const { return face_tool_; }
   void setFaceTool(FaceTool* tool);
   QPointF measureSpot() const;
@@ -182,6 +186,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void placeToolChanged();
   void screwToolChanged();
   void faceToolChanged();
+  void copyToolChanged();
   void repairToolChanged();
   void measureSpotChanged();
   void plateLabelsChanged();
@@ -255,11 +260,12 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsMeasuring() const { return measure_tool_ && measure_tool_->isActive(); }
   bool IsPlacing() const { return place_tool_ && place_tool_->isActive(); }
   bool IsMakingScrewHoles() const { return screw_tool_ && screw_tool_->isActive(); }
+  bool IsCopying() const { return copy_tool_ && copy_tool_->isActive(); }
   bool IsMovingFace() const { return face_tool_ && face_tool_->isActive(); }
   void MoveFaceHandle(HandleDrag moved, const QPointF& position, Snapping snapping);
   // Clicks choose places, and there is nothing to drag.
   bool IsPointing() const {
-    return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace();
+    return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsCopying();
   }
   // Ends all tools for which clicks choose places.
   void StopPointing();
@@ -349,6 +355,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<PlaceTool> place_tool_;
   QPointer<ScrewTool> screw_tool_;
   QPointer<FaceTool> face_tool_;
+  QPointer<CopyTool> copy_tool_;
   double face_drag_start_ = 0;  // How far the face was moved when its arrow was taken.
   QPointer<RepairTool> repair_tool_;
   QTimer hover_timer_;
