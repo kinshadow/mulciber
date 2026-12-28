@@ -249,6 +249,10 @@ GCC.
 
 `keyClick` only reaches the test's own window, not a second one or a system dialog.
 
+Texts are wider on macOS, so what just fits in a window elsewhere can be outside it there, and a click on it
+is lost without a message. Scroll to an item before clicking it (`clickTool` in `tests/qml/tst_main.qml`).
+A smaller window shows the same failure on any system.
+
 ### Test output on Windows
 
 A Windows program with a window has no console, so the output of Qt Quick Test is lost. Write it to a
