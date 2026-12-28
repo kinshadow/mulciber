@@ -176,14 +176,16 @@ void SolidTool::ClickOpening(std::size_t opening) {
   if (mode_ != Mode::kJoin || !edges_.are_openings || opening >= edges_.list.size()) {
     return;
   }
-  if (!picked_opening_ || (*picked_opening_ != opening &&
-                           edges_.list[*picked_opening_].object == edges_.list[opening].object)) {
+  // Another one of the same object can't be its partner.
+  const std::size_t first = picked_opening_.value_or(opening);
+  if (!picked_opening_ ||
+      (first != opening && edges_.list[first].object == edges_.list[opening].object)) {
     picked_opening_ = opening;
     emit requestChanged();
     emit stateChanged();
     return;
   }
-  const std::size_t first = *std::exchange(picked_opening_, std::nullopt);
+  picked_opening_.reset();
   const bool was_left_open =
       std::ranges::find(choice_.left_open, opening) != choice_.left_open.end();
   // What was decided about them before no longer counts.
