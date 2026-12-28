@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQuickStyle>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtQuickTest>
@@ -180,6 +181,8 @@ class Setup : public QObject {
 
  public slots:
   void applicationAvailable() {
+    // The same as in the app. Windows and macOS would use their own.
+    QQuickStyle::setStyle("Fusion");
     Plugins::Instance().Use({WORKER_PATH, PLUGIN_DIR, files_.path("installed plugins")});
   }
   void qmlEngineAvailable(QQmlEngine* engine) {

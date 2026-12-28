@@ -93,11 +93,11 @@ class PluginPackageTest : public ImportTest {
 };
 
 TEST_F(PluginPackageTest, AnInstalledPluginWorksAndCanBeRemoved) {
-  EXPECT_EQ(PluginList(places_).all().size(), 5U);
+  EXPECT_EQ(PluginList(places_).all().size(), 6U);
   Install(GoodParts());
   EXPECT_EQ(InstalledCount(), 1);
   plugins_ = PluginList(places_);
-  ASSERT_EQ(plugins_.plugins().size(), 6U);
+  ASSERT_EQ(plugins_.plugins().size(), 7U);
   const PluginInfo plugin = plugins_.plugins().back();
   EXPECT_EQ(plugin.id, "a.b");
   EXPECT_FALSE(plugin.is_included);
@@ -107,7 +107,7 @@ TEST_F(PluginPackageTest, AnInstalledPluginWorksAndCanBeRemoved) {
   EXPECT_TRUE(RemovePlugin(plugin));
   EXPECT_EQ(InstalledCount(), 0);
   EXPECT_FALSE(RemovePlugin(plugins_.plugins().front()));
-  EXPECT_EQ(PluginList(places_).all().size(), 5U);
+  EXPECT_EQ(PluginList(places_).all().size(), 6U);
 }
 
 TEST_F(PluginPackageTest, NothingIsInstalledOrLeftWithoutBeingAsked) {
@@ -118,7 +118,7 @@ TEST_F(PluginPackageTest, NothingIsInstalledOrLeftWithoutBeingAsked) {
     // Nothing in it can change how it looks.
     EXPECT_EQ(info.author, "A B");
     EXPECT_EQ(info.formats.at(0).name, "Bad *.exe");
-    EXPECT_EQ(PluginList(places_).all().size(), 5U);
+    EXPECT_EQ(PluginList(places_).all().size(), 6U);
   }
   EXPECT_EQ(InstalledCount(), 0);
 }
@@ -165,7 +165,7 @@ TEST_F(PluginPackageTest, WhatAnInterruptedInstallationLeftIsRemovedLater) {
   fs::create_directories(old / "plugin");
   fs::create_directories(recent / "plugin");
   fs::last_write_time(old, fs::file_time_type::clock::now() - std::chrono::hours(48));
-  EXPECT_EQ(PluginList(places_).all().size(), 5U);
+  EXPECT_EQ(PluginList(places_).all().size(), 6U);
   Install(GoodParts());
   EXPECT_FALSE(fs::exists(old));
   EXPECT_TRUE(fs::exists(recent));
@@ -176,7 +176,7 @@ TEST_F(PluginPackageTest, AnInstalledPluginCanNotReplaceAnIncludedOne) {
   std::ofstream(places_.installed / "plugin.a.b" / "plugin.json")
       << Manifest("io.github.kinshadow.stl");
   const PluginList list(places_);
-  EXPECT_EQ(list.all().size(), 5U);
+  EXPECT_EQ(list.all().size(), 6U);
   EXPECT_TRUE(list.Readers("stl").at(0)->is_included);
 }
 
@@ -184,8 +184,8 @@ TEST_F(PluginPackageTest, PluginsForAnotherVersionAreListedButNotUsed) {
   Install(GoodParts());
   std::ofstream(places_.installed / "plugin.a.b" / "plugin.json") << Manifest("a.b", "1.0", "7.0");
   const PluginList list(places_);
-  EXPECT_EQ(list.plugins().size(), 5U);
-  ASSERT_EQ(list.all().size(), 6U);
+  EXPECT_EQ(list.plugins().size(), 6U);
+  ASSERT_EQ(list.all().size(), 7U);
   EXPECT_FALSE(list.all().back().fits);
 }
 
@@ -208,7 +208,7 @@ TEST_F(PluginPackageTest, TheUserChoosesWhichPluginsAreUsed) {
   EXPECT_EQ(chosen.Writers("stl").at(0)->id, stl);
 
   const PluginList off(places_, {.enabled = {{stl, false}}, .to_open = {{"stl", stl}}});
-  EXPECT_EQ(off.all().size(), 6U);
+  EXPECT_EQ(off.all().size(), 7U);
   ASSERT_EQ(off.Readers("stl").size(), 1U);
   EXPECT_EQ(off.Readers("stl").at(0)->id, "a.b");
   EXPECT_TRUE(off.Contests().empty());

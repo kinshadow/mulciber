@@ -15,6 +15,7 @@ ToolBar {
     required property bool placeIsOn
     required property bool screwIsOn
     required property bool faceIsOn
+    required property bool hollowIsOn
     required property bool copiesIsOn
     required property bool workPlaneIsOn
     required property bool textIsOn
@@ -431,6 +432,14 @@ ToolBar {
                             isOn: bar.faceIsOn
                             usable: bar.hasObjects
                             need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "edit.hollow"
+                            text: qsTr("Hollow")
+                            isToggle: true
+                            isOn: bar.hollowIsOn
+                            usable: bar.hasSelection || bar.hollowIsOn
+                            need: bar.needsSelection
                         }
                         Gap {}
                         Tool {

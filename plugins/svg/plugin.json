@@ -1,0 +1,12 @@
+{
+  "id": "io.github.kinshadow.svg",
+  "name": "SVG",
+  "version": "0.1.0",
+  "author": "Mulciber",
+  "license": "Apache-2.0",
+  "interface": "0.3",
+  "kind": "native",
+  "provides": ["importer"],
+  "entry": "svg",
+  "formats": [{ "name": "SVG", "extensions": ["svg"] }]
+}

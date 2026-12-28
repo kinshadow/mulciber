@@ -234,6 +234,7 @@ constexpr std::array kTexts = {
     ActionText{action::kIntersect, kSolids, QT_TRANSLATE_NOOP("Actions", "Intersect")},
     ActionText{action::kSplit, kSolids, QT_TRANSLATE_NOOP("Actions", "Split")},
     ActionText{action::kMoveFace, kSolids, QT_TRANSLATE_NOOP("Actions", "Move a face")},
+    ActionText{action::kHollow, kSolids, QT_TRANSLATE_NOOP("Actions", "Hollow")},
     ActionText{action::kCutHoles, kSolids, QT_TRANSLATE_NOOP("Actions", "Cut holes")},
 };
 

@@ -6,7 +6,7 @@ function(add_core_library name)
   set_project_warnings(${name})
 endfunction()
 
-add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tree.cc core/geometry/border_loops.cc core/geometry/bridge.cc
+add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tree.cc core/geometry/border_loops.cc core/geometry/bridge.cc core/geometry/cavity.cc
                  core/geometry/crossings.cc core/geometry/face_gaps.cc core/geometry/join_openings.cc
                  core/geometry/joined_vertices.cc core/geometry/mesh.cc
                  core/geometry/mesh_check.cc core/geometry/mesh_edges.cc
@@ -14,13 +14,13 @@ add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tr
                  core/geometry/contact.cc core/geometry/near_surface.cc core/geometry/nearest.cc core/geometry/shells.cc core/geometry/sides.cc
                  core/geometry/move_face.cc core/geometry/pieces.cc core/geometry/plane_section.cc core/geometry/primitives.cc core/geometry/screw_hole.cc core/geometry/surface_fit.cc core/geometry/text_shape.cc
                  core/geometry/solids.cc core/geometry/vector.cc)
-target_link_libraries(mulciber_geometry PRIVATE manifold)
+target_link_libraries(mulciber_geometry PRIVATE manifold meshoptimizer)
 
 add_subdirectory(core/mesh_ops)
 
 add_core_library(mulciber_document core/document/arrange.cc
                  core/document/carried_surface.cc core/document/combine.cc core/document/split_view.cc
-                 core/document/balance.cc core/document/copies.cc core/document/document.cc core/document/face_move.cc core/document/fit.cc core/document/work_plane.cc core/document/measure.cc core/document/place.cc core/document/printed_surface.cc core/document/push.cc core/document/screw_place.cc core/document/snap_levels.cc
+                 core/document/balance.cc core/document/copies.cc core/document/document.cc core/document/face_move.cc core/document/fit.cc core/document/hollow.cc core/document/work_plane.cc core/document/measure.cc core/document/place.cc core/document/printed_surface.cc core/document/push.cc core/document/screw_place.cc core/document/snap_levels.cc
                  core/document/paint_tree.cc
                  core/document/organize.cc core/document/part_edit.cc core/document/plates.cc core/document/printers.cc
                  core/document/repair_objects.cc)
@@ -123,7 +123,7 @@ qt_add_shaders(
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
 set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/GroundDialog.qml ui/IconButton.qml ui/InputDialog.qml ui/Main.qml ui/MainToolBar.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
-    ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/LineList.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/NumberField.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/ScrewBar.qml ui/SectionBar.qml ui/TransformBar.qml ui/UnitDialog.qml)
+    ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/HollowBar.qml ui/LineList.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/NumberField.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/ScrewBar.qml ui/SectionBar.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
     ui/about_info.h
@@ -182,6 +182,8 @@ set(UI_SOURCES
     ui/copy_tool.h
     ui/fit_tool.cc
     ui/fit_tool.h
+    ui/hollow_tool.cc
+    ui/hollow_tool.h
     ui/text_outlines.cc
     ui/text_outlines.h
     ui/text_settings.cc

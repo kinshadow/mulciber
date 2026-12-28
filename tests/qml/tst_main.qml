@@ -705,6 +705,23 @@ TestCase {
         compare(model.objectCount, 1);
     }
 
+    function test_a_drawing_is_added_with_a_part_for_each_color() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const list = findChild(window, "objectList");
+        view.trigger("insert.box");
+        testFiles.write(testFiles.url("sign.svg"), '<svg width="40mm" height="20mm" viewBox="0 0 40 20"><rect width="40" height="20" fill="blue"/>' + '<circle cx="10" cy="10" r="5" fill="#fff"/><path fill="none" stroke="#fff" stroke-width="2" d="M20 5l10 10"/></svg>');
+        model.add([testFiles.url("sign.svg")], Qt.point(-1, -1));
+        tryCompare(model, "objectCount", 2);
+        // The box, and the drawing with its two parts.
+        tryCompare(list, "count", 4);
+        fuzzyCompare(model.selectionSize[0], 40, 0.001);
+        fuzzyCompare(model.selectionSize[1], 20, 0.001);
+        fuzzyCompare(model.selectionSize[2], 3, 0.001);
+        fuzzyCompare(model.selectionPosition[2], 0, 0.001);
+    }
+
     function test_exports_everything_or_the_selection() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;
@@ -1902,6 +1919,36 @@ TestCase {
         view.forceActiveFocus();
         keyClick(Qt.Key_Escape);
         verify(!tool.isActive);
+    }
+
+    function test_hollows_an_object() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "hollowBar");
+        const tool = findChild(window, "hollowTool");
+        const item = findChild(window, "hollowItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("edit.move_face");
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "edit.hollow"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "faceTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        tryVerify(() => tool.canApply);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "hollowApply"));
+        compare(view.document.undoName, "Hollow");
+        verify(!bar.visible);
+        view.trigger("edit.hollow");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+        compare(view.document.selectedCount, 1);
     }
 
     function test_makes_copies_of_a_hole_in_its_object() {

@@ -30,9 +30,9 @@ above a big viewport, a list on the side, and numbers at the bottom.
 
 | Tab | Commands |
 |---|---|
-| **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. Later SVG |
+| **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
-| **Edit** | Merge, subtract, intersect, join, split; move face; cut holes, separate; repair; delete. Later emboss, extrude down, hollow, simplify, smooth, and **edit mesh** |
+| **Edit** | Merge, subtract, intersect, join, split; move face, hollow; cut holes, separate; repair; delete. Later extrude down, simplify, smooth, and **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
 
@@ -55,6 +55,14 @@ above a big viewport, a list on the side, and numbers at the bottom.
   window, so it fits light and dark, and is sharp at every scaling.
 - **View → Show Names in the Toolbar** turns the names off, which makes the toolbar lower. The
   tooltips have them then.
+
+**Tooltips** (U11, U12, later in M4) say in a sentence what a button does, with its shortcut. For example:
+"Moves an object until one of its faces lies on another. T". **View → Show Tooltips** will
+turn them off.
+
+**Simple mode** (U13, U14, in M7.5) hides most of this for people who are new: only shapes, combining and
+a few ways to look remain. Which commands exactly is still open (Q11 in the [roadmap](roadmap.md)). It is
+the same window with less in it, so what is learned stays right. **Show Everything** is always in sight.
 
 ## How a tool works
 
@@ -108,6 +116,9 @@ cutters become holes of the first object instead, which can still be moved.
 - Of an object with several copies, only the selected copy changes.
 - An object that is not a solid is refused by name. The offer to repair it comes with repairing (BO5).
 - Painting stays on what is left. See below.
+
+**Subtract from All** (BO16, later in M4) takes the selection away from every other object that it overlaps,
+such as one bolt from all plates of a stack. What is cut is outlined and listed before Apply.
 
 **Holes** (PR5): with one object selected, Insert > As a Hole adds a shape that will be taken away from it.
 The hole is a part of the object, listed below it, and seen through in the color of the cutters.
@@ -351,6 +362,22 @@ Negative numbers push it in. **Apply** makes it one undo step, and the next face
 - If the sides would meet before that distance, as in a pyramid, the bar says so. That can come early
   where a slanted face ends at a round hole, since the short edges there vanish first.
 - All copies of the object change. The object must be closed.
+
+### Hollowing
+
+**Combine → Hollow**, also on the Edit tab, with one object selected. The space inside is found first, which
+takes from less than a second to about half a minute. **Apply** makes it one undo step.
+
+- **Wall** is the least thickness everywhere, so also around holes and spaces that are already there. Places
+  that are thinner than two walls stay solid. Spaces smaller than a cube as wide as the wall aren't made.
+- Click the object to add a **drain hole**, straight into the face. **Drain at Bottom** puts one below the
+  lowest place inside. A hole that wouldn't reach the inside isn't added.
+- The bar says how much material goes. X-Ray and Section View show the inside before it is applied.
+- Walls may be thinner by up to 4 % (0.08 mm for 2 mm), and more only for thin walls in large objects: 0.2 mm
+  for walls of 1 mm in a box of 250 mm. In sharp corners they are thicker.
+- Parts that touch count as one, so there is no wall between them. Colors and painting outside stay.
+- All copies of the object change. If they have other sizes, the wall is that thick in the selected one.
+  The object must be closed.
 
 ### Screw holes
 
@@ -620,8 +647,8 @@ that no usual wheel makes for a trackpad. If that is wrong for a device, the set
 means** (detect, mouse wheel, trackpad) decides. Windows turns pinching into scrolling with Ctrl, so
 that zooms too. The log says what was detected.
 
-Later than 1.0: 3D mice such as SpaceMouse, and touchscreens. The table of actions leaves room for
-them.
+Touchscreens come in M7.5 (U15), and 3D mice such as SpaceMouse after 1.0. The table of actions leaves
+room for them.
 
 ## States and messages
 

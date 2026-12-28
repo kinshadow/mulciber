@@ -72,6 +72,7 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 | `resolve_intersections` | Cuts surfaces where they cross, and removes the inside | Shells, part | AR7 |
 | `remove_shells` | Removes small, hidden or inside-out shells. So far only specks | Shells, part | AR8 |
 | `wrap` | Builds a new closed skin around everything | Part | AR9 |
+| `thicken` | Gives an open surface a thickness, which closes it | Shells, part | AR20 |
 
 **Edges of a partial edit:** `simplify`, `smooth` and `remesh` must leave the outline of the
 selection where it is, so the changed area still joins the rest. Smooth can fade its strength near
@@ -106,6 +107,17 @@ Pulling can push a surface through another. That counts as a fault as usual, and
 **Hollow shells:** a shell inside another may be a cavity made on purpose. `remove_shells` tells
 cavities (facing inwards) from leftover fragments, lists what it will remove, and keeps cavities
 unless told otherwise. That comes in M5. Specks are the exception, see [below](#repair-scripts).
+
+**Giving thickness:** `thicken` is for a surface without a back, such as a mask or a shell from a game. It
+adds a second surface at the chosen distance and sides along the openings. The old triangles stay as they
+are.
+
+- At first the thickness goes to the hollow side, where most of the surface bends towards. There the new
+  surface is smaller than the old one, so its corners come closer together, and would cross in tight bends.
+  They are merged before that happens.
+- An arrow shows the direction. **Other side**, an axis, or any direction can be chosen instead.
+- Places that end up thinner than chosen are marked, since there wasn't enough room.
+- It can also be used on whole objects, without entering the mode.
 
 ## Repair scripts
 

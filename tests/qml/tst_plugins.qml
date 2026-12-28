@@ -22,7 +22,7 @@ TestCase {
         Plugins.remove(pluginId);
         testFiles.openProfile(testFiles.url("missing/profile.xml"));
         UserSettings.useDefaults();
-        compare(Plugins.items.length, 5);
+        compare(Plugins.items.length, 6);
     }
 
     function manifest(version: string): string {
@@ -63,6 +63,16 @@ TestCase {
         dialog.accept();
         tryCompare(dialog, "visible", false);
         verify(installed());
+    }
+
+    // The list may be longer than the page, by how much depends on the system's font.
+    function scrollTo(item: Item) {
+        waitForItemPolished(item);
+        let list = item.parent;
+        while (!(list instanceof Flickable))
+            list = list.parent;
+        const y = item.mapToItem(list.contentItem, 0, 0).y;
+        list.contentY = Math.max(0, Math.min(y, list.contentHeight - list.height));
     }
 
     function test_a_dropped_plugin_is_installed_only_after_a_warning() {
@@ -115,7 +125,7 @@ TestCase {
         verify(!findChild(included, "removeButton").visible);
 
         const box = findChild(findChild(findChild(window, "pluginsPage"), "plugin " + pluginId), "enabledBox");
-        waitForItemPolished(box);
+        scrollTo(box);
         mouseClick(box);
         verify(!installed().isEnabled);
         verify(!model.canOpen("file:///a.bad"));
@@ -123,7 +133,7 @@ TestCase {
 
         const row = findChild(findChild(window, "pluginsPage"), "plugin " + pluginId);
         const button = findChild(row, "removeButton");
-        waitForItemPolished(row);
+        scrollTo(button);
         mouseClick(button);
         const question = findChild(window, "pluginDialog");
         tryCompare(question, "opened", true);

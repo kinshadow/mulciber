@@ -46,7 +46,7 @@ Bambu Studio and back undamaged.
 - Color objects and faces, linked to filaments in a Bambu project; put images on objects
 - Make drawings with views and measurements
 - Open and save 3MF, including Bambu Studio projects with several plates
-- Import STL, OBJ, COLLADA, PLY, glTF, OFF, 3DS, FBX and STEP through plugins; export STL, OBJ, PLY
+- Import STL, OBJ, COLLADA, PLY, glTF, OFF, 3DS, FBX, SVG and STEP through plugins; export STL, OBJ, PLY
   and glTF
 - Native plugins through a C interface, and Python plugins
 - Textured game models: import from Cryengine Converter, browse Star Citizen `.p4k` files, and bake
@@ -64,7 +64,7 @@ Bambu Studio and back undamaged.
 | Editing print settings and presets | Meaning changes with each slicer version | Kept unchanged |
 | Constraint sketches and a feature history (parametric CAD) | A different, much larger product | Primitives stay adjustable until they are combined. Simple outlines with exact sizes, and the design tools (DT) |
 | Sculpting with brushes, rigging, animation, rendering | Not needed for printing | Mesh editing mode for exact changes; Blender |
-| 3D mice, touchscreens, shadows (in 1.0) | Few users, or little help for printing | Planned for later |
+| 3D mice, shadows (in 1.0) | Few users, or little help for printing | Planned for later |
 | Online model library, accounts, cloud storage | Principle 5 | Files |
 | Plugin store | Needs moderation and signing services | Install from a file |
 

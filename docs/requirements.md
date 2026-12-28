@@ -45,6 +45,11 @@ These come from the project template. Changes from it:
 | U8 | Must not use color alone to show meaning, such as an error or which axis is which. | Review |
 | U9 | From M4, every command in the toolbar must have an icon with its name, in one style of our own that stays clear in light and dark and at every scaling (U5). Showing names can be turned off, and the tooltip then has them. | Release checklist; image comparison |
 | U10 | From M4, whatever is on or off, or one of several modes, must be a button that shows its state by its shape as well as its color (U8). Modes that exclude each other must be grouped, such as shaded, edges, wireframe and X-ray. | UI test |
+| U11 | Every button must have a tooltip that says in a sentence what it does, except where its text already says it all. If it has a shortcut, the tooltip must show the one that is set now (CT7). A dimmed one must say what is needed. | M4 | Test that finds buttons without one; UI test |
+| U12 | Must be able to turn tooltips off, next to the choice for names in the toolbar (U9). If the names are off, a tooltip still shows the name. | M4 | UI test |
+| U13 | Must offer a simple mode for new users, which shows only what is needed to insert shapes, combine them, look at the result and save. Must not change what a document holds, or hide that it has more. | M7.5 | UI test; tried by a new user |
+| U14 | At the first start, must ask which mode to use, and say what the difference is. In simple mode, a button that is always in sight must switch to everything, and a setting must switch back. | M7.5 | UI test |
+| U15 | Must be usable with a touchscreen alone: select, orbit, pan, zoom, drag handles, open menus, and type numbers. What needs a held key or hovering must have another way. Mouse, pen and touch must work in turn without a setting. | M7.5 | UI test with simulated touches; release checklist on a real one |
 
 ## Graphics
 
@@ -226,6 +231,7 @@ Details are in [`ui.md`](ui.md#customizing-controls).
 | BO8 | Must run in the background, show progress, and be cancelable without changing the document. | M2 | Tests |
 | BO14 | Must let the user choose, for each boolean and split, whether painting is kept. If it is, must also offer a filament for the new surfaces inside a cut: none, that of the cutter, or a chosen one. Must show the painting in the preview, and remember the last choice. | M3 | Tests; UI test |
 | BO15 | Before a split is applied, must show where it will cut: a line on the surface wherever the plane meets it, also visible through the model, the cut faces filled in, and the two sides told apart by more than color. Should pull the sides apart in the view, to look inside. Must follow the plane while it is dragged. | M4 | Image comparison; benchmark with 1 million triangles |
+| BO16 | Must subtract the selection from every other object that it overlaps, all at once: an object, a group, or several. Must show the result first, name the objects that will be cut, and be one undo step. Must offer to keep what was subtracted. Hidden and locked objects stay as they are, and must be named if they would have been cut. | M4 | Tests: each result is a solid with the expected volume; objects that only touch or are apart don't change |
 
 Joining objects that lie directly against each other:
 
@@ -308,6 +314,9 @@ Works on the triangles of one part. The normal tools above act on whole objects.
 | AR17 | Must estimate the memory before each step, and warn if it is more than the limit or than what is free on the computer. | M3 | Tests: estimate against measured use, for each operation |
 | AR18 | Must show a repair while it runs: the current step, the area being worked on, what has been fixed so far, and the number of faults left. | M3 | UI test; image comparison |
 | AR19 | The model must be free to orbit and zoom during a repair. Showing the repair must not make it more than 10% slower, and must be possible to turn off. | M3 | Benchmark |
+| AR20 | Must give a surface that isn't closed a chosen thickness, so that it becomes a closed solid. The old surface must stay exactly as it is, and only gets a second one behind it and sides along its openings. | M5 | Property test: solid, and every old triangle still there |
+| AR21 | For AR20, must suggest a direction: to the hollow side, since such surfaces are mostly the outside of something. Must show it on the model, and allow the other side, along an axis, or any direction. | M5 | Tests on bowls, half pipes and open boxes, facing in and out |
+| AR22 | What AR20 adds must not cross the old surface or itself. Where there isn't enough room, must merge or simplify the new corners, and show where the result is thinner than chosen. If that isn't possible, must say where and change nothing. | M5 | Property test on tight bends, folds and surfaces near each other: no crossings |
 
 ## Independent mesh operations
 

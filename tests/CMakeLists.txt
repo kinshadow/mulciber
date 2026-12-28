@@ -21,6 +21,8 @@ add_executable(
   core/balance_test.cc
   core/copies_test.cc
   core/fit_test.cc
+  core/cavity_test.cc
+  core/hollow_test.cc
   core/text_shape_test.cc
   core/work_plane_test.cc
   core/combine_test.cc
@@ -135,7 +137,8 @@ set_tests_properties(recovery PROPERTIES TIMEOUT 120)
 
 # Runs every tests/qml/tst_*.qml in a real window.
 qt_add_executable(mulciber_ui_tests ui_test_main.cc)
-target_link_libraries(mulciber_ui_tests PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickTest)
+target_link_libraries(mulciber_ui_tests PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickControls2
+                                                Qt6::QuickTest)
 target_include_directories(mulciber_ui_tests PRIVATE ${PROJECT_SOURCE_DIR}/sdk)
 target_compile_definitions(mulciber_ui_tests
                            PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
@@ -144,7 +147,7 @@ target_compile_definitions(mulciber_ui_tests
                                    PLUGIN_DIR="$<TARGET_FILE_DIR:stl_plugin>/.."
                                    BAD_PLUGIN_DIR="$<TARGET_FILE_DIR:bad_plugin>")
 add_dependencies(mulciber_ui_tests mulciber_worker assimp_plugin gltf_plugin obj_plugin ply_plugin
-                 stl_plugin bad_plugin)
+                 stl_plugin svg_plugin bad_plugin)
 # Windows shows none of its output, so it also goes to a file.
 add_test(NAME ui COMMAND mulciber_ui_tests -o -,txt -o ui_tests.txt,txt -o ui_tests.xml,junitxml)
 

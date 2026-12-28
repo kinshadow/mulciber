@@ -96,7 +96,8 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(manifold meshoptimizer expat pugixml nlohmann_json fast_float miniz
                            tinyobjloader monocypher assimp)
-set_target_properties(assimp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Plugins are shared libraries.
+set_target_properties(assimp manifold pugixml-static PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(APPLE)
   # The zlib in Assimp takes macOS for the one before it, and replaces fdopen, which breaks the
   # system's own header. It leaves it alone if it is defined.

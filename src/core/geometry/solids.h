@@ -27,6 +27,8 @@ class SolidProgress {
 
   // For the thread that works: it is about to do step `index` of `count`.
   void StartStep(std::size_t index, std::size_t count);
+  // How much of the step is done, from 0 to 1.
+  void SetFraction(double fraction);
 
   struct Impl;
   Impl& impl() const { return *impl_; }

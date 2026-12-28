@@ -272,6 +272,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kIntersect, ActionKind::kOnce},
     ActionInfo{action::kSplit, ActionKind::kOnce},
     ActionInfo{action::kMoveFace, ActionKind::kOnce},
+    ActionInfo{action::kHollow, ActionKind::kOnce},
     ActionInfo{action::kCutHoles, ActionKind::kOnce},
 };
 

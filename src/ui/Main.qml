@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !hollowBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || hollowTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -676,6 +676,13 @@ ApplicationWindow {
         id: faceTool
 
         objectName: "faceTool"
+        document: documentModel
+    }
+
+    HollowTool {
+        id: hollowTool
+
+        objectName: "hollowTool"
         document: documentModel
     }
 
@@ -1135,6 +1142,15 @@ ApplicationWindow {
             checked: faceTool.isActive
             enabled: window.viewportAvailable && documentModel.objectCount > 0
             onTriggered: viewport.trigger("edit.move_face")
+        }
+        ActionItem {
+            objectName: "hollowItem"
+            text: qsTr("&Hollow…")
+            actionId: "edit.hollow"
+            checkable: true
+            checked: hollowTool.isActive
+            enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || hollowTool.isActive)
+            onTriggered: viewport.trigger("edit.hollow")
         }
         ViewItem {
             text: qsTr("&Cut Holes")
@@ -1947,6 +1963,7 @@ ApplicationWindow {
         placeIsOn: placeTool.isActive
         screwIsOn: screwTool.isActive
         faceIsOn: faceTool.isActive
+        hollowIsOn: hollowTool.isActive
         copiesIsOn: copyTool.isActive
         textIsOn: textTool.isActive
         workPlaneIsOn: workPlaneTool.isActive || documentModel.hasWorkPlane
@@ -2043,6 +2060,7 @@ ApplicationWindow {
         placeTool: placeTool
         screwTool: screwTool
         faceTool: faceTool
+        hollowTool: hollowTool
         copyTool: copyTool
         workPlaneTool: workPlaneTool
         textTool: textTool
@@ -2253,7 +2271,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !hollowTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2326,6 +2344,18 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && faceTool.isActive
         tool: faceTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    HollowBar {
+        id: hollowBar
+
+        objectName: "hollowBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && hollowTool.isActive
+        tool: hollowTool
         onEscaped: viewport.forceActiveFocus()
     }
 
@@ -2435,6 +2465,7 @@ ApplicationWindow {
             placeTool.isActive = false;
             screwTool.isActive = false;
             faceTool.isActive = false;
+            hollowTool.isActive = false;
             copyTool.isActive = false;
             workPlaneTool.isActive = false;
             textTool.isActive = false;

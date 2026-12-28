@@ -427,6 +427,14 @@ void MoveFace(Sketch& s) {
   s.Arrow({12, 14}, {12, 1.8});
 }
 
+void Hollow(Sketch& s) {
+  // A box that is cut open, with a hole at the bottom.
+  QPainterPath walls = Sketch::Rectangle(3, 3, 18, 18);
+  walls = walls.subtracted(Sketch::Rectangle(7, 7, 10, 10));
+  walls = walls.subtracted(Sketch::Rectangle(10, 16, 4, 6));
+  s.Shape(walls, Fill::kLight);
+}
+
 void Repair(Sketch& s) {
   // A wrench.
   QPainterPath path(QPointF(14.6, 3.4));
@@ -612,6 +620,7 @@ constexpr std::array kPictures = {
     Picture{action::kIntersect, Intersect},
     Picture{action::kSplit, Split},
     Picture{action::kMoveFace, MoveFace},
+    Picture{action::kHollow, Hollow},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},
