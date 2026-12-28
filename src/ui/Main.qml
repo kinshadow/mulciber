@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || copyTool.isActive || workPlaneTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -641,6 +641,13 @@ ApplicationWindow {
         id: copyTool
 
         objectName: "copyTool"
+        document: documentModel
+    }
+
+    TextTool {
+        id: textTool
+
+        objectName: "textTool"
         document: documentModel
     }
 
@@ -1201,6 +1208,21 @@ ApplicationWindow {
             text: qsTr("T&ube")
             actionId: "insert.tube"
             view: viewport
+        }
+        MenuSeparator {}
+        ViewItem {
+            text: qsTr("Te&xt")
+            actionId: "insert.text"
+            view: viewport
+        }
+        ActionItem {
+            objectName: "textOnFaceItem"
+            text: qsTr("Text on a &Face…")
+            actionId: "insert.text_on_face"
+            checkable: true
+            checked: textTool.isActive
+            enabled: window.viewportAvailable && documentModel.objectCount > 0
+            onTriggered: viewport.trigger("insert.text_on_face")
         }
         MenuSeparator {}
         ActionItem {
@@ -1926,6 +1948,7 @@ ApplicationWindow {
         screwIsOn: screwTool.isActive
         faceIsOn: faceTool.isActive
         copiesIsOn: copyTool.isActive
+        textIsOn: textTool.isActive
         workPlaneIsOn: workPlaneTool.isActive || documentModel.hasWorkPlane
         fitIsOn: fitTool.isActive
         balanceIsOn: balanceTool.isActive
@@ -2022,6 +2045,7 @@ ApplicationWindow {
         faceTool: faceTool
         copyTool: copyTool
         workPlaneTool: workPlaneTool
+        textTool: textTool
         fitTool: fitTool
         balanceTool: balanceTool
         repairTool: repairTool
@@ -2229,7 +2253,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2329,6 +2353,17 @@ ApplicationWindow {
         onEscaped: viewport.forceActiveFocus()
     }
 
+    TextBar {
+        id: textBar
+
+        objectName: "textBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && textTool.isActive
+        tool: textTool
+    }
+
     SectionBar {
         id: sectionBar
 
@@ -2368,7 +2403,7 @@ ApplicationWindow {
 
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : repairBar.visible ? repairBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : textBar.visible ? textBar.top : repairBar.visible ? repairBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -2402,6 +2437,7 @@ ApplicationWindow {
             faceTool.isActive = false;
             copyTool.isActive = false;
             workPlaneTool.isActive = false;
+            textTool.isActive = false;
             repairTool.startHole(faults, row);
         }
     }

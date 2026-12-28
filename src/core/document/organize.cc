@@ -88,7 +88,7 @@ std::vector<Part> PiecesOf(const Part& part) {
   for (std::size_t i = 0; i < pieces.size(); ++i) {
     Part& piece = result.emplace_back(part);
     piece.mesh = pieces[i].mesh;
-    piece.primitive.reset();
+    piece.ForgetSettings();
     piece.surface = surfaces[i].empty()
                         ? nullptr
                         : std::make_shared<const SurfaceColors>(std::move(surfaces[i]));

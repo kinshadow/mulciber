@@ -597,6 +597,25 @@ TEST_F(ProjectUpdaterTest, NewObjectsGetSettingsAndStayPrimitives) {
   EXPECT_EQ(after().at("_rels/.rels").find("mulciber"), std::string::npos);
 }
 
+TEST_F(ProjectUpdaterTest, NewTextStaysText) {
+  Open(BambuParts());
+  TextShape text{.text = "I", .font = "Any", .use = TextUse::kCut};
+  text.glyphs = {{{{0, 0}, {{.end = {0.2, 0}}, {.end = {0.2, 1}}, {.end = {0, 1}}}}}};
+  text.lines = {{{{0, 0, {0, 0}}}, 1, 0.2}};
+  Part part;
+  part.name = "I";
+  part.role = PartRole::kNegative;
+  part.mesh = MakeText(text);
+  ASSERT_TRUE(part.mesh);
+  part.text = std::make_shared<const TextShape>(text);
+  scene().objects[0].parts.push_back(part);
+  Save();
+  const Part& read = saved().objects[0].parts.back();
+  EXPECT_EQ(read.role, PartRole::kNegative);
+  ASSERT_TRUE(read.text);
+  EXPECT_EQ(*read.text, text);
+}
+
 TEST_F(ProjectUpdaterTest, AddsPlatesAndTakesThemAwayAgain) {
   Open(BambuParts());
   const std::size_t old_count = scene().plates.size();

@@ -26,6 +26,10 @@ constexpr std::array<std::pair<std::string_view, PartRole>, 4> kRoles = {
      {"support_blocker", PartRole::kSupportBlocker},
      {"support_enforcer", PartRole::kSupportEnforcer}}};
 
+// In the order of TextUse and TextAlign.
+constexpr std::array<std::string_view, 4> kTextUses = {"lying", "standing", "raised", "cut"};
+constexpr std::array<std::string_view, 3> kTextAligns = {"left", "middle", "right"};
+
 std::string_view NameOf(PartRole role) {
   for (const auto& [name, named_role] : kRoles) {
     if (named_role == role) {
@@ -126,6 +130,169 @@ std::optional<Bed> ToBed(const nlohmann::json& entry) {
   return IsUsable(result) ? std::optional(std::move(result)) : std::nullopt;
 }
 
+nlohmann::json ToNumbers(const OutlinePoint& point) { return {point.x, point.y}; }
+
+// A loop is a list with its start, and then two numbers for each straight step and six for each
+// curve.
+nlohmann::json ToLoop(const OutlineLoop& loop) {
+  nlohmann::json result = nlohmann::json::array({ToNumbers(loop.start)});
+  for (const OutlineStep& step : loop.steps) {
+    if (step.is_curve) {
+      result.push_back({step.first_control.x, step.first_control.y, step.second_control.x,
+                        step.second_control.y, step.end.x, step.end.y});
+    } else {
+      result.push_back(ToNumbers(step.end));
+    }
+  }
+  return result;
+}
+
+nlohmann::json ToEntry(std::uint32_t object, const TextRecord& record) {
+  const TextShape& text = *record.text;
+  nlohmann::json glyphs = nlohmann::json::array();
+  for (const Glyph& glyph : text.glyphs) {
+    nlohmann::json loops = nlohmann::json::array();
+    for (const OutlineLoop& loop : glyph) {
+      loops.push_back(ToLoop(loop));
+    }
+    glyphs.push_back(std::move(loops));
+  }
+  nlohmann::json lines = nlohmann::json::array();
+  for (const TextLine& line : text.lines) {
+    nlohmann::json places = nlohmann::json::array();
+    for (const PlacedGlyph& placed : line.glyphs) {
+      places.push_back({placed.glyph, placed.letter, placed.place.x, placed.place.y});
+    }
+    lines.push_back(
+        {{"glyphs", std::move(places)}, {"letters", line.letters}, {"width", line.width}});
+  }
+  return {{"object", object},
+          {"mesh", record.mesh_hash},
+          {"text", text.text},
+          {"font", text.font},
+          {"bold", text.is_bold},
+          {"italic", text.is_italic},
+          {"use", kTextUses.at(static_cast<std::size_t>(text.use))},
+          {"align", kTextAligns.at(static_cast<std::size_t>(text.align))},
+          {"height", text.height_mm},
+          {"depth", text.depth_mm},
+          {"letter_gap", text.letter_gap},
+          {"line_distance", text.line_distance},
+          {"line_height", text.line_height},
+          {"glyphs", std::move(glyphs)},
+          {"lines", std::move(lines)}};
+}
+
+// Not a number if there isn't one, so that IsValid() refuses it.
+double NumberAt(const nlohmann::json& list, std::size_t place) {
+  return list.is_array() && place < list.size() && list[place].is_number()
+             ? list[place].get<double>()
+             : NAN;
+}
+
+OutlinePoint PointAt(const nlohmann::json& list, std::size_t place) {
+  return {NumberAt(list, place), NumberAt(list, place + 1)};
+}
+
+OutlineLoop ParseLoop(const nlohmann::json& list) {
+  OutlineLoop result;
+  bool is_first = true;
+  for (const nlohmann::json& entry : list) {
+    if (is_first) {
+      result.start = PointAt(entry, 0);
+      is_first = false;
+    } else if (entry.size() > 2) {
+      result.steps.push_back({true, PointAt(entry, 0), PointAt(entry, 2), PointAt(entry, 4)});
+    } else {
+      result.steps.push_back({.end = PointAt(entry, 0)});
+    }
+  }
+  return result;
+}
+
+std::uint32_t CountOr0(const nlohmann::json& value) {
+  constexpr std::uint64_t kMost = 1000000;
+  return value.is_number_unsigned() && value.get<std::uint64_t>() <= kMost
+             ? value.get<std::uint32_t>()
+             : 0;
+}
+
+template <std::size_t kCount>
+std::optional<std::size_t> PlaceIn(const std::array<std::string_view, kCount>& names,
+                                   const nlohmann::json& value) {
+  for (std::size_t i = 0; i < kCount; ++i) {
+    if (value.is_string() && value.get_ref<const std::string&>() == names.at(i)) {
+      return i;
+    }
+  }
+  return std::nullopt;
+}
+
+std::shared_ptr<const TextShape> ParseText(const nlohmann::json& entry) {
+  const nlohmann::json& text = Value(entry, "text");
+  const nlohmann::json& font = Value(entry, "font");
+  const auto use = PlaceIn(kTextUses, Value(entry, "use"));
+  const auto align = PlaceIn(kTextAligns, Value(entry, "align"));
+  const nlohmann::json& glyphs = Value(entry, "glyphs");
+  const nlohmann::json& lines = Value(entry, "lines");
+  if (!text.is_string() || !font.is_string() || !use || !align || !glyphs.is_array() ||
+      !lines.is_array()) {
+    return nullptr;
+  }
+  TextShape result{.text = text.get<std::string>(),
+                   .font = font.get<std::string>(),
+                   .is_bold = Value(entry, "bold") == true,
+                   .is_italic = Value(entry, "italic") == true,
+                   .use = static_cast<TextUse>(*use),
+                   .align = static_cast<TextAlign>(*align),
+                   .height_mm = NumberOr0(Value(entry, "height")),
+                   .depth_mm = NumberOr0(Value(entry, "depth")),
+                   .letter_gap = NumberOr0(Value(entry, "letter_gap")),
+                   .line_distance = NumberOr0(Value(entry, "line_distance")),
+                   .line_height = NumberOr0(Value(entry, "line_height"))};
+  for (const nlohmann::json& loops : glyphs) {
+    Glyph& glyph = result.glyphs.emplace_back();
+    for (const nlohmann::json& loop : loops) {
+      glyph.push_back(ParseLoop(loop));
+    }
+  }
+  for (const nlohmann::json& line : lines) {
+    if (!line.is_object()) {
+      return nullptr;
+    }
+    TextLine& to = result.lines.emplace_back();
+    to.letters = CountOr0(Value(line, "letters"));
+    to.width = NumberOr0(Value(line, "width"));
+    for (const nlohmann::json& placed : Value(line, "glyphs")) {
+      if (!placed.is_array() || placed.size() != 4) {
+        return nullptr;
+      }
+      to.glyphs.push_back({CountOr0(placed[0]), CountOr0(placed[1]), PointAt(placed, 2)});
+    }
+  }
+  return IsValid(result) ? std::make_shared<const TextShape>(std::move(result)) : nullptr;
+}
+
+TextRecords ToTexts(const nlohmann::json& list) {
+  TextRecords result;
+  if (!list.is_array()) {
+    return result;
+  }
+  for (const nlohmann::json& entry : list) {
+    if (!entry.is_object()) {
+      continue;
+    }
+    const nlohmann::json& object = Value(entry, "object");
+    const nlohmann::json& mesh = Value(entry, "mesh");
+    if (object.is_number_unsigned() && mesh.is_string()) {
+      if (auto text = ParseText(entry)) {
+        result[object.get<std::uint32_t>()] = {mesh.get<std::string>(), std::move(text)};
+      }
+    }
+  }
+  return result;
+}
+
 PrimitiveRecords ToPrimitives(const nlohmann::json& list) {
   PrimitiveRecords result;
   if (!list.is_array()) {
@@ -200,6 +367,9 @@ std::string ToJson(const OwnData& data) {
     list.push_back(std::move(entry));
   }
   nlohmann::json root = {{"version", 1}, {"primitives", std::move(list)}};
+  for (const auto& [object, record] : data.texts) {
+    root["texts"].push_back(ToEntry(object, record));
+  }
   if (!data.other_parts.empty()) {
     nlohmann::json& others = root["other_parts"];
     for (const OtherPartRecord& record : data.other_parts) {
@@ -236,6 +406,7 @@ OwnData ParseOwnData(std::string_view json) {
     return result;
   }
   result.primitives = ToPrimitives(Value(root, "primitives"));
+  result.texts = ToTexts(Value(root, "texts"));
   if (const nlohmann::json& others = Value(root, "other_parts"); others.is_array()) {
     for (const nlohmann::json& entry : others) {
       if (auto record = ToOtherPart(entry)) {

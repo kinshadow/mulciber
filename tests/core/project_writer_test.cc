@@ -187,6 +187,27 @@ TEST_F(ProjectWriterTest, PrimitivesStayPrimitives) {
   }
 }
 
+TEST_F(ProjectWriterTest, TextStaysText) {
+  TextShape text{.text = "I", .font = "Any", .use = TextUse::kCut};
+  text.glyphs = {{{{0, 0}, {{.end = {0.2, 0}}, {.end = {0.2, 1}}, {.end = {0, 1}}}}}};
+  text.lines = {{{{0, 0, {0, 0}}}, 1, 0.2}};
+  Scene scene = BoxScene();
+  Part& part = scene.objects[0].parts.emplace_back();
+  part.name = "I";
+  part.role = PartRole::kNegative;
+  part.mesh = MakeText(text);
+  part.text = std::make_shared<const TextShape>(text);
+  ASSERT_TRUE(part.mesh);
+  const fs::path path = folder() / "text.3mf";
+  ASSERT_FALSE(WriteProject(scene, path, "1.2.3"));
+  const LoadedProject project = MustLoad(path);
+  const std::vector<Part>& parts = project.scene.objects.at(0).parts;
+  ASSERT_EQ(parts.size(), 2U);
+  EXPECT_FALSE(parts[0].text);
+  ASSERT_TRUE(parts[1].text);
+  EXPECT_EQ(*parts[1].text, text);
+}
+
 TEST_F(ProjectWriterTest, AMeshThatAnotherProgramChangedIsNoPrimitive) {
   Scene scene = BoxScene();
   scene.objects[0].parts[0].primitive = Primitive{};

@@ -213,6 +213,18 @@ void CutHoles(Sketch& s) {
   s.Shape(plate, Fill::kLight);
 }
 
+void Text(Sketch& s) {
+  s.Polygon(
+      {{4, 4}, {20, 4}, {20, 8.5}, {14.3, 8.5}, {14.3, 20.5}, {9.7, 20.5}, {9.7, 8.5}, {4, 8.5}},
+      Fill::kLight);
+}
+
+void TextOnFace(Sketch& s) {
+  s.Shape(Sketch::Rectangle(2.5, 4, 19, 16), Fill::kLight);
+  s.Line({{8, 8.5}, {16, 8.5}});
+  s.Line({{12, 8.5}, {12, 16.5}});
+}
+
 void ScrewHole(Sketch& s) {
   // A plate that is cut through, with the screw above its hole.
   s.Polygon({{2, 12}, {5.5, 12}, {9.5, 15.5}, {9.5, 21.5}, {2, 21.5}}, Fill::kLight);
@@ -577,6 +589,8 @@ constexpr std::array kPictures = {
     Picture{action::kInsertTetrahedron, Tetrahedron},
     Picture{action::kInsertTorus, Torus},
     Picture{action::kInsertTube, Tube},
+    Picture{action::kInsertText, Text},
+    Picture{action::kTextOnFace, TextOnFace},
     Picture{action::kScrewHole, ScrewHole},
     Picture{action::kMoveTool, Move},
     Picture{action::kRotateTool, Rotate},

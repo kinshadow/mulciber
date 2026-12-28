@@ -400,6 +400,11 @@ Object Loader::MakeObject(const ProjectIndex::Key& key, const std::vector<Shape>
         HashOf(*part.mesh) == primitive->second.mesh_hash) {
       part.primitive = primitive->second.primitive;
     }
+    const auto text = own_.texts.find(shape.key.second);
+    if (text != own_.texts.end() && part.surface == nullptr &&
+        HashOf(*part.mesh) == text->second.mesh_hash) {
+      part.text = text->second.text;
+    }
     const BambuSettings::Part* const part_settings =
         settings != nullptr ? settings->Find(i, shape.key.second) : nullptr;
     if (settings != nullptr) {

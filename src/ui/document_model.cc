@@ -28,6 +28,7 @@
 #include "core/geometry/primitives.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_updater.h"
+#include "text_outlines.h"
 #include "user_settings.h"
 
 namespace mulciber {
@@ -59,6 +60,13 @@ QThreadPool& SavingThread() {
 
 QString ToQString(const std::optional<std::string_view>& text) {
   return text ? QString::fromUtf8(text->data(), static_cast<qsizetype>(text->size())) : QString();
+}
+
+// The start of its first line that isn't empty.
+std::string NameOf(const TextShape& text) {
+  constexpr qsizetype kLongest = 30;
+  const QString words = QString::fromStdString(text.text).trimmed().section(u'\n', 0, 0).trimmed();
+  return (words.size() > kLongest ? words.left(kLongest) + u'…' : words).toStdString();
 }
 
 QString NameOf(PrimitiveShape shape) {
@@ -1072,7 +1080,10 @@ void DocumentModel::addTestSphere(int triangles) {
   // them roughly square.
   const auto rings =
       std::max<std::size_t>(3, static_cast<std::size_t>(std::lround(std::sqrt(triangles / 4.0))));
-  Add(tr("Test Sphere"), MakeSphere(80, rings * 2, rings + 1), std::nullopt, {});
+  Part part;
+  part.name = tr("Test Sphere").toStdString();
+  part.mesh = MakeSphere(80, rings * 2, rings + 1);
+  Add(std::move(part), {});
 }
 
 void DocumentModel::SetSelection(Selection selection) {
@@ -1789,27 +1800,26 @@ void DocumentModel::redo() {
   }
 }
 
-void DocumentModel::Add(const QString& name, MeshPtr mesh,
-                        const std::optional<Primitive>& primitive, const Vec3d& target) {
+void DocumentModel::Add(Part part, const Vec3d& target) {
   Scene scene = *document_.scene();
-  const Instance place = options_.plane ? PlaceOnPlane(scene, mesh->bounds(), *options_.plane)
-                                        : FreePlace(scene, mesh->bounds(), target, PlaceOptions());
-  const std::string object_name = name.toStdString();
-  Part part;
-  part.name = object_name;
-  part.mesh = std::move(mesh);
-  part.primitive = primitive;
+  const Bounds& bounds = part.mesh->bounds();
+  const Instance place = options_.plane ? PlaceOnPlane(scene, bounds, *options_.plane)
+                                        : FreePlace(scene, bounds, target, PlaceOptions());
+  const std::string name = part.name;
   const ObjectId id = document_.NewId();
-  scene.objects.push_back({id, object_name, {std::move(part)}, {place}});
+  scene.objects.push_back({id, name, {std::move(part)}, {place}});
   //: The name of an undo step. %1 is what was added, such as "Box".
-  document_.Commit(tr("Add %1").arg(name).toStdString(), std::move(scene));
+  document_.Commit(tr("Add %1").arg(QString::fromStdString(name)).toStdString(), std::move(scene));
   SceneChanged();
   SetSelection({{id, 0}});
 }
 
 void DocumentModel::AddPrimitive(PrimitiveShape shape, const Vec3d& target) {
-  const Primitive primitive = DefaultPrimitive(shape);
-  Add(NameOf(shape), MakePrimitive(primitive), primitive, target);
+  Part part;
+  part.name = NameOf(shape).toStdString();
+  part.primitive = DefaultPrimitive(shape);
+  part.mesh = MakePrimitive(*part.primitive);
+  Add(std::move(part), target);
 }
 
 void DocumentModel::InsertHole(PrimitiveShape shape) {
@@ -1844,28 +1854,142 @@ int DocumentModel::selectedPartRole() const {
              : -1;
 }
 
-std::optional<DocumentModel::SelectedPrimitive> DocumentModel::FindSelectedPrimitive() const {
+std::optional<DocumentModel::SelectedSolid> DocumentModel::FindSelectedSolid() const {
   const Object* const object = SelectedObject();
   if (object == nullptr || (object->parts.size() != 1 && !selected_part_)) {
     return std::nullopt;
   }
   const InstanceId& first = *selection_.begin();
   const std::size_t number = selected_part_.value_or(0);
-  if (first.index >= object->instances.size() || number >= object->parts.size()) {
+  // Changing one copy changes all.
+  if (first.index >= object->instances.size() || number >= object->parts.size() ||
+      !CanEditParts(*object)) {
     return std::nullopt;
   }
   const Part& part = object->parts[number];
-  // Changing one copy changes all.
-  if (!part.primitive || !CanEditParts(*object)) {
-    return std::nullopt;
-  }
   const Matrix4 transform = object->instances[first.index].transform * part.transform;
-  return SelectedPrimitive{
+  return SelectedSolid{
       first.object,
       number,
-      *part.primitive,
+      &part,
       {Length(transform.TransformVector({1, 0, 0})), Length(transform.TransformVector({0, 1, 0})),
        Length(transform.TransformVector({0, 0, 1}))}};
+}
+
+std::optional<DocumentModel::SelectedPrimitive> DocumentModel::FindSelectedPrimitive() const {
+  const auto selected = FindSelectedSolid();
+  if (!selected || !selected->solid->primitive) {
+    return std::nullopt;
+  }
+  return SelectedPrimitive{selected->object, selected->part, *selected->solid->primitive,
+                           selected->scale};
+}
+
+std::optional<DocumentModel::SelectedText> DocumentModel::FindSelectedText() const {
+  const auto selected = FindSelectedSolid();
+  if (!selected || !selected->solid->text) {
+    return std::nullopt;
+  }
+  return SelectedText{selected->object, selected->part, selected->solid->text, selected->scale};
+}
+
+TextShape DocumentModel::NewText(TextUse use) const {
+  TextShape text = last_text_;
+  text.use = use;
+  if (use == TextUse::kRaised || use == TextUse::kCut) {
+    text.depth_mm = last_face_depth_mm_;
+  }
+  if (!TextFonts().contains(QString::fromStdString(text.font))) {
+    text.font = UsualTextFont().toStdString();
+  }
+  //: What new text says until the user types something.
+  text.text = tr("Text").toStdString();
+  if (!MakeOutlines(text).isEmpty()) {
+    qCWarning(lcDocument) << "a font has no letters";
+  }
+  return text;
+}
+
+void DocumentModel::AddText(const Vec3d& target) {
+  const TextShape text = NewText(TextUse::kLying);
+  Part part;
+  part.name = NameOf(text);
+  part.mesh = MakeText(text);
+  part.text = std::make_shared<const TextShape>(text);
+  if (part.mesh) {
+    Add(std::move(part), target);
+    emit textAdded();
+  }
+}
+
+void DocumentModel::AddTextToFace(const InstanceId& copy, const Matrix4& face, bool cuts) {
+  const TextShape text = NewText(cuts ? TextUse::kCut : TextUse::kRaised);
+  Part part;
+  part.name = NameOf(text);
+  part.role = cuts ? PartRole::kNegative : PartRole::kNormal;
+  part.mesh = MakeText(text);
+  part.text = std::make_shared<const TextShape>(text);
+  if (!part.mesh) {
+    return;
+  }
+  if (auto scene = WithPartAdded(*document_.scene(), copy, std::move(part), face)) {
+    const std::size_t number =
+        std::ranges::find(scene->objects, copy.object, &Object::id)->parts.size() - 1;
+    Commit(tr("Add Text"), *std::move(scene));
+    SelectPart(copy, number);
+    emit textAdded();
+  }
+}
+
+bool DocumentModel::ChangeText(TextShape text, bool is_typing) {
+  text = Corrected(std::move(text));
+  const auto selected = FindSelectedText();
+  if (!selected || text == *selected->text) {
+    return true;
+  }
+  const MeshPtr mesh = IsValid(text) ? MakeText(text) : nullptr;
+  if (!mesh) {
+    return false;
+  }
+  Scene scene = *document_.scene();
+  Object& object = *std::ranges::find(scene.objects, selected->object, &Object::id);
+  Part& part = object.parts[selected->part];
+  if (text.align != selected->text->align) {
+    // Only the lines move against each other, and not the whole text.
+    part.transform =
+        part.transform *
+        Matrix4::Translation({part.mesh->bounds().center().x - mesh->bounds().center().x, 0, 0});
+  }
+  if (text.use != selected->text->use && part.role != PartRole::kModifier) {
+    part.role = text.use == TextUse::kCut ? PartRole::kNegative : PartRole::kNormal;
+  }
+  // Names follow the text until the user chooses another.
+  const std::string old_name = NameOf(*selected->text);
+  for (std::string* const name : {&part.name, &object.name}) {
+    if (*name == old_name && (name == &part.name || object.parts.size() == 1)) {
+      *name = NameOf(text);
+    }
+  }
+  const bool is_on_face = text.use == TextUse::kRaised || text.use == TextUse::kCut;
+  double& depth = is_on_face ? last_face_depth_mm_ : last_text_.depth_mm;
+  const double other_depth = last_text_.depth_mm;
+  last_text_ = text;
+  last_text_.depth_mm = other_depth;
+  depth = text.depth_mm;
+  last_text_.glyphs.clear();
+  last_text_.lines.clear();
+  part.mesh = mesh;
+  part.surface = nullptr;
+  part.text = std::make_shared<const TextShape>(std::move(text));
+  if (is_typing && typed_scene_ && typed_scene_ == document_.scene()) {
+    document_.Amend(WithPlatesUnder(std::move(scene), selection_));
+    typed_scene_ = document_.scene();
+    SceneChanged();
+    return true;
+  }
+  CommitChange(tr("Change Text"), std::move(scene));
+  typed_scene_ = is_typing ? document_.scene() : nullptr;
+  return true;
 }
 
 int DocumentModel::primitiveShape() const {

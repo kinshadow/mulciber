@@ -1978,6 +1978,53 @@ TestCase {
         verify(!model.hasWorkPlane && !tool.hasPlane);
     }
 
+    function test_text_is_typed_in_the_panel() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const panel = findChild(window, "textPanel");
+        const field = findChild(window, "textField");
+        verify(!panel.visible);
+        mouseClick(toolOf(window, "insert.box"));
+        verify(waitForPolish(window));
+        clickTool(window, toolOf(window, "insert.text"));
+        verify(panel.visible);
+        tryVerify(() => field.activeFocus);
+        // The first letters replace what is there, and aren't shortcuts.
+        keyClick(Qt.Key_G);
+        keyClick(Qt.Key_O);
+        compare(field.text, "go");
+        compare(model.undoName, "Change Text");
+        verify(!UserSettings.designMode);
+        keyClick(Qt.Key_Escape);
+        verify(!field.activeFocus);
+        model.undo();
+        compare(field.text, "Text");
+        model.undo();
+        compare(model.objectCount, 1);
+        verify(!panel.visible);
+        // On a face of the box.
+        const tool = findChild(window, "textTool");
+        view.trigger("view.top");
+        view.trigger("insert.text_on_face");
+        const bar = findChild(window, "textBar");
+        verify(tool.isActive && bar.visible);
+        waitForItemPolished(bar);
+        mouseClick(findChild(bar, "textCut"));
+        verify(tool.cuts);
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryVerify(() => !tool.isActive && panel.visible);
+        compare(model.objectCount, 1);
+        verify(model.hasHoles);
+        tryVerify(() => field.activeFocus);
+        keyClick(Qt.Key_Escape);
+        view.trigger("insert.text_on_face");
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+    }
+
     function test_checks_stay_while_objects_are_moved() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

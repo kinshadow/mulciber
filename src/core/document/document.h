@@ -15,6 +15,7 @@
 #include "core/document/surface_colors.h"
 #include "core/geometry/mesh.h"
 #include "core/geometry/primitives.h"
+#include "core/geometry/text_shape.h"
 
 namespace mulciber {
 
@@ -34,9 +35,17 @@ struct Part {
   SurfaceColorsPtr surface;             // Null if no triangle has a color of its own.
   // The settings that `mesh` was made from. Goes when the mesh is changed in another way.
   std::optional<Primitive> primitive = {};
+  // The same if it is text. Null if it isn't.
+  std::shared_ptr<const TextShape> text = nullptr;
   PartFileDataPtr file_data = nullptr;  // Null if it isn't from a project file.
   // In a group, that of the object that the part came from, if the group has another one.
   ObjectFileDataPtr former_object = nullptr;
+
+  // Call this when `mesh` becomes one that no settings give.
+  void ForgetSettings() {
+    primitive.reset();
+    text.reset();
+  }
 
   friend bool operator==(const Part&, const Part&) = default;
 };
@@ -139,6 +148,10 @@ class Document {
   // Makes `scene` the current one, as a single undo step. `name` is for the undo menu, such as "Add
   // Box". Forgets the steps that could be redone.
   void Commit(std::string name, Scene scene);
+
+  // Puts `scene` in the place of the current one, as a part of the same undo step. For something
+  // that is done bit by bit, such as typing.
+  void Amend(Scene scene) { scene_ = std::make_shared<const Scene>(std::move(scene)); }
 
   // Forgets the oldest steps when they keep more than about this much alive that the current scene
   // doesn't need. The latest step always stays.

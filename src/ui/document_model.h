@@ -382,6 +382,28 @@ class DocumentModel : public QObject {
   void AddPrimitive(PrimitiveShape shape, const Vec3d& target);
   // Adds a hole to the selected object, and selects that. See WithHole().
   void InsertHole(PrimitiveShape shape);
+
+  // Text whose settings can be changed. The scales say how much larger it is than they say.
+  struct SelectedText {
+    ObjectId object{};
+    std::size_t part = 0;
+    std::shared_ptr<const TextShape> text;  // Never null.
+    Vec3d scale;
+
+    double up_scale() const { return text->use == TextUse::kStanding ? scale.z : scale.y; }
+    double depth_scale() const { return text->use == TextUse::kStanding ? scale.y : scale.z; }
+  };
+  // Nothing unless one text, or copies of it, is all that is selected.
+  std::optional<SelectedText> FindSelectedText() const;
+  // One undo step for the selected text. With `is_typing`, it is the same step as the last one if
+  // that was typing too. Returns false if there would be nothing to print, and then changes
+  // nothing.
+  bool ChangeText(TextShape text, bool is_typing);
+  void EndTyping() { typed_scene_.reset(); }
+  // Like AddPrimitive. New text looks like the one that was changed last.
+  void AddText(const Vec3d& target);
+  // As a part of the object. `face` goes from a flat face, where z points out of it, to the world.
+  void AddTextToFace(const InstanceId& copy, const Matrix4& face, bool cuts);
   // Adds a 20 mm cube, in the middle of the first plate if that is free.
   Q_INVOKABLE void addBox();
   int primitiveShape() const;
@@ -404,7 +426,10 @@ class DocumentModel : public QObject {
   void selectionBoundsChanged();
   void arrangeOptionsChanged();
   void canPasteChanged();
+  // Also for text.
   void primitiveChanged();
+  // The user will want to type.
+  void textAdded();
   void selectedShapesChanged();
   void isolationChanged();
   void notSeparated(const QString& message);
@@ -457,8 +482,18 @@ class DocumentModel : public QObject {
   void CommitChange(const QString& name, Scene scene);
   // The same, but whatever is selected.
   void Commit(const QString& name, Scene scene);
-  void Add(const QString& name, MeshPtr mesh, const std::optional<Primitive>& primitive,
-           const Vec3d& target);
+  // `part` needs a name and a mesh.
+  void Add(Part part, const Vec3d& target);
+  // What is selected if it is one part, or copies of it, whose settings can be changed.
+  struct SelectedSolid {
+    ObjectId object{};
+    std::size_t part = 0;
+    const Part* solid = nullptr;  // Never null.
+    Vec3d scale;                  // How much larger it is along its own axes.
+  };
+  std::optional<SelectedSolid> FindSelectedSolid() const;
+  // For new text, with its words and outlines. Of text on a face, the depth is another one.
+  TextShape NewText(TextUse use) const;
   struct SelectedPrimitive {
     ObjectId object{};
     std::size_t part = 0;
@@ -509,6 +544,9 @@ class DocumentModel : public QObject {
   void UseStamp(const std::optional<FileStamp>& found);
 
   Document document_;
+  ScenePtr typed_scene_;           // What typing made last. Null if it ended.
+  TextShape last_text_;            // Only its looks matter.
+  double last_face_depth_mm_ = 1;  // Of text on a face.
   Selection selection_;
   std::vector<InstanceId> selection_order_;
   std::optional<std::size_t> selected_part_;  // In the object of the only selected copy.

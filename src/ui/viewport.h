@@ -32,6 +32,7 @@
 #include "screw_tool.h"
 #include "section_view.h"
 #include "solid_tool.h"
+#include "text_tool.h"
 #include "work_plane_tool.h"
 
 namespace mulciber {
@@ -65,6 +66,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(mulciber::FitTool* fitTool READ fitTool WRITE setFitTool NOTIFY fitToolChanged)
   Q_PROPERTY(mulciber::BalanceTool* balanceTool READ balanceTool WRITE setBalanceTool NOTIFY
                  balanceToolChanged)
+  Q_PROPERTY(mulciber::TextTool* textTool READ textTool WRITE setTextTool NOTIFY textToolChanged)
   Q_PROPERTY(mulciber::FaceTool* faceTool READ faceTool WRITE setFaceTool NOTIFY faceToolChanged)
   Q_PROPERTY(
       mulciber::PlaceTool* placeTool READ placeTool WRITE setPlaceTool NOTIFY placeToolChanged)
@@ -142,6 +144,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setFitTool(FitTool* tool);
   BalanceTool* balanceTool() const { return balance_tool_; }
   void setBalanceTool(BalanceTool* tool);
+  TextTool* textTool() const { return text_tool_; }
+  void setTextTool(TextTool* tool);
   FaceTool* faceTool() const { return face_tool_; }
   void setFaceTool(FaceTool* tool);
   QPointF measureSpot() const;
@@ -202,6 +206,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void faceToolChanged();
   void copyToolChanged();
   void workPlaneToolChanged();
+  void textToolChanged();
   void fitToolChanged();
   void balanceToolChanged();
   void repairToolChanged();
@@ -278,13 +283,14 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsPlacing() const { return place_tool_ && place_tool_->isActive(); }
   bool IsMakingScrewHoles() const { return screw_tool_ && screw_tool_->isActive(); }
   bool IsCopying() const { return copy_tool_ && copy_tool_->isActive(); }
+  bool IsPlacingText() const { return text_tool_ && text_tool_->isActive(); }
   bool IsChoosingPlane() const { return work_plane_tool_ && work_plane_tool_->isActive(); }
   bool IsMovingFace() const { return face_tool_ && face_tool_->isActive(); }
   void MoveFaceHandle(HandleDrag moved, const QPointF& position, Snapping snapping);
   // Clicks choose places, and there is nothing to drag.
   bool IsPointing() const {
     return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsCopying() ||
-           IsChoosingPlane();
+           IsChoosingPlane() || IsPlacingText();
   }
   // Ends all tools for which clicks choose places.
   void StopPointing();
@@ -381,6 +387,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<FaceTool> face_tool_;
   QPointer<CopyTool> copy_tool_;
   QPointer<WorkPlaneTool> work_plane_tool_;
+  QPointer<TextTool> text_tool_;
   QPointer<FitTool> fit_tool_;
   QPointer<BalanceTool> balance_tool_;
   double face_drag_start_ = 0;  // How far the face was moved when its arrow was taken.

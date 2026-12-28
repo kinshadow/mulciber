@@ -11,7 +11,7 @@ Pane {
     required property DocumentModel document
 
     // True while a number is being typed, so that keys belong to it.
-    readonly property bool hasKeyboard: primitivePanel.hasKeyboard || objectList.renamedRow >= 0
+    readonly property bool hasKeyboard: primitivePanel.hasKeyboard || textPanel.hasKeyboard || objectList.renamedRow >= 0
 
     // The user is done with the keyboard here.
     signal escaped
@@ -111,7 +111,8 @@ Pane {
                 required property bool isLocked
 
                 readonly property color textColor: highlighted ? palette.highlightedText : palette.text
-                readonly property bool isRenamed: objectList.renamedRow === index
+                // A row that is going away has the number -1.
+                readonly property bool isRenamed: index >= 0 && objectList.renamedRow === index
                 // What the pictures show, in words.
                 readonly property string state: [detail, isShown ? "" : qsTr("Hidden"), isLocked ? qsTr("Locked") : ""].filter(text => text !== "").join(" · ")
 
@@ -268,6 +269,25 @@ Pane {
             visible: panel.document.primitiveShape >= 0
             document: panel.document
             onEscaped: panel.escaped()
+        }
+
+        TextPanel {
+            id: textPanel
+
+            objectName: "textPanel"
+            Layout.fillWidth: true
+            Layout.margins: 8
+            visible: hasText
+            document: panel.document
+            onEscaped: panel.escaped()
+
+            Connections {
+                target: panel.document
+
+                function onTextAdded() {
+                    textPanel.edit();
+                }
+            }
         }
 
         RowLayout {

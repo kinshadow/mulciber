@@ -462,6 +462,25 @@ void Viewport::setWorkPlaneTool(WorkPlaneTool* tool) {
   emit workPlaneToolChanged();
 }
 
+void Viewport::setTextTool(TextTool* tool) {
+  if (tool == text_tool_) {
+    return;
+  }
+  if (text_tool_) {
+    disconnect(text_tool_, nullptr, this, nullptr);
+  }
+  text_tool_ = tool;
+  if (text_tool_) {
+    connect(text_tool_, &TextTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit textToolChanged();
+}
+
 void Viewport::setFitTool(FitTool* tool) {
   if (tool == fit_tool_) {
     return;
@@ -622,6 +641,9 @@ void Viewport::HoverForTool() {
   }
   if (IsChoosingPlane() && document_ && hover_position_ && !press_) {
     work_plane_tool_->Hover(PickFrom(RayAt(*hover_position_)));
+  }
+  if (IsPlacingText() && document_ && hover_position_ && !press_) {
+    text_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
   if (IsMovingFace() && document_ && hover_position_ && !press_) {
     // The arrow is in front of all faces.
@@ -890,6 +912,9 @@ void Viewport::StopPointing() {
   if (work_plane_tool_) {
     work_plane_tool_->setActive(false);
   }
+  if (text_tool_) {
+    text_tool_->setActive(false);
+  }
 }
 
 template <typename Tool>
@@ -964,6 +989,8 @@ void Viewport::trigger(const QString& action) {
       copy_tool_->back();
     } else if (IsChoosingPlane()) {
       work_plane_tool_->back();
+    } else if (IsPlacingText()) {
+      text_tool_->back();
     } else if (IsMeasuring()) {
       // First what was clicked goes, and then the tool.
       if (measure_tool_->clicked().empty()) {
@@ -990,9 +1017,10 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   constexpr std::array kToolActions = {
-      action::kMerge,    action::kSubtract, action::kIntersect,    action::kSplit,
-      action::kCutHoles, action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
-      action::kJoin,     action::kMoveFace, action::kMakeCopies,   action::kWorkPlane};
+      action::kMerge,     action::kSubtract, action::kIntersect,    action::kSplit,
+      action::kCutHoles,  action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
+      action::kJoin,      action::kMoveFace, action::kMakeCopies,   action::kWorkPlane,
+      action::kTextOnFace};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -1039,6 +1067,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kWorkPlane) {
     SwitchPointing(work_plane_tool_.data());
+    return;
+  }
+  if (id == action::kTextOnFace) {
+    SwitchPointing(text_tool_.data());
     return;
   }
   if (id == action::kCheckFit) {
@@ -1213,7 +1245,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
     SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
              !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsCopying() &&
-             !IsChoosingPlane()) {
+             !IsChoosingPlane() && !IsPlacingText()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -1276,6 +1308,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsChoosingPlane()) {
     work_plane_tool_->Hover(std::nullopt);
+  }
+  if (IsPlacingText()) {
+    text_tool_->Hover(std::nullopt);
   }
   HoverOpening(std::nullopt);
   if (!press_) {
@@ -1640,7 +1675,7 @@ bool Viewport::Arrange(std::string_view action) {
     return entry.action == action || entry.small_action == action;
   });
   const bool is_nudge = nudge != kNudges.end();
-  const std::array<std::pair<std::string_view, std::function<void()>>, 21> simple = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 22> simple = {
       {{action::kSettle, [this] { document_->settleSelection(); }},
        {action::kArrange, [this] { document_->arrangeOnPlates(); }},
        {action::kAddPlate, [this] { document_->addPlate(); }},
@@ -1657,6 +1692,7 @@ bool Viewport::Arrange(std::string_view action) {
        {action::kLock, [this] { document_->lockSelection(); }},
        {action::kUnlockAll, [this] { document_->unlockAll(); }},
        {action::kHide, [this] { document_->hideSelection(); }},
+       {action::kInsertText, [this] { document_->AddText(MiddleOnPlate()); }},
        {action::kShowAll, [this] { document_->showAll(); }},
        {action::kIsolate, [this] { document_->isolateSelection(); }},
        {action::kSwitchAxes,
@@ -1834,6 +1870,12 @@ void Viewport::Click(const Press& press) {
   if (document_ && IsChoosingPlane() && Controls::IsHandleButton(press.button)) {
     if (const auto hit = PickFrom(RayAt(press.start))) {
       work_plane_tool_->Click(*hit);
+    }
+    return;
+  }
+  if (document_ && IsPlacingText() && Controls::IsHandleButton(press.button)) {
+    if (const auto hit = PickFrom(RayAt(press.start))) {
+      text_tool_->Click(*hit);
     }
     return;
   }
@@ -2166,6 +2208,11 @@ ViewportFrame Viewport::frame() const {
   }
   if (IsChoosingPlane()) {
     if (const auto& hovered = work_plane_tool_->hovered()) {
+      AddFeature(result, *hovered, active_handle_color_);
+    }
+  }
+  if (IsPlacingText()) {
+    if (const auto& hovered = text_tool_->hovered()) {
       AddFeature(result, *hovered, active_handle_color_);
     }
   }
