@@ -663,17 +663,18 @@ std::optional<std::size_t> Viewport::OpeningUnder(const QPointF& position) const
   double nearest = kReachPixels;
   const std::vector<JoinEdge>& edges = solid_tool_->join_edges().list;
   for (std::size_t i = 0; i < edges.size(); ++i) {
-    std::optional<QPointF> previous;
+    QPointF previous;
+    bool has_previous = false;
     const std::vector<Vec3d>& outline = edges[i].outline;
     for (std::size_t j = 0; j <= outline.size(); ++j) {
       const auto seen =
           camera_.Seen(view.TransformPoint(outline[j % outline.size()]), AspectRatio());
       if (!seen) {
-        previous.reset();
+        has_previous = false;
         continue;
       }
       const QPointF now(seen->x * width(), seen->y * height());
-      const QPointF from = previous.value_or(now);
+      const QPointF from = has_previous ? previous : now;
       const QPointF along = now - from;
       const double square = QPointF::dotProduct(along, along);
       const double part =
@@ -685,6 +686,7 @@ std::optional<std::size_t> Viewport::OpeningUnder(const QPointF& position) const
         found = i;
       }
       previous = now;
+      has_previous = true;
     }
   }
   return found;
