@@ -2,6 +2,7 @@
 """Draws the app's icon, an anvil with a glowing top, in every format that the systems need.
 
 Needs Pillow and NumPy. Run it only after changing the drawing: the results are in the repository.
+samples/make_anvil.py makes a model for printing from the same shapes, so run that too.
 """
 
 import math
@@ -35,38 +36,56 @@ def between(first: list[Point], second: list[Point]) -> list[Face]:
             for i in range(count)]
 
 
-def anvil() -> list[Face]:
-    """The horn points along x, and the top is at z = 1."""
-    faces: list[Face] = []
-    foot = [section(0, -0.62, 0.62, 0.42), section(0.17, -0.62, 0.62, 0.42)]
-    # The waist: narrowest in the middle, on a smooth curve.
-    waist = []
+def foot() -> list[list[Point]]:
+    return [section(0, -0.62, 0.62, 0.42), section(0.17, -0.62, 0.62, 0.42)]
+
+
+def waist() -> list[list[Point]]:
+    """Narrowest in the middle, on a smooth curve."""
+    steps = []
     for i in range(33):
         t = i / 32
         narrow = math.sin(math.pi * t)
-        waist.append(section(0.17 + 0.43 * t, -0.45 + 0.13 * narrow - 0.12 * t,
+        steps.append(section(0.17 + 0.43 * t, -0.45 + 0.13 * narrow - 0.12 * t,
                              0.45 - 0.13 * narrow, 0.27 - 0.08 * narrow + 0.02 * t))
-    # The body with the heel, as its outline from the side. In one piece, so that no seams show.
-    side = [(-1.0, 1.0), (-1.0, 0.76), (-0.62, 0.76), (-0.62, 0.6), (0.5, 0.6), (0.5, 1.0)]
-    body = [[(x, y, z) for x, z in side] for y in (-0.3, 0.3)]
-    for steps in (foot, waist, body):
-        for lower, upper in zip(steps, steps[1:]):
-            faces += between(lower, upper)
-        faces.append((steps[-1], FOOT if steps is foot else None))
+    return steps
 
-    # The horn: a half cone with a flat top, whose lower side curves up to the point.
+
+def body() -> list[list[Point]]:
+    """With the heel, as its outline from the side. In one piece, so that no seams show."""
+    side = [(-1.0, 1.0), (-1.0, 0.76), (-0.62, 0.76), (-0.62, 0.6), (0.5, 0.6), (0.5, 1.0)]
+    return [[(x, y, z) for x, z in side] for y in (-0.3, 0.3)]
+
+
+def horn() -> list[list[Point]]:
+    """A half cone with a flat top, whose lower side curves up to the point."""
     rings = []
     for i in range(41):
         t = i / 40
         radius = 0.27 * max(0.0, 1 - t ** 1.5) ** 0.72
         rings.append([(0.5 + 0.85 * t, radius * math.cos(a), 0.95 - 1.12 * radius * math.sin(a))
                       for a in (math.pi * k / 40 for k in range(41))])
+    return rings
+
+
+def hole(z: float) -> list[Point]:
+    """The square hole for tools, at a height."""
+    return [(x, y, z) for x, y in ((-0.86, -0.09), (-0.68, -0.09), (-0.68, 0.09), (-0.86, 0.09))]
+
+
+def anvil() -> list[Face]:
+    """The horn points along x, and the top is at z = 1."""
+    faces: list[Face] = []
+    for steps, top in ((foot(), FOOT), (waist(), None), (body(), None)):
+        for lower, upper in zip(steps, steps[1:]):
+            faces += between(lower, upper)
+        faces.append((steps[-1], top))
+    rings = horn()
     for first, second in zip(rings, rings[1:]):
         faces += between(first, second)[:-1]
     faces.append(([ring[0] for ring in rings] + [ring[-1] for ring in reversed(rings)], None))
 
-    faces.append(([(x, y, 1.001) for x, y in ((-0.86, -0.09), (-0.68, -0.09), (-0.68, 0.09),
-                                              (-0.86, 0.09))], HOLE))
+    faces.append((hole(1.001), HOLE))
     return faces
 
 

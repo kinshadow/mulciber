@@ -27,6 +27,7 @@ which platforms it has not been tried on; the workflow in `.github/` covers all 
 - `tools/`: small programs for experiments, not in the package
 - `cmake/Dependencies.cmake`: third-party libraries, each fixed to a release
 - `packaging/`: installer settings
+- `samples/`: models for users to try, not in the package
 - `docs/requirements.md`: numbered requirements; read the section you are about to change
 - `docs/lessons-learned.md`: hard problems and their solutions; look here first when something is odd
 - `docs/README.md`: list of the other specifications (formats, plugins, UI, architecture, roadmap)

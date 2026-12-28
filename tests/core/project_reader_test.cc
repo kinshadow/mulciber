@@ -11,6 +11,8 @@
 #include <variant>
 #include <vector>
 
+#include "core/geometry/crossings.h"
+#include "core/geometry/mesh_check.h"
 #include "core/io/model_parser.h"
 
 namespace mulciber {
@@ -344,6 +346,23 @@ TEST_F(ProjectReaderTest, SurvivesModelsThatWereCutOffOrChanged) {
       static_cast<void>(Load(parts));
     }
   }
+}
+
+TEST(SamplesTest, TheAnvilOpensAsTwoSolidPartsInTwoColors) {
+  LoadProgress progress;
+  auto result = LoadProject(std::filesystem::path(SAMPLES_DIR) / "anvil.3mf", progress);
+  ASSERT_TRUE(std::holds_alternative<LoadedProject>(result));
+  const LoadedProject project = std::get<LoadedProject>(std::move(result));
+  ASSERT_EQ(project.scene.objects.size(), 1U);
+  const std::vector<Part>& parts = project.scene.objects[0].parts;
+  ASSERT_EQ(parts.size(), 2U);
+  for (const Part& part : parts) {
+    EXPECT_TRUE(CheckMesh(*part.mesh).is_solid()) << part.name;
+    const auto crossings = FindCrossings(*part.mesh);
+    ASSERT_TRUE(crossings.has_value());
+    EXPECT_TRUE(crossings->lines.empty()) << part.name;
+  }
+  EXPECT_NE(project.scene.PartColor(parts[0]), project.scene.PartColor(parts[1]));
 }
 
 TEST(ParseColorTest, AcceptsOnlyFullColors) {

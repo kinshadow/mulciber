@@ -82,7 +82,8 @@ target_link_libraries(
           pugixml
           GTest::gtest_main nlohmann_json::nlohmann_json)
 target_compile_definitions(mulciber_core_tests
-                           PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+                           PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+                                   SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
 set_project_warnings(mulciber_core_tests)
 gtest_discover_tests(mulciber_core_tests)
 
