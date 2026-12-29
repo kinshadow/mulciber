@@ -17,3 +17,11 @@ function(set_project_warnings target)
               -Werror)
   endif()
 endfunction()
+
+# Rounds in the same way on all processors. Otherwise ARM ones do a multiplication and an addition in
+# one step, and where two choices are equally good, another one can win.
+function(calculate_alike target)
+  if(NOT MSVC)
+    target_compile_options(${target} PRIVATE -ffp-contract=off)
+  endif()
+endfunction()

@@ -104,8 +104,8 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 |---|---|
 | Checks (RE1) | Own; edge table, 0.1 s for 1.25 million triangles. Self-intersection with a bounding volume tree, 1 s, shown when it is ready |
 | Repair (RE3, AR) | Own modules, run as a script, 13 s for 2.5 million triangles. Crossing shells are united by Manifold. From M5, if still not solid, offer to wrap: rebuild from a distance field, which loses detail and says so |
-| Simplify (ME1, AE8) | meshoptimizer, then check that it is still a solid |
-| Smooth (ME2, AE9) | Own; Taubin smoothing, which doesn't shrink the model |
+| Simplify (ME1, AE8) | Our own: takes out corners one at a time, and checks the distance at each step. Then measured, and looked at for crossings |
+| Smooth (ME2, AE9) | Own; a low-pass filter on the surface, which keeps the size. Computed with Chebyshev polynomials, so it takes at most about 60 steps |
 | Hollow (ME3) | Surface at one distance inside, from a distance field that is only calculated near it, on all cores. Fewer triangles with meshoptimizer, then subtract |
 | Extrude down (ME6) | Cut at the height, extrude the outline to the plate, merge |
 | Extrude (AE14) | Move the selection, and join its outline to the old surface with new triangles |
@@ -203,7 +203,7 @@ standard asks.
 | Qt Shader Tools | | LGPL-3.0 | Building only | Not included |
 | Manifold | 4.0.0 | Apache-2.0 | Booleans | Statically |
 | oneTBB* | | Apache-2.0 | Speeds up Manifold | Either |
-| meshoptimizer | 1.3 | MIT | Simplify, drawing order | Statically |
+| meshoptimizer | 1.3 | MIT | Simplifying inside hollow, drawing order | Statically |
 | miniz | 3.1.2 | MIT | Packages | Statically |
 | Expat* | | MIT | Streaming XML | Statically |
 | pugixml | 1.16 | MIT | Small XML files, user profile | Statically |

@@ -243,7 +243,8 @@ What happens to painting when the shape changes:
 | Extrude | Moved triangles keep theirs. New sides have none |
 | Bake | Replaced by the result |
 | Boolean, split, hollow | Triangles that weren't cut keep theirs. Pieces of a cut triangle are painted anew, divided as finely as needed, to 0.1 mm. New surfaces inside a cut have none, or what the user chose |
-| Simplify, remesh, wrap | Copied from the nearest point on the old surface |
+| Simplify | Lines between colors stay exactly, since the triangles along them do. Each of the others has the color that was there. Colors that change from corner to corner stay at the corners that are left |
+| Remesh, wrap | Copied from the nearest point on the old surface |
 
 For each boolean or split, the user can also drop the painting, or give the new surfaces a filament
 (BO14). Then the save report says what an object lost.

@@ -500,6 +500,44 @@ void Viewport::setHollowTool(HollowTool* tool) {
   emit hollowToolChanged();
 }
 
+void Viewport::setSimplifyTool(SimplifyTool* tool) {
+  if (tool == simplify_tool_) {
+    return;
+  }
+  if (simplify_tool_) {
+    disconnect(simplify_tool_, nullptr, this, nullptr);
+  }
+  simplify_tool_ = tool;
+  if (simplify_tool_) {
+    connect(simplify_tool_, &SimplifyTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit simplifyToolChanged();
+}
+
+void Viewport::setSmoothTool(SmoothTool* tool) {
+  if (tool == smooth_tool_) {
+    return;
+  }
+  if (smooth_tool_) {
+    disconnect(smooth_tool_, nullptr, this, nullptr);
+  }
+  smooth_tool_ = tool;
+  if (smooth_tool_) {
+    connect(smooth_tool_, &SmoothTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit smoothToolChanged();
+}
+
 void Viewport::setFitTool(FitTool* tool) {
   if (tool == fit_tool_) {
     return;
@@ -940,6 +978,12 @@ void Viewport::StopPointing() {
   if (hollow_tool_) {
     hollow_tool_->setActive(false);
   }
+  if (simplify_tool_) {
+    simplify_tool_->setActive(false);
+  }
+  if (smooth_tool_) {
+    smooth_tool_->setActive(false);
+  }
 }
 
 template <typename Tool>
@@ -1018,6 +1062,10 @@ void Viewport::trigger(const QString& action) {
       text_tool_->back();
     } else if (IsHollowing()) {
       hollow_tool_->setActive(false);
+    } else if (IsSimplifying()) {
+      simplify_tool_->setActive(false);
+    } else if (IsSmoothing()) {
+      smooth_tool_->setActive(false);
     } else if (IsMeasuring()) {
       // First what was clicked goes, and then the tool.
       if (measure_tool_->clicked().empty()) {
@@ -1047,7 +1095,7 @@ void Viewport::trigger(const QString& action) {
       action::kMerge,      action::kSubtract, action::kIntersect,    action::kSplit,
       action::kCutHoles,   action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
       action::kJoin,       action::kMoveFace, action::kMakeCopies,   action::kWorkPlane,
-      action::kTextOnFace, action::kHollow};
+      action::kTextOnFace, action::kHollow,   action::kSimplify,     action::kSmooth};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -1102,6 +1150,14 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kHollow) {
     SwitchPointing(hollow_tool_.data());
+    return;
+  }
+  if (id == action::kSimplify) {
+    SwitchPointing(simplify_tool_.data());
+    return;
+  }
+  if (id == action::kSmooth) {
+    SwitchPointing(smooth_tool_.data());
     return;
   }
   if (id == action::kCheckFit) {
@@ -1276,7 +1332,8 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
     SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
              !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsCopying() &&
-             !IsChoosingPlane() && !IsPlacingText() && !IsHollowing()) {
+             !IsChoosingPlane() && !IsPlacingText() && !IsHollowing() && !IsSimplifying() &&
+             !IsSmoothing()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -2256,6 +2313,16 @@ ViewportFrame Viewport::frame() const {
       AddFeature(result, *hovered, active_handle_color_);
     }
     if (const ScenePtr& preview = hollow_tool_->preview()) {
+      result.scene = preview;
+    }
+  }
+  if (IsSimplifying()) {
+    if (const ScenePtr preview = simplify_tool_->preview()) {
+      result.scene = preview;
+    }
+  }
+  if (IsSmoothing()) {
+    if (const ScenePtr preview = smooth_tool_->preview()) {
       result.scene = preview;
     }
   }

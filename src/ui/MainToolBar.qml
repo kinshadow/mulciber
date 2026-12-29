@@ -16,6 +16,8 @@ ToolBar {
     required property bool screwIsOn
     required property bool faceIsOn
     required property bool hollowIsOn
+    required property bool simplifyIsOn
+    required property bool smoothIsOn
     required property bool copiesIsOn
     required property bool workPlaneIsOn
     required property bool textIsOn
@@ -439,6 +441,22 @@ ToolBar {
                             isToggle: true
                             isOn: bar.hollowIsOn
                             usable: bar.hasSelection || bar.hollowIsOn
+                            need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.simplify"
+                            text: qsTr("Simplify")
+                            isToggle: true
+                            isOn: bar.simplifyIsOn
+                            usable: bar.hasSelection || bar.simplifyIsOn
+                            need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.smooth"
+                            text: qsTr("Smooth")
+                            isToggle: true
+                            isOn: bar.smoothIsOn
+                            usable: bar.hasSelection || bar.smoothIsOn
                             need: bar.needsSelection
                         }
                         Gap {}

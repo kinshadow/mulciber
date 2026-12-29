@@ -311,6 +311,11 @@ QString UserSettings::LengthText(double millimeters) const {
   return tr("%1 %2").arg(LengthNumber(millimeters), unitName());
 }
 
+QString UserSettings::SmallLengthText(double millimeters) const {
+  return tr("%1 %2").arg(FormatNumber(millimeters / unitMillimeters(), unitDecimals() + 1),
+                         unitName());
+}
+
 QString UserSettings::VolumeText(double cubic_mm) const {
   if (settings().units == LengthUnit::kInches) {
     constexpr double kInch = 25.4;

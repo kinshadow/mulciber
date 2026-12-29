@@ -9,7 +9,8 @@ STL, OBJ, PLY, glTF, COLLADA, FBX, 3DS, OFF and SVG files, and exports STL, OBJ,
 Windows 10 (version 1809 or later) and Windows 11, 64-bit. macOS and Linux are built and tested too,
 and will be released later.
 
-[`docs/`](docs/README.md) says how it works and what is planned.
+[`docs/`](docs/README.md) says how it works and what is planned. [`samples/`](samples/README.md) has a
+model to try: the anvil from the icon.
 
 **[Download the newest version](https://github.com/kinshadow/mulciber/releases)**
 

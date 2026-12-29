@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !hollowBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || hollowTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -683,6 +683,20 @@ ApplicationWindow {
         id: hollowTool
 
         objectName: "hollowTool"
+        document: documentModel
+    }
+
+    SimplifyTool {
+        id: simplifyTool
+
+        objectName: "simplifyTool"
+        document: documentModel
+    }
+
+    SmoothTool {
+        id: smoothTool
+
+        objectName: "smoothTool"
         document: documentModel
     }
 
@@ -1151,6 +1165,24 @@ ApplicationWindow {
             checked: hollowTool.isActive
             enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || hollowTool.isActive)
             onTriggered: viewport.trigger("edit.hollow")
+        }
+        ActionItem {
+            objectName: "simplifyItem"
+            text: qsTr("Si&mplify…")
+            actionId: "edit.simplify"
+            checkable: true
+            checked: simplifyTool.isActive
+            enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || simplifyTool.isActive)
+            onTriggered: viewport.trigger("edit.simplify")
+        }
+        ActionItem {
+            objectName: "smoothItem"
+            text: qsTr("S&mooth…")
+            actionId: "edit.smooth"
+            checkable: true
+            checked: smoothTool.isActive
+            enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || smoothTool.isActive)
+            onTriggered: viewport.trigger("edit.smooth")
         }
         ViewItem {
             text: qsTr("&Cut Holes")
@@ -1964,6 +1996,8 @@ ApplicationWindow {
         screwIsOn: screwTool.isActive
         faceIsOn: faceTool.isActive
         hollowIsOn: hollowTool.isActive
+        simplifyIsOn: simplifyTool.isActive
+        smoothIsOn: smoothTool.isActive
         copiesIsOn: copyTool.isActive
         textIsOn: textTool.isActive
         workPlaneIsOn: workPlaneTool.isActive || documentModel.hasWorkPlane
@@ -2061,6 +2095,8 @@ ApplicationWindow {
         screwTool: screwTool
         faceTool: faceTool
         hollowTool: hollowTool
+        simplifyTool: simplifyTool
+        smoothTool: smoothTool
         copyTool: copyTool
         workPlaneTool: workPlaneTool
         textTool: textTool
@@ -2271,7 +2307,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !hollowTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2356,6 +2392,30 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && hollowTool.isActive
         tool: hollowTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    SimplifyBar {
+        id: simplifyBar
+
+        objectName: "simplifyBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && simplifyTool.isActive
+        tool: simplifyTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    SmoothBar {
+        id: smoothBar
+
+        objectName: "smoothBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && smoothTool.isActive
+        tool: smoothTool
         onEscaped: viewport.forceActiveFocus()
     }
 
@@ -2466,6 +2526,8 @@ ApplicationWindow {
             screwTool.isActive = false;
             faceTool.isActive = false;
             hollowTool.isActive = false;
+            simplifyTool.isActive = false;
+            smoothTool.isActive = false;
             copyTool.isActive = false;
             workPlaneTool.isActive = false;
             textTool.isActive = false;

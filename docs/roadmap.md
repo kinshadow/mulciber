@@ -123,6 +123,11 @@ unknown.
 - Embossing (ME4) is done with text on a face. Curved surfaces and pictures come later (ME8).
 - **Done:** hollowing, with drain holes (ME3). It uses a coarser grid than S5 did, and meshoptimizer: a bumpy
   sphere of 150 mm with 200,000 triangles takes 4 s, and a ball of 250 mm 13 s (walls of 2 mm).
+- **Done:** simplifying to a largest change or a count, with colors and painting (ME1). A bumpy ball with 2
+  million triangles goes to 60,000 within 0.05 mm in 8 s, with 4 processor cores. A real model with 4.5
+  million and many faults takes 73 s.
+- **Done:** smoothing with a chosen strength (ME2). 2 million triangles take 2 to 3 s, and the real model
+  with 4.5 million 5 to 9 s.
 
 ## Try these first
 

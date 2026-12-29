@@ -508,6 +508,9 @@ TEST_P(OperationContractTest, GivesACompleteResultAndChangesNothingElse) {
     ASSERT_TRUE(again.mesh);
     EXPECT_TRUE(std::ranges::equal(again.mesh->triangles(), result.mesh->triangles()));
     EXPECT_TRUE(std::ranges::equal(again.mesh->vertices(), result.mesh->vertices()));
+    if (!GetParam()->info().settles) {
+      continue;
+    }
     // Doing it twice changes nothing more. Sharing is by position there, so a mesh is good if the
     // second run fixes nothing.
     const auto twice = std::get<OperationResult>(GetParam()->Run(*result.mesh, {}, {}, context));

@@ -55,6 +55,10 @@ add_executable(
   core/picture_test.cc
   core/pieces_test.cc
   core/scrolling_test.cc
+  core/simplify_objects_test.cc
+  core/simplify_test.cc
+  core/smooth_objects_test.cc
+  core/smooth_test.cc
   core/slicer_test.cc
   core/update_install_test.cc
   core/view_cube_test.cc
@@ -82,8 +86,10 @@ target_link_libraries(
           pugixml
           GTest::gtest_main nlohmann_json::nlohmann_json)
 target_compile_definitions(mulciber_core_tests
-                           PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+                           PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+                                   SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
 set_project_warnings(mulciber_core_tests)
+calculate_alike(mulciber_core_tests)
 gtest_discover_tests(mulciber_core_tests)
 
 # ProfileTest compares what is written with this file, so what is written fits the schema too.
