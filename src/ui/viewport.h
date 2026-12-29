@@ -22,6 +22,7 @@
 #include "core/view/pick.h"
 #include "core/view/view_cube.h"
 #include "document_model.h"
+#include "extrude_tool.h"
 #include "face_tool.h"
 #include "fault_list_model.h"
 #include "fit_tool.h"
@@ -76,6 +77,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
                  simplifyToolChanged)
   Q_PROPERTY(
       mulciber::SmoothTool* smoothTool READ smoothTool WRITE setSmoothTool NOTIFY smoothToolChanged)
+  Q_PROPERTY(mulciber::ExtrudeTool* extrudeTool READ extrudeTool WRITE setExtrudeTool NOTIFY
+                 extrudeToolChanged)
   Q_PROPERTY(mulciber::FaceTool* faceTool READ faceTool WRITE setFaceTool NOTIFY faceToolChanged)
   Q_PROPERTY(
       mulciber::PlaceTool* placeTool READ placeTool WRITE setPlaceTool NOTIFY placeToolChanged)
@@ -161,6 +164,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setSimplifyTool(SimplifyTool* tool);
   SmoothTool* smoothTool() const { return smooth_tool_; }
   void setSmoothTool(SmoothTool* tool);
+  ExtrudeTool* extrudeTool() const { return extrude_tool_; }
+  void setExtrudeTool(ExtrudeTool* tool);
   FaceTool* faceTool() const { return face_tool_; }
   void setFaceTool(FaceTool* tool);
   QPointF measureSpot() const;
@@ -225,6 +230,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void hollowToolChanged();
   void simplifyToolChanged();
   void smoothToolChanged();
+  void extrudeToolChanged();
   void fitToolChanged();
   void balanceToolChanged();
   void repairToolChanged();
@@ -305,6 +311,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsHollowing() const { return hollow_tool_ && hollow_tool_->isActive(); }
   bool IsSimplifying() const { return simplify_tool_ && simplify_tool_->isActive(); }
   bool IsSmoothing() const { return smooth_tool_ && smooth_tool_->isActive(); }
+  bool IsExtruding() const { return extrude_tool_ && extrude_tool_->isActive(); }
   bool IsChoosingPlane() const { return work_plane_tool_ && work_plane_tool_->isActive(); }
   bool IsMovingFace() const { return face_tool_ && face_tool_->isActive(); }
   void MoveFaceHandle(HandleDrag moved, const QPointF& position, Snapping snapping);
@@ -312,7 +319,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsPointing() const {
     return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsCopying() ||
            IsChoosingPlane() || IsPlacingText() || IsHollowing() || IsSimplifying() ||
-           IsSmoothing();
+           IsSmoothing() || IsExtruding();
   }
   // Ends all tools for which clicks choose places.
   void StopPointing();
@@ -413,6 +420,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<HollowTool> hollow_tool_;
   QPointer<SimplifyTool> simplify_tool_;
   QPointer<SmoothTool> smooth_tool_;
+  QPointer<ExtrudeTool> extrude_tool_;
   QPointer<FitTool> fit_tool_;
   QPointer<BalanceTool> balance_tool_;
   double face_drag_start_ = 0;  // How far the face was moved when its arrow was taken.

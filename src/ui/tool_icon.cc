@@ -457,6 +457,19 @@ void Smooth(Sketch& s) {
   s.Shape(wave, Fill::kLight);
 }
 
+void ExtrudeDown(Sketch& s) {
+  // A dome on straight sides, and an arrow down in it.
+  QPainterPath path(QPointF(4, 21));
+  path.lineTo(4, 11);
+  path.cubicTo(4, 0.5, 20, 0.5, 20, 11);
+  path.lineTo(20, 21);
+  path.closeSubpath();
+  s.Shape(path, Fill::kLight);
+  s.Line({{4, 11}, {20, 11}});
+  s.Line({{12, 13}, {12, 19}});
+  s.Line({{9, 16.5}, {12, 19}, {15, 16.5}});
+}
+
 void Repair(Sketch& s) {
   // A wrench.
   QPainterPath path(QPointF(14.6, 3.4));
@@ -645,6 +658,7 @@ constexpr std::array kPictures = {
     Picture{action::kHollow, Hollow},
     Picture{action::kSimplify, Simplify},
     Picture{action::kSmooth, Smooth},
+    Picture{action::kExtrudeDown, ExtrudeDown},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},

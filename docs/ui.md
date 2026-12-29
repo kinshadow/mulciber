@@ -32,7 +32,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 |---|---|
 | **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
-| **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth; cut holes, separate; repair; delete. Later extrude down, and **edit mesh** |
+| **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth, extrude down; cut holes, separate; repair; delete. Later **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
 
@@ -408,6 +408,22 @@ before **Apply** makes it one undo step.
 - Colors and painting stay on their triangles. Holes, modifiers and support blockers in an object don't change.
 - What is closed stays closed. Where the surface would pass through itself, it moves less.
 - Open edges stay where they are. Objects that stand on the plate still do.
+
+### Extruding down
+
+**Combine → Extrude Down**, also on the Edit tab, with one or more objects selected. It removes what is below a
+height, and goes straight down from the outline there to the plate. So a figure gets a base, and what is
+narrow at the bottom gets sides that need no supports. The view shows the result before **Apply** makes it
+one undo step.
+
+- **From height** is counted from the plate. It starts a tenth of the way up, and can be dragged or typed.
+- Flat faces that look down at just this height belong to the outline. At the lowest height, an object that
+  floats is extended to the plate.
+- Holes in the outline go down too, and so do holes that are parts of the object. A hole that is below the
+  height goes away. Modifiers and support blockers don't change.
+- Colors and painting stay on what is above. The new sides have the object's color.
+- Other copies of the object change too. The height counts for the first selected one.
+- Only closed objects can be cut. For others, the bar says that they need repair.
 
 ### Screw holes
 

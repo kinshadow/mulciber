@@ -12,7 +12,14 @@ struct ChangedObjects {
   double change_mm = 0;     // The farthest that the surface moved, in the world.
 };
 
-enum class ObjectChangeError { kCanceled, kOutOfMemory, kNotInThisBuild, kFailed };
+enum class ObjectChangeError {
+  kCanceled,
+  kOutOfMemory,
+  kNotInThisBuild,
+  kNotSolid,
+  kNothingLeft,  // Of one of the objects.
+  kFailed,
+};
 
 }  // namespace mulciber
 

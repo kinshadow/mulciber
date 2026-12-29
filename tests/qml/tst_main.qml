@@ -2016,6 +2016,38 @@ TestCase {
         compare(view.document.selectedCount, 2);
     }
 
+    function test_extrudes_objects_down() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "extrudeBar");
+        const tool = findChild(window, "extrudeTool");
+        const item = findChild(window, "extrudeItem");
+        verify(!item.enabled);
+        view.trigger("insert.sphere");
+        view.trigger("insert.sphere");
+        view.document.selectAll();
+        verify(item.enabled);
+        view.trigger("edit.hollow");
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "edit.extrude_down"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "hollowTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        tryVerify(() => tool.canApply);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "extrudeApply"));
+        compare(view.document.undoName, "Extrude Down");
+        verify(!bar.visible);
+        view.trigger("edit.extrude_down");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+        compare(view.document.selectedCount, 2);
+    }
+
     function test_makes_copies_of_a_hole_in_its_object() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

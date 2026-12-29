@@ -538,6 +538,25 @@ void Viewport::setSmoothTool(SmoothTool* tool) {
   emit smoothToolChanged();
 }
 
+void Viewport::setExtrudeTool(ExtrudeTool* tool) {
+  if (tool == extrude_tool_) {
+    return;
+  }
+  if (extrude_tool_) {
+    disconnect(extrude_tool_, nullptr, this, nullptr);
+  }
+  extrude_tool_ = tool;
+  if (extrude_tool_) {
+    connect(extrude_tool_, &ExtrudeTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit extrudeToolChanged();
+}
+
 void Viewport::setFitTool(FitTool* tool) {
   if (tool == fit_tool_) {
     return;
@@ -984,6 +1003,9 @@ void Viewport::StopPointing() {
   if (smooth_tool_) {
     smooth_tool_->setActive(false);
   }
+  if (extrude_tool_) {
+    extrude_tool_->setActive(false);
+  }
 }
 
 template <typename Tool>
@@ -1066,6 +1088,8 @@ void Viewport::trigger(const QString& action) {
       simplify_tool_->setActive(false);
     } else if (IsSmoothing()) {
       smooth_tool_->setActive(false);
+    } else if (IsExtruding()) {
+      extrude_tool_->setActive(false);
     } else if (IsMeasuring()) {
       // First what was clicked goes, and then the tool.
       if (measure_tool_->clicked().empty()) {
@@ -1095,7 +1119,8 @@ void Viewport::trigger(const QString& action) {
       action::kMerge,      action::kSubtract, action::kIntersect,    action::kSplit,
       action::kCutHoles,   action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
       action::kJoin,       action::kMoveFace, action::kMakeCopies,   action::kWorkPlane,
-      action::kTextOnFace, action::kHollow,   action::kSimplify,     action::kSmooth};
+      action::kTextOnFace, action::kHollow,   action::kSimplify,     action::kSmooth,
+      action::kExtrudeDown};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -1158,6 +1183,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kSmooth) {
     SwitchPointing(smooth_tool_.data());
+    return;
+  }
+  if (id == action::kExtrudeDown) {
+    SwitchPointing(extrude_tool_.data());
     return;
   }
   if (id == action::kCheckFit) {
@@ -1333,7 +1362,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
              !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsCopying() &&
              !IsChoosingPlane() && !IsPlacingText() && !IsHollowing() && !IsSimplifying() &&
-             !IsSmoothing()) {
+             !IsSmoothing() && !IsExtruding()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -2323,6 +2352,11 @@ ViewportFrame Viewport::frame() const {
   }
   if (IsSmoothing()) {
     if (const ScenePtr preview = smooth_tool_->preview()) {
+      result.scene = preview;
+    }
+  }
+  if (IsExtruding()) {
+    if (const ScenePtr preview = extrude_tool_->preview()) {
       result.scene = preview;
     }
   }
