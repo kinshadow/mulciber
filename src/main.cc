@@ -2,12 +2,13 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
-#include <QQmlApplicationEngine>
+#include <QQmlEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
+#include <QVariantMap>
 #include <chrono>
 #include <iostream>
 #include <optional>
@@ -22,27 +23,23 @@
 #include "ui/scroll_input.h"
 #include "ui/updates.h"
 #include "ui/user_settings.h"
+#include "ui/windows.h"
 
 namespace {
 
 // Quits with success once a frame has been drawn with the file that was given, if any, or with
 // failure if that takes too long. Used to check that an installed package starts on each platform.
 // Stores the graphics API that drew it.
-void QuitAfterFirstFrame(const QQmlApplicationEngine& engine, QString& graphics_api) {
+void QuitAfterFirstFrame(const QQuickWindow& window, QString& graphics_api) {
   constexpr std::chrono::seconds kTimeout{20};
 
-  const auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
-  if (window == nullptr) {
-    QTimer::singleShot(0, [] { QCoreApplication::exit(1); });
-    return;
-  }
   QObject::connect(
-      window, &QQuickWindow::frameSwapped, window,
-      [window, &graphics_api] {
-        if (!window->property("isReady").toBool()) {
+      &window, &QQuickWindow::frameSwapped, &window,
+      [&window, &graphics_api] {
+        if (!window.property("isReady").toBool()) {
           return;
         }
-        graphics_api = window->property("graphicsApi").toString();
+        graphics_api = window.property("graphicsApi").toString();
         QCoreApplication::exit(0);
       },
       Qt::QueuedConnection);
@@ -78,7 +75,7 @@ int main(int argc, char** argv) {
   const QCommandLineOption profile("profile", "Use this file, or folder, for the user's settings.",
                                    "path");
   parser.addOption(profile);
-  parser.addPositionalArgument("file", "3D model to open.", "[file]");
+  parser.addPositionalArgument("files", "3D models to open, each in its own window.", "[files...]");
   parser.process(app);
 
   // The self-check leaves no traces on the computer.
@@ -100,7 +97,10 @@ int main(int argc, char** argv) {
         QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)));
   }
 
-  QQmlApplicationEngine engine;
+  QQmlEngine engine;
+  mulciber::Windows& windows = mulciber::Windows::Instance();
+  windows.UseEngine(&engine);
+  QVariantMap properties;
   if (parser.isSet(benchmark)) {
     bool valid = false;
     const int triangles = parser.value(benchmark).toInt(&valid);
@@ -110,26 +110,32 @@ int main(int argc, char** argv) {
     }
     // Otherwise the screen's refresh rate would hide how fast it really is.
     qputenv("QSG_NO_VSYNC", "1");
-    engine.setInitialProperties({{"benchmarkTriangles", triangles}});
+    properties.insert("benchmarkTriangles", triangles);
   }
   const QStringList files = parser.positionalArguments();
   if (!files.isEmpty()) {
-    engine.setInitialProperties(
-        {{"initialFile", QUrl::fromLocalFile(QFileInfo(files.constFirst()).absoluteFilePath())}});
+    properties.insert("initialFile",
+                      QUrl::fromLocalFile(QFileInfo(files.constFirst()).absoluteFilePath()));
   }
-  engine.loadFromModule("App", "Main");
-  if (engine.rootObjects().isEmpty()) {
+  const QQuickWindow* const window = windows.Open(properties);
+  if (window == nullptr) {
     return 1;
+  }
+
+  for (const QString& file : files.mid(1)) {
+    windows.open(QUrl::fromLocalFile(QFileInfo(file).absoluteFilePath()));
   }
 
   QString graphics_api;
   if (parser.isSet(self_check)) {
-    QuitAfterFirstFrame(engine, graphics_api);
+    QuitAfterFirstFrame(*window, graphics_api);
   }
 #ifndef NDEBUG
   const mulciber::MainThreadWatch watch;
 #endif
   const int exit_code = QGuiApplication::exec();
+  // Documents remove their recovery copies.
+  windows.DeleteAll();
   if (parser.isSet(self_check) && exit_code == 0) {
     std::cout << "started, " << graphics_api.toStdString() << '\n';
   }

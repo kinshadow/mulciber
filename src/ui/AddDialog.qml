@@ -12,6 +12,7 @@ Dialog {
 
     signal openChosen
     signal addChosen
+    signal windowChosen
 
     // About `count` files. `name` is the project if there is one.
     function ask(name: string, hasProject: bool, count: int) {
@@ -22,7 +23,7 @@ Dialog {
     }
 
     anchors.centerIn: Overlay.overlay
-    width: 460
+    width: 520
     modal: true
     title: {
         if (isProject)
@@ -39,6 +40,16 @@ Dialog {
             onClicked: {
                 dialog.close();
                 dialog.openChosen();
+            }
+        }
+        PushButton {
+            objectName: "newWindowButton"
+            text: qsTr("New &Window")
+            tip: qsTr("Keeps this document, and opens the files in a window of their own.")
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: {
+                dialog.close();
+                dialog.windowChosen();
             }
         }
         PushButton {

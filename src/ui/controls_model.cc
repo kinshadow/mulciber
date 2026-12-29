@@ -32,6 +32,10 @@ constexpr const char* kSolids = QT_TRANSLATE_NOOP("Actions", "Shapes and solids"
 // A test checks that none is missing.
 constexpr std::array kTexts = {
     ActionText{action::kNew, kFiles, QT_TRANSLATE_NOOP("Actions", "New project")},
+    ActionText{action::kNewWindow, kFiles, QT_TRANSLATE_NOOP("Actions", "New window")},
+    ActionText{action::kOpenInNewWindow, kFiles,
+               QT_TRANSLATE_NOOP("Actions", "Open in a new window")},
+    ActionText{action::kCloseWindow, kFiles, QT_TRANSLATE_NOOP("Actions", "Close the window")},
     ActionText{action::kOpen, kFiles, QT_TRANSLATE_NOOP("Actions", "Open")},
     ActionText{action::kOpenAgain, kFiles,
                QT_TRANSLATE_NOOP("Actions", "Open again with another unit or direction")},

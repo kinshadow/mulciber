@@ -16,6 +16,9 @@ struct DefaultInput {
 };
 constexpr std::array kDefaults = {
     DefaultInput{action::kNew, "Ctrl+N"},
+    DefaultInput{action::kNewWindow, "Ctrl+Shift+N"},
+    DefaultInput{action::kOpenInNewWindow, "Ctrl+Shift+O"},
+    DefaultInput{action::kCloseWindow, "Ctrl+W"},
     DefaultInput{action::kOpen, "Ctrl+O"},
     DefaultInput{action::kSave, "Ctrl+S"},
     DefaultInput{action::kSaveAs, "Ctrl+Shift+S"},
@@ -116,6 +119,9 @@ constexpr std::array kDefaults = {
 // Those without a default are only in menus, until the user gives them inputs.
 constexpr std::array kActions = {
     ActionInfo{action::kNew, ActionKind::kOnce},
+    ActionInfo{action::kNewWindow, ActionKind::kOnce},
+    ActionInfo{action::kOpenInNewWindow, ActionKind::kOnce},
+    ActionInfo{action::kCloseWindow, ActionKind::kOnce},
     ActionInfo{action::kOpen, ActionKind::kOnce},
     ActionInfo{action::kOpenAgain, ActionKind::kOnce},
     ActionInfo{action::kAddFiles, ActionKind::kOnce},

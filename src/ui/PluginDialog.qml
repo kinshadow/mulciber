@@ -12,6 +12,9 @@ Dialog {
     property string nameToRemove
     readonly property bool isRemoval: idToRemove !== ""
 
+    // Only one window asks and tells.
+    property bool isCurrent: true
+
     signal failed(message: string)
     signal installed(name: string)
     signal turnedOff(name: string)
@@ -46,6 +49,7 @@ Dialog {
 
     Connections {
         target: Plugins
+        enabled: dialog.isCurrent
 
         function onOffer() {
             dialog.idToRemove = "";

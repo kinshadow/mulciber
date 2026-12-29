@@ -42,6 +42,21 @@ above a big viewport, a list on the side, and numbers at the bottom.
 - If the window is too narrow for a tab, arrows at both ends scroll it. The smallest size is 960 × 600.
 - The side panel can be hidden.
 
+**Several windows** (DO7). Each document has a window of its own:
+
+- **New Window**, **Open in New Window** (one for each chosen file) and **Close Window** are in the File
+  menu. The question for files that are dropped on a document has **New Window** too.
+- Copied objects can be pasted in any window. They bring their colors, and need nothing from the other
+  document afterwards.
+- A file is open only once. Opening it again goes to its window.
+- On macOS, a file from the Finder goes to the window if that is empty, or else to a new one. On Windows and
+  Linux, the file manager starts the app once more. Such windows look the same, but copying doesn't
+  work between them.
+- **Quit** closes all windows, and asks in each that has unsaved changes. Canceling one keeps the rest.
+- After a crash, the first window offers all unsaved work. What is recovered while something is open gets a
+  new window.
+- Settings, such as units and how the model is drawn, are the same in all windows.
+
 **Icons and toggles** (U9, U10):
 
 - Merge, subtract, intersect and split have icons that show two shapes and what is left of them.
@@ -678,6 +693,7 @@ macOS.
 | Action | Keys |
 |---|---|
 | New, open, save, save as | Ctrl+N, O, S, Shift+S |
+| New window, open in new window, close window | Ctrl+Shift+N, Ctrl+Shift+O, Ctrl+W |
 | Export everything; the selection | Ctrl+E; Ctrl+Shift+E |
 | Open in Bambu Studio | Ctrl+P |
 | Undo, redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
@@ -831,8 +847,8 @@ line of text that says what will happen:
 
 | Dropped | On an empty window | On an open document |
 |---|---|---|
-| 3MF | Opens it | Asks: **Open as project**, **Add its objects**, or **Cancel** |
-| Another model format | Opens it as a new document | Asks: **New project**, **Add its objects**, or **Cancel** |
+| 3MF | Opens it | Asks: **Open as project**, **New window**, **Add its objects**, or **Cancel** |
+| Another model format | Opens it as a new document | Asks: **New project**, **New window**, **Add its objects**, or **Cancel** |
 | Several models | Adds all to a new document, side by side | Asks the same, once for all |
 | Several files with a 3MF among them | Asks once: opens the first 3MF file and adds the others to it, or adds all | Same |
 | A folder | As several files, for those directly inside. Asks first if there are more than 20 | Asks as for several models, and says how many |

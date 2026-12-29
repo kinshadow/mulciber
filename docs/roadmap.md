@@ -136,6 +136,7 @@ unknown.
 - **Done:** selecting faces: a triangle, a flat or a smooth region (SE3).
 - **Done:** marking overhangs, with their size for each object (VI7).
 - **Done:** presets for the controls, sets of controls as files, and a sample to try them on (CT9, CT11, VI9).
+- **Done:** several documents, each in its own window, with copying between them (DO7).
 - **Done:** flat or smooth shading (VI13).
 - **Done:** tooltips on all buttons, with shortcuts and what is needed first (U11, U12).
 

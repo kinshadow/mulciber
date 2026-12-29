@@ -1,6 +1,7 @@
 #ifndef MULCIBER_UI_OPEN_REQUESTS_H_
 #define MULCIBER_UI_OPEN_REQUESTS_H_
 
+#include <QList>
 #include <QObject>
 #include <QUrl>
 #include <QtQmlIntegration>
@@ -22,7 +23,7 @@ class OpenRequests : public QObject {
   static OpenRequests& Instance();
   static OpenRequests* create(QQmlEngine* qml_engine, QJSEngine* js_engine);
 
-  // From now on, emits requested(), and at once for a file that was asked for before.
+  // From now on, emits requested(), and at once for files that were asked for before.
   Q_INVOKABLE void start();
 
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -34,7 +35,7 @@ class OpenRequests : public QObject {
   explicit OpenRequests(QObject* parent);
 
   bool started_ = false;
-  QUrl pending_;
+  QList<QUrl> pending_;
 };
 
 }  // namespace mulciber

@@ -13,6 +13,14 @@ ApplicationWindow {
 
     // Opened at the start, unless empty.
     property url initialFile
+    // Added to it.
+    property list<url> otherFiles
+    // Only the first window asks about unsaved work that a crash left.
+    property bool offersRecovery: true
+
+    // Read by Windows to find the window of a file.
+    readonly property url documentUrl: documentModel.fileUrl.toString() !== "" ? documentModel.fileUrl : documentModel.loadingName !== "" ? initialFile : ""
+    readonly property bool isCurrent: Windows.current === window
 
     // Read by --self-check.
     readonly property alias graphicsApi: status.api
@@ -63,6 +71,8 @@ ApplicationWindow {
                 mayClose = true;
                 window.close();
             });
+        } else {
+            Windows.leave(window);
         }
     }
 
@@ -71,6 +81,12 @@ ApplicationWindow {
 
     // What to do after saving, or null.
     property var afterSaving: null
+
+    // The user, or an error, keeps the document open.
+    function dropClosing() {
+        afterSaving = null;
+        Windows.stay();
+    }
 
     readonly property bool isSaving: documentModel.savingName !== ""
     readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible || colorBar.hasOpenDialog
@@ -81,10 +97,13 @@ ApplicationWindow {
             viewport.zoomToFit();
             benchmark.start(viewport);
         }
+        Windows.join(window);
         if (initialFile.toString() !== "")
             documentModel.open(initialFile);
+        if (otherFiles.length > 0)
+            documentModel.add(otherFiles, viewport.spotAt(Qt.point(-1, -1)));
         OpenRequests.start();
-        if (benchmarkTriangles === 0)
+        if (benchmarkTriangles === 0 && offersRecovery)
             recoverDialog.ask(documentModel.findRecoverable());
     }
 
@@ -92,10 +111,8 @@ ApplicationWindow {
         target: OpenRequests
 
         function onRequested(file: url) {
-            window.raise();
-            window.requestActivate();
-            if (!window.hasOpenDialog)
-                window.openAfterAsking(file);
+            if (window.isCurrent)
+                window.openHereOrElsewhere(file);
         }
     }
 
@@ -113,16 +130,32 @@ ApplicationWindow {
     }
 
     function restartToUpdate() {
-        askThen(() => {
-            if (Updates.restart(documentModel.fileUrl)) {
-                mayClose = true;
-                window.close();
-            }
-        });
+        Windows.closeOthers(window, () => askThen(() => {
+                if (Updates.restart(documentModel.fileUrl)) {
+                    mayClose = true;
+                    window.close();
+                }
+            }));
+    }
+
+    // Goes to the window that has the file already. Otherwise opens it here if nothing is open, and
+    // in a new window if something is.
+    function openHereOrElsewhere(file: url) {
+        if (Windows.show(file))
+            return;
+        if (isEmpty && !hasOpenDialog && !isSaving) {
+            window.raise();
+            window.requestActivate();
+            documentModel.open(file);
+        } else {
+            Windows.open(file);
+        }
     }
 
     function openAfterAsking(file: url) {
-        askThen(() => documentModel.open(file));
+        // This one may be open here too, to get it again as it was.
+        if (file.toString() === documentModel.fileUrl.toString() || !Windows.show(file))
+            askThen(() => documentModel.open(file));
     }
 
     // True if a single file is opened, not added to something.
@@ -159,6 +192,15 @@ ApplicationWindow {
             if (others.length > 0)
                 documentModel.add(others, spot);
         });
+    }
+
+    function recoverElsewhere(id: string) {
+        const other = Windows.open() as Main;
+        other.recoverFrom(documentModel, id);
+    }
+
+    function recoverFrom(model: DocumentModel, id: string) {
+        documentModel.recoverFrom(model, id);
     }
 
     function fileNameOf(file: url): string {
@@ -225,7 +267,7 @@ ApplicationWindow {
                 window.askThen(next);
         }
         onSaveFailed: message => {
-            window.afterSaving = null;
+            window.dropClosing();
             window.showMessage(qsTr("The file wasn't saved"), message);
         }
         onSaveConflict: conflictDialog.ask(true)
@@ -280,6 +322,9 @@ ApplicationWindow {
     // bar of macOS can show it.
     readonly property var windowActions: ({
             "file.new": newAction,
+            "file.new_window": newWindowAction,
+            "file.open_in_new_window": openInNewWindowAction,
+            "file.close_window": closeWindowAction,
             "file.open": openAction,
             "file.open_again": openAgainAction,
             "file.add": addFilesAction,
@@ -340,6 +385,23 @@ ApplicationWindow {
     }
 
     FileDialog {
+        id: newWindowDialog
+
+        title: qsTr("Open in a New Window")
+        nameFilters: documentModel.nameFilters
+        fileMode: FileDialog.OpenFiles
+        onAccepted: window.openInNewWindows(selectedFiles)
+    }
+
+    // One for each.
+    function openInNewWindows(files: list<url>) {
+        for (const file of files) {
+            if (!Windows.show(file))
+                Windows.open(file);
+        }
+    }
+
+    FileDialog {
         id: addFilesDialog
 
         title: qsTr("Add Files")
@@ -355,7 +417,7 @@ ApplicationWindow {
         defaultSuffix: "3mf"
         nameFilters: [qsTr("3MF files (*.3mf)")]
         onAccepted: documentModel.saveAs(selectedFile)
-        onRejected: window.afterSaving = null
+        onRejected: window.dropClosing()
     }
 
     FileDialog {
@@ -452,6 +514,7 @@ ApplicationWindow {
             close();
             action();
         }
+        onRejected: Windows.stay()
 
         Label {
             width: parent.width
@@ -485,7 +548,7 @@ ApplicationWindow {
         objectName: "saveNotesDialog"
         onAccepted: documentModel.continueSaving(true)
         onRejected: {
-            window.afterSaving = null;
+            window.dropClosing();
             documentModel.continueSaving(false);
         }
     }
@@ -524,13 +587,24 @@ ApplicationWindow {
                 });
         }
         onAddChosen: documentModel.add(files, spot)
+        onWindowChosen: {
+            // Two urls are never the same object.
+            const others = files.filter(other => other.toString() !== first.toString());
+            if (first.toString() === "" || !Windows.show(first))
+                Windows.open(first, others);
+        }
     }
 
     RecoverDialog {
         id: recoverDialog
 
         objectName: "recoverDialog"
-        onRecoverChosen: id => window.askThen(() => documentModel.recover(id))
+        onRecoverChosen: id => {
+            if (window.isEmpty)
+                documentModel.recover(id);
+            else
+                window.recoverElsewhere(id);
+        }
         onDeleteChosen: id => documentModel.deleteRecoverable(id)
         onClosed: documentModel.leaveRecoverable()
     }
@@ -546,7 +620,7 @@ ApplicationWindow {
         onReloadChosen: documentModel.open(documentModel.fileUrl)
         onReplaceChosen: documentModel.replaceFile()
         onSaveAsChosen: window.saveAs()
-        onRejected: window.afterSaving = null
+        onRejected: window.dropClosing()
     }
 
     SettingsDialog {
@@ -579,6 +653,7 @@ ApplicationWindow {
         id: pluginDialog
 
         objectName: "pluginDialog"
+        isCurrent: window.isCurrent
         onFailed: message => window.showMessage(qsTr("Plugins"), message)
         onInstalled: name => noticeBar.text = qsTr("“%1” is installed.").arg(name)
         onTurnedOff: name => window.showMessage(qsTr("A plugin was turned off"), qsTr("“%1” crashed three times in a row, so it isn't used any more. You can turn it on again in Settings, Plugins.").arg(name))
@@ -607,7 +682,7 @@ ApplicationWindow {
         id: profileProblemDialog
 
         objectName: "profileProblemDialog"
-        visible: UserSettings.problem !== ""
+        visible: UserSettings.problem !== "" && window.isCurrent
     }
 
     SolidTool {
@@ -758,6 +833,31 @@ ApplicationWindow {
         shortcut: window.firstShortcut("file.new")
         enabled: !window.hasOpenDialog && !window.isSaving
         onTriggered: window.askThen(() => documentModel.clear())
+    }
+
+    Action {
+        id: newWindowAction
+
+        text: qsTr("New &Window")
+        shortcut: window.firstShortcut("file.new_window")
+        onTriggered: Windows.open()
+    }
+
+    Action {
+        id: openInNewWindowAction
+
+        text: qsTr("Open in New W&indow…")
+        shortcut: window.firstShortcut("file.open_in_new_window")
+        enabled: !window.hasOpenDialog
+        onTriggered: newWindowDialog.open()
+    }
+
+    Action {
+        id: closeWindowAction
+
+        text: qsTr("&Close Window")
+        shortcut: window.firstShortcut("file.close_window")
+        onTriggered: window.close()
     }
 
     Action {
@@ -1141,7 +1241,7 @@ ApplicationWindow {
 
         text: qsTr("&Quit")
         shortcut: window.firstShortcut("file.quit")
-        onTriggered: window.close()
+        onTriggered: Windows.closeOthers(window, () => window.close())
     }
 
     component ViewItem: ActionItem {
@@ -1411,8 +1511,17 @@ ApplicationWindow {
                 actionId: "file.new"
             }
             ActionItem {
+                objectName: "newWindowItem"
+                action: newWindowAction
+                actionId: "file.new_window"
+            }
+            ActionItem {
                 action: openAction
                 actionId: "file.open"
+            }
+            ActionItem {
+                action: openInNewWindowAction
+                actionId: "file.open_in_new_window"
             }
             ActionItem {
                 action: openAgainAction
@@ -1445,6 +1554,10 @@ ApplicationWindow {
                 actionId: "file.open_in_slicer"
             }
             MenuSeparator {}
+            ActionItem {
+                action: closeWindowAction
+                actionId: "file.close_window"
+            }
             ActionItem {
                 action: quitAction
                 actionId: "file.quit"

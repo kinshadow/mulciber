@@ -752,6 +752,7 @@ TestCase {
     function test_cuts_copies_and_pastes() {
         const [model, view] = boxAndView();
         const place = Array.from(model.selectionPosition);
+        testFiles.emptyClipboard();
         verify(!model.canPaste);
         view.trigger("edit.paste");
         compare(model.objectCount, 1);

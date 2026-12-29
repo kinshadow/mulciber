@@ -152,8 +152,11 @@ set(UI_SOURCES
     ui/mesh_checker.h
     ui/object_list_model.cc
     ui/object_list_model.h
+    ui/clipboard.h
     ui/open_requests.cc
     ui/open_requests.h
+    ui/windows.cc
+    ui/windows.h
     ui/axis_label_model.cc
     ui/axis_label_model.h
     ui/plate_checker.cc

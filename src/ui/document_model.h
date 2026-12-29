@@ -23,6 +23,7 @@
 #include <variant>
 #include <vector>
 
+#include "clipboard.h"
 #include "core/document/arrange.h"
 #include "core/document/document.h"
 #include "core/document/plates.h"
@@ -255,7 +256,7 @@ class DocumentModel : public QObject {
   void setUsesObjectAxes(bool value);
   // As the options say.
   Frames SelectionFrames() const { return MakeFrames(*arranged_scene(), selection_, options_); }
-  bool canPaste() const { return !copied_.empty(); }
+  bool canPaste() const { return clipboard_->objects().scene != nullptr; }
 
   // What is wrong with each mesh, as far as it was checked. Never null.
   const std::shared_ptr<const MeshReports>& reports() const { return checker_.reports(); }
@@ -373,6 +374,8 @@ class DocumentModel : public QObject {
   Q_INVOKABLE QVariantList findRecoverable();
   // Opens a copy as open() does, but as the document that it was, with unsaved changes.
   Q_INVOKABLE void recover(const QString& id);
+  // The same for one that `other` found.
+  Q_INVOKABLE void recoverFrom(mulciber::DocumentModel* other, const QString& id);
   Q_INVOKABLE void deleteRecoverable(const QString& id);
   // The rest is found again at the next start.
   Q_INVOKABLE void leaveRecoverable() { recoverable_.clear(); }
@@ -466,6 +469,7 @@ class DocumentModel : public QObject {
   void loadingProgressChanged();
 
  private:
+  void UseClipboard(std::shared_ptr<Clipboard> clipboard);
   using OpenResult = std::variant<LoadedProject, ImportedFile, LoadError>;
 
   void SceneChanged();
@@ -564,9 +568,7 @@ class DocumentModel : public QObject {
   QList<double> selection_size_;
   std::optional<Bounds> bounds_on_plane_;  // Of the selection, on the work plane if there is one.
   ArrangeOptions options_;
-  ScenePtr copied_scene_;  // What copied_ is about. Null until something is copied.
-  Selection copied_;
-  bool is_part_copied_ = false;
+  std::shared_ptr<Clipboard> clipboard_;  // Never null.
   std::optional<Vec3d> placed_origin_;
   Vec3d origin_;
   bool was_design_ = false;

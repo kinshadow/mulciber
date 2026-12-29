@@ -282,6 +282,15 @@ Scene NewScene() { return OnUsualPlate({}); }
 
 }  // namespace
 
+void DocumentModel::UseClipboard(std::shared_ptr<Clipboard> clipboard) {
+  if (clipboard_) {
+    disconnect(clipboard_.get(), nullptr, this, nullptr);
+  }
+  clipboard_ = std::move(clipboard);
+  connect(clipboard_.get(), &Clipboard::changed, this, &DocumentModel::canPasteChanged);
+  emit canPasteChanged();
+}
+
 void DocumentModel::UseRecovery(std::filesystem::path folder, std::chrono::milliseconds delay) {
   SharedRecovery() = {std::move(folder), delay};
 }
@@ -308,6 +317,7 @@ DocumentModel::DocumentModel(QObject* parent) : QObject(parent) {
   limit_undo();
   connect(&UserSettings::Instance(), &UserSettings::undoMemoryChanged, this, limit_undo);
 
+  UseClipboard(Clipboard::Shared());
   recovery_delay_ = SharedRecovery().delay;
   recovery_timer_.setSingleShot(true);
   connect(&recovery_timer_, &QTimer::timeout, this, &DocumentModel::WriteRecovery);
@@ -848,6 +858,15 @@ void DocumentModel::deleteRecoverable(const QString& id) {
   });
 }
 
+void DocumentModel::recoverFrom(DocumentModel* other, const QString& id) {
+  const auto found = std::ranges::find(other->recoverable_, id, &RecoveryFolder::name);
+  if (found != other->recoverable_.end()) {
+    recoverable_.push_back(std::move(*found));
+    other->recoverable_.erase(found);
+    recover(id);
+  }
+}
+
 void DocumentModel::recover(const QString& id) {
   const auto found = std::ranges::find(recoverable_, id, &RecoveryFolder::name);
   if (found == recoverable_.end() || !saving_name_.isEmpty()) {
@@ -1087,6 +1106,7 @@ void DocumentModel::addTestSphere(int triangles) {
 }
 
 void DocumentModel::becomeSample() {
+  UseClipboard(std::make_shared<Clipboard>());  // What the user copied stays.
   is_sample_ = true;
   const double x = scene()->bed.width_mm / 2;
   const double y = scene()->bed.depth_mm / 2;
@@ -1495,10 +1515,7 @@ void DocumentModel::copySelection() {
   if (selection_.empty()) {
     return;
   }
-  copied_scene_ = arranged_scene();
-  copied_ = selection_;
-  is_part_copied_ = selected_part_.has_value();
-  emit canPasteChanged();
+  clipboard_->Set({arranged_scene(), selection_, selected_part_.has_value()});
 }
 
 void DocumentModel::cutSelection() {
@@ -1507,31 +1524,32 @@ void DocumentModel::cutSelection() {
 }
 
 void DocumentModel::paste() {
-  if (!copied_scene_) {
+  const CopiedObjects copied = clipboard_->objects();
+  if (!copied.scene) {
     return;
   }
-  if (!is_part_copied_) {
-    AddCopies(*copied_scene_, copied_, tr("Paste"));
+  if (!copied.is_part) {
+    AddCopies(*copied.scene, copied.selection, tr("Paste"));
     return;
   }
   const auto source =
-      std::ranges::find(copied_scene_->objects, copied_.begin()->object, &Object::id);
+      std::ranges::find(copied.scene->objects, copied.selection.begin()->object, &Object::id);
   const Part& part = source->parts.front();
   if (canInsertHole()) {
-    AddPart(
-        part,
-        copied_scene_->WorldTransform(source->instances[copied_.begin()->index]) * part.transform,
-        tr("Paste"));
+    AddPart(part,
+            copied.scene->WorldTransform(source->instances[copied.selection.begin()->index]) *
+                part.transform,
+            tr("Paste"));
     return;
   }
   // There is nothing to be a part of, so it becomes an object.
-  Scene alone = *copied_scene_;
-  Object& object = alone.objects[static_cast<std::size_t>(source - copied_scene_->objects.begin())];
+  Scene alone = *copied.scene;
+  Object& object = alone.objects[static_cast<std::size_t>(source - copied.scene->objects.begin())];
   object.parts.front().role = PartRole::kNormal;
   object.parts.front().file_data = nullptr;  // It says that this is a hole.
   object.name = object.parts.front().name;
   object.file_data = nullptr;
-  AddCopies(alone, copied_, tr("Paste"));
+  AddCopies(alone, copied.selection, tr("Paste"));
 }
 
 void DocumentModel::AddPart(const Part& part, const Matrix4& world, const QString& name) {

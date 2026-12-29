@@ -20,6 +20,13 @@ Dialog {
             open();
     }
 
+    // The others can still be chosen, and get a window each.
+    function forget(id: string) {
+        copies = copies.filter(copy => copy.id !== id);
+        if (copies.length === 0)
+            close();
+    }
+
     anchors.centerIn: Overlay.overlay
     width: 520
     modal: true
@@ -65,10 +72,11 @@ Dialog {
                 PushButton {
                     objectName: "recoverButton"
                     text: qsTr("Recover")
-                    tip: qsTr("Opens what was not saved.")
+                    tip: qsTr("Opens what was not saved. If something is open already, in a new window.")
                     onClicked: {
-                        dialog.recoverChosen(row.modelData.id);
-                        dialog.close();
+                        const id = row.modelData.id;
+                        dialog.recoverChosen(id);
+                        dialog.forget(id);
                     }
                     Accessible.name: qsTr("Recover “%1”").arg(row.modelData.name)
                 }
@@ -79,9 +87,7 @@ Dialog {
                     onClicked: {
                         const id = row.modelData.id;
                         dialog.deleteChosen(id);
-                        dialog.copies = dialog.copies.filter(copy => copy.id !== id);
-                        if (dialog.copies.length === 0)
-                            dialog.close();
+                        dialog.forget(id);
                     }
                     Accessible.name: qsTr("Delete the unsaved work on “%1”").arg(row.modelData.name)
                 }
