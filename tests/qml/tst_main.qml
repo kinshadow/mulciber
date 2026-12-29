@@ -559,7 +559,8 @@ TestCase {
         inputs.reset("arrange.settle");
         inputs.add("arrange.settle", "Ctrl+J");
         inputs.remove("arrange.settle", "S");
-        tryVerify(() => settle.hint.endsWith("Shortcut: Ctrl+J"), 1000, settle.hint);
+        // A Mac shows it in its own way.
+        tryVerify(() => settle.hint.endsWith("Shortcut: " + inputs.textOf("Ctrl+J")), 1000, settle.hint);
         inputs.reset("arrange.settle");
         tryVerify(() => settle.hint.endsWith("Shortcut: S"));
     }
