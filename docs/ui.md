@@ -67,6 +67,19 @@ the side panel:
 - Screen readers get the same text as a description, also when tooltips are off.
 - `tests/tooltips_test.py` finds buttons without one.
 
+**Planned for M4.5: a clearer interface**
+
+- **New groups and names** (U16). Some menus are crowded, and some names no longer fit: **Combine** also has
+  moving a face, hollowing, smoothing and selecting faces. This starts with a document that lists every
+  command with its place and name now, and the proposed ones. Nothing is changed before the owner agreed.
+- **Buttons at the upper right** (U17, U18). One switches between light and dark, for example to see colors on
+  another background while painting. It lasts until the app is closed. Which one the app starts with is still
+  chosen in the settings, and the button doesn't change that. The other hides the object list.
+- **The object list** (SE7 to SE9) gets a small picture of each object. Its edge can be dragged. Below a
+  certain width, only the pictures are left, with their names as tooltips. Marks on the pictures show
+  what needs repair, is hidden, locked, or outside its plate.
+- **Colors** (U19, U20): see [Accessibility](#accessibility).
+
 **Simple mode** (U13, U14, in M7.5) hides most of this for people who are new: only shapes, combining and
 a few ways to look remain. Which commands exactly is still open (Q11 in the [roadmap](roadmap.md)). It is
 the same window with less in it, so what is learned stays right. **Show Everything** is always in sight.
@@ -181,6 +194,7 @@ place of the first selected object. Its parts are listed below it.
 
 **The object list** shows plates, objects and the parts of groups.
 
+- Pictures of the objects, a width that can be dragged, and marks for more states come in M4.5, see below.
 - F2 or a double click gives an object or a part another name. Enter keeps it, Escape doesn't.
 - Dragging moves an object up or down, as do Alt+Up and Alt+Down. In a Bambu project, this is also
   the order in the file.
@@ -870,3 +884,6 @@ removed. **Install…** asks first, with a warning (PL7).
   in one selects in the other.
 - Axes have letters as well as colors. Faults have shapes as well as colors.
 - Colors are taken from the palette, except for axes, filaments and the model itself.
+- Planned for M4.5 (U19, U20): the user can choose the colors of the selection, unpainted objects, background,
+  grid, axes, outlines of cuts, faults, overhangs and holes, for light and for dark. There are ready sets for
+  the common kinds of color blindness, and a note if a color can hardly be seen on its background.

@@ -50,6 +50,11 @@ These come from the project template. Changes from it:
 | U13 | Must offer a simple mode for new users, which shows only what is needed to insert shapes, combine them, look at the result and save. Must not change what a document holds, or hide that it has more. | M7.5 | UI test; tried by a new user |
 | U14 | At the first start, must ask which mode to use, and say what the difference is. In simple mode, a button that is always in sight must switch to everything, and a setting must switch back. | M7.5 | UI test |
 | U15 | Must be usable with a touchscreen alone: select, orbit, pan, zoom, drag handles, open menus, and type numbers. What needs a held key or hovering must have another way. Mouse, pen and touch must work in turn without a setting. | M7.5 | UI test with simulated touches; release checklist on a real one |
+| U16 | Must regroup and rename menus and toolbar tabs, so that each name fits all that is in it, and none is crowded. A document with the new names and groups must be reviewed by the owner before any code changes. | M4.5 | Owner's review; UI test that every command is in a menu |
+| U17 | Must have a button at the upper right of the window that switches between light and dark for this session only. It must not change the setting for the start, and must be forgotten when the app closes. | M4.5 | UI test |
+| U18 | Must have a button beside it that hides and shows the object list. | M4.5 | UI test |
+| U19 | Must allow choosing the colors that carry meaning: selection, new and unpainted objects, background, grid, axes, outlines of cuts, faults, overhangs, and holes. Light and dark must have their own. Each, and all, can be reset. Must offer sets that people with the common kinds of color blindness can tell apart. | M4.5 | UI test; test that colors of a set differ enough for each kind |
+| U20 | Must warn if a chosen color can hardly be seen on its background. | M4.5 | Tests |
 
 ## Graphics
 
@@ -143,6 +148,9 @@ slices anything.
 | SE4 | Must group and ungroup. A group is a 3MF object with several parts. | M2 | Tests |
 | SE5 | Must separate an object into its disconnected pieces. | M2 | Tests |
 | SE6 | Must invert the selection: select every object that is not selected, and only those. Hidden and locked ones stay out. | M3 | UI test |
+| SE7 | Must show a small picture of each object in the object list, with its colors. Must make them in the background, so that large models don't hold anything up. | M4.5 | Image comparison; PE tests |
+| SE8 | Must allow dragging the edge of the object list to change its width. Below a certain width, must show only the pictures, with names as tooltips. The width is kept in the profile. | M4.5 | UI test |
+| SE9 | Must show the state of each object in the list, also when only pictures are shown: needs repair, hidden, locked, outside its plate. Must not use color alone (U8), and the tooltip must say it in words. | M4.5 | UI test |
 
 ## Arranging
 
