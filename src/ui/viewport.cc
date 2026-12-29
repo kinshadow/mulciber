@@ -424,6 +424,25 @@ void Viewport::setFaceTool(FaceTool* tool) {
   emit faceToolChanged();
 }
 
+void Viewport::setColorTool(ColorTool* tool) {
+  if (tool == color_tool_) {
+    return;
+  }
+  if (color_tool_) {
+    disconnect(color_tool_, nullptr, this, nullptr);
+  }
+  color_tool_ = tool;
+  if (color_tool_) {
+    connect(color_tool_, &ColorTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit colorToolChanged();
+}
+
 void Viewport::setCopyTool(CopyTool* tool) {
   if (tool == copy_tool_) {
     return;
@@ -712,6 +731,9 @@ void Viewport::HoverForTool() {
     const auto hit = PickFrom(RayAt(*hover_position_));
     screw_tool_->Hover(hit, hit ? ReachAt(hit->point) : 0);
   }
+  if (IsColoring() && document_ && hover_position_ && !press_) {
+    color_tool_->Hover(PickFrom(RayAt(*hover_position_)));
+  }
   if (IsCopying() && document_ && hover_position_ && !press_) {
     copy_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
@@ -985,6 +1007,9 @@ void Viewport::StopPointing() {
   if (face_tool_) {
     face_tool_->setActive(false);
   }
+  if (color_tool_) {
+    color_tool_->setActive(false);
+  }
   if (copy_tool_) {
     copy_tool_->setActive(false);
   }
@@ -1076,6 +1101,8 @@ void Viewport::trigger(const QString& action) {
       screw_tool_->back();
     } else if (IsMovingFace()) {
       face_tool_->back();
+    } else if (IsColoring()) {
+      color_tool_->setActive(false);
     } else if (IsCopying()) {
       copy_tool_->back();
     } else if (IsChoosingPlane()) {
@@ -1116,11 +1143,11 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   constexpr std::array kToolActions = {
-      action::kMerge,      action::kSubtract, action::kIntersect,    action::kSplit,
-      action::kCutHoles,   action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
-      action::kJoin,       action::kMoveFace, action::kMakeCopies,   action::kWorkPlane,
-      action::kTextOnFace, action::kHollow,   action::kSimplify,     action::kSmooth,
-      action::kExtrudeDown};
+      action::kMerge,       action::kSubtract, action::kIntersect,    action::kSplit,
+      action::kCutHoles,    action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
+      action::kJoin,        action::kMoveFace, action::kMakeCopies,   action::kWorkPlane,
+      action::kTextOnFace,  action::kHollow,   action::kSimplify,     action::kSmooth,
+      action::kExtrudeDown, action::kColor};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -1159,6 +1186,13 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kMoveFace) {
     SwitchPointing(face_tool_.data());
+    return;
+  }
+  if (id == action::kColor) {
+    SwitchPointing(color_tool_.data());
+    if (IsColoring()) {
+      setPaintLayer(static_cast<int>(PaintLayer::kColors));  // Otherwise it wouldn't be seen.
+    }
     return;
   }
   if (id == action::kMakeCopies) {
@@ -1360,9 +1394,9 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
     FinishHandleDrag();
     SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
-             !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsCopying() &&
-             !IsChoosingPlane() && !IsPlacingText() && !IsHollowing() && !IsSimplifying() &&
-             !IsSmoothing() && !IsExtruding()) {
+             !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsColoring() &&
+             !IsCopying() && !IsChoosingPlane() && !IsPlacingText() && !IsHollowing() &&
+             !IsSimplifying() && !IsSmoothing() && !IsExtruding()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -1419,6 +1453,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsMovingFace()) {
     face_tool_->Hover(std::nullopt);
+  }
+  if (IsColoring()) {
+    color_tool_->Hover(std::nullopt);
   }
   if (IsHollowing()) {
     hollow_tool_->Hover(std::nullopt);
@@ -2011,6 +2048,12 @@ void Viewport::Click(const Press& press) {
     }
     return;
   }
+  if (document_ && IsColoring() && Controls::IsHandleButton(press.button)) {
+    if (const auto hit = PickFrom(RayAt(press.start))) {
+      color_tool_->Click(*hit);
+    }
+    return;
+  }
   if (document_ && IsMovingFace() && Controls::IsHandleButton(press.button)) {
     // A click on the arrow does nothing.
     const auto hit = press.handle ? std::nullopt : PickFrom(RayAt(press.start));
@@ -2319,6 +2362,14 @@ ViewportFrame Viewport::frame() const {
     }
     if (const auto& place = copy_tool_->place()) {
       AddFeature(result, *place, cutter_color_);
+    }
+  }
+  if (IsColoring()) {
+    if (const auto& area = color_tool_->hovered_area()) {
+      result.outlines.push_back({area->outline, active_handle_color_});
+    }
+    if (const auto bounds = color_tool_->HoveredBounds()) {
+      result.boxes.push_back({*bounds, active_handle_color_});
     }
   }
   if (IsMovingFace()) {

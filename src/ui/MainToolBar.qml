@@ -15,6 +15,7 @@ ToolBar {
     required property bool placeIsOn
     required property bool screwIsOn
     required property bool faceIsOn
+    required property bool colorIsOn
     required property bool hollowIsOn
     required property bool simplifyIsOn
     required property bool smoothIsOn
@@ -467,6 +468,14 @@ ToolBar {
                             isOn: bar.extrudeIsOn
                             usable: bar.hasSelection || bar.extrudeIsOn
                             need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.color"
+                            text: qsTr("Color")
+                            isToggle: true
+                            isOn: bar.colorIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
                         }
                         Gap {}
                         Tool {

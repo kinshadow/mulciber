@@ -42,6 +42,12 @@ struct Feature {
   }
 };
 
+// Triangles that hang together.
+struct SurfaceArea {
+  std::vector<std::uint32_t> triangles;       // Sorted.
+  std::vector<std::array<Vec3d, 2>> outline;  // After the transform.
+};
+
 // Knows which triangles of a mesh are beside each other, so that features can be found quickly.
 class MeshFeatures {
  public:
@@ -54,6 +60,10 @@ class MeshFeatures {
   // Only the point, or a corner that is as near.
   Feature PointAt(std::size_t triangle, const Vec3d& point, const Matrix4& world,
                   double reach_mm) const;
+
+  // Everything around a triangle, up to edges where the surface bends by more than this. With 0, it
+  // is flat.
+  SurfaceArea AreaAt(std::size_t triangle, const Matrix4& world, double most_degrees) const;
 
  private:
   friend class FeatureFinder;

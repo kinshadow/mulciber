@@ -201,6 +201,23 @@ Parts BambuProject(const std::string& version) {
            "printable_area": ["0x0", "100x0", "100x80", "0x80"], "other": 1})"}};
 }
 
+TEST_F(ProjectReaderTest, ALonePartHasTheFilamentOfItsObject) {
+  // As Bambu Studio does it. With no filament for the object, that is the first.
+  for (const auto& [setting, expected] :
+       {std::pair(R"(<metadata key="extruder" value="2"/>)", 1U), std::pair("", 0U)}) {
+    Parts parts = BambuProject("02.07.01.02");
+    parts[0].second = Model(std::string("<object id=\"2\">") + kMesh + "</object>" +
+                                R"(<object id="3"><components><component objectid="2"/>
+                                   </components></object>)",
+                            R"(<item objectid="3"/>)", "",
+                            "<metadata name=\"Application\">BambuStudio-02.07.01.02</metadata>");
+    parts[1].second = std::string(R"(<config><object id="3">)") + setting +
+                      R"(<part id="2"><metadata key="extruder" value=")" +
+                      (expected == 0 ? "2" : "1") + R"("/></part></object></config>)";
+    EXPECT_EQ(MustLoad(parts).scene.objects.at(0).parts.at(0).filament, expected);
+  }
+}
+
 TEST_F(ProjectReaderTest, ReadsABambuProject) {
   const LoadedProject project = MustLoad(BambuProject("02.07.01.02"));
   EXPECT_TRUE(project.is_bambu_project);

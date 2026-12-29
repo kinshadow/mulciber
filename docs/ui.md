@@ -34,7 +34,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
 | **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth, extrude down; cut holes, separate; repair; delete. Later **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
-| **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
+| **Paint** (later) | Brush and more. Until then, **Color** is on the Edit tab |
 
 - Every command is in a menu as well, with its shortcut.
 - A command that can't be used now is dimmed, and its tooltip says why: "Select two or more objects."
@@ -424,6 +424,23 @@ one undo step.
 - Colors and painting stay on what is above. The new sides have the object's color.
 - Other copies of the object change too. The height counts for the first selected one.
 - Only closed objects can be cut. For others, the bar says that they need repair.
+
+### Coloring
+
+**Combine → Color**, also on the Edit tab. Choose a color, then what a click gives it to. Each click is one undo
+step, and the tool stays on until **Close** or the Escape key.
+
+- **Object** colors everything of it that is printed, and **Part** only that part. All copies change.
+- **Face** colors everything around the place up to sharp edges, at first those of more than 30°. So the wall
+  of a hole is one face, and with 0° only what is flat. The view shows the outline before the click.
+- **Color Selection** colors all selected objects, or the selected part.
+- With **Keep painting**, faces that have a color keep it when their object or part gets one. If nothing of
+  the new color would be seen, the bar says so.
+- The first choice takes colors away: of a face, or everything that was painted on an object or a part.
+- In a Bambu Studio project, the choices are its filaments, and faces are painted as Bambu Studio does it.
+  Otherwise there are ten colors, and **Other…** for any.
+- Painting for supports, the seam and fuzzy skin stays.
+- Changing the size of a basic shape keeps the colors of its faces. With another number of sides, they go.
 
 ### Screw holes
 

@@ -149,7 +149,9 @@ says `Mulciber-<version>`.
 
 - **A negative part cuts only the parts before it in its object.** Bambu Studio always shows it, also
   when it cuts nothing. So holes are written after the last normal part.
-- The `extruder` key gives the filament, counting from 1. A part without one uses its object's.
+- The `extruder` key gives the filament, counting from 1. A part without one uses its object's. If an object
+  has only one part, Bambu Studio 2.5 uses the object's, whatever the part says, and filament 1 if the object
+  says nothing. Holes and modifiers count as parts here.
 - Settings that apply to one object or part are other keys in the same place. They are kept, and
   copied when an object is duplicated or split.
 - Several package parts refer to an object by its **place in the list**, counting from 1. Deleting,

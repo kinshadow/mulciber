@@ -1891,6 +1891,34 @@ TestCase {
         verify(!tool.isActive);
     }
 
+    function test_colors_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "colorBar");
+        const tool = findChild(window, "colorTool");
+        const item = findChild(window, "colorItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("edit.move_face");
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "edit.color"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "faceTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "color5"));
+        mouseClick(findChild(bar, "colorSelection"));
+        compare(view.document.undoName, "Color Object");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive && !bar.visible);
+        compare(view.document.selectedCount, 1);
+    }
+
     function test_moves_a_face() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

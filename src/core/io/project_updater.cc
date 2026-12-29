@@ -680,6 +680,13 @@ void Updater::FillObject(pugi::xml_node node, const Target& target) const {
        std::stoul(extruder) > filaments)) {
     SetSetting(node, "extruder", "1");
   }
+  // Bambu Studio only looks at the filament of a part if the object has several.
+  if (const auto& filament = object.parts.front().filament; object.parts.size() == 1 && filament) {
+    const std::string number = std::to_string((*filament < filaments ? *filament : 0) + 1);
+    if (Setting(node, "extruder") != number) {
+      SetSetting(node, "extruder", number);
+    }
+  }
   std::size_t triangles = 0;
   for (std::size_t i = 0; i < object.parts.size(); ++i) {
     const Part& part = object.parts[i];

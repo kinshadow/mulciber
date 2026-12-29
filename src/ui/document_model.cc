@@ -2057,7 +2057,10 @@ void DocumentModel::ChangePrimitive(const Primitive& primitive) {
   Part& part =
       std::ranges::find(scene.objects, selected->object, &Object::id)->parts[selected->part];
   part.primitive = corrected;
-  part.mesh = MakePrimitive(corrected);
+  const MeshPtr old = std::exchange(part.mesh, MakePrimitive(corrected));
+  if (!std::ranges::equal(old->triangles(), part.mesh->triangles())) {
+    part.surface = nullptr;  // The colors of faces belong to other triangles.
+  }
   //: The name of an undo step. %1 is a shape, such as "Box".
   CommitChange(tr("Change %1").arg(NameOf(corrected.shape)), std::move(scene));
 }

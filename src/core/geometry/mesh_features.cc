@@ -1187,4 +1187,73 @@ Feature MeshFeatures::PointAt(std::size_t triangle, const Vec3d& point, const Ma
       .At(static_cast<std::uint32_t>(triangle), point, reach_mm, true);
 }
 
+SurfaceArea MeshFeatures::AreaAt(std::size_t triangle, const Matrix4& world,
+                                 double most_degrees) const {
+  SurfaceArea result;
+  if (triangle >= faces_.size()) {
+    return result;
+  }
+  // Files are rounded, so what should be flat bends a little.
+  constexpr double kRoundingDegrees = 0.1;
+  const double least_cosine =
+      std::cos(std::clamp(most_degrees + kRoundingDegrees, 0.0, 180.0) * std::numbers::pi / 180);
+  const auto corner = [&](std::uint32_t face, std::size_t number) {
+    return world.TransformPoint(
+        ToDouble(mesh_->vertices()[mesh_->triangles()[face].at(number % 3)]));
+  };
+  // Of length 1, or 0 if the triangle has no area.
+  const auto normal_of = [&](std::uint32_t face) {
+    const Vec3d start = corner(face, 0);
+    const Vec3d across = Cross(corner(face, 1) - start, corner(face, 2) - start);
+    const double length = Length(across);
+    return length > 0 ? across * (1 / length) : Vec3d();
+  };
+  // One without area has no direction, so it takes that of the triangle before.
+  struct Step {
+    std::uint32_t face = 0;
+    Vec3d normal;
+  };
+  const auto first = static_cast<std::uint32_t>(triangle);
+  std::vector<Step> steps = {{first, normal_of(first)}};
+  std::vector<bool> is_inside(faces_.size());
+  is_inside[first] = true;
+  while (!steps.empty()) {
+    const Step step = steps.back();
+    steps.pop_back();
+    result.triangles.push_back(step.face);
+    for (std::size_t side = 0; side < 3; ++side) {
+      const std::uint32_t other = neighbors_[step.face].at(side);
+      if (other == kNone || is_inside[other]) {
+        continue;
+      }
+      Vec3d normal = normal_of(other);
+      const double size = Length(normal);
+      if (size == 0) {
+        normal = step.normal;
+      }
+      // Triangles that face the other way go along the shared side in the same direction.
+      const std::uint32_t from = faces_[step.face].at(side);
+      const std::uint32_t to = faces_[step.face].at((side + 1) % 3);
+      const auto& t = faces_[other];
+      const bool is_turned = (t[0] == from && t[1] == to) || (t[1] == from && t[2] == to) ||
+                             (t[2] == from && t[0] == to);
+      const double cosine = Dot(step.normal, normal) * (is_turned && size > 0 ? -1 : 1);
+      if (cosine >= least_cosine || Length(step.normal) == 0) {
+        is_inside[other] = true;
+        steps.push_back({other, normal});
+      }
+    }
+  }
+  std::ranges::sort(result.triangles);
+  for (const std::uint32_t face : result.triangles) {
+    for (std::size_t side = 0; side < 3; ++side) {
+      const std::uint32_t other = neighbors_[face].at(side);
+      if (other == kNone || !is_inside[other]) {
+        result.outline.push_back({corner(face, side), corner(face, side + 1)});
+      }
+    }
+  }
+  return result;
+}
+
 }  // namespace mulciber

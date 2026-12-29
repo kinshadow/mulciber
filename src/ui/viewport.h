@@ -15,6 +15,7 @@
 
 #include "axis_label_model.h"
 #include "balance_tool.h"
+#include "color_tool.h"
 #include "copy_tool.h"
 #include "core/view/camera.h"
 #include "core/view/handles.h"
@@ -80,6 +81,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(mulciber::ExtrudeTool* extrudeTool READ extrudeTool WRITE setExtrudeTool NOTIFY
                  extrudeToolChanged)
   Q_PROPERTY(mulciber::FaceTool* faceTool READ faceTool WRITE setFaceTool NOTIFY faceToolChanged)
+  Q_PROPERTY(
+      mulciber::ColorTool* colorTool READ colorTool WRITE setColorTool NOTIFY colorToolChanged)
   Q_PROPERTY(
       mulciber::PlaceTool* placeTool READ placeTool WRITE setPlaceTool NOTIFY placeToolChanged)
   // Shows what is being repaired. May be null.
@@ -168,6 +171,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setExtrudeTool(ExtrudeTool* tool);
   FaceTool* faceTool() const { return face_tool_; }
   void setFaceTool(FaceTool* tool);
+  ColorTool* colorTool() const { return color_tool_; }
+  void setColorTool(ColorTool* tool);
   QPointF measureSpot() const;
   const QStringList& plateLabels() const { return plate_labels_; }
   QList<QPointF> plateSpots() const;
@@ -224,6 +229,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void placeToolChanged();
   void screwToolChanged();
   void faceToolChanged();
+  void colorToolChanged();
   void copyToolChanged();
   void workPlaneToolChanged();
   void textToolChanged();
@@ -314,12 +320,13 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsExtruding() const { return extrude_tool_ && extrude_tool_->isActive(); }
   bool IsChoosingPlane() const { return work_plane_tool_ && work_plane_tool_->isActive(); }
   bool IsMovingFace() const { return face_tool_ && face_tool_->isActive(); }
+  bool IsColoring() const { return color_tool_ && color_tool_->isActive(); }
   void MoveFaceHandle(HandleDrag moved, const QPointF& position, Snapping snapping);
   // Clicks choose places, and there is nothing to drag.
   bool IsPointing() const {
-    return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsCopying() ||
-           IsChoosingPlane() || IsPlacingText() || IsHollowing() || IsSimplifying() ||
-           IsSmoothing() || IsExtruding();
+    return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsColoring() ||
+           IsCopying() || IsChoosingPlane() || IsPlacingText() || IsHollowing() ||
+           IsSimplifying() || IsSmoothing() || IsExtruding();
   }
   // Ends all tools for which clicks choose places.
   void StopPointing();
@@ -414,6 +421,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<PlaceTool> place_tool_;
   QPointer<ScrewTool> screw_tool_;
   QPointer<FaceTool> face_tool_;
+  QPointer<ColorTool> color_tool_;
   QPointer<CopyTool> copy_tool_;
   QPointer<WorkPlaneTool> work_plane_tool_;
   QPointer<TextTool> text_tool_;

@@ -14,9 +14,7 @@ MeshPtr FeatureCache::MeshOf(const Scene& scene, const PickHit& hit) {
              : nullptr;
 }
 
-std::optional<Feature> FeatureCache::At(const Scene& scene, const PickedPlace& place,
-                                        bool only_points) {
-  const PickHit& hit = place.hit;
+std::optional<FeatureCache::Found> FeatureCache::Find(const Scene& scene, const PickHit& hit) {
   const auto object = std::ranges::find(scene.objects, hit.instance.object, &Object::id);
   const MeshPtr mesh = MeshOf(scene, hit);
   if (!mesh || hit.instance.index >= object->instances.size()) {
@@ -37,10 +35,27 @@ std::optional<Feature> FeatureCache::At(const Scene& scene, const PickedPlace& p
   if (!entry->second) {
     return std::nullopt;
   }
-  const Matrix4 world = scene.WorldTransform(object->instances[hit.instance.index]) *
-                        object->parts[hit.part].transform;
-  return only_points ? entry->second->PointAt(hit.triangle, hit.point, world, place.reach_mm)
-                     : entry->second->At(hit.triangle, hit.point, world, place.reach_mm);
+  return Found{entry->second, scene.WorldTransform(object->instances[hit.instance.index]) *
+                                  object->parts[hit.part].transform};
+}
+
+std::optional<Feature> FeatureCache::At(const Scene& scene, const PickedPlace& place,
+                                        bool only_points) {
+  const PickHit& hit = place.hit;
+  const auto found = Find(scene, hit);
+  if (!found) {
+    return std::nullopt;
+  }
+  return only_points
+             ? found->features->PointAt(hit.triangle, hit.point, found->world, place.reach_mm)
+             : found->features->At(hit.triangle, hit.point, found->world, place.reach_mm);
+}
+
+std::optional<SurfaceArea> FeatureCache::AreaAt(const Scene& scene, const PickHit& hit,
+                                                double most_degrees) {
+  const auto found = Find(scene, hit);
+  return found ? std::optional(found->features->AreaAt(hit.triangle, found->world, most_degrees))
+               : std::nullopt;
 }
 
 void FeatureCache::KeepOnly(const Scene& scene) {

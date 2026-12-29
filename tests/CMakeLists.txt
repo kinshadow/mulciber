@@ -56,6 +56,7 @@ add_executable(
   core/pieces_test.cc
   core/scrolling_test.cc
   core/extrude_down_test.cc
+  core/coloring_test.cc
   core/simplify_objects_test.cc
   core/simplify_test.cc
   core/smooth_objects_test.cc
