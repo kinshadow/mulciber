@@ -282,6 +282,7 @@ TestCase {
         UserSettings.snapsToObjects = true;
         UserSettings.groundStep = 0;
         UserSettings.viewStyle = 0;
+        UserSettings.smoothShading = false;
         UserSettings.orthographic = false;
         UserSettings.units = 0;
     }
@@ -322,6 +323,50 @@ TestCase {
         view.showFaults = true;
         verify(waitForRendering(view));
         verify(count(view, isMagenta) > 300);
+    }
+
+    // The largest step in brightness between neighbors, along a line across the middle.
+    function largestStep(view) {
+        const image = grabImage(view);
+        let largest = 0;
+        for (let x = 160; x < 240; ++x)
+            largest = Math.max(largest, Math.abs(image.red(x + 1, 150) - image.red(x, 150)));
+        return largest;
+    }
+
+    function test_smooth_shading_hides_triangles_but_not_sharp_edges() {
+        if (GraphicsInfo.api === GraphicsInfo.Software)
+            skip("no graphics driver");
+        const model = createTemporaryObject(modelComponent, testCase);
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model
+        });
+        view.trigger("insert.cylinder");
+        model.setPrimitiveSides(16);
+        model.clearSelection();
+        view.trigger("view.front");
+        view.trigger("view.zoom_to_fit");
+        verify(waitForRendering(view));
+        const flat = largestStep(view);
+        verify(flat > 10, flat);
+        view.trigger("view.smooth_shading");
+        verify(UserSettings.smoothShading);
+        tryVerify(() => largestStep(view) < flat / 3);
+        view.trigger("view.smooth_shading");
+        tryVerify(() => largestStep(view) === flat);
+
+        // The sides of a box are the same either way.
+        model.selectAll();
+        view.trigger("edit.delete");
+        view.trigger("insert.box");
+        model.clearSelection();
+        view.trigger("view.isometric");
+        verify(waitForRendering(view));
+        const box = largestStep(view);
+        verify(box > 10, box);
+        view.trigger("view.smooth_shading");
+        verify(waitForRendering(view));
+        fuzzyCompare(largestStep(view), box, 2);
     }
 
     function test_view_styles_show_edges_and_what_is_inside() {
@@ -707,6 +752,7 @@ TestCase {
     function test_cuts_copies_and_pastes() {
         const [model, view] = boxAndView();
         const place = Array.from(model.selectionPosition);
+        testFiles.emptyClipboard();
         verify(!model.canPaste);
         view.trigger("edit.paste");
         compare(model.objectCount, 1);

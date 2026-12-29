@@ -63,6 +63,14 @@
                 </xs:restriction>
               </xs:simpleType>
             </xs:attribute>
+            <xs:attribute name="shading" default="flat">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="flat"/>
+                  <xs:enumeration value="smooth"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
             <xs:attribute name="projection" default="perspective">
               <xs:simpleType>
                 <xs:restriction base="xs:string">

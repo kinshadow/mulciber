@@ -30,6 +30,7 @@
 #include "fit_tool.h"
 #include "hollow_tool.h"
 #include "measure_tool.h"
+#include "normal_cache.h"
 #include "overhang_tool.h"
 #include "place_tool.h"
 #include "render/viewport_renderer.h"
@@ -277,6 +278,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
  protected:
   QQuickRhiItemRenderer* createRenderer() override;
+  void itemChange(ItemChange change, const ItemChangeData& value) override;
   bool event(QEvent* event) override;
   void mousePressEvent(QMouseEvent* event) override;
   void mouseMoveEvent(QMouseEvent* event) override;
@@ -429,6 +431,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void Zoom(double factor, const Vec3d& anchor);
   void CameraChanged();
   void SettingsChanged();
+  // Of what is shown now, right before it is drawn.
+  void UpdateNormals();
+  ScenePtr ShownScene() const;
 
   QPointer<DocumentModel> document_;
   QPointer<SolidTool> solid_tool_;
@@ -495,7 +500,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   int drag_number_ = 0;  // So that levels for an earlier drag aren't used.
   Frames drag_frames_;   // Of what is being dragged.
   Matrix4 drag_plane_;   // Where the plane was, if that is what is being dragged.
-  ScenePtr preview_;     // Shown in place of the document while a handle is dragged. May be null.
+  NormalCache normal_cache_;
+  QMetaObject::Connection before_drawing_;
+  ScenePtr preview_;  // Shown in place of the document while a handle is dragged. May be null.
   QString drag_text_;
 };
 

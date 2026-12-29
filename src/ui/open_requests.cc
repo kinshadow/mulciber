@@ -22,7 +22,7 @@ OpenRequests* OpenRequests::create(QQmlEngine* /*qml_engine*/, QJSEngine* /*js_e
 
 void OpenRequests::start() {
   started_ = true;
-  if (const QUrl file = std::exchange(pending_, {}); !file.isEmpty()) {
+  for (const QUrl& file : std::exchange(pending_, {})) {
     emit requested(file);
   }
 }
@@ -31,13 +31,16 @@ bool OpenRequests::eventFilter(QObject* watched, QEvent* event) {
   if (event->type() != QEvent::FileOpen) {
     return QObject::eventFilter(watched, event);
   }
-  const QUrl file = static_cast<QFileOpenEvent*>(event)->url();
+  Ask(static_cast<QFileOpenEvent*>(event)->url());
+  return true;
+}
+
+void OpenRequests::Ask(const QUrl& file) {
   if (started_) {
     emit requested(file);
   } else {
-    pending_ = file;
+    pending_.append(file);
   }
-  return true;
 }
 
 }  // namespace mulciber

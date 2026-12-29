@@ -18,21 +18,26 @@ using Corners = std::array<Vec3f, 3>;
 
 class SurfaceBuilder {
  public:
-  explicit SurfaceBuilder(const Mesh& mesh) : mesh_(mesh), first_(mesh.vertices().size(), kNone) {
+  SurfaceBuilder(const Mesh& mesh, const SmoothNormals* normals)
+      : mesh_(mesh), normals_(normals), first_(mesh.vertices().size(), kNone) {
     result_.vertices.reserve(mesh.vertices().size());
     next_.reserve(mesh.vertices().size());
     result_.triangles.reserve(mesh.triangles().size());
   }
 
-  void Add(const Triangle& triangle, const std::array<Color, 3>& colors) {
-    result_.triangles.push_back({Shared(triangle[0], colors[0]), Shared(triangle[1], colors[1]),
-                                 Shared(triangle[2], colors[2])});
+  void Add(std::size_t triangle, const std::array<Color, 3>& colors) {
+    const Triangle& vertices = mesh_.triangles()[triangle];
+    const std::array<PackedNormal, 3> normals = NormalsOf(triangle);
+    result_.triangles.push_back({Shared(vertices[0], colors[0], normals[0]),
+                                 Shared(vertices[1], colors[1], normals[1]),
+                                 Shared(vertices[2], colors[2], normals[2])});
   }
 
-  void Add(const Corners& corners, const Color& color) {
+  // A piece of a triangle.
+  void Add(std::size_t triangle, const Corners& corners, const Color& color) {
     const auto index = static_cast<std::uint32_t>(result_.vertices.size());
     for (const Vec3f& corner : corners) {
-      result_.vertices.push_back({corner, color});
+      result_.vertices.push_back({corner, color, NormalAt(triangle, corner)});
       next_.push_back(kNone);
     }
     result_.triangles.push_back({index, index + 1, index + 2});
@@ -43,23 +48,43 @@ class SurfaceBuilder {
  private:
   static constexpr std::uint32_t kNone = std::numeric_limits<std::uint32_t>::max();
 
-  // The vertex of the mesh in this color. Vertices are only repeated where colors meet.
-  std::uint32_t Shared(std::uint32_t vertex, const Color& color) {
+  std::array<PackedNormal, 3> NormalsOf(std::size_t triangle) const {
+    return normals_ != nullptr ? (*normals_)[triangle] : std::array<PackedNormal, 3>();
+  }
+
+  PackedNormal NormalAt(std::size_t triangle, const Vec3f& point) const {
+    if (normals_ == nullptr) {
+      return {};
+    }
+    const Triangle& vertices = mesh_.triangles()[triangle];
+    const Vec3d place = ToDouble(point);
+    const Vec3d a = ToDouble(mesh_.vertices()[vertices[0]]) - place;
+    const Vec3d b = ToDouble(mesh_.vertices()[vertices[1]]) - place;
+    const Vec3d c = ToDouble(mesh_.vertices()[vertices[2]]) - place;
+    // The nearer a corner, the larger the area between the point and the other two.
+    return MixedNormal((*normals_)[triangle],
+                       {Length(Cross(b, c)), Length(Cross(c, a)), Length(Cross(a, b))});
+  }
+
+  // The vertex of the mesh in this color. Vertices are only repeated where colors or directions
+  // meet.
+  std::uint32_t Shared(std::uint32_t vertex, const Color& color, const PackedNormal& normal) {
     std::uint32_t* link = &first_[vertex];
     while (*link != kNone) {
-      if (result_.vertices[*link].color == color) {
+      if (result_.vertices[*link].color == color && result_.vertices[*link].normal == normal) {
         return *link;
       }
       link = &next_[*link];
     }
     const auto index = static_cast<std::uint32_t>(result_.vertices.size());
     *link = index;
-    result_.vertices.push_back({mesh_.vertices()[vertex], color});
+    result_.vertices.push_back({mesh_.vertices()[vertex], color, normal});
     next_.push_back(kNone);
     return index;
   }
 
   const Mesh& mesh_;
+  const SmoothNormals* normals_;  // May be null.
   ColoredSurface result_;
   std::vector<std::uint32_t> first_;  // For each vertex of the mesh, one of its copies.
   std::vector<std::uint32_t> next_;   // For each copy, another of the same vertex.
@@ -113,16 +138,17 @@ double AreaOf(const Corners& corners) {
 }  // namespace
 
 ColoredSurface MakeColoredSurface(const Mesh& mesh, const SurfaceColors& colors,
-                                  std::span<const Color> filaments, const Color& base) {
-  SurfaceBuilder builder(mesh);
+                                  std::span<const Color> filaments, const Color& base,
+                                  const SmoothNormals* normals) {
+  SurfaceBuilder builder(mesh, normals);
   ForEachTriangle(
       mesh, colors, base, filaments,
       [&](std::size_t i, const std::array<Color, 3>& triangle_colors) {
-        builder.Add(mesh.triangles()[i], triangle_colors);
+        builder.Add(i, triangle_colors);
       },
-      [&](std::size_t /*triangle*/, const std::vector<PaintPiece>& pieces) {
+      [&](std::size_t i, const std::vector<PaintPiece>& pieces) {
         for (const PaintPiece& piece : pieces) {
-          builder.Add(piece.corners, ColorOf(piece, filaments, base));
+          builder.Add(i, piece.corners, ColorOf(piece, filaments, base));
         }
       });
   return builder.Finish();

@@ -24,7 +24,9 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
+| A double click on a file opens it a second time, though the app checks for that | [One app for all files](#one-app-for-all-files) |
 | The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
+| Memory is damaged after an item was destroyed, and the crash comes much later | [Signals during destruction](#signals-during-destruction) |
 | A file is lost or empty after a crash or power cut | [Replacing a file safely](#replacing-a-file-safely) |
 | Unsaved work of a running app is taken for that of a crashed one | [Finding what a crash left](#finding-what-a-crash-left) |
 | A dialog opens again at once, or Qt reports a binding loop, when a state opens it | [Dialogs opened by a state](#dialogs-opened-by-a-state) |
@@ -379,6 +381,18 @@ CMake gives a `MODULE` library the ending `.so` on macOS too. Set `SUFFIX` to
 
 ## Files
 
+### Signals during destruction
+
+- **Seen:** tests crashed at random places, with "unaligned tcache chunk detected", some time after an item
+  was destroyed.
+- **Cause:** `~QQuickItem` takes the item out of its window, and emits `windowChanged` for that. The members
+  of our own class are gone by then, but a function connected with `this` as its context still runs, as
+  the `QObject` is still there. It wrote to a member.
+- **Fix:** override `itemChange()`, which no longer reaches our class at that point. In general, don't
+  connect an object to a signal of its own base class if the function uses members and the signal can
+  come from the destructor.
+- **Code:** `Viewport::itemChange` in `src/ui/viewport.cc`
+
 ### Replacing a file safely
 
 Write to a new file beside the old one, flush it to the disk (`fsync`, or `FlushFileBuffers` on
@@ -516,6 +530,23 @@ Qt 6.8.
   new is noticed too. A test that only looks for what must not be there would miss it.
 - **Code:** `RequestFor` in `src/update/update_fetcher.cc`, `SendsNothingAboutTheUser` in
   `tests/update/update_fetcher_test.cc`
+
+### One app for all files
+
+- **Seen:** a file that was open already was opened again by a double click on it. The tests of "a file is open
+  only once" had passed, as they asked the app itself.
+- **Cause:** Windows and Linux start the app again for each file. Only macOS asks the one that runs.
+- **Fix:** the first one holds a lock file and listens on a local socket. A later one sends its files
+  there, waits for an answer, and ends. What to take care of:
+  - Lock first, then listen. On Windows, two programs can listen under the same name.
+  - Several files that are opened together start several apps at once, so a later one must wait until the
+    first one listens.
+  - After a crash, the socket's file stays on Linux. Whoever has the lock may remove it.
+  - Windows lets only the program that the user has just started come to the front. It has to pass that
+    on with `AllowSetForegroundWindow`.
+  - If there is no answer, start as usual. A program that hangs must not keep files from being opened.
+- **Rule:** test what the file manager does by starting the real program twice.
+- **Code:** `src/ui/running_app.cc`, `tests/start_again_test.py`
 
 ### Things made before the application
 

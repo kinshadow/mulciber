@@ -1,6 +1,7 @@
 #ifndef MULCIBER_UI_OPEN_REQUESTS_H_
 #define MULCIBER_UI_OPEN_REQUESTS_H_
 
+#include <QList>
 #include <QObject>
 #include <QUrl>
 #include <QtQmlIntegration>
@@ -10,8 +11,8 @@ class QQmlEngine;
 
 namespace mulciber {
 
-// Files that the system asks a running app to open. Only macOS does that, such as after a double
-// click in the Finder. Elsewhere, the app is started with the file on its command line.
+// Files that a running app is asked to open, such as after a double click in the file manager. On
+// macOS, the system does that. Elsewhere, another start of the app does. See RunningApp.
 class OpenRequests : public QObject {
   Q_OBJECT
   QML_ELEMENT
@@ -22,8 +23,11 @@ class OpenRequests : public QObject {
   static OpenRequests& Instance();
   static OpenRequests* create(QQmlEngine* qml_engine, QJSEngine* js_engine);
 
-  // From now on, emits requested(), and at once for a file that was asked for before.
+  // From now on, emits requested(), and at once for files that were asked for before.
   Q_INVOKABLE void start();
+
+  // As if the system asked for it.
+  void Ask(const QUrl& file);
 
   bool eventFilter(QObject* watched, QEvent* event) override;
 
@@ -34,7 +38,7 @@ class OpenRequests : public QObject {
   explicit OpenRequests(QObject* parent);
 
   bool started_ = false;
-  QUrl pending_;
+  QList<QUrl> pending_;
 };
 
 }  // namespace mulciber

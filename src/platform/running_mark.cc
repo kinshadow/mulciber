@@ -15,4 +15,10 @@ void MarkAsRunning() {
 #endif
 }
 
+void LetOthersComeToFront() {
+#ifdef _WIN32
+  AllowSetForegroundWindow(ASFW_ANY);
+#endif
+}
+
 }  // namespace mulciber

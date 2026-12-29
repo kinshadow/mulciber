@@ -103,7 +103,7 @@ TestCase {
         compare(model.fileName, "klein é.3mf");
     }
 
-    function test_a_file_from_the_file_manager_is_opened_after_asking() {
+    function test_a_file_from_the_file_manager_never_replaces_another() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;
         testFiles.openFromSystem(Qt.resolvedUrl("../data/crossing.3mf"));
@@ -111,10 +111,13 @@ TestCase {
         verify(findChild(window, "statusText").text.includes("Plate: 256 × 256 mm"));
         model.addBox();
         testFiles.openFromSystem(Qt.resolvedUrl("../data/painted_and_open.3mf"));
-        const dialog = findChild(window, "changesDialog");
-        tryCompare(dialog, "opened", true);
-        dialog.discarded();
-        tryVerify(() => model.fileName === "painted_and_open.3mf");
+        const other = Windows.current as Main;
+        verify(other !== window);
+        const opened = (findChild(other, "viewport") as Viewport).document;
+        tryVerify(() => opened.fileName === "painted_and_open.3mf");
+        compare(model.fileName, "crossing.3mf");
+        verify(model.hasChanges);
+        other.close();
     }
 
     function test_says_what_dropping_will_do() {
@@ -2378,6 +2381,8 @@ TestCase {
         verify(overhangBar.visible && findChild(window, "overhangItem").checked);
         const angle = findChild(overhangBar, "overhangAngle");
         waitForItemPolished(overhangBar);
+        window.requestActivate();
+        tryCompare(window, "active", true);
         mouseClick(angle);
         verify(overhangBar.hasKeyboard);
         view.trigger("view.overhangs");

@@ -38,6 +38,7 @@ constexpr std::array<const char*, 2> NamesOf(LengthUnit) { return {"mm", "in"}; 
 constexpr std::array<const char*, 4> NamesOf(ViewStyle) {
   return {"shaded", "edges", "wireframe", "xray"};
 }
+constexpr std::array<const char*, 2> NamesOf(Shading) { return {"flat", "smooth"}; }
 constexpr std::array<const char*, 2> NamesOf(Projection) { return {"perspective", "orthographic"}; }
 constexpr std::array<const char*, 2> NamesOf(ViewMode) { return {"preview", "design"}; }
 constexpr std::array<const char*, 2> NamesOf(GroundOrigin) { return {"corner", "middle"}; }
@@ -65,6 +66,7 @@ void ForEachSetting(const Visit& visit) {
   visit({"view"}, "showToolNames", [](auto& s) -> auto& { return s.show_tool_names; });
   visit({"view"}, "showTooltips", [](auto& s) -> auto& { return s.show_tooltips; });
   visit({"view"}, "style", [](auto& s) -> auto& { return s.view_style; });
+  visit({"view"}, "shading", [](auto& s) -> auto& { return s.shading; });
   visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
   visit({"view"}, "mode", [](auto& s) -> auto& { return s.view_mode; });
   visit({"view"}, "overhangAngle", [](auto& s) -> auto& { return s.overhang_angle; });

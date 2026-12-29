@@ -33,7 +33,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
 | **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth, extrude down; cut holes, separate; repair; delete. Later **edit mesh** |
-| **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, overhangs, check fit, center of mass; only the selection; faults, view cube |
+| **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; section, measure, overhangs, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Brush and more. Until then, **Color** is on the Edit tab |
 
 - Every command is in a menu as well, with its shortcut.
@@ -42,12 +42,29 @@ above a big viewport, a list on the side, and numbers at the bottom.
 - If the window is too narrow for a tab, arrows at both ends scroll it. The smallest size is 960 × 600.
 - The side panel can be hidden.
 
+**Several windows** (DO7). Each document has a window of its own:
+
+- **New Window**, **Open in New Window** (one for each chosen file) and **Close Window** are in the File
+  menu. The question for files that are dropped on a document has **New Window** too.
+- Copied objects can be pasted in any window. They bring their colors, and need nothing from the other
+  document afterwards.
+- A file is open only once, whatever its format. Opening it again goes to its window.
+- A file from the file manager goes to the window if that is empty, or else to a new one.
+- The app runs only once (D63). Starting it again opens a new window. Only another copy of the app, or one
+  with another profile, runs beside it.
+- **Quit** closes all windows, and asks in each that has unsaved changes. Canceling one keeps the rest.
+- After a crash, the first window offers all unsaved work. What is recovered while something is open gets a
+  new window.
+- Settings, such as units and how the model is drawn, are the same in all windows.
+
 **Icons and toggles** (U9, U10):
 
 - Merge, subtract, intersect and split have icons that show two shapes and what is left of them.
 - Ways of drawing (shaded, edges, wireframe, X-ray) are in a frame, and one of them is pressed. So
   are perspective and orthographic, and move, rotate and scale. Print preview and design are the
   same, in the corner of the view.
+- **Smooth Shading** (VI13) lets bent surfaces look round. Edges that bend by more than 30° stay sharp. Off, as at
+  first, each triangle can be seen, which is closer to what is printed. It never changes the model.
 - Section, measure, place against, screw hole, snapping, faults and the view cube stay pressed while
   they are on.
 - What is on has a frame and a bar below it, so that the color isn't the only sign (U8).
@@ -66,6 +83,19 @@ the side panel:
   toolbar without names, the list of objects and the colors.
 - Screen readers get the same text as a description, also when tooltips are off.
 - `tests/tooltips_test.py` finds buttons without one.
+
+**Planned for M4.5: a clearer interface**
+
+- **New groups and names** (U16). Some menus are crowded, and some names no longer fit: **Combine** also has
+  moving a face, hollowing, smoothing and selecting faces. This starts with a document that lists every
+  command with its place and name now, and the proposed ones. Nothing is changed before the owner agreed.
+- **Buttons at the upper right** (U17, U18). One switches between light and dark, for example to see colors on
+  another background while painting. It lasts until the app is closed. Which one the app starts with is still
+  chosen in the settings, and the button doesn't change that. The other hides the object list.
+- **The object list** (SE7 to SE9) gets a small picture of each object. Its edge can be dragged. Below a
+  certain width, only the pictures are left, with their names as tooltips. Marks on the pictures show
+  what needs repair, is hidden, locked, or outside its plate.
+- **Colors** (U19, U20): see [Accessibility](#accessibility).
 
 **Simple mode** (U13, U14, in M7.5) hides most of this for people who are new: only shapes, combining and
 a few ways to look remain. Which commands exactly is still open (Q11 in the [roadmap](roadmap.md)). It is
@@ -181,6 +211,7 @@ place of the first selected object. Its parts are listed below it.
 
 **The object list** shows plates, objects and the parts of groups.
 
+- Pictures of the objects, a width that can be dragged, and marks for more states come in M4.5, see below.
 - F2 or a double click gives an object or a part another name. Enter keeps it, Escape doesn't.
 - Dragging moves an object up or down, as do Alt+Up and Alt+Down. In a Bambu project, this is also
   the order in the file.
@@ -662,6 +693,7 @@ macOS.
 | Action | Keys |
 |---|---|
 | New, open, save, save as | Ctrl+N, O, S, Shift+S |
+| New window, open in new window, close window | Ctrl+Shift+N, Ctrl+Shift+O, Ctrl+W |
 | Export everything; the selection | Ctrl+E; Ctrl+Shift+E |
 | Open in Bambu Studio | Ctrl+P |
 | Undo, redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
@@ -815,8 +847,8 @@ line of text that says what will happen:
 
 | Dropped | On an empty window | On an open document |
 |---|---|---|
-| 3MF | Opens it | Asks: **Open as project**, **Add its objects**, or **Cancel** |
-| Another model format | Opens it as a new document | Asks: **New project**, **Add its objects**, or **Cancel** |
+| 3MF | Opens it | Asks: **Open as project**, **New window**, **Add its objects**, or **Cancel** |
+| Another model format | Opens it as a new document | Asks: **New project**, **New window**, **Add its objects**, or **Cancel** |
 | Several models | Adds all to a new document, side by side | Asks the same, once for all |
 | Several files with a 3MF among them | Asks once: opens the first 3MF file and adds the others to it, or adds all | Same |
 | A folder | As several files, for those directly inside. Asks first if there are more than 20 | Asks as for several models, and says how many |
@@ -870,3 +902,6 @@ removed. **Install…** asks first, with a warning (PL7).
   in one selects in the other.
 - Axes have letters as well as colors. Faults have shapes as well as colors.
 - Colors are taken from the palette, except for axes, filaments and the model itself.
+- Planned for M4.5 (U19, U20): the user can choose the colors of the selection, unpainted objects, background,
+  grid, axes, outlines of cuts, faults, overhangs and holes, for light and for dark. There are ready sets for
+  the common kinds of color blindness, and a note if a color can hardly be seen on its background.

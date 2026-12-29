@@ -564,6 +564,13 @@ ToolBar {
                                 }
                             }
                         }
+                        Tool {
+                            actionId: "view.smooth_shading"
+                            text: qsTr("Smooth Shading")
+                            isToggle: true
+                            isOn: UserSettings.smoothShading
+                            usable: bar.view.visible
+                        }
                         Gap {}
                         Choice {
                             RowLayout {

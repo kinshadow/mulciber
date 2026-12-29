@@ -22,6 +22,7 @@
 #include "mulciber_plugin.h"
 #include "platform/shared_library.h"
 #include "plugins/plugin_list.h"
+#include "ui/clipboard.h"
 #include "ui/document_model.h"
 #include "ui/plugins.h"
 #include "ui/recovery_folder.h"
@@ -75,6 +76,8 @@ class TestFiles : public QObject {
   std::filesystem::path path(const QString& name) const {
     return folder_.filePath(name).toStdU16String();
   }
+
+  Q_INVOKABLE static void emptyClipboard() { Clipboard::Shared()->Set({}); }
 
   // Another program puts `source` in place of a file.
   Q_INVOKABLE void replace(const QUrl& url, const QUrl& source) const { write(url, read(source)); }

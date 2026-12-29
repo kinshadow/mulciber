@@ -141,6 +141,10 @@ constexpr std::array kTexts = {
              QT_TRANSLATE_NOOP("Tips", "Shows surfaces and the edges of their triangles.")},
     ToolText{"view.wireframe", QT_TRANSLATE_NOOP("Tips", "Shows only the edges of the triangles.")},
     ToolText{"view.xray", QT_TRANSLATE_NOOP("Tips", "Shows surfaces that you can see through.")},
+    ToolText{"view.smooth_shading",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Shows bent surfaces as if they were round. Off, each triangle can "
+                               "be seen, as it is printed.")},
     ToolText{"perspective",
              QT_TRANSLATE_NOOP("Tips", "What is farther away looks smaller, as for the eye.")},
     ToolText{"orthographic",

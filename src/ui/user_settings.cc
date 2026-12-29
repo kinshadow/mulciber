@@ -417,6 +417,10 @@ void UserSettings::setViewStyle(int value) {
   }
 }
 
+void UserSettings::setSmoothShading(bool value) {
+  Set(settings_.shading, value ? Shading::kSmooth : Shading::kFlat);
+}
+
 void UserSettings::setOrthographic(bool value) {
   Set(settings_.projection, value ? Projection::kOrthographic : Projection::kPerspective);
 }

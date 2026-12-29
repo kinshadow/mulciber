@@ -15,6 +15,9 @@ namespace mulciber {
 namespace action {
 
 inline constexpr std::string_view kNew = "file.new";
+inline constexpr std::string_view kNewWindow = "file.new_window";
+inline constexpr std::string_view kOpenInNewWindow = "file.open_in_new_window";
+inline constexpr std::string_view kCloseWindow = "file.close_window";
 inline constexpr std::string_view kOpen = "file.open";
 inline constexpr std::string_view kOpenAgain = "file.open_again";
 inline constexpr std::string_view kAddFiles = "file.add";
@@ -61,6 +64,7 @@ inline constexpr std::string_view kShaded = "view.shaded";
 inline constexpr std::string_view kEdges = "view.edges";
 inline constexpr std::string_view kWireframe = "view.wireframe";
 inline constexpr std::string_view kXray = "view.xray";
+inline constexpr std::string_view kSmoothShading = "view.smooth_shading";
 inline constexpr std::string_view kSection = "view.section";
 inline constexpr std::string_view kMeasure = "view.measure";
 inline constexpr std::string_view kWorkPlane = "view.work_plane";

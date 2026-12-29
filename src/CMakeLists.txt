@@ -32,7 +32,7 @@ target_link_libraries(mulciber_document PUBLIC mulciber_geometry mulciber_mesh_o
 
 add_core_library(mulciber_input core/input/input_map.cc core/input/input_presets.cc core/input/scrolling.cc)
 
-add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc
+add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc core/view/smooth_normals.cc
                  core/view/handles.cc core/view/pick.cc core/view/picture.cc
                  core/view/ground.cc core/view/paint_layer.cc core/view/plate_lines.cc core/view/tilted_plane.cc core/view/view_cube.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
@@ -113,6 +113,7 @@ qt_add_shaders(
   render/shaders
   FILES
   render/shaders/cap.frag
+  render/shaders/cap.vert
   render/shaders/colored.frag
   render/shaders/colored.vert
   render/shaders/ground.frag
@@ -151,8 +152,13 @@ set(UI_SOURCES
     ui/mesh_checker.h
     ui/object_list_model.cc
     ui/object_list_model.h
+    ui/clipboard.h
     ui/open_requests.cc
     ui/open_requests.h
+    ui/running_app.cc
+    ui/running_app.h
+    ui/windows.cc
+    ui/windows.h
     ui/axis_label_model.cc
     ui/axis_label_model.h
     ui/plate_checker.cc
@@ -172,6 +178,8 @@ set(UI_SOURCES
     ui/background.h
     ui/feature_cache.cc
     ui/feature_cache.h
+    ui/normal_cache.cc
+    ui/normal_cache.h
     ui/measure_tool.cc
     ui/measure_tool.h
     ui/section_view.cc
