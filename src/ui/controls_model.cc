@@ -9,6 +9,7 @@
 
 #include "controls.h"
 #include "core/input/input_map.h"
+#include "core/input/input_presets.h"
 #include "user_settings.h"
 
 namespace mulciber {
@@ -515,6 +516,54 @@ void ControlsModel::resetAll() {
     actions.push_back(action.id);
   }
   Reset(actions);
+}
+
+QVariantList ControlsModel::presets() {
+  QVariantList result;
+  for (const InputPreset preset : AllInputPresets()) {
+    QString name;
+    QString about;
+    switch (preset) {
+      case InputPreset::kMulciber:
+        name = tr("Mulciber");
+        about = tr("The usual ones.");
+        break;
+      case InputPreset::k3dBuilder:
+        name = tr("Like 3D Builder");
+        about =
+            tr("The left button turns the view, and the right one moves it. Shift with a click "
+               "adds to the selection.");
+        break;
+      case InputPreset::kBambuStudio:
+        name = tr("Like Bambu Studio");
+        about =
+            tr("The left button turns the view, and the right one moves it. M, R and S move, "
+               "rotate and scale.");
+        break;
+      case InputPreset::kBlender:
+        name = tr("Like Blender");
+        about =
+            tr("The middle button turns the view, and a drag with the left one selects. G, R "
+               "and S move, rotate and scale, and the number pad has the views.");
+        break;
+    }
+    result.append(QVariantMap{{"name", name}, {"about", about}});
+  }
+  return result;
+}
+
+int ControlsModel::preset() {
+  const auto preset = PresetWith(Custom());
+  return preset ? static_cast<int>(std::distance(AllInputPresets().begin(),
+                                                 std::ranges::find(AllInputPresets(), *preset)))
+                : -1;
+}
+
+void ControlsModel::usePreset(int number) {
+  const auto presets = AllInputPresets();
+  if (number >= 0 && static_cast<std::size_t>(number) < presets.size()) {
+    UserSettings::Instance().SetInputs(InputsOf(presets[static_cast<std::size_t>(number)]));
+  }
 }
 
 }  // namespace mulciber

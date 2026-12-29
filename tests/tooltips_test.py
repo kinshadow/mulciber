@@ -33,7 +33,7 @@ CLEAR = {
     "Use for New Documents", "New documents have this plate", "Export…",
 }
 # Keys to hold, and groups of settings that are named beside them.
-CLEAR_NAMES = {"section.modelData.name"}
+CLEAR_NAMES = {"section.modelData.name", "row.modelData.name"}
 
 
 def line_of(text, position):

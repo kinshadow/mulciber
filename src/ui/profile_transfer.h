@@ -51,8 +51,12 @@ class ProfileTransfer : public QObject {
   Q_INVOKABLE static bool isProfile(const QUrl& file);
 
   Q_INVOKABLE void startExport();
+  // Only which input does what. Call exportTo() next.
+  Q_INVOKABLE void startControlsExport();
   // False if the file isn't a profile, after failed().
   Q_INVOKABLE bool startImport(const QUrl& file);
+  // The same with only the controls of the file, whatever else it has.
+  Q_INVOKABLE bool startControlsImport(const QUrl& file);
   Q_INVOKABLE void startReset();
   Q_INVOKABLE void choose(int section, bool is_chosen);
 
@@ -67,6 +71,7 @@ class ProfileTransfer : public QObject {
   void failed(const QString& message) const;
 
  private:
+  bool StartImport(const QUrl& file, const ProfileSections& wanted);
   void Start(Mode mode, const ProfileSections& available, const ProfileSections& chosen);
   // What all available groups would be after importing or resetting them.
   Settings Target() const;

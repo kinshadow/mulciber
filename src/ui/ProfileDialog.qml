@@ -20,6 +20,20 @@ Dialog {
         importDialog.open();
     }
 
+    function chooseControlsExport() {
+        transfer.startControlsExport();
+        exportDialog.open();
+    }
+
+    function chooseControlsImport() {
+        controlsImportDialog.open();
+    }
+
+    function importControlsFrom(file: url) {
+        if (transfer.startControlsImport(file))
+            open();
+    }
+
     function chooseReset() {
         transfer.startReset();
         open();
@@ -59,6 +73,14 @@ Dialog {
         title: qsTr("Import settings")
         nameFilters: [qsTr("Settings (*.xml)")]
         onAccepted: dialog.importFrom(selectedFile)
+    }
+
+    FileDialog {
+        id: controlsImportDialog
+
+        title: qsTr("Load controls")
+        nameFilters: [qsTr("Settings (*.xml)")]
+        onAccepted: dialog.importControlsFrom(selectedFile)
     }
 
     FileDialog {

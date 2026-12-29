@@ -1066,7 +1066,30 @@ void Viewport::SwitchPointing(Tool* tool) {
   tool->setActive(is_starting);
 }
 
+bool Viewport::worksOnSample(const QString& action) {
+  const std::string id = action.toStdString();
+  const auto info = std::ranges::find(AllActions(), std::string_view(id), &ActionInfo::id);
+  if (info == AllActions().end()) {
+    return false;
+  }
+  constexpr std::array kHere = {
+      action::kZoomToFit,  action::kZoomToSelection, action::kZoomIn,         action::kZoomOut,
+      action::kOrbitLeft,  action::kOrbitRight,      action::kOrbitUp,        action::kOrbitDown,
+      action::kPanLeft,    action::kPanRight,        action::kPanUp,          action::kPanDown,
+      action::kSelectAll,  action::kInvertSelection, action::kClearSelection, action::kMoveTool,
+      action::kRotateTool, action::kScaleTool,       action::kSettle,         action::kDuplicate,
+      action::kHide,       action::kShowAll,         action::kIsolate};
+  return info->kind != ActionKind::kOnce || std::ranges::find(kHere, id) != kHere.end() ||
+         std::ranges::find(kStandardViews, id, &StandardView::action) != std::end(kStandardViews) ||
+         std::ranges::any_of(kNudges, [&id](const NudgeAction& nudge) {
+           return nudge.action == id || nudge.small_action == id;
+         });
+}
+
 void Viewport::trigger(const QString& action) {
+  if (document_ && document_->is_sample() && !worksOnSample(action)) {
+    return;
+  }
   std::string id = action.toStdString();
   anchor_position_.reset();
   if (!document_ || document_->selection().empty() || IsCombining() || IsPointing() ||

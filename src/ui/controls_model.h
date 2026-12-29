@@ -26,6 +26,10 @@ class ControlsModel : public QAbstractListModel {
   Q_PROPERTY(int count READ count NOTIFY countChanged)
   // True if any action differs from its default.
   Q_PROPERTY(bool hasChanges READ hasChanges NOTIFY inputsChanged)
+  // The sets that there are to start from. Each has "name" and "about".
+  Q_PROPERTY(QVariantList presets READ presets CONSTANT)
+  // The number of the one that is in use, or -1 if the user has changed something.
+  Q_PROPERTY(int preset READ preset NOTIFY inputsChanged)
 
  public:
   enum Role {
@@ -44,6 +48,8 @@ class ControlsModel : public QAbstractListModel {
   void setSearchedInput(const QString& input);
   int count() const { return static_cast<int>(rows_.size()); }
   static bool hasChanges();
+  static QVariantList presets();
+  static int preset();
 
   int rowCount(const QModelIndex& parent) const override;
   QVariant data(const QModelIndex& index, int role) const override;
@@ -69,6 +75,8 @@ class ControlsModel : public QAbstractListModel {
   Q_INVOKABLE static QString reset(const QString& action);
   Q_INVOKABLE static QString resetGroup(const QString& group);
   Q_INVOKABLE static void resetAll();
+  // Replaces all inputs.
+  Q_INVOKABLE static void usePreset(int number);
 
  signals:
   void searchChanged();

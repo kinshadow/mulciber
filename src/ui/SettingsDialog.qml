@@ -12,10 +12,12 @@ Dialog {
     required property PluginDialog pluginDialog
 
     anchors.centerIn: Overlay.overlay
-    width: 760
+    // Never wider than the window.
+    width: Math.min(controlsPage.isTrying && tabs.currentIndex === 2 ? 1120 : 760, parent.width - 20)
     height: 560
     modal: true
     title: qsTr("Settings")
+    onClosed: controlsPage.isTrying = false
     standardButtons: Dialog.Close
 
     function openControls() {
@@ -323,7 +325,11 @@ Dialog {
                 }
             }
 
-            ControlsPage {}
+            ControlsPage {
+                id: controlsPage
+
+                profileDialog: dialog.profileDialog
+            }
 
             ColumnLayout {
                 spacing: 12

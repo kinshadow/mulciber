@@ -224,6 +224,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   // Does an action from Controls::viewActions.
   Q_INVOKABLE void trigger(const QString& action);
+  // Whether an action does anything in a sample: only what moves the view, selects or moves
+  // objects, and neither changes settings nor what was copied.
+  Q_INVOKABLE static bool worksOnSample(const QString& action);
 
   ViewportFrame frame() const override;
 

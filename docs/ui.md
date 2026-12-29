@@ -724,7 +724,30 @@ With the defaults, no action needs a right click, a hover or a middle button.
 - Menus and tooltips show the keys that are set now. The menu bar of macOS shows only those of
   the File menu and similar ones.
 
-From M4 there are also presets, and sets that can be saved as files (CT9). Mesh editing mode (M5) gets
+### Presets, files and trying out
+
+- **Start from a Preset** replaces all inputs with those of Mulciber, or with ones like those of 3D
+  Builder, Bambu Studio or Blender. The page says which preset is in use, or "Your own controls" once
+  something is changed. If own changes would be lost, it says so first, and offers to save them.
+- **A preset follows the other program** only where Mulciber has something alike. What has no counterpart
+  keeps its default, unless its input is needed. Some are left out on purpose: Ctrl+D deletes
+  everything in Bambu Studio, and Alt+H opens a menu here.
+- **Save and Load** use a file with only the controls, in the format of the [profile](user-profile.md#sharing).
+  Loading shows first what would change, and takes only the controls from a file that has more.
+- **Try Out** shows a sample beside the list. What is done there is named, and moves the view, selects or
+  moves the sample. Actions that would change settings, files or the clipboard are only named.
+
+| Preset | Turn the view | Move the view | Add to the selection | Move, rotate, scale |
+|---|---|---|---|---|
+| Mulciber | Right drag, or left on empty space | Middle drag, Shift+right drag | Ctrl+click | W, E, R |
+| Like 3D Builder | Left drag | Right or middle drag | Shift+click, Ctrl+click | W, E, R |
+| Like Bambu Studio | Left drag | Right or middle drag | Ctrl+click | M, R, S |
+| Like Blender | Middle or right drag | The same with Shift | Shift+click | G, R, S |
+
+The whole lists are in `src/core/input/input_presets.cc`. That of 3D Builder follows Microsoft's guide,
+which names only the mouse. That of Bambu Studio follows the list of OrcaSlicer, which is made from it.
+
+Mesh editing mode (M5) gets
 its own list, so that 1 to 4 can mean different things there. An input for both is marked
 "everywhere", and conflicts with either.
 

@@ -895,7 +895,7 @@ void DocumentModel::FinishRecovering(std::unique_ptr<RecoveryFolder> folder, Ope
 }
 
 void DocumentModel::ScheduleRecovery() {
-  if (SharedRecovery().folder.empty()) {
+  if (SharedRecovery().folder.empty() || is_sample_) {
     return;
   }
   if (!hasChanges()) {
@@ -1084,6 +1084,17 @@ void DocumentModel::addTestSphere(int triangles) {
   part.name = tr("Test Sphere").toStdString();
   part.mesh = MakeSphere(80, rings * 2, rings + 1);
   Add(std::move(part), {});
+}
+
+void DocumentModel::becomeSample() {
+  is_sample_ = true;
+  const double x = scene()->bed.width_mm / 2;
+  const double y = scene()->bed.depth_mm / 2;
+  constexpr double kApart = 30;
+  AddPrimitive(PrimitiveShape::kBox, {x - kApart, y, 0});
+  AddPrimitive(PrimitiveShape::kCone, {x, y + kApart, 0});
+  AddPrimitive(PrimitiveShape::kSphere, {x + kApart, y, 0});
+  clearSelection();
 }
 
 void DocumentModel::SetSelection(Selection selection) {

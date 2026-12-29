@@ -245,6 +245,9 @@ class InputMap {
   // All inputs of an action. Empty if it has none, or doesn't exist.
   std::vector<std::string> InputsFor(std::string_view action) const;
 
+  // True if every input does the same.
+  friend bool operator==(const InputMap&, const InputMap&) = default;
+
  private:
   std::map<std::string, std::string, std::less<>> actions_by_input_;
 };

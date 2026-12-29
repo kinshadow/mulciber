@@ -418,6 +418,9 @@ class DocumentModel : public QObject {
   Q_INVOKABLE void setPrimitiveSides(int sides);
   // Adds a sphere with about this many triangles. For measuring speed.
   Q_INVOKABLE void addTestSphere(int triangles);
+  // Some shapes to try out controls on, in an empty document. No recovery copies are made of it.
+  Q_INVOKABLE void becomeSample();
+  bool is_sample() const { return is_sample_; }
   Q_INVOKABLE void undo();
   Q_INVOKABLE void redo();
 
@@ -606,6 +609,7 @@ class DocumentModel : public QObject {
   ScenePtr recovery_scene_;
   ProjectIndexPtr recovery_index_;
   bool is_writing_recovery_ = false;
+  bool is_sample_ = false;
   bool has_recovery_failed_ = false;
   QTimer recovery_timer_;
   std::chrono::milliseconds recovery_delay_{0};

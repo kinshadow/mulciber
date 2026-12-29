@@ -79,6 +79,58 @@ void InputCatcher::Catch(Qt::KeyboardModifiers held, const std::string& input) {
   }
 }
 
+void InputCatcher::setWatched(QQuickItem* item) {
+  if (item == watched_) {
+    return;
+  }
+  if (watched_) {
+    watched_->removeEventFilter(this);
+  }
+  watched_ = item;
+  if (watched_) {
+    watched_->installEventFilter(this);
+  }
+  emit watchedChanged();
+}
+
+bool InputCatcher::eventFilter(QObject* object, QEvent* event) {
+  if (object != watched_) {
+    return QQuickItem::eventFilter(object, event);
+  }
+  switch (event->type()) {
+    case QEvent::ShortcutOverride:
+    case QEvent::KeyPress:
+      if (IsLeftToTheWindow(static_cast<const QKeyEvent&>(*event))) {
+        return false;
+      }
+      return this->event(event);
+    case QEvent::MouseButtonPress:
+      watched_->forceActiveFocus(Qt::MouseFocusReason);
+      NotePress(static_cast<const QMouseEvent&>(*event));
+      return false;
+    case QEvent::MouseMove:
+      mouseMoveEvent(static_cast<QMouseEvent*>(event));
+      return false;
+    case QEvent::MouseButtonRelease:
+      mouseReleaseEvent(static_cast<QMouseEvent*>(event));
+      return false;
+    case QEvent::MouseButtonDblClick:
+      is_double_click_ = true;
+      return false;
+    case QEvent::UngrabMouse:
+      button_ = Qt::NoButton;
+      return false;
+    case QEvent::Wheel:
+      wheelEvent(static_cast<QWheelEvent*>(event));
+      return false;
+    case QEvent::NativeGesture:
+      this->event(event);
+      return false;
+    default:
+      return false;
+  }
+}
+
 bool InputCatcher::event(QEvent* event) {
   if (event->type() == QEvent::ShortcutOverride) {
     // Otherwise it would start what it means now.
@@ -117,14 +169,20 @@ void InputCatcher::keyPressEvent(QKeyEvent* event) {
     return;
   }
   const auto [name, held] = KeyOf(*event);
+  is_key_ = true;
   Catch(held, name);
+  is_key_ = false;
 }
 
 void InputCatcher::mousePressEvent(QMouseEvent* event) {
   forceActiveFocus(Qt::MouseFocusReason);
+  NotePress(*event);
+}
+
+void InputCatcher::NotePress(const QMouseEvent& event) {
   if (button_ == Qt::NoButton) {
-    button_ = event->button();
-    start_ = event->position();
+    button_ = event.button();
+    start_ = event.position();
     is_drag_ = false;
     is_double_click_ = false;
   }

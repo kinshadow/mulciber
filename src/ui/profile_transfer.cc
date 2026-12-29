@@ -249,12 +249,25 @@ void ProfileTransfer::startExport() {
   Start(Exporting, AllProfileSections(), AllProfileSections());
 }
 
+void ProfileTransfer::startControlsExport() {
+  imported_.reset();
+  Start(Exporting, {ProfileSection::kInputs}, {ProfileSection::kInputs});
+}
+
 void ProfileTransfer::startReset() {
   imported_.reset();
   Start(Resetting, AllProfileSections(), {});
 }
 
 bool ProfileTransfer::startImport(const QUrl& file) {
+  return StartImport(file, AllProfileSections());
+}
+
+bool ProfileTransfer::startControlsImport(const QUrl& file) {
+  return StartImport(file, {ProfileSection::kInputs});
+}
+
+bool ProfileTransfer::StartImport(const QUrl& file, const ProfileSections& wanted) {
   const std::filesystem::path path = ToPath(file);
   file_name_ = QFileInfo(file.toLocalFile()).fileName();
   if (!file.isLocalFile()) {
@@ -270,9 +283,13 @@ bool ProfileTransfer::startImport(const QUrl& file) {
     return false;
   }
   imported_ = std::get<ImportedProfile>(std::move(read));
+  std::erase_if(imported_->sections,
+                [&wanted](ProfileSection section) { return !wanted.contains(section); });
   if (imported_->sections.empty()) {
     imported_.reset();
-    emit failed(tr("There are no settings in “%1”.").arg(file_name_));
+    emit failed((wanted == AllProfileSections() ? tr("There are no settings in “%1”.")
+                                                : tr("There are no controls in “%1”."))
+                    .arg(file_name_));
     return false;
   }
   resets_others_ = true;
