@@ -168,6 +168,122 @@ TEST(CombineObjectsTest, HolesInTheOthersCount) {
   EXPECT_NEAR(VolumeOf(merged.scene), 1500 - 80, 0.01);
 }
 
+// A bolt of 100 mm² through a stack of three plates, and one plate beside it that has a second copy
+// in the stack.
+Scene Stack() {
+  Scene scene;
+  scene.objects = {
+      MakeObject(1, {MakePart(MakeBox({10, 10, 100}))}, Matrix4::Translation({0, 0, -20})),
+      MakeObject(2, {MakePart(MakeBox({40, 40, 5}))}, Matrix4()),
+      MakeObject(3, {MakePart(MakeBox({40, 40, 5}))}, Matrix4::Translation({100, 0, 5}))};
+  scene.objects[2].instances.push_back({0, Matrix4::Translation({0, 0, 5})});
+  scene.objects[2].instances.push_back({0, Matrix4::Translation({0, 0, 10})});
+  return scene;
+}
+
+std::variant<CombineResult, CombineError> TryAll(const Scene& scene, bool keeps_cutters = false,
+                                                 std::vector<InstanceId> cutters = {kBase}) {
+  SolidProgress progress;
+  SubtractFromAllRequest request{
+      .cutters = std::move(cutters), .keeps_cutters = keeps_cutters, .new_ids = {}, .painting = {}};
+  for (std::uint64_t id = 100; id < 110; ++id) {
+    request.new_ids.push_back(ObjectId{id});
+  }
+  return SubtractFromAll(scene, request, progress);
+}
+
+TEST(SubtractFromAllTest, CutsEveryCopyThatItOverlaps) {
+  const Scene scene = Stack();
+  const CombineResult result = MustSucceed(TryAll(scene));
+  EXPECT_EQ(result.cut,
+            (std::vector<InstanceId>{{ObjectId{2}, 0}, {ObjectId{3}, 1}, {ObjectId{3}, 2}}));
+  EXPECT_TRUE(result.left_alone.empty());
+  EXPECT_EQ(result.changed.size(), 3U);
+  // One that was cut, the one beside, and its two copies.
+  ASSERT_EQ(result.scene.objects.size(), 4U);
+  EXPECT_EQ(result.scene.objects[0].name, "Object 2");
+  EXPECT_EQ(result.scene.objects[1].instances.size(), 1U);
+  EXPECT_EQ(result.scene.objects[1].parts, scene.objects[2].parts);
+  EXPECT_NEAR(VolumeOf(result.scene), 8000 + 3 * 7500, 0.1);
+  for (const Object& object : result.scene.objects) {
+    EXPECT_NEAR(VolumeOf(object.parts[0], Matrix4()), object.id == ObjectId{3} ? 8000 : 7500, 0.1);
+  }
+  const CombineResult kept = MustSucceed(TryAll(scene, true));
+  ASSERT_EQ(kept.scene.objects.size(), 5U);
+  EXPECT_EQ(kept.scene.objects[0], scene.objects[0]);
+}
+
+TEST(SubtractFromAllTest, SeveralCuttersAndCopiesOfOneObject) {
+  // One copy of an object cuts the other.
+  Scene scene = TwoCubes();
+  scene.objects[0].instances.push_back({0, Matrix4::Translation({0, 5, 0})});
+  const CombineResult result = MustSucceed(TryAll(scene, false, {{ObjectId{1}, 1}, kOther}));
+  EXPECT_EQ(result.cut, (std::vector<InstanceId>{kBase}));
+  ASSERT_EQ(result.scene.objects.size(), 1U);
+  EXPECT_NEAR(VolumeOf(result.scene), 250, 0.01);
+}
+
+TEST(SubtractFromAllTest, TouchingIsNotOverlapping) {
+  Scene scene = TwoCubes();
+  // Beside, on top, and turned beside.
+  std::vector<Instance>& copies = scene.objects[1].instances;
+  copies[0].transform = Matrix4::Translation({10, 0, 0});
+  copies.push_back({0, Matrix4::Translation({0.3, 0.7, 10})});
+  copies.push_back(
+      {0, RotationAround(Axis::kX, 36, {-10, 3, 2}) * Matrix4::Translation({-10, 3, 2})});
+  auto error = ErrorOf(TryAll(scene));
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->kind, Kind::kNoContact);
+  scene.objects[1].instances.push_back({0, Matrix4::Translation({9.9, 0, 0})});
+  const CombineResult result = MustSucceed(TryAll(scene));
+  EXPECT_EQ(result.cut, (std::vector<InstanceId>{{ObjectId{2}, 3}}));
+}
+
+TEST(SubtractFromAllTest, LeavesHiddenAndLockedCopiesAloneAndNamesThem) {
+  Scene scene = Stack();
+  scene.objects[1].instances[0].is_locked = true;
+  scene.objects[2].instances[0].is_hidden = true;  // Isn't in the way.
+  scene.objects[2].instances[1].is_hidden = true;
+  const CombineResult result = MustSucceed(TryAll(scene, true));
+  EXPECT_EQ(result.cut, (std::vector<InstanceId>{{ObjectId{3}, 2}}));
+  EXPECT_EQ(result.left_alone, (std::vector<InstanceId>{{ObjectId{2}, 0}, {ObjectId{3}, 1}}));
+  EXPECT_EQ(result.scene.objects[1], scene.objects[1]);
+  scene.objects[2].instances[2].is_locked = true;
+  const auto error = ErrorOf(TryAll(scene));
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->kind, Kind::kNoContact);
+  EXPECT_EQ(error->left_alone.size(), 3U);
+}
+
+TEST(SubtractFromAllTest, SaysWhichObjectStopsIt) {
+  Scene scene = Stack();
+  scene.objects.push_back(
+      MakeObject(4, {MakePart(MakeBox({2, 2, 2}))}, Matrix4::Translation({0, 0, 50})));
+  auto error = ErrorOf(TryAll(scene));
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->kind, Kind::kNothingLeft);
+  EXPECT_EQ(error->object, ObjectId{4});
+
+  const Mesh& box = *scene.objects[3].parts[0].mesh;
+  const MeshPtr open =
+      std::get<MeshPtr>(Mesh::Create({box.vertices().begin(), box.vertices().end()},
+                                     {box.triangles().begin(), box.triangles().end() - 1}));
+  scene.objects[3].parts[0].mesh = open;
+  error = ErrorOf(TryAll(scene));
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->kind, Kind::kNotSolid);
+  EXPECT_EQ(error->object, ObjectId{4});
+  // Out of the way, it doesn't matter.
+  scene.objects[3].instances[0].transform = Matrix4::Translation({0, 300, 0});
+  EXPECT_EQ(MustSucceed(TryAll(scene)).cut.size(), 3U);
+  // The cutter itself, the second of two that are near.
+  scene.objects[3].instances[0].transform = Matrix4();
+  error = ErrorOf(TryAll(scene, false, {kBase, {ObjectId{4}, 0}}));
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->kind, Kind::kNotSolid);
+  EXPECT_EQ(error->object, ObjectId{4});
+}
+
 TEST(CombineObjectsTest, CanLeaveTheCuttingToTheSlicer) {
   Scene scene = TwoCubes();
   scene.objects[0].instances[0].transform = RotationAround(Axis::kZ, 90, {});

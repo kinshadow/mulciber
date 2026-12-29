@@ -1145,23 +1145,25 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   constexpr std::array kToolActions = {
-      action::kMerge,       action::kSubtract, action::kIntersect,    action::kSplit,
-      action::kCutHoles,    action::kMeasure,  action::kPlaceAgainst, action::kScrewHole,
-      action::kJoin,        action::kMoveFace, action::kMakeCopies,   action::kWorkPlane,
-      action::kTextOnFace,  action::kHollow,   action::kSimplify,     action::kSmooth,
-      action::kExtrudeDown, action::kColor};
+      action::kMerge,       action::kSubtract, action::kIntersect,      action::kSplit,
+      action::kCutHoles,    action::kMeasure,  action::kPlaceAgainst,   action::kScrewHole,
+      action::kJoin,        action::kMoveFace, action::kMakeCopies,     action::kWorkPlane,
+      action::kTextOnFace,  action::kHollow,   action::kSimplify,       action::kSmooth,
+      action::kExtrudeDown, action::kColor,    action::kSubtractFromAll};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
     }
     repair_tool_->cancel();
   }
-  constexpr std::array kModes = {std::pair(action::kMerge, SolidTool::Mode::kMerge),
-                                 std::pair(action::kSubtract, SolidTool::Mode::kSubtract),
-                                 std::pair(action::kIntersect, SolidTool::Mode::kIntersect),
-                                 std::pair(action::kSplit, SolidTool::Mode::kSplit),
-                                 std::pair(action::kCutHoles, SolidTool::Mode::kCutHoles),
-                                 std::pair(action::kJoin, SolidTool::Mode::kJoin)};
+  constexpr std::array kModes = {
+      std::pair(action::kMerge, SolidTool::Mode::kMerge),
+      std::pair(action::kSubtract, SolidTool::Mode::kSubtract),
+      std::pair(action::kSubtractFromAll, SolidTool::Mode::kSubtractFromAll),
+      std::pair(action::kIntersect, SolidTool::Mode::kIntersect),
+      std::pair(action::kSplit, SolidTool::Mode::kSplit),
+      std::pair(action::kCutHoles, SolidTool::Mode::kCutHoles),
+      std::pair(action::kJoin, SolidTool::Mode::kJoin)};
   for (const auto& [mode_action, mode] : kModes) {
     if (id == mode_action) {
       if (solid_tool_) {

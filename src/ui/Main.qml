@@ -1144,6 +1144,12 @@ ApplicationWindow {
             selectionNeeded: 2
         }
         ViewItem {
+            text: qsTr("Subtract &from All")
+            actionId: "edit.subtract_from_all"
+            view: viewport
+            selectionNeeded: 1
+        }
+        ViewItem {
             text: qsTr("&Intersect")
             actionId: "edit.intersect"
             view: viewport

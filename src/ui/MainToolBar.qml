@@ -412,15 +412,16 @@ ToolBar {
                         spacing: 1
 
                         Repeater {
-                            model: [["edit.merge", qsTr("Merge")], ["edit.subtract", qsTr("Subtract")], ["edit.intersect", qsTr("Intersect")], ["edit.join", qsTr("Join")]]
+                            model: [["edit.merge", qsTr("Merge")], ["edit.subtract", qsTr("Subtract")], ["edit.subtract_from_all", qsTr("Subtract from All")], ["edit.intersect", qsTr("Intersect")], ["edit.join", qsTr("Join")]]
 
                             Tool {
                                 required property var modelData
+                                readonly property bool isForOne: modelData[0] === "edit.subtract_from_all"
 
                                 actionId: modelData[0]
                                 text: modelData[1]
-                                usable: bar.hasSeveral
-                                need: bar.needsSeveral
+                                usable: isForOne ? bar.hasSelection : bar.hasSeveral
+                                need: isForOne ? bar.needsSelection : bar.needsSeveral
                             }
                         }
                         Tool {

@@ -117,8 +117,16 @@ cutters become holes of the first object instead, which can still be moved.
 - An object that is not a solid is refused by name. The offer to repair it comes with repairing (BO5).
 - Painting stays on what is left. See below.
 
-**Subtract from All** (BO16, later in M4) takes the selection away from every other object that it overlaps,
-such as one bolt from all plates of a stack. What is cut is outlined and listed before Apply.
+**Subtract from All** (BO16) takes the selection away from every other object that it overlaps, such as one
+bolt from all plates of a stack. Select one or more objects, or a group, then **Combine → Subtract from All**.
+
+- What will be cut is outlined, and named in the bar. **Keep the cutters** leaves the selection in place.
+- Objects that only touch it stay as they are. So do hidden and locked ones, and the bar names those that
+  would have been cut.
+- Of an object with several copies, only those that it overlaps change. Each becomes an object of its own.
+- If nothing would be left of an object, or if one isn't a solid, the bar says which. Lock or hide it to leave
+  it out, or repair it.
+- It is one undo step, and has the same choices for painting as Subtract.
 
 **Holes** (PR5): with one object selected, Insert > As a Hole adds a shape that will be taken away from it.
 The hole is a part of the object, listed below it, and seen through in the color of the cutters.

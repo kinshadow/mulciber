@@ -131,6 +131,7 @@ unknown.
 - **Done:** extruding down from a height to the plate (ME6). 2 million triangles take about 4 s.
 - **Done:** coloring objects, parts and faces (CO2, CO3), picking a color from the view, and
   changing the list of colors or those of the filaments (CO10 to CO12).
+- **Done:** subtracting the selection from everything that it overlaps (BO16).
 
 ## Try these first
 

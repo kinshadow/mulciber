@@ -269,6 +269,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kMerge, ActionKind::kOnce},
     ActionInfo{action::kJoin, ActionKind::kOnce},
     ActionInfo{action::kSubtract, ActionKind::kOnce},
+    ActionInfo{action::kSubtractFromAll, ActionKind::kOnce},
     ActionInfo{action::kIntersect, ActionKind::kOnce},
     ActionInfo{action::kSplit, ActionKind::kOnce},
     ActionInfo{action::kMoveFace, ActionKind::kOnce},

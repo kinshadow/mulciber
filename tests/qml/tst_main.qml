@@ -1283,7 +1283,7 @@ TestCase {
         const bar = findChild(window, "solidToolBar");
         const menu = findChild(window, "combineMenu");
         view.trigger("insert.box");
-        verify(!menu.itemAt(1).enabled && menu.itemAt(4).enabled);
+        verify(!menu.itemAt(1).enabled && menu.itemAt(2).enabled && menu.itemAt(6).enabled);
         view.trigger("insert.tube");
         view.trigger("select.all");
         verify(menu.itemAt(1).enabled);
@@ -1917,6 +1917,39 @@ TestCase {
         keyClick(Qt.Key_Escape);
         verify(!tool.isActive && !bar.visible);
         compare(view.document.selectedCount, 1);
+    }
+
+    function test_subtracts_from_all() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "solidToolBar");
+        for (const height of [0, 30]) {
+            view.trigger("insert.box");
+            model.moveSelectionTo(0, 100);
+            model.moveSelectionTo(1, 100);
+            model.moveSelectionTo(2, height);
+        }
+        view.trigger("insert.cylinder");
+        model.setPrimitiveSize(2, 60);
+        model.moveSelectionTo(0, 110);
+        model.moveSelectionTo(1, 110);
+        model.moveSelectionTo(2, 0);
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "edit.subtract_from_all"));
+        verify(bar.visible && findChild(bar, "keepsOthersBox").visible);
+        verify(!findChild(bar, "swapButton").visible && !findChild(bar, "makesHolesBox").visible);
+        compare(findChild(bar, "solidToolText").text, "Take Cylinder away from all others");
+        const apply = findChild(bar, "solidToolApply");
+        tryVerify(() => apply.enabled);
+        const hint = findChild(bar, "solidToolProblem").text;
+        verify(hint.startsWith("Objects that will be cut: Box"), hint);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width);
+        mouseClick(apply);
+        compare(model.undoName, "Subtract from All");
+        compare(model.objectCount, 2);
+        compare(model.selectedCount, 2);
     }
 
     function test_moves_a_face() {

@@ -409,6 +409,14 @@ void Subtract(Sketch& s) {
   s.Dashed(Second());
   s.Shape(First().subtracted(Second()), Fill::kLight);
 }
+void SubtractFromAll(Sketch& s) {
+  // One bolt through three plates.
+  const QPainterPath bolt = Sketch::Rectangle(8.5, 1.5, 7, 21);
+  for (const double top : {4.0, 10.0, 16.0}) {
+    s.Shape(Sketch::Rectangle(2, top, 20, 4).subtracted(bolt), Fill::kLight);
+  }
+  s.Dashed(bolt);
+}
 void Intersect(Sketch& s) {
   s.Dashed(First());
   s.Dashed(Second());
@@ -663,6 +671,7 @@ constexpr std::array kPictures = {
     Picture{action::kMerge, Merge},
     Picture{action::kJoin, Join},
     Picture{action::kSubtract, Subtract},
+    Picture{action::kSubtractFromAll, SubtractFromAll},
     Picture{action::kIntersect, Intersect},
     Picture{action::kSplit, Split},
     Picture{action::kMoveFace, MoveFace},

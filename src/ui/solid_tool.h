@@ -97,7 +97,16 @@ class SolidTool : public QObject {
 
  public:
   // The numbers are used in QML. The first three are those of BooleanOperation.
-  enum class Mode { kNone = -1, kMerge, kSubtract, kIntersect, kSplit, kCutHoles, kJoin };
+  enum class Mode {
+    kNone = -1,
+    kMerge,
+    kSubtract,
+    kIntersect,
+    kSplit,
+    kCutHoles,
+    kJoin,
+    kSubtractFromAll
+  };
 
   explicit SolidTool(QObject* parent = nullptr);
   ~SolidTool() override;
@@ -157,6 +166,7 @@ class SolidTool : public QObject {
   void setSurfaceChoice(int index);
 
   // Begins with what is selected. The first object that was selected is the one that is kept.
+  // When subtracting from all, it cuts like the others, so none is kept.
   // Does nothing if too few are selected: merging, subtracting and intersecting need two. Cutting
   // holes needs one that has some. If only a hole is selected, the others stay.
   void Start(Mode mode);
@@ -213,6 +223,11 @@ class SolidTool : public QObject {
   void Receive(const std::shared_ptr<SolidProgress>& work, const Result& result);
   void ShowProgress();
   QString NameOf(ObjectId id) const;
+  // The first few of them. Equal names are counted.
+  QString NamesOf(const std::vector<InstanceId>& copies) const;
+  // What was cut, and what wasn't because it is hidden or locked.
+  QString DescribeCut(const CombineResult& result) const;
+  QString DescribeLeftAlone(const std::vector<InstanceId>& copies) const;
   QString Describe(const CombineError& error) const;
   QString Describe(const JoinReport& report) const;
   void ForgetResult();

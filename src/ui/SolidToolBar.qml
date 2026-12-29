@@ -21,6 +21,7 @@ Pane {
     readonly property int subtractMode: 1
     readonly property int splitMode: 3
     readonly property int joinMode: 5
+    readonly property int subtractFromAllMode: 6
 
     padding: 8
 
@@ -56,6 +57,8 @@ Pane {
                         return qsTr("Cut the holes");
                     case 5:
                         return qsTr("Join %1 with %2").arg(bar.tool.baseName).arg(others);
+                    case 6:
+                        return qsTr("Take %1 away from all others").arg(others);
                     default:
                         return qsTr("Split along a plane");
                     }
@@ -73,7 +76,7 @@ Pane {
             }
             TickBox {
                 objectName: "keepsOthersBox"
-                visible: bar.tool.mode === bar.subtractMode
+                visible: bar.tool.mode === bar.subtractMode || bar.tool.mode === bar.subtractFromAllMode
                 text: qsTr("Keep the cutters")
                 checked: bar.tool.keepsOthers
                 onToggled: bar.tool.keepsOthers = checked

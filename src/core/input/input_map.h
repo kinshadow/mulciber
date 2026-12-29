@@ -131,6 +131,7 @@ inline constexpr std::string_view kRepair = "edit.repair";
 inline constexpr std::string_view kMerge = "edit.merge";
 inline constexpr std::string_view kJoin = "edit.join";
 inline constexpr std::string_view kSubtract = "edit.subtract";
+inline constexpr std::string_view kSubtractFromAll = "edit.subtract_from_all";
 inline constexpr std::string_view kCutHoles = "edit.cut_holes";
 inline constexpr std::string_view kIntersect = "edit.intersect";
 inline constexpr std::string_view kSplit = "edit.split";
