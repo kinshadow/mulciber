@@ -185,6 +185,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kWorkPlane, ActionKind::kOnce},
     ActionInfo{action::kCheckFit, ActionKind::kOnce},
     ActionInfo{action::kBalance, ActionKind::kOnce},
+    ActionInfo{action::kOverhangs, ActionKind::kOnce},
     ActionInfo{action::kSwitchMode, ActionKind::kOnce},
     ActionInfo{action::kNextPainting, ActionKind::kOnce},
     ActionInfo{action::kPlaceOrigin, ActionKind::kOnce},

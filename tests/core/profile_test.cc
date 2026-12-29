@@ -81,6 +81,7 @@ Settings AllChanged() {
       .show_tooltips = false,
       .view_style = ViewStyle::kWireframe,
       .projection = Projection::kOrthographic,
+      .overhang_angle = {42.5},
       .undo_memory_mib = 256,
       .repair = {.memory_limit = {4096}, .warn_about_memory = false, .show_progress = false},
       .snap_distance_mm = {0.5},

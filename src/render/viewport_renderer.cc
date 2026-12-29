@@ -13,11 +13,14 @@
 #include <cstdint>
 #include <initializer_list>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <utility>
 #include <vector>
 
+#include "core/document/overhang.h"
+#include "core/document/printed_surface.h"
 #include "core/geometry/mesh_edges.h"
 #include "core/view/colored_surface.h"
 
@@ -33,9 +36,13 @@ struct Uniforms {
   std::array<float, 4> view;
   // For a point p in the view, the height above the cut is dot(cut, p).
   std::array<float, 4> cut;
-  std::array<float, 4> pattern;  // The first is a number from Pattern.
+  // The first is a number from Pattern. The second is 1 or -1 if overhangs are marked: whether
+  // triangles that look to the front are seen from outside.
+  std::array<float, 4> pattern;
+  std::array<float, 4> up;        // Like `cut`, for the height above the ground.
+  std::array<float, 4> overhang;  // A color, and the cosine of the angle to the ground.
 };
-static_assert(sizeof(Uniforms) == 192);
+static_assert(sizeof(Uniforms) == 224);
 
 // Matches mesh.frag and colored.frag.
 enum class Pattern { kNone, kStripes, kDots };
@@ -81,10 +88,12 @@ QMatrix4x4 ToQt(const Matrix4& matrix) {
   return result;
 }
 
-Uniforms MakeUniforms(const QMatrix4x4& clip_from_view, const Matrix4& view_from_model,
-                      const QColor& color, const std::array<float, 4>& view_info,
-                      const std::array<float, 4>& cut, Pattern pattern) {
-  Uniforms result{};
+// `shared` has what is the same for everything.
+Uniforms MakeUniforms(const Uniforms& shared, const QMatrix4x4& clip_from_view,
+                      const Matrix4& view_from_model, const QColor& color,
+                      const std::array<float, 4>& view_info, const std::array<float, 4>& cut,
+                      Pattern pattern, float outside) {
+  Uniforms result = shared;
   const QMatrix4x4 view = ToQt(view_from_model);
   std::ranges::copy(std::span(view.constData(), 16), result.view_from_model.begin());
   const QMatrix4x4 clip = clip_from_view * view;
@@ -92,7 +101,7 @@ Uniforms MakeUniforms(const QMatrix4x4& clip_from_view, const Matrix4& view_from
   result.color = {color.redF(), color.greenF(), color.blueF(), color.alphaF()};
   result.view = view_info;
   result.cut = cut;
-  result.pattern = {static_cast<float>(pattern), 0, 0, 0};
+  result.pattern = {static_cast<float>(pattern), outside, 0, 0};
   return result;
 }
 
@@ -215,6 +224,25 @@ std::array<float, 4> CutInView(const Cut& cut, const Matrix4& view) {
   const Vec3d normal = view.TransformVector(cut.normal);
   return {static_cast<float>(normal.x), static_cast<float>(normal.y), static_cast<float>(normal.z),
           static_cast<float>(-Dot(normal, view.TransformPoint(cut.point)))};
+}
+
+// The parts of the uniforms that mark overhangs.
+Uniforms OverhangUniforms(const std::optional<OverhangLook>& look, const Matrix4& view) {
+  Uniforms result{};
+  if (look) {
+    // Rounding would leave spots on faces with just this angle.
+    constexpr double kMarginDegrees = 0.25;
+    const double degrees = std::max(look->degrees - kMarginDegrees, 0.0);
+    result.up = CutInView({{0, 0, look->ground_mm + kLyingMm}, {0, 0, 1}}, view);
+    result.overhang = {look->color.redF(), look->color.greenF(), look->color.blueF(),
+                       static_cast<float>(std::cos(degrees * std::numbers::pi / 180))};
+  }
+  return result;
+}
+
+double Determinant(const Matrix4& m) {
+  const auto column = [&m](std::size_t i) { return Vec3d{m.at(0, i), m.at(1, i), m.at(2, i)}; };
+  return Dot(column(0), Cross(column(1), column(2)));
 }
 
 // One set of uniforms, and what to draw with it. A null pointer means to draw nothing.
@@ -634,6 +662,12 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         }
       }
     }
+    std::erase_if(inside_out_, [&](const auto& entry) {
+      return !frame_.overhangs || std::ranges::none_of(frame_.scene->objects, [&](const Object& o) {
+        return std::ranges::any_of(o.parts,
+                                   [&](const Part& part) { return part.mesh == entry.first; });
+      });
+    });
     // What is left in the old maps is no longer shown.
     meshes_ = std::move(used);
     colored_ = std::move(used_colored);
@@ -767,12 +801,13 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         static_cast<float>(size.width()), static_cast<float>(size.height()),
         frame_.camera.projection == Projection::kOrthographic ? 1.0F : 0.0F,
         frame_.pixels_per_point};
+    const Uniforms overhangs = OverhangUniforms(frame_.overhangs, view);
     quint32 slot = 0;
     const auto write = [&](const Matrix4& world, const QColor& color,
                            const std::array<float, 4>& cut = kNoCut,
-                           Pattern pattern = Pattern::kNone) {
-      const Uniforms uniforms =
-          MakeUniforms(projection, view * world, color, view_info, cut, pattern);
+                           Pattern pattern = Pattern::kNone, float outside = 0) {
+      const Uniforms uniforms = MakeUniforms(overhangs, projection, view * world, color, view_info,
+                                             cut, pattern, outside);
       updates.updateDynamicBuffer(uniforms_.get(), slot * uniform_stride_, sizeof(Uniforms),
                                   &uniforms);
       return slot++;
@@ -885,7 +920,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       const bool shows_painting = piece.split == nullptr || piece.split->shows_painting;
       const auto key = shows_painting ? ColoredKeyOf(part) : std::nullopt;
       const MeshItem item{key ? &colored_.at(*key) : &meshes_.at(part.mesh),
-                          write(transform, color, cut, piece.pattern)};
+                          write(transform, color, cut, piece.pattern, OutsideOf(part, transform))};
       if (is_solid) {
         (key ? colored_items_ : plain_items_).push_back(item);
       } else {
@@ -916,6 +951,18 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
           {&meshes_.at(part.mesh), &edges_.at(part.mesh), write(transform, edge_color, cut)});
     }
     AddOverlays(part.mesh, [&](const QColor& shown) { return write(transform, shown, cut); });
+  }
+
+  // Where the outside of a part is, as in Uniforms::pattern. 0 if its overhangs aren't marked.
+  float OutsideOf(const Part& part, const Matrix4& transform) {
+    if (!frame_.overhangs || part.role != PartRole::kNormal) {
+      return 0;
+    }
+    const auto known = inside_out_.find(part.mesh);
+    const bool is_inside_out = known != inside_out_.end()
+                                   ? known->second
+                                   : (inside_out_[part.mesh] = IsInsideOut(*part.mesh));
+    return is_inside_out == (Determinant(transform) < 0) ? 1.0F : -1.0F;
   }
 
   QColor HandleColor(Handle handle) const {
@@ -1091,6 +1138,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
   std::map<MeshPtr, GpuMesh> meshes_;
   std::map<ColoredKey, GpuMesh> colored_;
+  std::map<MeshPtr, bool> inside_out_;    // Only while overhangs are marked.
   std::vector<Color> colored_filaments_;  // That colored_ was made with.
   std::map<MeshPtr, GpuEdges> edges_;     // Only while they are shown.
   std::map<std::shared_ptr<const MeshReport>, Overlay> overlays_;

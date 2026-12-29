@@ -2340,6 +2340,16 @@ TestCase {
         view.trigger("view.check_fit");
         view.trigger("view.balance");
         verify(!fitBar.visible && !balanceBar.visible);
+
+        view.trigger("view.overhangs");
+        const overhangBar = findChild(window, "overhangBar");
+        verify(overhangBar.visible && findChild(window, "overhangItem").checked);
+        const angle = findChild(overhangBar, "overhangAngle");
+        waitForItemPolished(overhangBar);
+        mouseClick(angle);
+        verify(overhangBar.hasKeyboard);
+        view.trigger("view.overhangs");
+        verify(!overhangBar.visible);
     }
 
     function test_bars_for_the_section_and_measuring_fit_beside_the_objects() {

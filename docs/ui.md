@@ -33,7 +33,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
 | **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth, extrude down; cut holes, separate; repair; delete. Later **edit mesh** |
-| **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
+| **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, overhangs, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Brush and more. Until then, **Color** is on the Edit tab |
 
 - Every command is in a menu as well, with its shortcut.
@@ -287,6 +287,7 @@ see the preview, apply.
 | **Move face** | See [below](#moving-a-face) |
 | **Copies** | See [below](#making-copies) |
 | **Work plane** | See [below](#work-plane) |
+| **Overhangs** | See [below](#overhangs) |
 | **Check fit** | See [below](#checking-fit) |
 | **Center of mass** | See [below](#center-of-mass) |
 | **Outline** (M6) | Draw on the work plane, then raise, cut or turn it |
@@ -323,6 +324,20 @@ gives a plane to raise and lean freely.
 - **Done** closes the bar, and the plane stays. A sign below the mode switch says so, with buttons to change
   it and to go back to the ground.
 - The plane doesn't move with its face. It isn't an undo step, isn't saved, and ends with the document.
+
+### Overhangs
+
+**View → Overhangs** (VI7), also on the View tab. Marks everything that looks down and is flatter than an angle,
+since it can't be printed without supports. The marked places have a color of their own and stripes.
+
+- The angle is between the face and the plate, as in the support settings of Bambu Studio: 0° is a flat
+  ceiling, and 90° a wall. It is 30° at first, and the last one is kept in the profile.
+- It follows at once while objects are moved, turned or changed, also in the preview of a tool.
+- What lies on the plate or the ground isn't marked.
+- A list says how much of each object that isn't hidden is marked, with the largest first. Holes are taken
+  away for that. The view doesn't mark the roof of a hole before it is cut with **Cut Holes**.
+- Bridges between two sides count too, although many printers manage short ones. So does what rests on
+  another object.
 
 ### Checking fit
 

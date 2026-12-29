@@ -608,6 +608,12 @@ void CenterOfMass(Sketch& s) {
   s.Line({{3, 21}, {21, 21}});
 }
 
+void Overhangs(Sketch& s) {
+  s.Shape(Sketch::Closed({{3, 3}, {21, 3}, {21, 7}, {11, 15}, {11, 21}, {3, 21}}), Fill::kLight);
+  s.Dashed(Sketch::Open({{15, 15}, {15, 21}}));
+  s.Dashed(Sketch::Open({{20, 11}, {20, 21}}));
+}
+
 void Faults(Sketch& s) {
   s.Polygon({{12, 3}, {22, 20.5}, {2, 20.5}}, Fill::kLight);
   s.Line({{12, 9.5}, {12, 14.5}});
@@ -694,6 +700,7 @@ constexpr std::array kPictures = {
     Picture{action::kWorkPlane, WorkPlane},
     Picture{action::kCheckFit, CheckFit},
     Picture{action::kBalance, CenterOfMass},
+    Picture{action::kOverhangs, Overhangs},
     Picture{action::kShowFaults, Faults},
     Picture{action::kShowCube, ViewCube},
     Picture{action::kIsolate, Isolate},

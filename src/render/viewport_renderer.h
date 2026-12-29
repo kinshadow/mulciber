@@ -71,6 +71,13 @@ struct SplitLook {
   std::optional<QColor> inside_color;  // Otherwise that of the part.
 };
 
+// Marks what looks down and needs support.
+struct OverhangLook {
+  double degrees = 30;   // Flatter faces are marked. 0 is a ceiling, and 90 a wall.
+  double ground_mm = 0;  // What lies there isn't marked.
+  QColor color;
+};
+
 // Everything needed to draw one picture.
 struct ViewportFrame {
   ScenePtr scene;  // Never null.
@@ -99,6 +106,7 @@ struct ViewportFrame {
   // What it takes away isn't drawn, and what it goes through is filled.
   std::optional<Cut> cut;
   std::optional<SplitLook> split;
+  std::optional<OverhangLook> overhangs;
   std::vector<FrameBox> boxes;
   std::vector<Outline> outlines;
   std::vector<Highlight> highlights;

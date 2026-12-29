@@ -35,6 +35,21 @@ void AddPrintedSurface(const Object& object, const Matrix4& to_place, std::vecto
   }
 }
 
+bool IsInsideOut(const Mesh& mesh) {
+  if (mesh.vertices().empty()) {
+    return false;
+  }
+  const Vec3d start = ToDouble(mesh.vertices().front());
+  double volume = 0;
+  for (const Triangle& triangle : mesh.triangles()) {
+    const Vec3d a = ToDouble(mesh.vertices()[triangle[0]]) - start;
+    const Vec3d b = ToDouble(mesh.vertices()[triangle[1]]) - start;
+    const Vec3d c = ToDouble(mesh.vertices()[triangle[2]]) - start;
+    volume += Dot(a, Cross(b, c));
+  }
+  return volume < 0;
+}
+
 std::optional<PrintedSolid> FindPrintedSolid(const Object& object, const Matrix4& to_place,
                                              SolidProgress& progress) {
   SolidGroup group;

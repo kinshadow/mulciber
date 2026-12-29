@@ -313,6 +313,14 @@ QString UserSettings::LengthText(double millimeters) const {
   return tr("%1 %2").arg(LengthNumber(millimeters), unitName());
 }
 
+QString UserSettings::AreaText(double square_mm) const {
+  if (settings_.units == LengthUnit::kInches) {
+    return tr("%1 in²").arg(FormatNumber(square_mm / (25.4 * 25.4), 3));
+  }
+  return square_mm < 1000 ? tr("%1 mm²").arg(FormatNumber(square_mm, 2))
+                          : tr("%1 cm²").arg(FormatNumber(square_mm / 100, 2));
+}
+
 QString UserSettings::SmallLengthText(double millimeters) const {
   return tr("%1 %2").arg(FormatNumber(millimeters / unitMillimeters(), unitDecimals() + 1),
                          unitName());
@@ -376,6 +384,11 @@ void UserSettings::setSnapsToObjects(bool value) { Set(settings_.snaps_to_object
 void UserSettings::setSnapsToGrid(bool value) { Set(settings_.snaps_to_grid, value); }
 
 void UserSettings::SetCutting(const CuttingSettings& value) { Set(settings_.cutting, value); }
+
+void UserSettings::setOverhangAngle(double degrees) {
+  Set(settings_.overhang_angle,
+      OverhangAngle{std::clamp(degrees, kMinimumOverhangAngle, kMaximumOverhangAngle)});
+}
 
 void UserSettings::setShowTooltips(bool value) { Set(settings_.show_tooltips, value); }
 

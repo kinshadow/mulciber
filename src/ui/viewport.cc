@@ -614,6 +614,21 @@ void Viewport::setBalanceTool(BalanceTool* tool) {
   emit balanceToolChanged();
 }
 
+void Viewport::setOverhangTool(OverhangTool* tool) {
+  if (tool == overhang_tool_) {
+    return;
+  }
+  if (overhang_tool_) {
+    disconnect(overhang_tool_, nullptr, this, nullptr);
+  }
+  overhang_tool_ = tool;
+  if (overhang_tool_) {
+    connect(overhang_tool_, &OverhangTool::changed, this, [this] { update(); });
+  }
+  update();
+  emit overhangToolChanged();
+}
+
 void Viewport::setRepairTool(RepairTool* tool) {
   if (tool == repair_tool_) {
     return;
@@ -1230,6 +1245,12 @@ void Viewport::trigger(const QString& action) {
   if (id == action::kCheckFit) {
     if (fit_tool_) {
       fit_tool_->setActive(!fit_tool_->isActive());
+    }
+    return;
+  }
+  if (id == action::kOverhangs) {
+    if (overhang_tool_) {
+      overhang_tool_->setActive(!overhang_tool_->isActive());
     }
     return;
   }
@@ -2333,6 +2354,11 @@ ViewportFrame Viewport::frame() const {
   }
   if (window() != nullptr) {
     result.pixels_per_point = static_cast<float>(window()->effectiveDevicePixelRatio());
+  }
+  if (document_ && overhang_tool_ && overhang_tool_->isActive()) {
+    result.overhangs = {.degrees = UserSettings::Instance().overhangAngle(),
+                        .ground_mm = document_->GroundHeight(),
+                        .color = overhang_color_};
   }
   if (IsCombining()) {
     AddCombining(result);

@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -670,6 +670,13 @@ ApplicationWindow {
         id: balanceTool
 
         objectName: "balanceTool"
+        document: documentModel
+    }
+
+    OverhangTool {
+        id: overhangTool
+
+        objectName: "overhangTool"
         document: documentModel
     }
 
@@ -1953,6 +1960,15 @@ ApplicationWindow {
                 actionId: "view.measure"
             }
             ActionItem {
+                objectName: "overhangItem"
+                text: qsTr("Over&hangs")
+                actionId: "view.overhangs"
+                checkable: true
+                checked: overhangTool.isActive
+                enabled: viewport.visible && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("view.overhangs")
+            }
+            ActionItem {
                 objectName: "checkFitItem"
                 text: qsTr("Check F&it")
                 actionId: "view.check_fit"
@@ -2059,6 +2075,7 @@ ApplicationWindow {
         workPlaneIsOn: workPlaneTool.isActive || documentModel.hasWorkPlane
         fitIsOn: fitTool.isActive
         balanceIsOn: balanceTool.isActive
+        overhangsAreOn: overhangTool.isActive
         canSave: saveAction.enabled
         onActionChosen: id => {
             const target = window.windowActions[id];
@@ -2160,6 +2177,7 @@ ApplicationWindow {
         textTool: textTool
         fitTool: fitTool
         balanceTool: balanceTool
+        overhangTool: overhangTool
         repairTool: repairTool
         onRenameRequested: objectPanel.rename()
         onWindowActionRequested: action => {
@@ -2168,11 +2186,12 @@ ApplicationWindow {
                 target.trigger();
         }
         showFaults: UserSettings.showFaults
-        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height))
+        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height))
         selectionColor: systemPalette.highlight
         cutterColor: "#c000c0"
         edgeColor: Qt.alpha(systemPalette.windowText, 0.6)
         holeColor: "#e00000"
+        overhangColor: "#d81b60"
         crowdedEdgeColor: "#c000c0"
         crossingColor: "#00a8a8"
         repairColor: "#1e9e3a"
@@ -2576,6 +2595,19 @@ ApplicationWindow {
         anchors.topMargin: fitBar.visible ? 8 : 0
         visible: window.viewportAvailable && balanceTool.isActive
         tool: balanceTool
+    }
+
+    OverhangBar {
+        id: overhangBar
+
+        objectName: "overhangBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.top: balanceBar.visible ? balanceBar.bottom : balanceBar.top
+        anchors.topMargin: balanceBar.visible ? 8 : 0
+        visible: window.viewportAvailable && overhangTool.isActive
+        tool: overhangTool
+        markColor: viewport.overhangColor
+        onEscaped: viewport.forceActiveFocus()
     }
 
     Pane {

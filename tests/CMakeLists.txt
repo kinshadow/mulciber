@@ -46,6 +46,7 @@ add_executable(
   core/mesh_test.cc
   core/nearest_test.cc
   core/organize_test.cc
+  core/overhang_test.cc
   core/operation_results_test.cc
   core/paint_layer_test.cc
   core/paint_tree_test.cc

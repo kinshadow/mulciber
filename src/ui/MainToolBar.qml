@@ -25,6 +25,7 @@ ToolBar {
     required property bool textIsOn
     required property bool fitIsOn
     required property bool balanceIsOn
+    required property bool overhangsAreOn
     // For those of the window.
     required property bool canSave
 
@@ -595,6 +596,14 @@ ToolBar {
                             isToggle: true
                             isOn: bar.measureIsOn
                             usable: bar.view.visible
+                        }
+                        Tool {
+                            actionId: "view.overhangs"
+                            text: qsTr("Overhangs")
+                            isToggle: true
+                            isOn: bar.overhangsAreOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
                         }
                         Tool {
                             actionId: "view.check_fit"

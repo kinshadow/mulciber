@@ -34,6 +34,16 @@
             <xs:attribute name="showCube" type="YesOrNo" default="true"/>
             <xs:attribute name="showToolNames" type="YesOrNo" default="true"/>
             <xs:attribute name="showTooltips" type="YesOrNo" default="true"/>
+            <!-- Faces that look down and are flatter than this need support. Between them and the
+                 ground, in degrees. -->
+            <xs:attribute name="overhangAngle" default="30">
+              <xs:simpleType>
+                <xs:restriction base="xs:double">
+                  <xs:minInclusive value="1"/>
+                  <xs:maxInclusive value="89"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
             <!-- On plates, or on an endless ground. -->
             <xs:attribute name="mode" default="preview">
               <xs:simpleType>
