@@ -11,6 +11,7 @@
 #include <QVariantMap>
 #include <chrono>
 #include <iostream>
+#include <memory>
 #include <optional>
 
 #include "platform/running_mark.h"
@@ -20,6 +21,7 @@
 #include "ui/main_thread_watch.h"
 #include "ui/open_requests.h"
 #include "ui/plugins.h"
+#include "ui/running_app.h"
 #include "ui/scroll_input.h"
 #include "ui/updates.h"
 #include "ui/user_settings.h"
@@ -78,6 +80,26 @@ int main(int argc, char** argv) {
   parser.addPositionalArgument("files", "3D models to open, each in its own window.", "[files...]");
   parser.process(app);
 
+  QList<QUrl> files;
+  for (const QString& file : parser.positionalArguments()) {
+    files.append(QUrl::fromLocalFile(QFileInfo(file).absoluteFilePath()));
+  }
+
+  std::unique_ptr<mulciber::RunningApp> running;
+#ifndef Q_OS_MACOS  // There, the system does this.
+  if (!parser.isSet(self_check) && !parser.isSet(benchmark)) {
+    // Another copy of the app, or other settings, are the user's choice, so they start.
+    running = std::make_unique<mulciber::RunningApp>(
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
+        QCoreApplication::applicationFilePath() + '\n' + parser.value(profile) + '\n' +
+            qEnvironmentVariable("MULCIBER_PROFILE"));
+    constexpr std::chrono::seconds kPatience{10};
+    if (running->HandOver(files, kPatience)) {
+      return 0;
+    }
+  }
+#endif
+
   // The self-check leaves no traces on the computer.
   if (!parser.isSet(self_check)) {
     mulciber::AppLog::Instance().Start();
@@ -112,18 +134,28 @@ int main(int argc, char** argv) {
     qputenv("QSG_NO_VSYNC", "1");
     properties.insert("benchmarkTriangles", triangles);
   }
-  const QStringList files = parser.positionalArguments();
   if (!files.isEmpty()) {
-    properties.insert("initialFile",
-                      QUrl::fromLocalFile(QFileInfo(files.constFirst()).absoluteFilePath()));
+    properties.insert("initialFile", files.constFirst());
   }
   const QQuickWindow* const window = windows.Open(properties);
   if (window == nullptr) {
     return 1;
   }
 
-  for (const QString& file : files.mid(1)) {
-    windows.open(QUrl::fromLocalFile(QFileInfo(file).absoluteFilePath()));
+  const auto ask = [](const QList<QUrl>& asked) {
+    for (const QUrl& file : asked) {
+      mulciber::OpenRequests::Instance().Ask(file);
+    }
+  };
+  ask(files.mid(1));
+  if (running) {
+    QObject::connect(running.get(), &mulciber::RunningApp::asked, &windows,
+                     [&windows, ask](const QList<QUrl>& asked) {
+                       if (asked.isEmpty()) {
+                         windows.open();
+                       }
+                       ask(asked);
+                     });
   }
 
   QString graphics_api;
@@ -134,6 +166,9 @@ int main(int argc, char** argv) {
   const mulciber::MainThreadWatch watch;
 #endif
   const int exit_code = QGuiApplication::exec();
+  if (running) {
+    running->Stop();  // From now on, files need a new app.
+  }
   // Documents remove their recovery copies.
   windows.DeleteAll();
   if (parser.isSet(self_check) && exit_code == 0) {

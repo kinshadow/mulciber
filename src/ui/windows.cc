@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "document_model.h"
+
 Q_LOGGING_CATEGORY(lcWindows, "mulciber.windows")
 
 namespace mulciber {
@@ -72,13 +74,17 @@ QQuickWindow* Windows::open(const QUrl& file, const QList<QUrl>& others) {
   return window;
 }
 
-bool Windows::show(const QUrl& file) {
+bool Windows::show(const QUrl& file, const QQuickWindow* except) {
   if (!file.isLocalFile()) {
     return false;
   }
   const QFileInfo wanted(file.toLocalFile());
-  const auto found = std::ranges::find_if(windows_, [&wanted](const QQuickWindow* window) {
-    const QUrl open = window->property("documentUrl").toUrl();
+  const auto found = std::ranges::find_if(windows_, [&wanted, except](const QQuickWindow* window) {
+    const auto* const document = window->property("document").value<DocumentModel*>();
+    if (window == except || document == nullptr) {
+      return false;
+    }
+    const QUrl open = document->OpenedFile();
     return open.isLocalFile() && QFileInfo(open.toLocalFile()) == wanted;
   });
   if (found == windows_.end()) {

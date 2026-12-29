@@ -31,13 +31,16 @@ bool OpenRequests::eventFilter(QObject* watched, QEvent* event) {
   if (event->type() != QEvent::FileOpen) {
     return QObject::eventFilter(watched, event);
   }
-  const QUrl file = static_cast<QFileOpenEvent*>(event)->url();
+  Ask(static_cast<QFileOpenEvent*>(event)->url());
+  return true;
+}
+
+void OpenRequests::Ask(const QUrl& file) {
   if (started_) {
     emit requested(file);
   } else {
     pending_.append(file);
   }
-  return true;
 }
 
 }  // namespace mulciber

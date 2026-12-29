@@ -155,6 +155,8 @@ set(UI_SOURCES
     ui/clipboard.h
     ui/open_requests.cc
     ui/open_requests.h
+    ui/running_app.cc
+    ui/running_app.h
     ui/windows.cc
     ui/windows.h
     ui/axis_label_model.cc

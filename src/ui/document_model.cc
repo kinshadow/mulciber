@@ -381,6 +381,7 @@ void DocumentModel::Open(const QUrl& file, const std::optional<ImportChoice>& ch
   const std::filesystem::path path = info.filesystemAbsoluteFilePath();
   Read(path, info.fileName(),
        [this, path, choice](OpenResult result) { FinishOpening(path, std::move(result), choice); });
+  opening_path_ = path;
 }
 
 void DocumentModel::Read(const std::filesystem::path& path, const QString& name,
@@ -400,6 +401,7 @@ void DocumentModel::Read(const std::filesystem::path& path, const QString& name,
         progress_.reset();
         progress_timer_.stop();
         loading_name_.clear();
+        opening_path_.clear();
         emit loadingNameChanged();
         finish(future.takeResult());
         ContinueAdding();
@@ -529,6 +531,7 @@ void DocumentModel::cancelOpening() {
   progress_.reset();
   progress_timer_.stop();
   loading_name_.clear();
+  opening_path_.clear();
   emit loadingNameChanged();
 }
 
@@ -684,6 +687,17 @@ QString DocumentModel::fileName() const { return ToQString(path_.filename()); }
 
 QUrl DocumentModel::fileUrl() const {
   return path_.empty() ? QUrl() : QUrl::fromLocalFile(ToQString(path_));
+}
+
+QUrl DocumentModel::OpenedFile() const {
+  if (!opening_path_.empty()) {
+    return QUrl::fromLocalFile(ToQString(opening_path_));
+  }
+  if (imported_) {
+    return QUrl::fromLocalFile(ToQString(imported_path_));
+  }
+  const std::filesystem::path& path = path_.empty() ? source_path_ : path_;
+  return path.empty() ? QUrl() : QUrl::fromLocalFile(ToQString(path));
 }
 
 void DocumentModel::clear() {

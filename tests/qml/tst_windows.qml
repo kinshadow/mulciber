@@ -123,6 +123,27 @@ TestCase {
         compare(modelOf(second).fileUrl, other);
     }
 
+    function test_a_file_of_another_format_is_open_only_once_too() {
+        const file = Qt.resolvedUrl("../data/box.stl");
+        const first = start();
+        const second = openedBy(() => trigger(first, "file.new_window"));
+        modelOf(first).open(file);
+        // Also while it is being read, and while its unit is asked for.
+        for (let i = 0; i < 2; ++i) {
+            second.openHereOrElsewhere(file);
+            second.openInNewWindows([file]);
+            second.openAfterAsking(file);
+            compare(modelOf(second).loadingName, "");
+            tryCompare(modelOf(first), "loadingName", "");
+        }
+        findChild(first, "unitDialog")?.accept();
+        tryVerify(() => modelOf(first).objectCount === 1);
+        verify(Windows.show(file));
+        // Its own window can open it again.
+        verify(!Windows.show(file, first));
+        compare(modelOf(second).objectCount, 0);
+    }
+
     function test_dropped_files_can_get_a_window() {
         const first = start();
         modelOf(first).addBox();

@@ -148,6 +148,12 @@ set_project_warnings(mulciber_recovery_tests)
 add_test(NAME recovery COMMAND mulciber_recovery_tests)
 set_tests_properties(recovery PROPERTIES TIMEOUT 120)
 
+add_executable(mulciber_running_tests ui/running_app_test.cc)
+target_link_libraries(mulciber_running_tests PRIVATE mulciber_ui Qt6::Test GTest::gtest)
+set_project_warnings(mulciber_running_tests)
+add_test(NAME running_app COMMAND mulciber_running_tests)
+set_tests_properties(running_app PROPERTIES TIMEOUT 120)
+
 # Runs every tests/qml/tst_*.qml in a real window.
 qt_add_executable(mulciber_ui_tests ui_test_main.cc)
 target_link_libraries(mulciber_ui_tests PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickControls2
@@ -174,3 +180,11 @@ set_tests_properties(ui PROPERTIES TIMEOUT 600)
 # Not the developer's own profile.
 set_tests_properties(self_check PROPERTIES ENVIRONMENT
                                            "MULCIBER_PROFILE=${CMAKE_CURRENT_BINARY_DIR}")
+
+# On macOS, the system itself finds the app that runs.
+if(Python3_FOUND AND NOT APPLE)
+  add_test(NAME start_again
+           COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/start_again_test.py
+                   $<TARGET_FILE:mulciber_desktop>)
+  set_tests_properties(start_again PROPERTIES TIMEOUT 300)
+endif()

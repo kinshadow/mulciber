@@ -48,10 +48,10 @@ above a big viewport, a list on the side, and numbers at the bottom.
   menu. The question for files that are dropped on a document has **New Window** too.
 - Copied objects can be pasted in any window. They bring their colors, and need nothing from the other
   document afterwards.
-- A file is open only once. Opening it again goes to its window.
-- On macOS, a file from the Finder goes to the window if that is empty, or else to a new one. On Windows and
-  Linux, the file manager starts the app once more. Such windows look the same, but copying doesn't
-  work between them.
+- A file is open only once, whatever its format. Opening it again goes to its window.
+- A file from the file manager goes to the window if that is empty, or else to a new one.
+- The app runs only once (D63). Starting it again opens a new window. Only another copy of the app, or one
+  with another profile, runs beside it.
 - **Quit** closes all windows, and asks in each that has unsaved changes. Canceling one keeps the rest.
 - After a crash, the first window offers all unsaved work. What is recovered while something is open gets a
   new window.

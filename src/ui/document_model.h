@@ -266,6 +266,8 @@ class DocumentModel : public QObject {
 
   QString fileName() const;
   QUrl fileUrl() const;
+  // The file that is open or being opened, whatever its format. Empty if there is none.
+  QUrl OpenedFile() const;
   QString displayName() const;
   QUrl suggestedUrl() const;
   QStringList nameFilters() const;
@@ -626,6 +628,7 @@ class DocumentModel : public QObject {
   std::optional<std::filesystem::path> unanswered_path_;  // While waiting for continueSaving().
   QString saving_name_;
   QString loading_name_;
+  std::filesystem::path opening_path_;      // Empty if nothing is being opened.
   std::shared_ptr<LoadProgress> progress_;  // Null unless a file is being opened.
   QTimer progress_timer_;
   QElapsedTimer opening_timer_;  // Not valid if there is nothing to tell in LogShown().

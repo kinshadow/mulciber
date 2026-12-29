@@ -37,8 +37,8 @@ class Windows : public QObject {
 
   // A new window, with a file if there is one. `others` are added to it.
   Q_INVOKABLE QQuickWindow* open(const QUrl& file = {}, const QList<QUrl>& others = {});
-  // Goes to the window that has this file open. Returns false if there is none.
-  Q_INVOKABLE bool show(const QUrl& file);
+  // Goes to the window that has this file open. Returns false if there is none but `except`.
+  Q_INVOKABLE bool show(const QUrl& file, const QQuickWindow* except = nullptr);
 
   // Called by each window when it is there, and when it closes.
   Q_INVOKABLE void join(QQuickWindow* window);

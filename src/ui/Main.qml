@@ -19,7 +19,7 @@ ApplicationWindow {
     property bool offersRecovery: true
 
     // Read by Windows to find the window of a file.
-    readonly property url documentUrl: documentModel.fileUrl.toString() !== "" ? documentModel.fileUrl : documentModel.loadingName !== "" ? initialFile : ""
+    readonly property DocumentModel document: documentModel
     readonly property bool isCurrent: Windows.current === window
 
     // Read by --self-check.
@@ -153,8 +153,8 @@ ApplicationWindow {
     }
 
     function openAfterAsking(file: url) {
-        // This one may be open here too, to get it again as it was.
-        if (file.toString() === documentModel.fileUrl.toString() || !Windows.show(file))
+        // If it is open here, the user gets it again as it was.
+        if (!Windows.show(file, window))
             askThen(() => documentModel.open(file));
     }
 
