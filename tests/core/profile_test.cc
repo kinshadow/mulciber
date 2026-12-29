@@ -80,6 +80,7 @@ Settings AllChanged() {
       .show_tool_names = false,
       .show_tooltips = false,
       .view_style = ViewStyle::kWireframe,
+      .shading = Shading::kSmooth,
       .projection = Projection::kOrthographic,
       .overhang_angle = {42.5},
       .undo_memory_mib = 256,

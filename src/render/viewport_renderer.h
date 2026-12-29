@@ -19,12 +19,15 @@
 #include "core/view/handles.h"
 #include "core/view/paint_layer.h"
 #include "core/view/plate_lines.h"
+#include "core/view/smooth_normals.h"
 #include "core/view/tilted_plane.h"
 #include "core/view/view_style.h"
 
 namespace mulciber {
 
 // The results of checking meshes. A mesh that isn't in it wasn't checked yet.
+// Null for those that aren't known yet.
+using MeshNormals = std::map<MeshPtr, SmoothNormalsPtr>;
 using MeshReports = std::map<MeshPtr, std::shared_ptr<const MeshReport>>;
 
 // A box with thin lines, like the one around what is selected.
@@ -102,6 +105,7 @@ struct ViewportFrame {
   QColor crowded_edge_color;
   QColor crossing_color;
   ViewStyle style = ViewStyle::kShaded;
+  std::shared_ptr<const MeshNormals> normals;  // For smooth shading. Null if it is flat.
   Selection selection;
   Selection hidden;                            // Not drawn.
   std::shared_ptr<const MeshReports> reports;  // May be null.

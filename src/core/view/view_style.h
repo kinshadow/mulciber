@@ -11,6 +11,12 @@ enum class ViewStyle {
   kXray,       // See-through, so that what is inside can be seen.
 };
 
+// How light falls on surfaces that bend (VI13).
+enum class Shading {
+  kFlat,    // Each triangle can be seen.
+  kSmooth,  // As if it was round, except at sharp edges.
+};
+
 enum class Projection {
   kPerspective,
   kOrthographic,  // Things that are farther away aren't smaller.

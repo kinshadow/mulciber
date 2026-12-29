@@ -25,6 +25,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
 | The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
+| Memory is damaged after an item was destroyed, and the crash comes much later | [Signals during destruction](#signals-during-destruction) |
 | A file is lost or empty after a crash or power cut | [Replacing a file safely](#replacing-a-file-safely) |
 | Unsaved work of a running app is taken for that of a crashed one | [Finding what a crash left](#finding-what-a-crash-left) |
 | A dialog opens again at once, or Qt reports a binding loop, when a state opens it | [Dialogs opened by a state](#dialogs-opened-by-a-state) |
@@ -378,6 +379,18 @@ CMake gives a `MODULE` library the ending `.so` on macOS too. Set `SUFFIX` to
 `${CMAKE_SHARED_LIBRARY_SUFFIX}`. A generator expression doesn't work there.
 
 ## Files
+
+### Signals during destruction
+
+- **Seen:** tests crashed at random places, with "unaligned tcache chunk detected", some time after an item
+  was destroyed.
+- **Cause:** `~QQuickItem` takes the item out of its window, and emits `windowChanged` for that. The members
+  of our own class are gone by then, but a function connected with `this` as its context still runs, as
+  the `QObject` is still there. It wrote to a member.
+- **Fix:** override `itemChange()`, which no longer reaches our class at that point. In general, don't
+  connect an object to a signal of its own base class if the function uses members and the signal can
+  come from the destructor.
+- **Code:** `Viewport::itemChange` in `src/ui/viewport.cc`
 
 ### Replacing a file safely
 

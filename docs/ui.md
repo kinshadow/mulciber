@@ -33,7 +33,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
 | **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth, extrude down; cut holes, separate; repair; delete. Later **edit mesh** |
-| **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, overhangs, check fit, center of mass; only the selection; faults, view cube |
+| **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; section, measure, overhangs, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Brush and more. Until then, **Color** is on the Edit tab |
 
 - Every command is in a menu as well, with its shortcut.
@@ -48,6 +48,8 @@ above a big viewport, a list on the side, and numbers at the bottom.
 - Ways of drawing (shaded, edges, wireframe, X-ray) are in a frame, and one of them is pressed. So
   are perspective and orthographic, and move, rotate and scale. Print preview and design are the
   same, in the corner of the view.
+- **Smooth Shading** (VI13) lets bent surfaces look round. Edges that bend by more than 30° stay sharp. Off, as at
+  first, each triangle can be seen, which is closer to what is printed. It never changes the model.
 - Section, measure, place against, screw hole, snapping, faults and the view cube stay pressed while
   they are on.
 - What is on has a frame and a bar below it, so that the color isn't the only sign (U8).

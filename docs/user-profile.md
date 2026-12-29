@@ -46,7 +46,7 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
 <mulciberProfile version="1">
   <general appearance="system" units="mm" />
   <view showFaults="true" showCube="true" showToolNames="true" showTooltips="true"
-        style="shaded" projection="perspective" mode="preview"
+        style="shaded" shading="flat" projection="perspective" mode="preview"
         overhangAngle="30" /> <!-- mode: or design -->
   <undo memoryMiB="1024" />
   <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true" /> <!-- 0: no limit -->

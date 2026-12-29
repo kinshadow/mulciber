@@ -1966,6 +1966,15 @@ ApplicationWindow {
                 action: xrayAction
                 actionId: "view.xray"
             }
+            ActionItem {
+                objectName: "smoothShadingItem"
+                text: qsTr("Smooth Shadin&g")
+                actionId: "view.smooth_shading"
+                checkable: true
+                checked: UserSettings.smoothShading
+                enabled: window.viewportAvailable
+                onTriggered: viewport.trigger("view.smooth_shading")
+            }
             MenuSeparator {}
             ActionItem {
                 action: sectionAction

@@ -23,6 +23,7 @@
 #include "core/document/printed_surface.h"
 #include "core/geometry/mesh_edges.h"
 #include "core/view/colored_surface.h"
+#include "core/view/smooth_normals.h"
 
 namespace mulciber {
 namespace {
@@ -200,12 +201,16 @@ Color ToColor(const QColor& color) {
 }
 
 // What a colored surface was made from. When any of it changes, it is made again.
+// A mesh and what makes it look smooth, or null if it is flat.
+using MeshKey = std::pair<MeshPtr, SmoothNormalsPtr>;
+
 struct ColoredKey {
   MeshPtr mesh;
   SurfaceColorsPtr colors;  // For PaintLayer::kColors. Otherwise `data` has them.
   PartFileDataPtr data;
   PaintLayer layer = PaintLayer::kColors;
   QRgb base = 0;
+  SmoothNormalsPtr normals;  // Null if it is flat.
 
   friend auto operator<=>(const ColoredKey&, const ColoredKey&) = default;
 };
@@ -326,16 +331,25 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     const QRhiVertexInputLayout colored =
         Layout(sizeof(ColoredVertex),
                {{0, 0, QRhiVertexInputAttribute::Float3, offsetof(ColoredVertex, position)},
-                {0, 1, QRhiVertexInputAttribute::UNormByte4, offsetof(ColoredVertex, color)}});
+                {0, 1, QRhiVertexInputAttribute::UNormByte4, offsetof(ColoredVertex, color)},
+                {0, 2, QRhiVertexInputAttribute::UNormByte4, offsetof(ColoredVertex, normal)}});
+    const QRhiVertexInputLayout shaded =
+        Layout(sizeof(ShadedVertex),
+               {{0, 0, QRhiVertexInputAttribute::Float3, offsetof(ShadedVertex, position)},
+                {0, 2, QRhiVertexInputAttribute::UNormByte4, offsetof(ShadedVertex, normal)}});
+    // Only where they are, for lines.
+    const QRhiVertexInputLayout places =
+        Layout(sizeof(ShadedVertex),
+               {{0, 0, QRhiVertexInputAttribute::Float3, offsetof(ShadedVertex, position)}});
     const QRhiVertexInputLayout overlay =
         Layout(sizeof(OverlayVertex),
                {{0, 0, QRhiVertexInputAttribute::Float3, offsetof(OverlayVertex, position)},
                 {0, 1, QRhiVertexInputAttribute::Float3, offsetof(OverlayVertex, toward)},
                 {0, 2, QRhiVertexInputAttribute::Float2, offsetof(OverlayVertex, offset)}});
-    mesh_pipeline_ = CreatePipeline(QStringLiteral("mesh"), plain, Depth::kTestAndWrite);
+    mesh_pipeline_ = CreatePipeline(QStringLiteral("mesh"), shaded, Depth::kTestAndWrite);
     colored_pipeline_ = CreatePipeline(QStringLiteral("colored"), colored, Depth::kTestAndWrite);
     // Doesn't hide what is behind it, not even in the depth buffer.
-    see_through_pipeline_ = CreatePipeline(QStringLiteral("mesh"), plain, Depth::kTest);
+    see_through_pipeline_ = CreatePipeline(QStringLiteral("mesh"), shaded, Depth::kTest);
     colored_see_through_pipeline_ =
         CreatePipeline(QStringLiteral("colored"), colored, Depth::kTest);
     // Seen through everything.
@@ -344,7 +358,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     ground_pipeline_ = CreatePipeline(QStringLiteral("ground"), plain, Depth::kTest);
     line_pipeline_ = CreatePipeline(QStringLiteral("line"), plain, Depth::kTestAndWrite,
                                     QRhiGraphicsPipeline::Lines);
-    counting_pipeline_ = CreatePipeline(QStringLiteral("line"), plain, Depth::kIgnore,
+    edge_pipeline_ = CreatePipeline(QStringLiteral("line"), places, Depth::kTestAndWrite,
+                                    QRhiGraphicsPipeline::Lines);
+    counting_pipeline_ = CreatePipeline(QStringLiteral("line"), places, Depth::kIgnore,
                                         QRhiGraphicsPipeline::Triangles, Stencil::kCount);
     cap_pipeline_ = CreatePipeline(QStringLiteral("cap"), plain, Depth::kTestAndWrite,
                                    QRhiGraphicsPipeline::Triangles, Stencil::kFill);
@@ -363,7 +379,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     const bool ready = frame_.scene != nullptr && mesh_pipeline_ && colored_pipeline_ &&
                        see_through_pipeline_ && colored_see_through_pipeline_ &&
                        overlay_pipeline_ && surface_line_pipeline_ && ground_pipeline_ &&
-                       line_pipeline_ && counting_pipeline_ && cap_pipeline_ &&
+                       line_pipeline_ && edge_pipeline_ && counting_pipeline_ && cap_pipeline_ &&
                        see_through_cap_pipeline_;
     if (ready) {
       UpdateLines(*updates);
@@ -391,8 +407,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       if (is_xray) {
         DrawCaps(*commands, *see_through_cap_pipeline_);
       }
-      UsePipeline(*commands, *line_pipeline_);
+      UsePipeline(*commands, *edge_pipeline_);
       DrawEdges(*commands);
+      UsePipeline(*commands, *line_pipeline_);
       DrawLines(*commands, *box_, kBoxPoints, box_slots_);
       for (const OverlayItem& item : overlay_items_) {
         UsePipeline(*commands,
@@ -542,10 +559,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       blend.colorWrite = {};
     }
     pipeline->setTargetBlends({blend});
-    // Caps have the vertices of a mesh.
-    const QString vertex_shader = stencil == Stencil::kFill ? QStringLiteral("mesh") : shader;
     pipeline->setShaderStages(
-        {{QRhiShaderStage::Vertex, LoadShader(vertex_shader + QStringLiteral(".vert.qsb"))},
+        {{QRhiShaderStage::Vertex, LoadShader(shader + QStringLiteral(".vert.qsb"))},
          {QRhiShaderStage::Fragment, LoadShader(shader + QStringLiteral(".frag.qsb"))}});
     pipeline->setVertexInputLayout(layout);
     pipeline->setShaderResourceBindings(bindings_.get());
@@ -606,6 +621,16 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     return frame_.style == ViewStyle::kEdges || frame_.style == ViewStyle::kWireframe;
   }
 
+  SmoothNormalsPtr NormalsOf(const MeshPtr& mesh) const {
+    if (!frame_.normals) {
+      return nullptr;
+    }
+    const auto found = frame_.normals->find(mesh);
+    return found != frame_.normals->end() ? found->second : nullptr;
+  }
+
+  MeshKey MeshKeyOf(const Part& part) const { return {part.mesh, NormalsOf(part.mesh)}; }
+
   // The key of the colors of a part, or nothing if it is drawn in one color.
   std::optional<ColoredKey> ColoredKeyOf(const Part& part) const {
     if (part.role != PartRole::kNormal) {
@@ -614,12 +639,13 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     if (frame_.paint_layer != PaintLayer::kColors) {
       return part.file_data && part.file_data->attributes && part.file_data->mesh == part.mesh
                  ? std::optional(ColoredKey{part.mesh, nullptr, part.file_data, frame_.paint_layer,
-                                            ColorOf(part).rgb()})
+                                            ColorOf(part).rgb(), NormalsOf(part.mesh)})
                  : std::nullopt;
     }
-    return part.surface ? std::optional(ColoredKey{part.mesh, part.surface, nullptr,
-                                                   PaintLayer::kColors, ColorOf(part).rgb()})
-                        : std::nullopt;
+    return part.surface
+               ? std::optional(ColoredKey{part.mesh, part.surface, nullptr, PaintLayer::kColors,
+                                          ColorOf(part).rgb(), NormalsOf(part.mesh)})
+               : std::nullopt;
   }
 
   QColor ColorOf(const Part& part) const {
@@ -634,7 +660,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   }
 
   void UpdateMeshes(QRhiResourceUpdateBatch& updates) {
-    std::map<MeshPtr, GpuMesh> used;
+    std::map<MeshKey, GpuMesh> used;
     std::map<ColoredKey, GpuMesh> used_colored;
     std::map<MeshPtr, GpuEdges> used_edges;
     const std::vector<Color> states =
@@ -656,10 +682,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
                      [&] { return UploadEdges(updates, *part.mesh); });
         }
         if (!key || ShowsEdges() || frame_.cut || frame_.split) {
-          KeepOrMake(meshes_, used, part.mesh, [&] {
-            return UploadMesh(updates, std::as_bytes(part.mesh->vertices()),
-                              part.mesh->triangles());
-          });
+          const MeshKey mesh = MeshKeyOf(part);
+          KeepOrMake(meshes_, used, mesh, [&] { return UploadPlain(updates, mesh); });
         }
       }
     }
@@ -698,7 +722,17 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     }
     const ColoredSurface surface =
         MakeColoredSurface(*key.mesh, colors ? *colors : SurfaceColors(), colored_filaments_,
-                           ToColor(QColor::fromRgb(key.base)));
+                           ToColor(QColor::fromRgb(key.base)), key.normals.get());
+    return UploadMesh(updates, std::as_bytes(std::span(surface.vertices)), surface.triangles);
+  }
+
+  GpuMesh UploadPlain(QRhiResourceUpdateBatch& updates, const MeshKey& key) {
+    const auto& [mesh, normals] = key;
+    if (!normals) {
+      const std::vector<ShadedVertex> vertices = FlatVertices(*mesh);
+      return UploadMesh(updates, std::as_bytes(std::span(vertices)), mesh->triangles());
+    }
+    const ShadedSurface surface = MakeShadedSurface(*mesh, *normals);
     return UploadMesh(updates, std::as_bytes(std::span(surface.vertices)), surface.triangles);
   }
 
@@ -928,7 +962,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     if (frame_.style != ViewStyle::kWireframe) {
       const bool shows_painting = piece.split == nullptr || piece.split->shows_painting;
       const auto key = shows_painting ? ColoredKeyOf(part) : std::nullopt;
-      const MeshItem item{key ? &colored_.at(*key) : &meshes_.at(part.mesh),
+      const MeshItem item{key ? &colored_.at(*key) : &meshes_.at(MeshKeyOf(part)),
                           write(transform, color, cut, piece.pattern, OutsideOf(part, transform))};
       if (is_solid) {
         (key ? colored_items_ : plain_items_).push_back(item);
@@ -949,7 +983,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       }
       color.setAlphaF(is_solid ? 1 : kCapAlpha);
       cap_items_.push_back(
-          {{&meshes_.at(part.mesh), write(transform, color, cut)}, write(*cap, color)});
+          {{&meshes_.at(MeshKeyOf(part)), write(transform, color, cut)}, write(*cap, color)});
     }
     if (ShowsEdges()) {
       QColor edge_color = frame_.edge_color;
@@ -957,7 +991,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         edge_color.setAlphaF(edge_color.alphaF() * kRemovedAlpha);
       }
       edge_items_.push_back(
-          {&meshes_.at(part.mesh), &edges_.at(part.mesh), write(transform, edge_color, cut)});
+          {&meshes_.at(MeshKeyOf(part)), &edges_.at(part.mesh), write(transform, edge_color, cut)});
     }
     AddOverlays(part.mesh, [&](const QColor& shown) { return write(transform, shown, cut); });
   }
@@ -1158,7 +1192,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
   QRhiViewport viewport_;
 
-  std::map<MeshPtr, GpuMesh> meshes_;
+  std::map<MeshKey, GpuMesh> meshes_;
   std::map<ColoredKey, GpuMesh> colored_;
   std::map<MeshPtr, bool> inside_out_;    // Only while overhangs are marked.
   std::vector<Color> colored_filaments_;  // That colored_ was made with.
@@ -1201,6 +1235,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::unique_ptr<QRhiGraphicsPipeline> overlay_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> surface_line_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> line_pipeline_;
+  std::unique_ptr<QRhiGraphicsPipeline> edge_pipeline_;  // The same, for vertices of meshes.
   std::unique_ptr<QRhiGraphicsPipeline> counting_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> cap_pipeline_;
   std::unique_ptr<QRhiGraphicsPipeline> see_through_cap_pipeline_;

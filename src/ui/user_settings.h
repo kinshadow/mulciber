@@ -38,6 +38,7 @@ class UserSettings : public QObject {
   Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
   // A number from mulciber::ViewStyle.
   Q_PROPERTY(int viewStyle READ viewStyle WRITE setViewStyle NOTIFY changed)
+  Q_PROPERTY(bool smoothShading READ smoothShading WRITE setSmoothShading NOTIFY changed)
   Q_PROPERTY(bool orthographic READ orthographic WRITE setOrthographic NOTIFY changed)
   // Whether the document is shown on an endless ground instead of plates, and how that looks.
   Q_PROPERTY(bool designMode READ designMode WRITE setDesignMode NOTIFY changed)
@@ -186,6 +187,8 @@ class UserSettings : public QObject {
   void setShowFaults(bool value);
   int viewStyle() const { return static_cast<int>(settings_.view_style); }
   void setViewStyle(int value);
+  bool smoothShading() const { return settings_.shading == Shading::kSmooth; }
+  void setSmoothShading(bool value);
   bool orthographic() const { return settings_.projection == Projection::kOrthographic; }
   void setOrthographic(bool value);
   int undoMemoryMib() const { return settings_.undo_memory_mib; }

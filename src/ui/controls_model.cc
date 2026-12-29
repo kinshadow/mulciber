@@ -106,6 +106,8 @@ constexpr std::array kTexts = {
     ActionText{action::kEdges, kViews, QT_TRANSLATE_NOOP("Actions", "Shaded with edges")},
     ActionText{action::kWireframe, kViews, QT_TRANSLATE_NOOP("Actions", "Wireframe")},
     ActionText{action::kXray, kViews, QT_TRANSLATE_NOOP("Actions", "X-ray")},
+    ActionText{action::kSmoothShading, kViews,
+               QT_TRANSLATE_NOOP("Actions", "Flat or smooth shading")},
     ActionText{action::kSection, kViews, QT_TRANSLATE_NOOP("Actions", "Section view")},
     ActionText{action::kMeasure, kViews, QT_TRANSLATE_NOOP("Actions", "Measure")},
     ActionText{action::kWorkPlane, kViews, QT_TRANSLATE_NOOP("Actions", "Choose a work plane")},

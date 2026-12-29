@@ -565,6 +565,15 @@ void Wireframe(Sketch& s) {
   s.Line({kBox[3], kBox[1]});
   s.Line({kBox[5], kBox[1]});
 }
+void SmoothShading(Sketch& s) {
+  // A ball that is flat on one side and round on the other.
+  s.Area(Sketch::Closed({{12, 3}, {5, 6.5}, {3, 13}, {7, 19.5}, {12, 21}}), Fill::kLight);
+  s.Line({{12, 3}, {5, 6.5}, {3, 13}, {7, 19.5}, {12, 21}});
+  s.Line({{12, 3}, {12, 21}});
+  s.Line({{5, 6.5}, {12, 9}});
+  s.Line({{3, 13}, {12, 15}});
+  s.Shape(Sketch::Arc(12, 12, 9, 9, 90, -180));
+}
 void XRay(Sketch& s) {
   BoxFaces(s, Fill::kLight, Fill::kLight, Fill::kLight);
   s.Polygon({kBox[0], kBox[1], kBox[2], kBox[3], kBox[4], kBox[5]});
@@ -708,6 +717,7 @@ constexpr std::array kPictures = {
     Picture{action::kEdges, Edges},
     Picture{action::kWireframe, Wireframe},
     Picture{action::kXray, XRay},
+    Picture{action::kSmoothShading, SmoothShading},
     Picture{action::kSection, Section},
     Picture{action::kMeasure, Measure},
     Picture{action::kWorkPlane, WorkPlane},

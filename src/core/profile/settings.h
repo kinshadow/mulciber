@@ -221,6 +221,7 @@ struct Settings {
   bool show_tool_names = true;  // Below the icons of the toolbar.
   bool show_tooltips = true;
   ViewStyle view_style = ViewStyle::kShaded;
+  Shading shading = Shading::kFlat;
   Projection projection = Projection::kPerspective;
   OverhangAngle overhang_angle;
   int undo_memory_mib = 1024;  // From kMinimumUndoMemory to kMaximumUndoMemory.

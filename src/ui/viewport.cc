@@ -118,12 +118,41 @@ Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
   connect(&hover_timer_, &QTimer::timeout, this, &Viewport::HoverForTool);
   connect(&UserSettings::Instance(), &UserSettings::changed, this, &Viewport::SettingsChanged);
   SettingsChanged();
+  connect(&normal_cache_, &NormalCache::ready, this, &QQuickItem::update);
+}
+
+// Not connected to windowChanged(), which also comes while this is being destroyed.
+void Viewport::itemChange(ItemChange change, const ItemChangeData& value) {
+  if (change == ItemSceneChange) {
+    disconnect(before_drawing_);
+    if (value.window != nullptr) {
+      before_drawing_ =
+          connect(value.window, &QQuickWindow::afterAnimating, this, &Viewport::UpdateNormals);
+    }
+  }
+  QQuickRhiItem::itemChange(change, value);
+}
+
+void Viewport::UpdateNormals() {
+  if (UserSettings::Instance().smoothShading()) {
+    normal_cache_.Update(ShownScene());
+  } else {
+    normal_cache_.Clear();
+  }
+}
+
+ScenePtr Viewport::ShownScene() const {
+  if (preview_) {
+    return preview_;
+  }
+  return document_ ? document_->scene() : std::make_shared<const Scene>();
 }
 
 void Viewport::SettingsChanged() {
   camera_.projection = UserSettings::Instance().settings().projection;
   anchor_position_.reset();
   UpdatePlateLabels();
+  UpdateNormals();
   update();
 }
 
@@ -1342,6 +1371,10 @@ void Viewport::trigger(const QString& action) {
     }
   }
   UserSettings& settings = UserSettings::Instance();
+  if (id == action::kSmoothShading) {
+    settings.setSmoothShading(!settings.smoothShading());
+    return;
+  }
   if (id == action::kSwitchProjection) {
     settings.setOrthographic(!settings.orthographic());
     return;
@@ -2353,10 +2386,8 @@ void Viewport::CameraChanged() {
 
 ViewportFrame Viewport::frame() const {
   ViewportFrame result;
-  result.scene = document_ ? document_->scene() : std::make_shared<const Scene>();
-  if (preview_) {
-    result.scene = preview_;
-  }
+  result.scene = ShownScene();
+  result.normals = normal_cache_.normals();
   result.handles = Handles();
   result.active_handle = hovered_;
   result.x_axis_color = x_axis_color_;

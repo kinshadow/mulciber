@@ -1,6 +1,8 @@
 #version 440
 
 layout(location = 0) in vec3 viewPosition;
+// Zero if the surface is flat.
+layout(location = 1) in vec3 viewNormal;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -41,9 +43,17 @@ void main() {
     if (dot(normal, lineOfSight) > 0.0)
         normal = -normal;
 
+    // Which way it looks for the light. Overhangs need what it really is.
+    vec3 lit = normal;
+    if (dot(viewNormal, viewNormal) > 0.01) {
+        lit = normalize(viewNormal);
+        if (dot(lit, normal) < 0.0)
+            lit = -lit;
+    }
+
     const vec3 keyLight = vec3(0.35, 0.60, 0.72);
     const vec3 fillLight = vec3(-0.70, 0.10, 0.70);
-    float light = 0.30 + 0.60 * max(dot(normal, keyLight), 0.0) + 0.20 * max(dot(normal, fillLight), 0.0);
+    float light = 0.30 + 0.60 * max(dot(lit, keyLight), 0.0) + 0.20 * max(dot(lit, fillLight), 0.0);
     light = min(light, 1.0);
     float alpha = color.a;
     if (pattern.x > 1.5) {
