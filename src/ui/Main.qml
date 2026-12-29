@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -691,6 +691,13 @@ ApplicationWindow {
         id: colorTool
 
         objectName: "colorTool"
+        document: documentModel
+    }
+
+    FaceSelectTool {
+        id: faceSelectTool
+
+        objectName: "faceSelectTool"
         document: documentModel
     }
 
@@ -1162,7 +1169,7 @@ ApplicationWindow {
             selectionNeeded: 2
         }
         ViewItem {
-            text: qsTr("Subtract &from All")
+            text: qsTr("Subtract from &All")
             actionId: "edit.subtract_from_all"
             view: viewport
             selectionNeeded: 1
@@ -1230,6 +1237,15 @@ ApplicationWindow {
             checked: extrudeTool.isActive
             enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || extrudeTool.isActive)
             onTriggered: viewport.trigger("edit.extrude_down")
+        }
+        ActionItem {
+            objectName: "selectFacesItem"
+            text: qsTr("Sel&ect Faces…")
+            actionId: "select.faces"
+            checkable: true
+            checked: faceSelectTool.isActive
+            enabled: window.viewportAvailable && documentModel.objectCount > 0
+            onTriggered: viewport.trigger("select.faces")
         }
         ActionItem {
             objectName: "colorItem"
@@ -2066,6 +2082,7 @@ ApplicationWindow {
         screwIsOn: screwTool.isActive
         faceIsOn: faceTool.isActive
         colorIsOn: colorTool.isActive
+        faceSelectIsOn: faceSelectTool.isActive
         hollowIsOn: hollowTool.isActive
         simplifyIsOn: simplifyTool.isActive
         smoothIsOn: smoothTool.isActive
@@ -2168,6 +2185,7 @@ ApplicationWindow {
         screwTool: screwTool
         faceTool: faceTool
         colorTool: colorTool
+        faceSelectTool: faceSelectTool
         hollowTool: hollowTool
         simplifyTool: simplifyTool
         smoothTool: smoothTool
@@ -2388,7 +2406,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2474,6 +2492,19 @@ ApplicationWindow {
         visible: window.viewportAvailable && colorTool.isActive
         tool: colorTool
         document: documentModel
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    FaceSelectBar {
+        id: faceSelectBar
+
+        objectName: "faceSelectBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && faceSelectTool.isActive
+        tool: faceSelectTool
+        colorTool: colorTool
         onEscaped: viewport.forceActiveFocus()
     }
 
@@ -2612,7 +2643,7 @@ ApplicationWindow {
 
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : colorBar.visible ? colorBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : textBar.visible ? textBar.top : repairBar.visible ? repairBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : colorBar.visible ? colorBar.top : faceSelectBar.visible ? faceSelectBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : textBar.visible ? textBar.top : repairBar.visible ? repairBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -2645,6 +2676,7 @@ ApplicationWindow {
             screwTool.isActive = false;
             faceTool.isActive = false;
             colorTool.isActive = false;
+            faceSelectTool.isActive = false;
             hollowTool.isActive = false;
             simplifyTool.isActive = false;
             smoothTool.isActive = false;

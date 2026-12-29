@@ -2003,6 +2003,37 @@ TestCase {
         compare(view.document.selectedCount, 1);
     }
 
+    function test_selects_faces_and_colors_them() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "faceSelectBar");
+        const tool = findChild(window, "faceSelectTool");
+        view.trigger("insert.box");
+        view.trigger("edit.color");
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "select.faces"));
+        verify(tool.isActive && findChild(window, "selectFacesItem").checked);
+        verify(!findChild(window, "colorTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        view.trigger("view.top");
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryCompare(tool, "count", 2);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "faceColor3"));
+        compare(view.document.undoName, "Color Faces");
+        compare(tool.count, 2);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        compare(tool.count, 0);
+        verify(tool.isActive);
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive && !bar.visible);
+        compare(view.document.selectedCount, 1);
+    }
+
     function test_subtracts_from_all() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

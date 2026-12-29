@@ -455,6 +455,20 @@ one undo step.
 - Other copies of the object change too. The height counts for the first selected one.
 - Only closed objects can be cut. For others, the bar says that they need repair.
 
+### Selecting faces
+
+**Combine → Select Faces**, also on the Edit tab. Click a face to select it, and add or remove others with the key
+that does it for objects, Ctrl at first. The view shows the outline before the click.
+
+- **Triangle** selects one triangle, **Flat** everything around it in the same plane, and **Smooth** everything
+  around it that bends by no more than an angle from one triangle to the next, at first 30°.
+- Ways can be mixed, and faces can be on several objects. The bar says how many triangles are selected, and
+  their area. For an object with copies, that is the area of one.
+- A click on a color gives it to all selected faces, as one undo step. They stay selected. More to do with them
+  comes with mesh editing (M5).
+- Faces stay selected while objects are moved. When a surface changes, those on it are unselected.
+- Escape unselects all faces, and once more ends it. Copies of an object always have the same faces selected.
+
 ### Coloring
 
 **Combine → Color**, also on the Edit tab. Choose a color, then what a click gives it to. Each click is one undo

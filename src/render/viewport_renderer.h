@@ -40,10 +40,11 @@ struct Outline {
   std::vector<Vec3d> markers = {};  // Small diamonds.
 };
 
-// Areas in one color, on top of everything. Shared, since they can be large.
+// Areas in one color, on top of surfaces. Shared, since they can be large.
 struct Highlight {
   std::shared_ptr<const std::vector<Facet>> facets;  // Never null.
   QColor color;
+  bool is_hidden_behind = false;  // Not seen through what is in front of it.
 };
 
 // An endless grid, on the ground or on a work plane.

@@ -858,7 +858,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     for (const Highlight& highlight : frame_.highlights) {
       const GpuOverlay& overlay = highlights_.at(highlight.facets);
       if (overlay.vertex_count > 0) {
-        overlay_items_.push_back({&overlay, write(Matrix4(), highlight.color)});
+        overlay_items_.push_back(
+            {&overlay, write(Matrix4(), highlight.color), highlight.is_hidden_behind});
       }
     }
     for (std::size_t i = 0; i < outlines_.size(); ++i) {

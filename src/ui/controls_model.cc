@@ -71,6 +71,7 @@ constexpr std::array kTexts = {
     ActionText{action::kToggleSelected, kSelection,
                QT_TRANSLATE_NOOP("Actions", "Add to the selection or remove from it")},
     ActionText{action::kSelectBox, kSelection, QT_TRANSLATE_NOOP("Actions", "Select with a box")},
+    ActionText{action::kSelectFaces, kSelection, QT_TRANSLATE_NOOP("Actions", "Select faces")},
     ActionText{action::kSelectAll, kSelection, QT_TRANSLATE_NOOP("Actions", "Select all")},
     ActionText{action::kInvertSelection, kSelection,
                QT_TRANSLATE_NOOP("Actions", "Invert the selection")},

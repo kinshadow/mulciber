@@ -443,6 +443,25 @@ void Viewport::setColorTool(ColorTool* tool) {
   emit colorToolChanged();
 }
 
+void Viewport::setFaceSelectTool(FaceSelectTool* tool) {
+  if (tool == face_select_tool_) {
+    return;
+  }
+  if (face_select_tool_) {
+    disconnect(face_select_tool_, nullptr, this, nullptr);
+  }
+  face_select_tool_ = tool;
+  if (face_select_tool_) {
+    connect(face_select_tool_, &FaceSelectTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit faceSelectToolChanged();
+}
+
 void Viewport::setCopyTool(CopyTool* tool) {
   if (tool == copy_tool_) {
     return;
@@ -746,6 +765,9 @@ void Viewport::HoverForTool() {
     const auto hit = PickFrom(RayAt(*hover_position_));
     screw_tool_->Hover(hit, hit ? ReachAt(hit->point) : 0);
   }
+  if (IsSelectingFaces() && document_ && hover_position_ && !press_) {
+    face_select_tool_->Hover(PickFrom(RayAt(*hover_position_)));
+  }
   if (IsColoring() && document_ && hover_position_ && !press_) {
     color_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
@@ -1022,6 +1044,9 @@ void Viewport::StopPointing() {
   if (face_tool_) {
     face_tool_->setActive(false);
   }
+  if (face_select_tool_) {
+    face_select_tool_->setActive(false);
+  }
   if (color_tool_) {
     color_tool_->setActive(false);
   }
@@ -1141,6 +1166,8 @@ void Viewport::trigger(const QString& action) {
       face_tool_->back();
     } else if (IsColoring() && color_tool_->isSampling()) {
       color_tool_->setSampling(false);
+    } else if (IsSelectingFaces()) {
+      face_select_tool_->back();
     } else if (IsColoring()) {
       color_tool_->setActive(false);
     } else if (IsCopying()) {
@@ -1183,11 +1210,11 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   constexpr std::array kToolActions = {
-      action::kMerge,       action::kSubtract, action::kIntersect,      action::kSplit,
-      action::kCutHoles,    action::kMeasure,  action::kPlaceAgainst,   action::kScrewHole,
-      action::kJoin,        action::kMoveFace, action::kMakeCopies,     action::kWorkPlane,
-      action::kTextOnFace,  action::kHollow,   action::kSimplify,       action::kSmooth,
-      action::kExtrudeDown, action::kColor,    action::kSubtractFromAll};
+      action::kMerge,       action::kSubtract, action::kIntersect,       action::kSplit,
+      action::kCutHoles,    action::kMeasure,  action::kPlaceAgainst,    action::kScrewHole,
+      action::kJoin,        action::kMoveFace, action::kMakeCopies,      action::kWorkPlane,
+      action::kTextOnFace,  action::kHollow,   action::kSimplify,        action::kSmooth,
+      action::kExtrudeDown, action::kColor,    action::kSubtractFromAll, action::kSelectFaces};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -1234,6 +1261,13 @@ void Viewport::trigger(const QString& action) {
     SwitchPointing(color_tool_.data());
     if (IsColoring()) {
       setPaintLayer(static_cast<int>(PaintLayer::kColors));  // Otherwise it wouldn't be seen.
+    }
+    return;
+  }
+  if (id == action::kSelectFaces) {
+    SwitchPointing(face_select_tool_.data());
+    if (IsSelectingFaces()) {
+      setPaintLayer(static_cast<int>(PaintLayer::kColors));  // They can be colored.
     }
     return;
   }
@@ -1444,7 +1478,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
              !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsColoring() &&
              !IsCopying() && !IsChoosingPlane() && !IsPlacingText() && !IsHollowing() &&
-             !IsSimplifying() && !IsSmoothing() && !IsExtruding()) {
+             !IsSimplifying() && !IsSmoothing() && !IsExtruding() && !IsSelectingFaces()) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
     document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
@@ -1501,6 +1535,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsMovingFace()) {
     face_tool_->Hover(std::nullopt);
+  }
+  if (IsSelectingFaces()) {
+    face_select_tool_->Hover(std::nullopt);
   }
   if (IsColoring()) {
     color_tool_->Hover(std::nullopt);
@@ -2096,6 +2133,11 @@ void Viewport::Click(const Press& press) {
     }
     return;
   }
+  if (document_ && IsSelectingFaces() &&
+      (action == action::kToggleSelected || Controls::IsHandleButton(press.button))) {
+    face_select_tool_->Click(PickFrom(RayAt(press.start)), action == action::kToggleSelected);
+    return;
+  }
   if (document_ && IsColoring() && Controls::IsHandleButton(press.button)) {
     if (const auto hit = PickFrom(RayAt(press.start))) {
       color_tool_->Click(*hit);
@@ -2415,6 +2457,16 @@ ViewportFrame Viewport::frame() const {
     }
     if (const auto& place = copy_tool_->place()) {
       AddFeature(result, *place, cutter_color_);
+    }
+  }
+  if (IsSelectingFaces()) {
+    if (const auto& surface = face_select_tool_->surface()) {
+      QColor color = selection_color_;
+      color.setAlphaF(0.5F);
+      result.highlights.push_back({surface, color, true});
+    }
+    if (const auto& area = face_select_tool_->hovered_area()) {
+      result.outlines.push_back({area->outline, active_handle_color_});
     }
   }
   if (IsColoring()) {

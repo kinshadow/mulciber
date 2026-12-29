@@ -478,6 +478,18 @@ void ExtrudeDown(Sketch& s) {
   s.Line({{9, 16.5}, {12, 19}, {15, 16.5}});
 }
 
+void SelectFaces(Sketch& s) {
+  // A box with one side marked, and a pointer on it.
+  s.Polygon({{12, 2}, {21, 6.5}, {12, 11}, {3, 6.5}});
+  s.Polygon({{12, 11}, {21, 6.5}, {21, 16.5}, {12, 21}});
+  QPainterPath side(QPointF(3, 6.5));
+  side.lineTo(12, 11);
+  side.lineTo(12, 21);
+  side.lineTo(3, 16.5);
+  side.closeSubpath();
+  s.Shape(side, Sketch::Fill::kFull);
+}
+
 void PaintColor(Sketch& s) {
   // A brush, and what it has painted.
   s.Polygon({{12.5, 11}, {19.5, 3}, {21.5, 5}, {14, 12.5}});
@@ -686,6 +698,7 @@ constexpr std::array kPictures = {
     Picture{action::kSmooth, Smooth},
     Picture{action::kExtrudeDown, ExtrudeDown},
     Picture{action::kColor, PaintColor},
+    Picture{action::kSelectFaces, SelectFaces},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},

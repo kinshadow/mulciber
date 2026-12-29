@@ -343,14 +343,14 @@ void ColorTool::setKeepsPainting(bool keeps) {
   }
 }
 
-ColorChoice ColorTool::Choice() const {
-  if (current_ == 0) {
+ColorChoice ColorTool::ChoiceAt(int index) const {
+  if (index == 0) {
     return NoColor{};
   }
   if (has_filaments_) {
-    return static_cast<std::size_t>(current_ - 1);
+    return static_cast<std::size_t>(index - 1);
   }
-  return ToColor(colors_[current_].color);
+  return ToColor(colors_[index].color);
 }
 
 void ColorTool::Hover(const std::optional<PickHit>& hit) {

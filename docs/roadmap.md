@@ -132,6 +132,7 @@ unknown.
 - **Done:** coloring objects, parts and faces (CO2, CO3), picking a color from the view, and
   changing the list of colors or those of the filaments (CO10 to CO12).
 - **Done:** subtracting the selection from everything that it overlaps (BO16).
+- **Done:** selecting faces: a triangle, a flat or a smooth region (SE3).
 - **Done:** marking overhangs, with their size for each object (VI7).
 - **Done:** presets for the controls, sets of controls as files, and a sample to try them on (CT9, CT11, VI9).
 - **Done:** tooltips on all buttons, with shortcuts and what is needed first (U11, U12).

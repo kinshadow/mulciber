@@ -152,6 +152,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kSelectBox, ActionKind::kBox},
     ActionInfo{action::kSelectAll, ActionKind::kOnce},
     ActionInfo{action::kInvertSelection, ActionKind::kOnce},
+    ActionInfo{action::kSelectFaces, ActionKind::kOnce},
     ActionInfo{action::kClearSelection, ActionKind::kOnce},
     ActionInfo{action::kOrbit, ActionKind::kMoveView},
     ActionInfo{action::kPan, ActionKind::kMoveView},

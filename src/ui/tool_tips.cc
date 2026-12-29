@@ -121,6 +121,8 @@ constexpr std::array kTexts = {
             "Removes what is below a height, and goes straight down from there to the plate.")},
     ToolText{"edit.color",
              QT_TRANSLATE_NOOP("Tips", "Colors objects, parts or faces that you click.")},
+    ToolText{"select.faces",
+             QT_TRANSLATE_NOOP("Tips", "Selects faces that you click, to color them together.")},
     ToolText{"edit.cut_holes",
              QT_TRANSLATE_NOOP("Tips", "Cuts the holes that are parts of the selected objects.")},
     ToolText{"edit.separate",
