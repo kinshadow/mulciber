@@ -156,7 +156,7 @@ Pane {
                 textFormat: Text.PlainText
                 text: bar.tool.problem !== "" ? bar.tool.problem : bar.tool.hasPlace ? bar.tool.summary : qsTr("Click where the hole should be.") + " " + bar.tool.summary
             }
-            CheckBox {
+            TickBox {
                 objectName: "screwMiddleBox"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Middle of the face")

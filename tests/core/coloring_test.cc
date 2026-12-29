@@ -141,5 +141,65 @@ TEST(SurfaceAreaTest, GoesAroundWhatIsRound) {
   EXPECT_EQ(features.AreaAt(wall, {}, 0).triangles.size(), 2U);
 }
 
+TEST(ColoringTest, FindsTheColorOfAPlace) {
+  Scene scene = BoxScene();
+  scene.objects[0].instances[0].transform = Matrix4::Translation({100, 50, 0});
+  const InstanceId copy{kId, 0};
+  const auto middle_of = [&](std::uint32_t triangle) {
+    const Mesh& mesh = *scene.objects[0].parts[0].mesh;
+    Vec3d sum;
+    for (const std::uint32_t corner : mesh.triangles()[triangle]) {
+      sum = sum + ToDouble(mesh.vertices()[corner]) * (1.0 / 3);
+    }
+    return scene.WorldTransform(scene.objects[0].instances[0]).TransformPoint(sum);
+  };
+  const auto at = [&](std::uint32_t triangle) {
+    return ColorAt(scene, copy, 0, triangle, middle_of(triangle));
+  };
+  EXPECT_EQ(at(2), ColorChoice(NoColor{}));
+  scene = WithObjectsColored(scene, {kId}, kRed, true);
+  EXPECT_EQ(at(2), ColorChoice(kRed));
+  const std::vector<std::uint32_t> face = {2, 3};
+  scene = WithTrianglesColored(scene, kId, 0, face, kBlue);
+  EXPECT_EQ(at(2), ColorChoice(kBlue));
+  EXPECT_EQ(at(4), ColorChoice(kRed));
+  scene.filaments = {kRed, kBlue};
+  scene = WithObjectsColored(scene, {kId}, std::size_t{1}, false);
+  scene = WithTrianglesColored(scene, kId, 0, face, std::size_t{0});
+  EXPECT_EQ(at(3), ColorChoice(std::size_t{0}));
+  EXPECT_EQ(at(4), ColorChoice(std::size_t{1}));
+  // Things that don't exist have none.
+  EXPECT_EQ(ColorAt(scene, {ObjectId{7}, 0}, 0, 0, {}), ColorChoice(NoColor{}));
+  EXPECT_EQ(ColorAt(scene, copy, 9, 0, {}), ColorChoice(NoColor{}));
+  EXPECT_EQ(ColorAt(scene, copy, 0, 999, {}), ColorChoice(NoColor{}));
+}
+
+TEST(ColoringTest, FindsTheColorOfAPlaceOnAPartlyPaintedTriangle) {
+  Scene scene = BoxScene();
+  scene.filaments = {kRed, kBlue, kRed};
+  // As painted with a brush: the triangle is split into four with different filaments.
+  const std::string text = "48483";
+  std::vector<PaintPiece> pieces;
+  auto surface = std::make_shared<SurfaceColors>();
+  const Mesh& mesh = *scene.objects[0].parts[0].mesh;
+  const auto& triangle = mesh.triangles()[5];
+  const std::array<Vec3f, 3> corners = {mesh.vertices()[triangle[0]], mesh.vertices()[triangle[1]],
+                                        mesh.vertices()[triangle[2]]};
+  if (!ReadPaint(text, corners, pieces) || pieces.size() < 2) {
+    FAIL() << "The text of the test isn't painting, " << pieces.size();
+  }
+  surface->paint_text = text;
+  surface->painted.push_back({5, static_cast<std::uint32_t>(text.size()), 0});
+  scene.objects[0].parts[0].surface = surface;
+  for (const PaintPiece& piece : pieces) {
+    const Vec3d middle =
+        (ToDouble(piece.corners[0]) + ToDouble(piece.corners[1]) + ToDouble(piece.corners[2])) *
+        (1.0 / 3);
+    const ColorChoice expected =
+        piece.state == 0 ? ColorChoice(NoColor{}) : ColorChoice(std::size_t{piece.state} - 1);
+    EXPECT_EQ(ColorAt(scene, {kId, 0}, 0, 5, middle), expected);
+  }
+}
+
 }  // namespace
 }  // namespace mulciber

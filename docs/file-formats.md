@@ -121,7 +121,7 @@ says `Mulciber-<version>`.
 | `3D/3dmodel.model` | Objects, build items, metadata | Reads and writes |
 | `3D/Objects/*.model` | Meshes, one file per object, with the Production extension | Reads and writes |
 | `Metadata/model_settings.config` (XML) | Names, part roles, filament per object and part, plates and what is on them | Reads and writes; keeps unknown keys |
-| `Metadata/project_settings.config` (JSON) | Every print setting. Includes `filament_colour` and the bed's shape | Reads a few keys; keeps |
+| `Metadata/project_settings.config` (JSON) | Every print setting. Includes `filament_colour` and the bed's shape | Reads a few keys; changes `filament_colour`, and `filament_multi_colour` if it is there, when the user does; keeps the rest |
 | `Metadata/process_settings_*`, `filament_settings_*`, `machine_settings_*` | Presets stored in the project | Keeps |
 | `Metadata/layer_heights_profile.txt`, `layer_config_ranges.xml`, `brim_ear_points.txt` | Settings by height or position, **by object number** | Renumbers; see below |
 | `Metadata/custom_gcode_per_layer.xml` | Pauses and color changes, by plate | Keeps |

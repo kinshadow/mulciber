@@ -123,7 +123,7 @@ Pane {
                 onActivated: index => bar.tool.lineUp = index
                 Accessible.name: qsTr("Where on the face")
             }
-            CheckBox {
+            TickBox {
                 objectName: "sameHeightBox"
                 visible: bar.tool.step === 2 && bar.tool.isRound
                 focusPolicy: Qt.TabFocus
@@ -138,7 +138,7 @@ Pane {
                 ToolTip.delay: 600
                 ToolTip.text: qsTr("Also moves along the axis, until the middles meet")
             }
-            CheckBox {
+            TickBox {
                 objectName: "turnedOverBox"
                 visible: bar.tool.step === 2
                 focusPolicy: Qt.TabFocus

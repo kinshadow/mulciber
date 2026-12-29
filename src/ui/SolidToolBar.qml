@@ -71,14 +71,14 @@ Pane {
                 ToolTip.delay: 600
                 ToolTip.text: qsTr("Cut the next selected object instead")
             }
-            CheckBox {
+            TickBox {
                 objectName: "keepsOthersBox"
                 visible: bar.tool.mode === bar.subtractMode
                 text: qsTr("Keep the cutters")
                 checked: bar.tool.keepsOthers
                 onToggled: bar.tool.keepsOthers = checked
             }
-            CheckBox {
+            TickBox {
                 objectName: "makesHolesBox"
                 visible: bar.tool.mode === bar.subtractMode
                 text: qsTr("Only make a hole")
@@ -95,7 +95,7 @@ Pane {
             spacing: 8
             visible: bar.tool.choosesPainting
 
-            CheckBox {
+            TickBox {
                 objectName: "keepsPaintingBox"
                 text: qsTr("Keep painting")
                 checked: bar.tool.keepsPainting
@@ -226,7 +226,7 @@ Pane {
                     onEntered: number => bar.tool.largestMove = number * UserSettings.unitMillimeters
                     onEscaped: bar.escaped()
                 }
-                CheckBox {
+                TickBox {
                     objectName: "linesUpHolesBox"
                     visible: bar.tool.canLineUpHoles
                     text: qsTr("Line up the holes")

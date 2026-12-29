@@ -1217,6 +1217,10 @@ void DocumentModel::setUsesObjectAxes(bool value) {
   }
 }
 
+std::vector<Color> DocumentModel::SavedFilaments() const {
+  return index_ ? index_->scene.filaments : std::vector<Color>();
+}
+
 void DocumentModel::CommitChange(const QString& name, Scene scene) {
   if (!selection_.empty()) {
     Commit(name, WithPlatesUnder(std::move(scene), selection_));

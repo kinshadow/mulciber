@@ -92,7 +92,7 @@ Pane {
         RowLayout {
             spacing: 8
 
-            CheckBox {
+            TickBox {
                 objectName: "showRepairsBox"
                 visible: bar.isWorking
                 focusPolicy: Qt.TabFocus

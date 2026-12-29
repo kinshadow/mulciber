@@ -32,14 +32,14 @@ Pane {
                 text: qsTr("Simplify")
                 font.bold: true
             }
-            RadioButton {
+            ChoiceButton {
                 objectName: "simplifyByChange"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Largest change")
                 checked: !bar.tool.byCount
                 onClicked: bar.tool.byCount = false
             }
-            RadioButton {
+            ChoiceButton {
                 objectName: "simplifyByCount"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Number of triangles")

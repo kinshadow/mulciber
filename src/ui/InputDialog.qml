@@ -53,7 +53,7 @@ Dialog {
 
     property bool wasRefused: false
 
-    component HeldBox: CheckBox {
+    component HeldBox: TickBox {
         required property string key
 
         visible: !dialog.isWhileHeld

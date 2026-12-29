@@ -34,6 +34,10 @@ using ColorChoice = std::variant<NoColor, std::size_t, Color>;
                                          std::span<const std::uint32_t> triangles,
                                          const ColorChoice& choice);
 
+// What is seen at a place on a triangle of a copy, in the world. NoColor if nobody gave it one.
+[[nodiscard]] ColorChoice ColorAt(const Scene& scene, const InstanceId& copy, std::size_t part,
+                                  std::size_t triangle, const Vec3d& point);
+
 // True if each triangle has a color of its own, so that the one of the part isn't seen.
 [[nodiscard]] bool IsAllPainted(const Part& part);
 

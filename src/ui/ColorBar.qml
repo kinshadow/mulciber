@@ -17,7 +17,7 @@ Pane {
 
     // True while a number is being typed, so that keys belong to it.
     readonly property bool hasKeyboard: numbers.activeFocus
-    readonly property bool hasOpenDialog: dialog.visible
+    readonly property bool hasOpenDialog: dialog.visible || listDialog.visible || listDialog.hasOpenDialog
 
     padding: 8
 
@@ -32,6 +32,13 @@ Pane {
 
         title: qsTr("Choose a Color")
         onAccepted: bar.tool.chooseColor(selectedColor)
+    }
+
+    ColorListDialog {
+        id: listDialog
+
+        objectName: "colorListDialog"
+        tool: bar.tool
     }
 
     ButtonGroup {
@@ -56,57 +63,30 @@ Pane {
                 Repeater {
                     model: bar.tool.colors
 
-                    AbstractButton {
-                        id: swatch
-
+                    ColorSwatch {
                         required property int index
                         required property colorItem modelData
-                        readonly property bool isCurrent: index === bar.tool.current
 
                         objectName: `color${index}`
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        focusPolicy: Qt.TabFocus
-                        checkable: false
-                        Accessible.role: Accessible.RadioButton
-                        Accessible.name: modelData.name
-                        Accessible.checked: isCurrent
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 500
-                        ToolTip.text: modelData.name
+                        name: modelData.name
+                        color: modelData.color
+                        takesAway: index === 0
+                        number: bar.tool.isFree ? 0 : index
+                        isCurrent: index === bar.tool.current
                         onClicked: bar.tool.current = index
-
-                        contentItem: Item {
-                            // The color isn't the only sign of what is chosen.
-                            Rectangle {
-                                anchors.centerIn: parent
-                                visible: swatch.isCurrent
-                                width: 8
-                                height: 8
-                                radius: 4
-                                color: swatch.modelData.color.hslLightness > 0.5 || swatch.index === 0 ? "black" : "white"
-                                border.color: "white"
-                                border.width: swatch.index === 0 ? 1 : 0
-                            }
-                        }
-                        background: Rectangle {
-                            color: swatch.index === 0 ? bar.palette.base : swatch.modelData.color
-                            border.color: swatch.isCurrent || swatch.visualFocus ? bar.palette.highlight : bar.palette.mid
-                            border.width: swatch.isCurrent || swatch.visualFocus ? 3 : 1
-                            radius: 3
-                            clip: true
-
-                            Rectangle {
-                                anchors.centerIn: parent
-                                visible: swatch.index === 0
-                                width: parent.width
-                                height: 2
-                                rotation: -45
-                                color: bar.palette.text
-                            }
-                        }
                     }
                 }
+            }
+            Button {
+                objectName: "sampleColor"
+                focusPolicy: Qt.TabFocus
+                checkable: true
+                checked: bar.tool.isSampling
+                text: qsTr("Pick")
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Use the color of the place that you click next")
+                onToggled: bar.tool.isSampling = checked
             }
             Button {
                 objectName: "otherColor"
@@ -114,6 +94,15 @@ Pane {
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Other…")
                 onClicked: dialog.open()
+            }
+            Button {
+                objectName: "editColors"
+                focusPolicy: Qt.TabFocus
+                text: qsTr("Edit…")
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: bar.tool.isFree ? qsTr("Change this list of colors") : qsTr("Change the colors of the filaments")
+                onClicked: listDialog.open()
             }
         }
 
@@ -126,7 +115,7 @@ Pane {
             Repeater {
                 model: [qsTr("Object"), qsTr("Part"), qsTr("Face")]
 
-                RadioButton {
+                ChoiceButton {
                     required property int index
                     required property string modelData
 
@@ -165,7 +154,7 @@ Pane {
                 visible: numbers.visible
                 text: "°"
             }
-            CheckBox {
+            TickBox {
                 objectName: "colorKeeps"
                 visible: !numbers.visible
                 focusPolicy: Qt.TabFocus
@@ -184,7 +173,13 @@ Pane {
                 Layout.preferredWidth: 260
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: bar.tool.problem !== "" ? bar.tool.problem : [qsTr("Click an object. All of its copies change."), qsTr("Click a part of an object."), qsTr("Click a face.")][bar.tool.target]
+                text: {
+                    if (bar.tool.problem !== "")
+                        return bar.tool.problem;
+                    if (bar.tool.isSampling)
+                        return bar.tool.sample !== "" ? bar.tool.sample : qsTr("Click the color that you want to use.");
+                    return [qsTr("Click an object. All of its copies change."), qsTr("Click a part of an object."), qsTr("Click a face.")][bar.tool.target];
+                }
             }
             Button {
                 objectName: "colorSelection"

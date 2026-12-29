@@ -6,12 +6,25 @@
 #include <set>
 #include <utility>
 
+#include "color_presets.h"
 #include "core/document/part_edit.h"
+#include "user_settings.h"
 
 namespace mulciber {
+namespace {
+
+Color ToColor(const QColor& color) {
+  return {static_cast<std::uint8_t>(color.red()), static_cast<std::uint8_t>(color.green()),
+          static_cast<std::uint8_t>(color.blue()), 255};
+}
+
+QColor ToQColor(const Color& color) { return {color.red, color.green, color.blue}; }
+
+}  // namespace
 
 ColorTool::ColorTool(QObject* parent) : QObject(parent) {
   UpdateColors();
+  connect(&UserSettings::Instance(), &UserSettings::changed, this, &ColorTool::UpdateColors);
   connect(&features_, &FeatureCache::ready, this, [this] {
     UseWaitingClick();
     UpdateArea();
@@ -48,6 +61,7 @@ void ColorTool::setActive(bool active) {
     return;
   }
   is_active_ = active;
+  is_sampling_ = false;
   features_.Clear();
   Forget();
   emit changed();
@@ -69,25 +83,29 @@ void ColorTool::UpdateColors() {
   if (has_filaments_) {
     colors.push_back({tr("Remove painting"), Qt::transparent});
     for (const Color& color : filaments) {
-      colors.push_back(
-          {tr("Filament %1").arg(colors.size()), QColor(color.red, color.green, color.blue)});
+      colors.push_back({tr("Filament %1").arg(colors.size()), ToQColor(color)});
     }
   } else {
-    colors = {{tr("Remove color"), Qt::transparent}, {tr("Red"), QColor(0xd32f2f)},
-              {tr("Orange"), QColor(0xf57c00)},      {tr("Yellow"), QColor(0xfdd835)},
-              {tr("Green"), QColor(0x388e3c)},       {tr("Blue"), QColor(0x1976d2)},
-              {tr("Purple"), QColor(0x7b1fa2)},      {tr("Brown"), QColor(0x795548)},
-              {tr("Black"), QColor(0x202020)},       {tr("Gray"), QColor(0x9e9e9e)},
-              {tr("White"), QColor(0xffffff)}};
-    if (own_color_) {
-      colors.push_back({tr("Your color"), *own_color_});
+    colors.push_back({tr("Remove color"), Qt::transparent});
+    for (const QColor& color : OwnColors()) {
+      colors.push_back({NameOf(color), color});
+    }
+    const auto is_own = [this](const ColorItem& item) { return item.color == own_color_; };
+    if (own_color_ && std::ranges::none_of(colors, is_own)) {
+      colors.push_back({tr("Your color: %1").arg(NameOf(*own_color_)), *own_color_});
     }
   }
   const auto is_same = [](const ColorItem& a, const ColorItem& b) {
     return a.name == b.name && a.color == b.color;
   };
   if (!std::ranges::equal(colors, colors_, is_same)) {
+    // If others came or went, the same color stays chosen.
+    const bool can_move = !has_filaments_ && current_ > 0 && colors.size() != colors_.size();
+    const QColor chosen = current_ < colors_.size() ? colors_[current_].color : QColor();
     colors_ = std::move(colors);
+    if (can_move) {
+      current_ = IndexOf(chosen).value_or(current_);
+    }
     if (current_ >= colors_.size()) {
       current_ = 1;
     }
@@ -108,9 +126,192 @@ void ColorTool::chooseColor(const QColor& color) {
   if (has_filaments_ || !color.isValid()) {
     return;
   }
-  own_color_ = QColor(color.red(), color.green(), color.blue());
+  own_color_ = ToQColor(ToColor(color));
   UpdateColors();
-  setCurrent(static_cast<int>(colors_.size()) - 1);
+  setCurrent(IndexOf(*own_color_).value_or(1));
+}
+
+void ColorTool::setSampling(bool sampling) {
+  if (is_active_ && sampling != is_sampling_) {
+    is_sampling_ = sampling;
+    problem_.clear();
+    waiting_click_.reset();
+    UpdateArea();
+    emit changed();
+  }
+}
+
+std::optional<int> ColorTool::IndexOf(const QColor& color) const {
+  // Never the first, which only takes colors away.
+  for (int i = 1; i < colors_.size(); ++i) {
+    if (colors_[i].color == color) {
+      return i;
+    }
+  }
+  return std::nullopt;
+}
+
+std::variant<int, QColor> ColorTool::ColorOf(const PickHit& hit) const {
+  const ColorChoice choice =
+      ColorAt(*document_->scene(), hit.instance, hit.part, hit.triangle, hit.point);
+  if (const auto* const filament = std::get_if<std::size_t>(&choice)) {
+    return static_cast<int>(*filament) + 1;
+  }
+  const auto* const color = std::get_if<Color>(&choice);
+  if (color == nullptr) {
+    return has_filaments_ ? 1 : 0;  // What nobody chose is printed with the first filament.
+  }
+  const QColor found = ToQColor(*color);
+  const std::optional<int> index = IndexOf(found);
+  return index ? std::variant<int, QColor>(*index) : found;
+}
+
+QString ColorTool::sample() const {
+  if (!is_active_ || !is_sampling_ || !hovered_hit_ || !document_) {
+    return {};
+  }
+  const std::variant<int, QColor> found = ColorOf(*hovered_hit_);
+  if (const auto* const index = std::get_if<int>(&found)) {
+    return *index == 0 ? tr("No color of its own") : colors_[*index].name;
+  }
+  return NameOf(std::get<QColor>(found));
+}
+
+void ColorTool::Sample(const PickHit& hit) {
+  const std::variant<int, QColor> found = ColorOf(hit);
+  const auto* const index = std::get_if<int>(&found);
+  if (index != nullptr && *index == 0) {
+    problem_ = tr("That has no color of its own.");
+    return;
+  }
+  if (index == nullptr && has_filaments_) {
+    problem_ = tr("That color isn't one of the filaments.");
+    return;
+  }
+  is_sampling_ = false;
+  if (index != nullptr) {
+    setCurrent(*index);
+  } else {
+    chooseColor(std::get<QColor>(found));
+  }
+}
+
+QStringList ColorTool::presets() {
+  QStringList names;
+  for (const ColorPreset& preset : ColorPresets()) {
+    names.push_back(preset.name);
+  }
+  return names;
+}
+
+QList<QColor> ColorTool::OwnColors() const {
+  QList<QColor> result;
+  for (const std::string& color : UserSettings::Instance().settings().colors.colors) {
+    result.push_back(QColor(QString::fromStdString(color)));
+  }
+  return result.empty() ? ColorPresets().front().colors : result;
+}
+
+void ColorTool::SetOwnColors(const QList<QColor>& colors) {
+  ColorList list;
+  // The usual ones aren't stored, so that a later version can have better ones.
+  if (colors != ColorPresets().front().colors) {
+    for (const QColor& color : colors) {
+      list.colors.push_back(color.name(QColor::HexRgb).toStdString());
+    }
+  }
+  UserSettings::Instance().SetColors(list);
+}
+
+void ColorTool::SetFilaments(const std::vector<Color>& filaments) {
+  Scene scene = *document_->scene();
+  if (scene.filaments != filaments) {
+    scene.filaments = filaments;
+    document_->CommitPreview(tr("Change Filament Colors"), scene);
+  }
+}
+
+bool ColorTool::canAdd() const {
+  return !has_filaments_ && OwnColors().size() < static_cast<qsizetype>(kMaximumColors);
+}
+
+bool ColorTool::canRemove() const { return !has_filaments_ && OwnColors().size() > 1; }
+
+bool ColorTool::canRestore() const {
+  if (!has_filaments_) {
+    return false;
+  }
+  const std::vector<Color> saved = document_->SavedFilaments();
+  return saved.size() == document_->scene()->filaments.size() &&
+         saved != document_->scene()->filaments;
+}
+
+void ColorTool::changeColor(int index, const QColor& color) {
+  if (index < 1 || !color.isValid()) {
+    return;
+  }
+  const auto place = static_cast<std::size_t>(index - 1);
+  if (has_filaments_) {
+    std::vector<Color> filaments = document_->scene()->filaments;
+    if (place < filaments.size()) {
+      filaments[place] = ToColor(color);
+      SetFilaments(filaments);
+    }
+    return;
+  }
+  QList<QColor> colors = OwnColors();
+  if (index <= colors.size()) {
+    colors[index - 1] = ToQColor(ToColor(color));
+    SetOwnColors(colors);
+  } else if (index < colors_.size()) {
+    own_color_ = ToQColor(ToColor(color));
+    UpdateColors();
+  }
+}
+
+int ColorTool::addColor(const QColor& color) {
+  if (!canAdd() || !color.isValid()) {
+    return current_;
+  }
+  const QColor added = ToQColor(ToColor(color));
+  if (!OwnColors().contains(added)) {
+    SetOwnColors(OwnColors() << added);
+  }
+  return IndexOf(added).value_or(current_);
+}
+
+void ColorTool::removeColor(int index) {
+  QList<QColor> colors = OwnColors();
+  if (canRemove() && index >= 1 && index <= colors.size()) {
+    colors.removeAt(index - 1);
+    SetOwnColors(colors);
+  } else if (!has_filaments_ && index > colors.size()) {
+    own_color_.reset();
+    UpdateColors();
+  }
+}
+
+void ColorTool::usePreset(int preset) {
+  const QList<ColorPreset> all = ColorPresets();
+  if (preset < 0 || preset >= all.size()) {
+    return;
+  }
+  const QList<QColor>& colors = all[preset].colors;
+  if (!has_filaments_) {
+    SetOwnColors(colors);
+    return;
+  }
+  std::vector<Color> filaments = document_->scene()->filaments;
+  const std::size_t count = std::min(filaments.size(), static_cast<std::size_t>(colors.size()));
+  std::transform(colors.begin(), colors.begin() + static_cast<qsizetype>(count), filaments.begin(),
+                 ToColor);
+  SetFilaments(filaments);
+}
+
+void ColorTool::restoreColors() {
+  if (canRestore()) {
+    SetFilaments(document_->SavedFilaments());
+  }
 }
 
 void ColorTool::setTarget(int target) {
@@ -149,9 +350,7 @@ ColorChoice ColorTool::Choice() const {
   if (has_filaments_) {
     return static_cast<std::size_t>(current_ - 1);
   }
-  const QColor& color = colors_[current_].color;
-  return Color{static_cast<std::uint8_t>(color.red()), static_cast<std::uint8_t>(color.green()),
-               static_cast<std::uint8_t>(color.blue()), 255};
+  return ToColor(colors_[current_].color);
 }
 
 void ColorTool::Hover(const std::optional<PickHit>& hit) {
@@ -164,7 +363,7 @@ void ColorTool::Hover(const std::optional<PickHit>& hit) {
 }
 
 void ColorTool::UpdateArea() {
-  if (!is_active_ || !hovered_hit_ || target_ != Target::Face) {
+  if (!is_active_ || is_sampling_ || !hovered_hit_ || target_ != Target::Face) {
     hovered_area_.reset();
     return;
   }
@@ -180,7 +379,7 @@ void ColorTool::UpdateArea() {
 }
 
 std::optional<Bounds> ColorTool::HoveredBounds() const {
-  if (!is_active_ || !hovered_hit_ || target_ == Target::Face) {
+  if (!is_active_ || is_sampling_ || !hovered_hit_ || target_ == Target::Face) {
     return std::nullopt;
   }
   const Scene& scene = *document_->scene();
@@ -197,7 +396,9 @@ void ColorTool::Click(const PickHit& hit) {
     return;
   }
   problem_.clear();
-  if (target_ == Target::Face) {
+  if (is_sampling_) {
+    Sample(hit);
+  } else if (target_ == Target::Face) {
     waiting_click_ = hit;
     UseWaitingClick();
   } else {

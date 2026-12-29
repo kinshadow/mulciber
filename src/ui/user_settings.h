@@ -124,6 +124,7 @@ class UserSettings : public QObject {
   void SetSlicerPath(const QString& path);
   void SetPlugins(const PluginSettings& plugins);
   void SetPlates(const PlateSettings& plates);
+  void SetColors(const ColorList& colors);
   // A version that shouldn't be offered any more.
   void SetSkippedVersion(const std::string& version);
 

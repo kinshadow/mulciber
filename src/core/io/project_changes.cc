@@ -308,6 +308,11 @@ std::set<std::size_t> ChangedPlates(const Scene& scene, const ProjectIndex& inde
     std::ranges::transform(copies, std::back_inserter(plates), &ProjectIndex::Copy::plate);
   }
   const auto before = ContentsOf(index.scene, old_plates);
+  // The G-code and its picture have the colors of filaments in them.
+  const std::size_t shared = std::min(scene.filaments.size(), index.scene.filaments.size());
+  const bool has_same_colors = std::equal(
+      scene.filaments.begin(), scene.filaments.begin() + static_cast<std::ptrdiff_t>(shared),
+      index.scene.filaments.begin());
   const std::vector<std::optional<std::size_t>> matches = MatchPlates(scene, index);
   std::set<std::size_t> result;
   const std::size_t count = std::max(index.scene.plates.size(), scene.plates.size());
@@ -322,7 +327,7 @@ std::set<std::size_t> ChangedPlates(const Scene& scene, const ProjectIndex& inde
     const bool is_same = a == now.end() || b == before.end()
                              ? (a == now.end()) == (b == before.end())
                              : a->second == b->second;
-    if (!is_same) {
+    if (!is_same || !has_same_colors) {
       result.insert(i);
     }
   }

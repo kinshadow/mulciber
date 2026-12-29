@@ -30,14 +30,14 @@ Pane {
             textFormat: Text.PlainText
             text: bar.tool.problem !== "" ? bar.tool.problem : qsTr("Click a flat face, and type.")
         }
-        RadioButton {
+        ChoiceButton {
             objectName: "textRaised"
             focusPolicy: Qt.TabFocus
             text: qsTr("Raised")
             checked: !bar.tool.cuts
             onToggled: bar.tool.cuts = false
         }
-        RadioButton {
+        ChoiceButton {
             objectName: "textCut"
             focusPolicy: Qt.TabFocus
             text: qsTr("Cut in")

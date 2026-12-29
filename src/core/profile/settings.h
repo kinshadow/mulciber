@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "core/document/document.h"
 #include "core/input/input_map.h"
@@ -126,6 +127,15 @@ struct CustomColor {
   friend bool operator==(const CustomColor&, const CustomColor&) = default;
 };
 
+// The colors to choose from where there are no filaments, such as "#1a2b3c". None for the usual
+// ones.
+struct ColorList {
+  std::vector<std::string> colors;
+
+  friend bool operator==(const ColorList&, const ColorList&) = default;
+};
+inline constexpr std::size_t kMaximumColors = 64;
+
 struct PlateSettings {
   Bed default_bed = {};                                   // Of new documents.
   std::map<std::string, Bed, std::less<>> own_beds = {};  // By the names that the user gave them.
@@ -211,6 +221,7 @@ struct Settings {
   PlateSettings plates;
   ViewMode view_mode = ViewMode::kPreview;
   GroundSettings ground;
+  ColorList colors;
   bool snaps_to_objects = true;  // When moving, to the sides and middles of others.
   bool snaps_to_grid = false;    // When moving, instead of going in steps.
   CuttingSettings cutting;

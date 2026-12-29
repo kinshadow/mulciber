@@ -6,8 +6,10 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QtQmlIntegration>
 #include <optional>
+#include <variant>
 #include <vector>
 
 #include "core/document/coloring.h"
@@ -49,6 +51,16 @@ class ColorTool : public QObject {
   Q_PROPERTY(double angle READ angle WRITE setAngle NOTIFY changed)
   // Whether faces that have a color keep it when their object or part gets one.
   Q_PROPERTY(bool keepsPainting READ keepsPainting WRITE setKeepsPainting NOTIFY changed)
+  // The next click takes the color that is there instead of giving one (CO10), and what color is
+  // under the pointer until then.
+  Q_PROPERTY(bool isSampling READ isSampling WRITE setSampling NOTIFY changed)
+  Q_PROPERTY(QString sample READ sample NOTIFY changed)
+  // For changing the list (CO11, CO12). In a project, these are the colors of its filaments, which
+  // can't be added or removed.
+  Q_PROPERTY(QStringList presets READ presets CONSTANT)
+  Q_PROPERTY(bool canAdd READ canAdd NOTIFY colorsChanged)
+  Q_PROPERTY(bool canRemove READ canRemove NOTIFY colorsChanged)
+  Q_PROPERTY(bool canRestore READ canRestore NOTIFY changed)
   // Why the last click did nothing. Often empty.
   Q_PROPERTY(QString problem READ problem NOTIFY changed)
 
@@ -74,9 +86,25 @@ class ColorTool : public QObject {
   bool keepsPainting() const { return keeps_painting_; }
   void setKeepsPainting(bool keeps);
   QString problem() const { return problem_; }
+  bool isSampling() const { return is_sampling_; }
+  void setSampling(bool sampling);
+  QString sample() const;
+  static QStringList presets();
+  bool canAdd() const;
+  bool canRemove() const;
+  bool canRestore() const;
 
   // Adds a color to the list, or replaces the one that was added before, and uses it.
   Q_INVOKABLE void chooseColor(const QColor& color);
+  // These change the list itself. `index` is a number in `colors`.
+  Q_INVOKABLE void changeColor(int index, const QColor& color);
+  // Returns its number in `colors`.
+  Q_INVOKABLE int addColor(const QColor& color);
+  Q_INVOKABLE void removeColor(int index);
+  // A number in `presets`. Filaments that it has no color for keep theirs.
+  Q_INVOKABLE void usePreset(int preset);
+  // The filaments get the colors that they have in the file.
+  Q_INVOKABLE void restoreColors();
   // Colors the selected objects, or the selected part.
   Q_INVOKABLE void colorSelection();
 
@@ -97,6 +125,14 @@ class ColorTool : public QObject {
   void UpdateColors();
   void Forget();
   ColorChoice Choice() const;
+  // The color that `hit` has, as a number in `colors` or as a color that isn't there.
+  std::variant<int, QColor> ColorOf(const PickHit& hit) const;
+  std::optional<int> IndexOf(const QColor& color) const;
+  void Sample(const PickHit& hit);
+  // The list without what was added for a while.
+  QList<QColor> OwnColors() const;
+  void SetOwnColors(const QList<QColor>& colors);
+  void SetFilaments(const std::vector<Color>& filaments);
   // Looks at the face under the pointer again if it isn't the same.
   void UpdateArea();
   void UseWaitingClick();
@@ -113,6 +149,7 @@ class ColorTool : public QObject {
   Target target_ = Target::Object;
   double angle_ = 30;
   bool keeps_painting_ = true;
+  bool is_sampling_ = false;
   QString problem_;
   FeatureCache features_;
   std::optional<PickHit> hovered_hit_;

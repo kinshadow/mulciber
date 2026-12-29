@@ -882,6 +882,30 @@ TEST_F(ProjectUpdaterTest, ColoredObjectsAndFacesReadBackAndKeepOtherPainting) {
   EXPECT_EQ(before_part.mesh->triangles().size(), part.mesh->triangles().size());
 }
 
+TEST_F(ProjectUpdaterTest, WritesChangedColorsOfFilaments) {
+  Package::NewParts parts = BambuParts();
+  for (auto& [name, text] : parts) {
+    if (name == "Metadata/project_settings.config") {
+      text = R"({"filament_colour": ["#112233", "#445566"], "layer_height": "0.2",
+          "filament_multi_colour": ["#112233 #aabbcc", "#445566"]})";
+    }
+  }
+  Open(parts);
+  scene().filaments[1] = {255, 128, 0, 255};
+  // Both plates.
+  EXPECT_EQ(NoteKinds(), std::vector(2, SaveNote::Kind::kSlicing));
+  Save();
+  const std::string& text = after().at("Metadata/project_settings.config");
+  EXPECT_EQ(saved().filaments, scene().filaments);
+  EXPECT_NE(text.find("\"#112233 #aabbcc\""), std::string::npos) << text;
+  EXPECT_NE(text.find("\"layer_height\": \"0.2\""), std::string::npos) << text;
+  EXPECT_EQ(text.find("#445566"), std::string::npos) << text;
+  // And back, now that the file has the new one.
+  scene().filaments[1] = {0x44, 0x55, 0x66, 255};
+  Save();
+  EXPECT_EQ(saved().filaments, scene().filaments);
+}
+
 TEST_F(ProjectUpdaterTest, FilamentsThatTheFileDoesNotHaveBecomeTheFirst) {
   Open(BambuParts());
   scene().filaments.push_back({1, 2, 3, 255});

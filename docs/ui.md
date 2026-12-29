@@ -438,7 +438,15 @@ step, and the tool stays on until **Close** or the Escape key.
   the new color would be seen, the bar says so.
 - The first choice takes colors away: of a face, or everything that was painted on an object or a part.
 - In a Bambu Studio project, the choices are its filaments, and faces are painted as Bambu Studio does it.
-  Otherwise there are ten colors, and **Other…** for any.
+  Each shows its number, which tells similar ones apart. Otherwise there are ten colors, and **Other…** for any.
+- **Pick** makes the next click take the color of that place instead of giving one. Until then, the bar names
+  the color or the filament under the pointer. Escape ends it.
+- **Edit…** changes the list. Without filaments, colors can be changed, added and removed. The list is in the
+  profile and the same for all documents. Objects that have a color keep it.
+- In a project, **Edit…** changes the colors of its filaments, and with them everything that uses them. This is
+  an undo step. As after any change, plates have to be sliced again, since their G-code has the colors in it.
+- **Reset to** has the usual colors, pastel, earth and gray ones. In a project, **As in the File** goes back to the
+  colors that were opened or saved last. A preset has up to ten colors; filaments after that keep theirs.
 - Painting for supports, the seam and fuzzy skin stays.
 - Changing the size of a basic shape keeps the colors of its faces. With another number of sides, they go.
 

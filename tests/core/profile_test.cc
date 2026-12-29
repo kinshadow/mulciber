@@ -122,11 +122,22 @@ Settings AllChanged() {
                  .show_front_grid = true,
                  .show_side_grid = true,
                  .origin = GroundOrigin::kMiddle},
+      .colors = {{"#1a2b3c", "#ffffff"}},
       .snaps_to_objects = false,
       .snaps_to_grid = true,
       .cutting = {.keeps_painting = false, .surfaces = CutSurfaces::kFilament, .filament = {3}},
       .hole_allowance = {0.35},
       .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
+}
+
+TEST_F(ProfileTest, AListWithSomethingElseThanColorsIsNotUsed) {
+  for (const char* const list : {"red", "#12345", "#123456  #123456", "#123456,#123456"}) {
+    std::ofstream(path()) << R"(<mulciberProfile version="1"><colors list=")" << list
+                          << R"("/></mulciberProfile>)";
+    const Profile profile = MustOpen();
+    EXPECT_TRUE(profile.settings.colors.colors.empty()) << list;
+    EXPECT_EQ(profile.notes.size(), 1U) << list;
+  }
 }
 
 TEST_F(ProfileTest, ANewProfileHasTheDefaults) {

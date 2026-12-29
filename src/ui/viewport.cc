@@ -1101,6 +1101,8 @@ void Viewport::trigger(const QString& action) {
       screw_tool_->back();
     } else if (IsMovingFace()) {
       face_tool_->back();
+    } else if (IsColoring() && color_tool_->isSampling()) {
+      color_tool_->setSampling(false);
     } else if (IsColoring()) {
       color_tool_->setActive(false);
     } else if (IsCopying()) {

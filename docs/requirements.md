@@ -347,6 +347,9 @@ ME2, RE3) in the normal tools, which use the same modules.
 | CO7 | Must put an image (PNG or JPEG) on an object or on selected faces: flat, around a cylinder, around a sphere, or as a box from six sides. Must allow moving, turning, scaling and repeating it in the view, and must show the result at once. | M6.5 | Image comparison; UI test |
 | CO8 | An image put on in Mulciber must be the same kind of texture as an imported one, so that CO6 and baking (BK1) turn it into painting with no extra step. It must be kept when the project is saved and opened again, without disturbing Bambu Studio. | M6.5 | Round-trip tests; release checklist |
 | CO9 | Should keep the image in place on what is left of a surface after a boolean, a split or a repair. | M6.5 | Tests |
+| CO10 | Must take over the color of a place that is clicked, and say which color or filament it is before the click. | M4 | Tests; UI test |
+| CO11 | Must let the user change, add and remove the colors to choose from, keep them in the profile, and reset them to the usual ones or another preset. | M4 | Tests; UI test |
+| CO12 | In a Bambu project, must let the user change the colors of its filaments, set them to a preset, and go back to those in the file. Adding and removing filaments is left to Bambu Studio, since they have print settings. | M4 | Round-trip test with Bambu Studio |
 
 ## Import and export
 
