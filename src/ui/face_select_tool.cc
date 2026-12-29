@@ -199,10 +199,13 @@ void FaceSelectTool::UseWaitingClicks() {
 void FaceSelectTool::UpdateSurface() {
   if (selection_.empty()) {
     surface_.reset();
+    border_.reset();
   } else {
     const ScenePtr scene = document_->scene();
-    surface_ = std::make_shared<const std::vector<Facet>>(
-        selection_.Facets(*scene, document_->Hidden(*scene)));
+    const Selection hidden = document_->Hidden(*scene);
+    surface_ = std::make_shared<const std::vector<Facet>>(selection_.Facets(*scene, hidden));
+    border_ = std::make_shared<const std::vector<std::array<Vec3d, 2>>>(
+        selection_.Border(*scene, hidden));
   }
   emit selectionChanged();
 }

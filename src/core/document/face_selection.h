@@ -1,6 +1,7 @@
 #ifndef MULCIBER_CORE_DOCUMENT_FACE_SELECTION_H_
 #define MULCIBER_CORE_DOCUMENT_FACE_SELECTION_H_
 
+#include <array>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,8 @@ class FaceSelection {
   double Area(const Scene& scene) const;
   // For showing them on all copies that aren't in `hidden`.
   std::vector<Facet> Facets(const Scene& scene, const Selection& hidden) const;
+  // The lines around each region of them, in the same way.
+  std::vector<std::array<Vec3d, 2>> Border(const Scene& scene, const Selection& hidden) const;
   std::vector<ObjectId> Objects() const;
 
   Scene Colored(const Scene& scene, const ColorChoice& choice) const;
@@ -49,6 +52,8 @@ class FaceSelection {
   struct Faces {
     MeshPtr mesh;                          // That they belong to.
     std::vector<std::uint32_t> triangles;  // Sorted, and never empty.
+    // Around them, as numbers of vertices. Kept because finding them takes a while in large meshes.
+    std::vector<std::array<std::uint32_t, 2>> border;
   };
 
   std::map<PartPlace, Faces> parts_;

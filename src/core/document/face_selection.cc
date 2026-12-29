@@ -4,6 +4,8 @@
 #include <iterator>
 #include <utility>
 
+#include "core/geometry/joined_vertices.h"
+
 namespace mulciber {
 namespace {
 
@@ -17,6 +19,56 @@ Facet FacetOf(const Mesh& mesh, std::uint32_t triangle, const Matrix4& world) {
   const Triangle& corners = mesh.triangles()[triangle];
   for (std::size_t i = 0; i < result.size(); ++i) {
     result.at(i) = world.TransformPoint(ToDouble(mesh.vertices()[corners.at(i)]));
+  }
+  return result;
+}
+
+// The edges that only one of these triangles has, as numbers of vertices.
+std::vector<std::array<std::uint32_t, 2>> BorderEdges(const Mesh& mesh,
+                                                      std::span<const std::uint32_t> triangles) {
+  // Triangles can lie side by side without sharing vertices, so those at the same place count as
+  // one. Only the ones that are used are compared.
+  constexpr auto kUnused = static_cast<std::uint32_t>(-1);
+  std::vector<std::uint32_t> places(mesh.vertices().size(), kUnused);
+  std::vector<Vec3f> used;
+  for (const std::uint32_t triangle : triangles) {
+    for (const std::uint32_t vertex : mesh.triangles()[triangle]) {
+      if (places[vertex] == kUnused) {
+        places[vertex] = static_cast<std::uint32_t>(used.size());
+        used.push_back(mesh.vertices()[vertex]);
+      }
+    }
+  }
+  const std::vector<std::uint32_t> joined = JoinVertices(used);
+  struct Edge {
+    std::array<std::uint32_t, 2> place;     // The smaller one first.
+    std::array<std::uint32_t, 2> vertices;  // Of the mesh.
+  };
+  std::vector<Edge> edges;
+  edges.reserve(triangles.size() * 3);
+  for (const std::uint32_t triangle : triangles) {
+    const Triangle& corners = mesh.triangles()[triangle];
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+      const std::uint32_t from = corners.at(i);
+      const std::uint32_t to = corners.at((i + 1) % corners.size());
+      const std::uint32_t a = joined[places[from]];
+      const std::uint32_t b = joined[places[to]];
+      if (a != b) {
+        edges.push_back({{std::min(a, b), std::max(a, b)}, {from, to}});
+      }
+    }
+  }
+  std::ranges::sort(edges, {}, &Edge::place);
+  std::vector<std::array<std::uint32_t, 2>> result;
+  for (std::size_t i = 0; i < edges.size();) {
+    std::size_t next = i + 1;
+    while (next < edges.size() && edges[next].place == edges[i].place) {
+      ++next;
+    }
+    if (next == i + 1) {
+      result.push_back(edges[i].vertices);
+    }
+    i = next;
   }
   return result;
 }
@@ -45,7 +97,7 @@ void FaceSelection::Toggle(const Scene& scene, const PartPlace& place,
   }
   Faces& faces = parts_[place];
   if (faces.mesh != object->parts[place.part].mesh) {
-    faces = {object->parts[place.part].mesh, {}};
+    faces = {object->parts[place.part].mesh, {}, {}};
   }
   std::vector<std::uint32_t> result;
   if (std::ranges::includes(faces.triangles, triangles)) {
@@ -56,6 +108,8 @@ void FaceSelection::Toggle(const Scene& scene, const PartPlace& place,
   faces.triangles = std::move(result);
   if (faces.triangles.empty()) {
     parts_.erase(place);
+  } else {
+    faces.border = BorderEdges(*faces.mesh, faces.triangles);
   }
 }
 
@@ -98,6 +152,29 @@ std::vector<Facet> FaceSelection::Facets(const Scene& scene, const Selection& hi
           scene.WorldTransform(object->instances[copy]) * object->parts[place.part].transform;
       for (const std::uint32_t triangle : faces.triangles) {
         result.push_back(FacetOf(*faces.mesh, triangle, world));
+      }
+    }
+  }
+  return result;
+}
+
+std::vector<std::array<Vec3d, 2>> FaceSelection::Border(const Scene& scene,
+                                                        const Selection& hidden) const {
+  std::vector<std::array<Vec3d, 2>> result;
+  for (const auto& [place, faces] : parts_) {
+    const Object* const object = Find(scene, place);
+    if (object == nullptr) {
+      continue;
+    }
+    for (std::size_t copy = 0; copy < object->instances.size(); ++copy) {
+      if (hidden.contains({place.object, copy})) {
+        continue;
+      }
+      const Matrix4 world =
+          scene.WorldTransform(object->instances[copy]) * object->parts[place.part].transform;
+      for (const auto& [from, to] : faces.border) {
+        result.push_back({world.TransformPoint(ToDouble(faces.mesh->vertices()[from])),
+                          world.TransformPoint(ToDouble(faces.mesh->vertices()[to]))});
       }
     }
   }

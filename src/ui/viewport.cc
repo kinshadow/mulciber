@@ -2461,9 +2461,7 @@ ViewportFrame Viewport::frame() const {
   }
   if (IsSelectingFaces()) {
     if (const auto& surface = face_select_tool_->surface()) {
-      QColor color = selection_color_;
-      color.setAlphaF(0.5F);
-      result.highlights.push_back({surface, color, true});
+      result.highlights.push_back({surface, selection_color_, face_select_tool_->border()});
     }
     if (const auto& area = face_select_tool_->hovered_area()) {
       result.outlines.push_back({area->outline, active_handle_color_});

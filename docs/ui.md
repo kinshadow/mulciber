@@ -462,6 +462,8 @@ that does it for objects, Ctrl at first. The view shows the outline before the c
 
 - **Triangle** selects one triangle, **Flat** everything around it in the same plane, and **Smooth** everything
   around it that bends by no more than an angle from one triangle to the next, at first 30°.
+- What is selected has small dots with a white rim, and a line around it. Between the dots, the surface keeps
+  its look, so that a selection isn't mistaken for a color, and a color that was given is seen at once.
 - Ways can be mixed, and faces can be on several objects. The bar says how many triangles are selected, and
   their area. For an object with copies, that is the area of one.
 - A click on a color gives it to all selected faces, as one undo step. They stay selected. More to do with them

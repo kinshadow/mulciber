@@ -300,6 +300,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     handle_overlays_.clear();
     split_lines_ = {};
     highlights_.clear();
+    borders_.clear();
     split_lines_source_.reset();
     grid_.reset();
     box_.reset();
@@ -766,7 +767,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     constexpr std::size_t kMostPatches = 6;
     std::size_t slots_needed = kMostPatches + scene.plates.size() + frame_.selection.size() +
                                handle_overlays_.size() + outlines_.size() +
-                               frame_.highlights.size() + frame_.boxes.size();
+                               frame_.highlights.size() * 2 + frame_.boxes.size();
     for (const Object& object : scene.objects) {
       // The part, its edges, its three kinds of faults, and two for where it is cut.
       slots_needed += object.instances.size() * object.parts.size() * 7;
@@ -858,8 +859,15 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     for (const Highlight& highlight : frame_.highlights) {
       const GpuOverlay& overlay = highlights_.at(highlight.facets);
       if (overlay.vertex_count > 0) {
+        const bool is_selection = highlight.border != nullptr;
+        overlay_items_.push_back({&overlay,
+                                  write(Matrix4(), highlight.color, kNoCut,
+                                        is_selection ? Pattern::kDots : Pattern::kNone),
+                                  is_selection});
+      }
+      if (highlight.border && borders_.at(highlight.border).vertex_count > 0) {
         overlay_items_.push_back(
-            {&overlay, write(Matrix4(), highlight.color), highlight.is_hidden_behind});
+            {&borders_.at(highlight.border), write(Matrix4(), highlight.color), true});
       }
     }
     for (std::size_t i = 0; i < outlines_.size(); ++i) {
@@ -1013,6 +1021,19 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       });
     }
     highlights_ = std::move(used);
+    std::map<std::shared_ptr<const std::vector<std::array<Vec3d, 2>>>, GpuOverlay> used_borders;
+    for (const Highlight& highlight : frame_.highlights) {
+      if (highlight.border) {
+        KeepOrMake(borders_, used_borders, highlight.border, [&] {
+          std::vector<OverlayVertex> vertices;
+          for (const auto& [from, to] : *highlight.border) {
+            AddLine(vertices, ToFloat(from), ToFloat(to));
+          }
+          return UploadOverlay(updates, vertices);
+        });
+      }
+    }
+    borders_ = std::move(used_borders);
     outlines_.clear();
     for (const Outline& outline : frame_.outlines) {
       std::vector<OverlayVertex> vertices;
@@ -1146,6 +1167,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::vector<HandleOverlay> handle_overlays_;
   std::vector<GpuOverlay> outlines_;  // For frame_.outlines.
   std::map<std::shared_ptr<const std::vector<Facet>>, GpuOverlay> highlights_;
+  std::map<std::shared_ptr<const std::vector<std::array<Vec3d, 2>>>, GpuOverlay> borders_;
   GpuOverlay split_lines_;  // Made from split_lines_source_.
   std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> split_lines_source_;
   std::unique_ptr<QRhiBuffer> box_;

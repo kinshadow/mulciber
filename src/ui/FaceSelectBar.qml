@@ -89,7 +89,7 @@ Pane {
             spacing: 8
 
             Label {
-                text: qsTr("Color them")
+                text: qsTr("Color the selection")
             }
             // Projects can have many filaments.
             Flow {
@@ -128,7 +128,7 @@ Pane {
                     if (bar.tool.problem !== "")
                         return bar.tool.problem;
                     if (bar.tool.count > 0)
-                        return qsTr("%1 triangles, %2").arg(bar.tool.count.toLocaleString(Qt.locale(), "f", 0)).arg(bar.tool.area);
+                        return qsTr("Selected: %1 triangles, %2").arg(bar.tool.count.toLocaleString(Qt.locale(), "f", 0)).arg(bar.tool.area);
                     const adding = Controls.inputTexts["select.toggle"] ?? "";
                     return adding !== "" ? qsTr("Click a face. Add or remove others with: %1").arg(adding) : qsTr("Click a face.");
                 }

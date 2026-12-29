@@ -3,7 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <numbers>
+#include <variant>
 #include <vector>
 
 #include "core/geometry/mesh_features.h"
@@ -89,6 +89,35 @@ TEST(FaceSelectionTest, MeasuresOneCopyAndShowsAllThatAreVisible) {
   EXPECT_NEAR(selection.Area(scene), 4 * 2 * (200 + 300 + 600), 1e-6);
   EXPECT_EQ(selection.Facets(scene, {}).size(), 24U);
   EXPECT_EQ(selection.Facets(scene, {{kId, 0}}).size(), 12U);
+}
+
+TEST(FaceSelectionTest, TheBorderIsAroundARegionAndNotBetweenItsTriangles) {
+  const Scene scene = BoxScene();
+  const MeshPtr& mesh = scene.objects[0].parts[0].mesh;
+  FaceSelection selection;
+  selection.Toggle(scene, kFirst, AreaOf(mesh, 0, 0));
+  EXPECT_EQ(selection.Border(scene, {}).size(), 8U);
+  EXPECT_EQ(selection.Border(scene, {{kId, 0}}).size(), 4U);
+  selection.Clear();
+  selection.Toggle(scene, kFirst, AreaOf(mesh, 0, 180));
+  EXPECT_TRUE(selection.Border(scene, {}).empty());
+
+  // The same without shared vertices, as from some files.
+  std::vector<Vec3f> vertices;
+  std::vector<Triangle> triangles;
+  for (const Triangle& triangle : mesh->triangles()) {
+    const auto first = static_cast<std::uint32_t>(vertices.size());
+    for (const std::uint32_t corner : triangle) {
+      vertices.push_back(mesh->vertices()[corner]);
+    }
+    triangles.push_back({first, first + 1, first + 2});
+  }
+  Scene loose = scene;
+  const auto made = Mesh::Create(vertices, triangles);
+  loose.objects[0].parts[0].mesh = std::get<MeshPtr>(made);
+  selection.Clear();
+  selection.Toggle(loose, kFirst, AreaOf(mesh, 0, 0));
+  EXPECT_EQ(selection.Border(loose, {{kId, 0}}).size(), 4U);
 }
 
 TEST(FaceSelectionTest, StaysWhileTheSurfaceIsTheSame) {

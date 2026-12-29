@@ -22,5 +22,14 @@ layout(std140, binding = 0) uniform Block {
 void main() {
     if (height > 0.0)
         discard;
+    if (pattern.x > 1.5) {
+        // Dots with a white rim, which can be seen on every color. Between them is the surface.
+        vec2 place = gl_FragCoord.xy / (9.0 * view.w);
+        place.x += 0.5 * mod(floor(place.y), 2.0);
+        float fromDot = length(fract(place) - 0.5);
+        float alpha = 1.0 - smoothstep(0.28, 0.36, fromDot);
+        fragColor = vec4(mix(color.rgb, vec3(1.0), smoothstep(0.16, 0.22, fromDot)) * alpha, alpha);
+        return;
+    }
     fragColor = vec4(color.rgb * color.a, color.a);
 }

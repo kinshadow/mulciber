@@ -44,7 +44,9 @@ struct Outline {
 struct Highlight {
   std::shared_ptr<const std::vector<Facet>> facets;  // Never null.
   QColor color;
-  bool is_hidden_behind = false;  // Not seen through what is in front of it.
+  // Marks what is selected: dots and a border, so that it doesn't look like a color of the surface.
+  // They aren't seen through what is in front of them.
+  std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> border = nullptr;
 };
 
 // An endless grid, on the ground or on a work plane.

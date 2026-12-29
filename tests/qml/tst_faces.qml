@@ -102,12 +102,28 @@ TestCase {
         const [model, view, tool] = make("box");
         mouseClick(view, 200, 150);
         tryCompare(tool, "count", 2);
-        const isMarked = () => {
+        // The parts of a place beside the handles that are blue, white, and as without the selection.
+        const look = () => {
             const image = grabImage(view);
-            // Beside the middle, where a handle is later.
-            return image.blue(185, 135) > 60;
+            let [dots, rims, plain] = [0, 0, 0];
+            for (let x = 130; x < 145; ++x) {
+                for (let y = 130; y < 145; ++y) {
+                    const isBlue = image.blue(x, y) > 200;
+                    if (isBlue && image.red(x, y) > 200)
+                        ++rims;
+                    else if (isBlue)
+                        ++dots;
+                    else if (image.blue(x, y) < 20 && image.red(x, y) > 40)
+                        ++plain;
+                }
+            }
+            return [dots / 225, rims / 225, plain / 225];
         };
+        const isMarked = () => look()[0] > 0;
         tryVerify(isMarked);
+        // The surface can be seen between the dots, so that it doesn't look painted.
+        const [dots, rims, plain] = look();
+        verify(dots > 0.03 && rims > 0.03 && plain > 0.4, [dots, rims, plain]);
         view.trigger("view.bottom");
         waitForRendering(view);
         verify(!isMarked());

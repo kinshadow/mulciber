@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QString>
 #include <QtQmlIntegration>
+#include <array>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -69,6 +70,8 @@ class FaceSelectTool : public QObject {
   const FaceSelection& selection() const { return selection_; }
   // For the view. Null if nothing is selected.
   const std::shared_ptr<const std::vector<Facet>>& surface() const { return surface_; }
+  // The lines around it. Null in the same case.
+  const std::shared_ptr<const std::vector<std::array<Vec3d, 2>>>& border() const { return border_; }
   // What a click would select.
   const std::optional<SurfaceArea>& hovered_area() const { return hovered_area_; }
 
@@ -96,6 +99,7 @@ class FaceSelectTool : public QObject {
   QString problem_;
   FaceSelection selection_;
   std::shared_ptr<const std::vector<Facet>> surface_;
+  std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> border_;
   FeatureCache features_;
   std::vector<WaitingClick> waiting_clicks_;  // Until the features are ready.
   std::optional<PickHit> hovered_hit_;
