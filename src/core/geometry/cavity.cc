@@ -21,6 +21,7 @@
 #include "core/geometry/box_tree.h"
 #include "core/geometry/nearest.h"
 #include "core/geometry/parallel.h"
+#include "core/geometry/surface_finder.h"
 
 namespace mulciber {
 namespace {
@@ -28,99 +29,18 @@ namespace {
 using GridPoint = std::array<std::int64_t, 3>;
 
 constexpr double kNoLimit = std::numeric_limits<double>::infinity();
-// So that rounding never leaves out the nearest triangle. Points of the grid that two blocks share
-// must have exactly the same distance in both.
-constexpr double kMargin = 1 + 1e-9;
-
 struct Canceled : std::exception {};
 
 double At(const Vec3d& v, std::size_t axis) { return axis == 0 ? v.x : axis == 1 ? v.y : v.z; }
 
-Vec3d NearestOnFacet(const Vec3d& p, const Facet& facet) {
-  const auto& [a, b, c] = facet;
-  const Vec3d ab = b - a;
-  const Vec3d ac = c - a;
-  const double ab_a = Dot(ab, p - a);
-  const double ac_a = Dot(ac, p - a);
-  if (ab_a <= 0 && ac_a <= 0) {
-    return a;
-  }
-  const double ab_b = Dot(ab, p - b);
-  const double ac_b = Dot(ac, p - b);
-  if (ab_b >= 0 && ac_b <= ab_b) {
-    return b;
-  }
-  const double beside_ab = ab_a * ac_b - ab_b * ac_a;
-  if (beside_ab <= 0 && ab_a >= 0 && ab_b <= 0) {
-    return a + ab * (ab_a / (ab_a - ab_b));
-  }
-  const double ab_c = Dot(ab, p - c);
-  const double ac_c = Dot(ac, p - c);
-  if (ac_c >= 0 && ab_c <= ac_c) {
-    return c;
-  }
-  const double beside_ac = ab_c * ac_a - ab_a * ac_c;
-  if (beside_ac <= 0 && ac_a >= 0 && ac_c <= 0) {
-    return a + ac * (ac_a / (ac_a - ac_c));
-  }
-  const double beside_bc = ab_b * ac_c - ab_c * ac_b;
-  if (beside_bc <= 0 && ac_b - ab_b >= 0 && ab_c - ac_c >= 0) {
-    return b + (c - b) * ((ac_b - ab_b) / ((ac_b - ab_b) + (ab_c - ac_c)));
-  }
-  const double scale = 1 / (beside_bc + beside_ac + beside_ab);
-  return a + ab * (beside_ac * scale) + ac * (beside_ab * scale);
-}
-
-struct NearestPlace {
-  double distance = kNoLimit;
-  Vec3d point;
-};
-
 // Answers how far a point is from the surface, and on which side.
 class Surface {
  public:
-  explicit Surface(const Mesh& mesh) : facets_(FacetsOf(mesh)), tree_(BoxesOf(mesh)) {}
+  explicit Surface(const Mesh& mesh) : finder_(mesh) {}
 
   // Only right if it is nearer than `limit`.
   NearestPlace NearestTo(const Vec3d& p, double limit = kNoLimit) const {
-    struct Waiting {
-      double square = 0;
-      std::size_t node = 0;
-    };
-    std::array<Waiting, 128> waiting;  // Two for each level are enough.
-    std::size_t count = 0;
-    waiting[count++] = {SquareTo(tree_.node(1), p), 1};
-    double best = limit * limit;
-    NearestPlace result;
-    while (count > 0) {
-      const Waiting next = waiting.at(--count);
-      if (next.square > best * kMargin) {
-        continue;
-      }
-      if (tree_.IsLeaf(next.node)) {
-        for (const BoxTree::Item& item : tree_.Items(next.node)) {
-          if (SquareTo(item.box, p) > best * kMargin) {
-            continue;
-          }
-          const Vec3d there = NearestOnFacet(p, facets_[item.number]);
-          const double square = Dot(p - there, p - there);
-          if (square < best) {
-            best = square;
-            result.point = there;
-          }
-        }
-        continue;
-      }
-      Waiting first{SquareTo(tree_.node(2 * next.node), p), 2 * next.node};
-      Waiting later{SquareTo(tree_.node(2 * next.node + 1), p), 2 * next.node + 1};
-      if (later.square < first.square) {
-        std::swap(first, later);
-      }
-      waiting.at(count++) = later;
-      waiting.at(count++) = first;
-    }
-    result.distance = std::sqrt(best);
-    return result;
+    return finder_.NearestTo(p, limit);
   }
 
   bool IsInside(const Vec3d& p) const {
@@ -140,41 +60,11 @@ class Surface {
 
   double Area() const {
     return std::transform_reduce(
-        facets_.begin(), facets_.end(), 0.0, std::plus<>(),
+        finder_.facets().begin(), finder_.facets().end(), 0.0, std::plus<>(),
         [](const Facet& f) { return Length(Cross(f[1] - f[0], f[2] - f[0])) / 2; });
   }
 
  private:
-  static std::vector<Facet> FacetsOf(const Mesh& mesh) {
-    std::vector<Facet> result;
-    result.reserve(mesh.triangles().size());
-    for (const Triangle& t : mesh.triangles()) {
-      result.push_back({ToDouble(mesh.vertices()[t[0]]), ToDouble(mesh.vertices()[t[1]]),
-                        ToDouble(mesh.vertices()[t[2]])});
-    }
-    return result;
-  }
-
-  static std::vector<Box> BoxesOf(const Mesh& mesh) {
-    std::vector<Box> result(mesh.triangles().size());
-    for (std::size_t i = 0; i < result.size(); ++i) {
-      for (const std::uint32_t corner : mesh.triangles()[i]) {
-        result[i].Add(mesh.vertices()[corner]);
-      }
-    }
-    return result;
-  }
-
-  static double SquareTo(const Box& box, const Vec3d& p) {
-    double result = 0;
-    for (std::size_t i = 0; i < 3; ++i) {
-      const double gap = std::max(
-          {static_cast<double>(box.minimum[i]) - At(p, i), At(p, i) - box.maximum[i], 0.0});
-      result += gap * gap;
-    }
-    return result;
-  }
-
   static bool Meets(const Box& box, const Vec3d& p, const Vec3d& direction) {
     double from = 0;
     double to = kNoLimit;
@@ -191,21 +81,22 @@ class Surface {
   // How often the surface goes around the point. Nothing if the ray passes too near an edge.
   std::optional<int> TurnsAlong(const Vec3d& p, const Vec3d& direction) const {
     constexpr double kNearEdge = 1e-9;
+    const BoxTree& tree = finder_.tree();
     int turns = 0;
     std::vector<std::size_t> waiting = {1};
     while (!waiting.empty()) {
       const std::size_t node = waiting.back();
       waiting.pop_back();
-      if (!Meets(tree_.node(node), p, direction)) {
+      if (!Meets(tree.node(node), p, direction)) {
         continue;
       }
-      if (!tree_.IsLeaf(node)) {
+      if (!tree.IsLeaf(node)) {
         waiting.push_back(2 * node);
         waiting.push_back(2 * node + 1);
         continue;
       }
-      for (const BoxTree::Item& item : tree_.Items(node)) {
-        const auto& [a, b, c] = facets_[item.number];
+      for (const BoxTree::Item& item : tree.Items(node)) {
+        const auto& [a, b, c] = finder_.facets()[item.number];
         const Vec3d normal = Cross(b - a, c - a);
         const double size = Length(normal);
         const double slope = Dot(normal, direction);
@@ -230,8 +121,7 @@ class Surface {
     return turns;
   }
 
-  std::vector<Facet> facets_;
-  BoxTree tree_;
+  SurfaceFinder finder_;
 };
 
 // Where the surface passes between two corners of a cube. Corner numbers have one bit for each

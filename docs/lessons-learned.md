@@ -36,6 +36,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Finding the shortest distance is quick for most shapes and takes minutes for a few | [Surfaces with an even gap](#surfaces-with-an-even-gap) |
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
 | A simplified mesh is refused as not solid, though the one before was fine | [Simplifying that leaves faults](#simplifying-that-leaves-faults) |
+| A simplified surface is farther away than the limit it was given | [Limits that are averages](#limits-that-are-averages) |
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
 | Memory runs out, or an object is nowhere, although every number was checked | [A view without a size](#a-view-without-a-size) |
 | Close up, everything disappears, though it is right in front of the camera | [Something far away hides what is near](#something-far-away-hides-what-is-near) |
@@ -547,6 +548,22 @@ Qt 6.8.
   lock the corners around them, and simplify the original again. Two or three rounds end with none.
 - A fallback that works hides a fault: print how often it is used while measuring.
 - **Code:** `Simplified` in `src/core/geometry/cavity.cc`
+
+### Limits that are averages
+
+- **Seen:** `meshopt_simplify` with a limit of 0.05 mm moved some corners by 0.1 to 0.45 mm. Fixing those
+  corners and starting again made it worse beside them. With a smaller limit, far too many triangles were left.
+- **Cause:** its error is an average over an area (quadrics). That is good for choosing what goes first, and for
+  models on a screen, but it is no promise about any single place.
+- **Fix:** use the average for the order only. Remember each corner that is taken out with the triangle nearest
+  to it, and allow a step only if all of them stay near enough. Also look from the new surface to the old
+  one, and inside large old triangles. Measure the result in another way at the end.
+- **Speed:** "is something within this distance?" is much cheaper than "how far is the nearest?", above all if
+  the last answer is tried first. That made measuring 4.5 million triangles 20 times faster.
+- **Faults in files without corner numbers:** simplifying can give two surfaces that touch the same edge. By
+  number both are fine, but STL files join corners by place. Don't make an edge between two places that
+  have one already.
+- **Code:** `src/core/mesh_ops/simplify/edge_joiner.cc`
 
 ### Specks that nobody sees
 

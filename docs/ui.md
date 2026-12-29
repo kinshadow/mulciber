@@ -32,7 +32,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 |---|---|
 | **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
-| **Edit** | Merge, subtract, intersect, join, split; move face, hollow; cut holes, separate; repair; delete. Later extrude down, simplify, smooth, and **edit mesh** |
+| **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify; cut holes, separate; repair; delete. Later extrude down, smooth, and **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
 
@@ -378,6 +378,22 @@ takes from less than a second to about half a minute. **Apply** makes it one und
 - Parts that touch count as one, so there is no wall between them. Colors and painting outside stay.
 - All copies of the object change. If they have other sizes, the wall is that thick in the selected one.
   The object must be closed.
+
+### Simplifying
+
+**Combine → Simplify**, also on the Edit tab, with one or more objects selected. The view shows the result
+before **Apply** makes it one undo step.
+
+- **Largest change** is how far the surface may move, either way, 0.05 mm at first. The result has as few
+  triangles as that allows. Objects in several sizes keep to it in the largest one.
+- **Number of triangles** is for all selected objects together, at first half of what they have. Each part
+  gets its share. The bar says how far the surface moved. A few more triangles can be left where fewer
+  would make the surface cross itself, or where colors meet.
+- What is closed stays closed, and no new crossings are made. Objects that stand on the plate still do.
+- Lines between colors or painted areas stay where they are, so finely painted areas keep their
+  triangles. The bar says how many those are. Smooth changes of color get coarser.
+- Takes about 10 s for 2 million triangles, and more for models with many faults. It can be canceled at
+  any time.
 
 ### Screw holes
 

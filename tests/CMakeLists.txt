@@ -55,6 +55,8 @@ add_executable(
   core/picture_test.cc
   core/pieces_test.cc
   core/scrolling_test.cc
+  core/simplify_objects_test.cc
+  core/simplify_test.cc
   core/slicer_test.cc
   core/update_install_test.cc
   core/view_cube_test.cc

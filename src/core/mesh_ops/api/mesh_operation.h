@@ -37,6 +37,8 @@ struct OperationInfo {
   std::string_view name;
   std::string_view doing;  // Shown while it runs, such as "Filling holes".
   std::vector<SettingInfo> settings;
+  // Doing it again changes nothing more, as for repairs.
+  bool settles = true;
 };
 
 // By the id of the setting. What is missing has its initial value.
@@ -63,7 +65,7 @@ struct OperationResult {
   MeshPtr mesh;                         // Null if there was nothing to do.
   std::vector<TriangleSource> sources;  // One for each triangle of `mesh`.
   std::size_t fixed = 0;                // How many faults, or whatever this operation counts.
-  double largest_move_mm = 0;           // Of any vertex.
+  double largest_move_mm = 0;           // Of any vertex, or of the surface between them.
 };
 
 struct OperationError {

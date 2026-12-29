@@ -63,6 +63,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D57 | Painting on a triangle that was cut is copied by dividing the new triangles as finely as needed, to 0.1 mm | Proposed | A large flat side has only two triangles, so one color for each piece would lose the picture on it | The color that covers most of each piece |
 | D58 | A milestone M7.5 for a simple mode and touchscreens, before 1.0 | Owner; place proposed | Both change how every tool is reached, so they come when the tools are there, and before many people try the app | Later than 1.0; in M8 with the releases |
 | D59 | A surface that isn't closed gets its thickness on the hollow side at first | Owner | Such surfaces are mostly the visible outside of something, whose size should stay | On the outer side; asking each time |
+| D60 | Simplifying checks the distance itself instead of using meshoptimizer | Proposed | The error that meshoptimizer keeps to is an average, so single corners move up to 9 times as far. ME1 promises a largest change | meshoptimizer with a smaller limit and a check afterwards: it left about 3 times as many triangles, or found nothing |
 
 \* From memory; check before relying on it.
 

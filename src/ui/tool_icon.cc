@@ -435,6 +435,16 @@ void Hollow(Sketch& s) {
   s.Shape(walls, Fill::kLight);
 }
 
+void Simplify(Sketch& s) {
+  // Many triangles on the left, and few on the right.
+  s.Shape(Sketch::Closed({{2, 20}, {12, 3}, {22, 20}}), Fill::kLight);
+  s.Line({{12, 3}, {12, 20}});
+  s.Line({{7, 11.5}, {12, 11.5}});
+  s.Line({{7, 11.5}, {7, 20}});
+  s.Line({{7, 11.5}, {12, 20}});
+  s.Line({{4.5, 15.75}, {7, 20}});
+}
+
 void Repair(Sketch& s) {
   // A wrench.
   QPainterPath path(QPointF(14.6, 3.4));
@@ -621,6 +631,7 @@ constexpr std::array kPictures = {
     Picture{action::kSplit, Split},
     Picture{action::kMoveFace, MoveFace},
     Picture{action::kHollow, Hollow},
+    Picture{action::kSimplify, Simplify},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},

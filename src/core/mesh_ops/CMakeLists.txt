@@ -8,6 +8,7 @@ set(MULCIBER_MESH_OPERATIONS
     fill_holes
     remove_shells
     resolve_intersections
+    simplify
     CACHE STRING "The mesh operations to build")
 
 add_core_library(mulciber_mesh_ops_api api/mesh_operation.cc)
@@ -16,12 +17,15 @@ target_link_libraries(mulciber_mesh_ops_api PUBLIC mulciber_geometry)
 # Outside libraries that an operation needs.
 set(libraries_of_fill_holes manifold)
 set(libraries_of_resolve_intersections manifold)
+# Files beside the one with its name.
+set(more_files_of_simplify simplify/edge_joiner.cc)
 
 set(OPERATION_DECLARATIONS "")
 set(OPERATION_ENTRIES "")
 set(operation_targets "")
 foreach(operation IN LISTS MULCIBER_MESH_OPERATIONS)
-  add_core_library(mulciber_op_${operation} ${operation}/${operation}.cc)
+  add_core_library(mulciber_op_${operation} ${operation}/${operation}.cc
+                   ${more_files_of_${operation}})
   target_link_libraries(mulciber_op_${operation} PRIVATE mulciber_mesh_ops_api
                                                          ${libraries_of_${operation}})
   list(APPEND operation_targets mulciber_op_${operation})
@@ -37,6 +41,10 @@ foreach(operation IN LISTS MULCIBER_MESH_OPERATIONS)
   string(APPEND OPERATION_DECLARATIONS "const MeshOperation& ${function}Operation();\n")
   string(APPEND OPERATION_ENTRIES "      &${function}Operation(),\n")
 endforeach()
+if(TARGET mulciber_op_simplify AND NOT MSVC)
+  # Otherwise ARM processors round differently, and may choose other triangles.
+  target_compile_options(mulciber_op_simplify PRIVATE -ffp-contract=off)
+endif()
 list(LENGTH MULCIBER_MESH_OPERATIONS OPERATION_COUNT)
 configure_file(runner/operations.cc.in runner/operations.cc @ONLY)
 

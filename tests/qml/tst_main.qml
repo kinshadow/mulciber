@@ -1951,6 +1951,39 @@ TestCase {
         compare(view.document.selectedCount, 1);
     }
 
+    function test_simplifies_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "simplifyBar");
+        const tool = findChild(window, "simplifyTool");
+        const item = findChild(window, "simplifyItem");
+        verify(!item.enabled);
+        view.trigger("insert.sphere");
+        view.trigger("insert.sphere");
+        view.document.selectAll();
+        verify(item.enabled);
+        view.trigger("edit.hollow");
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "edit.simplify"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "hollowTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        tool.change = 0.5;
+        tryVerify(() => tool.canApply);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "simplifyApply"));
+        compare(view.document.undoName, "Simplify");
+        verify(!bar.visible);
+        view.trigger("edit.simplify");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+        compare(view.document.selectedCount, 2);
+    }
+
     function test_makes_copies_of_a_hole_in_its_object() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

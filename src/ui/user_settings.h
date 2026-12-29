@@ -140,6 +140,8 @@ class UserSettings : public QObject {
   // In that unit, without and with its name.
   QString LengthNumber(double millimeters) const;
   QString LengthText(double millimeters) const;
+  // With one more digit.
+  QString SmallLengthText(double millimeters) const;
   // In cubic inches, or in millimeters or centimeters, whichever is easier to read.
   QString VolumeText(double cubic_mm) const;
   bool showCube() const { return settings_.show_cube; }
