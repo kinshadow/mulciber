@@ -4,6 +4,7 @@ function(add_core_library name)
   add_library(${name} STATIC ${ARGN})
   target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/src)
   set_project_warnings(${name})
+  calculate_alike(${name})
 endfunction()
 
 add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tree.cc core/geometry/border_loops.cc core/geometry/bridge.cc core/geometry/cavity.cc

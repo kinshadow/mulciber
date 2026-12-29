@@ -36,6 +36,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Finding the shortest distance is quick for most shapes and takes minutes for a few | [Surfaces with an even gap](#surfaces-with-an-even-gap) |
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
 | A simplified mesh is refused as not solid, though the one before was fine | [Simplifying that leaves faults](#simplifying-that-leaves-faults) |
+| A reference result differs only on macOS | [Rounding on ARM](#rounding-on-arm) |
 | Smoothing makes a box vanish, or moves parts of a model by many millimeters | [Smoothing counts in triangles](#smoothing-counts-in-triangles) |
 | A simplified surface is farther away than the limit it was given | [Limits that are averages](#limits-that-are-averages) |
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
@@ -549,6 +550,17 @@ Qt 6.8.
   lock the corners around them, and simplify the original again. Two or three rounds end with none.
 - A fallback that works hides a fault: print how often it is used while measuring.
 - **Code:** `Simplified` in `src/core/geometry/cavity.cc`
+
+### Rounding on ARM
+
+- **Seen:** simplifying gave 1452 triangles on macOS and 1448 elsewhere, for one of 14 test shapes.
+- **Cause:** Clang turns `a + b * c` into one step on ARM, which rounds once instead of twice. That was off for the
+  operation, but not for the test that made the shape. Its corners differed in the last digit, and on a shape
+  with much symmetry, another of two equal choices won. Changing single digits by hand did the same on Linux.
+- **Fix:** `-ffp-contract=off` for all of the core and its tests, not only where the result is made.
+- **Trying it on Linux:** `-mfma -ffp-contract=fast` isn't the same, since GCC and Clang join different steps. Writing
+  `std::fma` at the suspected place gave exactly the numbers of macOS.
+- **Code:** `calculate_alike` in `cmake/CompilerWarnings.cmake`
 
 ### Smoothing counts in triangles
 

@@ -89,6 +89,7 @@ target_compile_definitions(mulciber_core_tests
                            PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
                                    SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
 set_project_warnings(mulciber_core_tests)
+calculate_alike(mulciber_core_tests)
 gtest_discover_tests(mulciber_core_tests)
 
 # ProfileTest compares what is written with this file, so what is written fits the schema too.
