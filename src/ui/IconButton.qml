@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 
-// A button of the toolbar: a picture, and its name below. Its tooltip shows the input that does the
-// same, or why it can't be used now.
+// A button of the toolbar: a picture, and its name below. Its tooltip says what it does, the
+// input that does the same, and what to do first if it can't be used now.
 Item {
     id: root
 
@@ -22,12 +22,10 @@ Item {
 
     readonly property bool showsName: UserSettings.showToolNames
     readonly property bool hasFocus: button.activeFocus
-    readonly property bool showsHint: hover.hovered && hint !== "" && !(menu?.visible ?? false)
-    readonly property string hint: {
-        const input = Controls.inputTexts[actionId] ?? "";
-        const named = input !== "" ? Controls.withInput(text, input) : showsName ? "" : text;
-        return usable || need === "" ? named : showsName ? need : text + "\n" + need;
-    }
+    // What it does, in a sentence.
+    readonly property string tip: Controls.toolTips[actionId] ?? ""
+    readonly property alias hint: help.shown
+    readonly property alias showsHint: help.isOpen
 
     signal chosen
 
@@ -39,9 +37,16 @@ Item {
         id: hover
     }
 
-    ToolTip.visible: showsHint
-    ToolTip.delay: 600
-    ToolTip.text: hint
+    HelpTip {
+        id: help
+
+        text: root.tip
+        name: root.showsName ? "" : root.text
+        need: root.need
+        usable: root.usable
+        actionId: root.actionId
+        isQuiet: root.menu?.visible ?? false
+    }
 
     AbstractButton {
         id: button
@@ -53,7 +58,7 @@ Item {
         checked: root.isOn
         text: root.text
         Accessible.name: root.text
-        Accessible.description: root.hint
+        Accessible.description: help.full
         onClicked: {
             // What it stands for decides whether it is on.
             checked = Qt.binding(() => root.isOn);

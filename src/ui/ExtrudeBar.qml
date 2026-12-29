@@ -78,6 +78,8 @@ Pane {
                 Accessible.name: qsTr("Progress")
             }
             Label {
+                id: message
+
                 objectName: "extrudeText"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 280
@@ -89,16 +91,17 @@ Pane {
                     return bar.tool.isWorking ? qsTr("Extruding…") : bar.tool.summary;
                 }
             }
-            Button {
+            PushButton {
                 objectName: "extrudeCancel"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Cancel")
                 onClicked: bar.tool.isActive = false
             }
-            Button {
+            PushButton {
                 objectName: "extrudeApply"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Apply")
+                need: message.text
                 highlighted: true
                 enabled: bar.tool.canApply
                 onClicked: bar.tool.apply()

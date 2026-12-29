@@ -21,6 +21,7 @@ Pane {
     readonly property int subtractMode: 1
     readonly property int splitMode: 3
     readonly property int joinMode: 5
+    readonly property int subtractFromAllMode: 6
 
     padding: 8
 
@@ -56,25 +57,25 @@ Pane {
                         return qsTr("Cut the holes");
                     case 5:
                         return qsTr("Join %1 with %2").arg(bar.tool.baseName).arg(others);
+                    case 6:
+                        return qsTr("Take %1 away from all others").arg(others);
                     default:
                         return qsTr("Split along a plane");
                     }
                 }
             }
-            Button {
+            PushButton {
                 objectName: "swapButton"
                 visible: bar.tool.mode === bar.subtractMode
                 text: qsTr("Swap")
+                tip: qsTr("Cut the next selected object instead.")
                 onClicked: bar.tool.swap()
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Cut the next selected object instead")
             }
             TickBox {
                 objectName: "keepsOthersBox"
-                visible: bar.tool.mode === bar.subtractMode
+                visible: bar.tool.mode === bar.subtractMode || bar.tool.mode === bar.subtractFromAllMode
                 text: qsTr("Keep the cutters")
+                tip: qsTr("What cuts stays in the document.")
                 checked: bar.tool.keepsOthers
                 onToggled: bar.tool.keepsOthers = checked
             }
@@ -82,12 +83,9 @@ Pane {
                 objectName: "makesHolesBox"
                 visible: bar.tool.mode === bar.subtractMode
                 text: qsTr("Only make a hole")
+                tip: qsTr("The cutters become holes that can still be moved. They are cut later, here or by the slicer.")
                 checked: bar.tool.makesHoles
                 onToggled: bar.tool.makesHoles = checked
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("The cutters become holes that can still be moved. They are cut later, here or by the slicer.")
             }
         }
 
@@ -98,15 +96,12 @@ Pane {
             TickBox {
                 objectName: "keepsPaintingBox"
                 text: qsTr("Keep painting")
+                tip: qsTr("Colors and painting stay on what is left. Without it, the result has one color.")
                 checked: bar.tool.keepsPainting
                 onToggled: {
                     bar.tool.keepsPainting = checked;
                     checked = Qt.binding(() => bar.tool.keepsPainting);
                 }
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Colors and painting stay on what is left. Without it, the result has one color.")
             }
             Label {
                 visible: surfacesBox.visible
@@ -230,22 +225,16 @@ Pane {
                     objectName: "linesUpHolesBox"
                     visible: bar.tool.canLineUpHoles
                     text: qsTr("Line up the holes")
+                    tip: qsTr("Moves %1, so that holes that meet are in line.").arg(bar.tool.otherNames.join(", "))
                     checked: bar.tool.linesUpHoles
                     onToggled: bar.tool.linesUpHoles = checked
-
-                    ToolTip.visible: hovered
-                    ToolTip.delay: 600
-                    ToolTip.text: qsTr("Moves %1, so that holes that meet are in line").arg(bar.tool.otherNames.join(", "))
                 }
-                Button {
+                PushButton {
                     objectName: "pairAutomaticallyButton"
                     visible: bar.tool.pairsByHand
                     text: qsTr("Pair Automatically")
+                    tip: qsTr("Forgets the openings that you paired or left open.")
                     onClicked: bar.tool.pairAutomatically()
-
-                    ToolTip.visible: hovered
-                    ToolTip.delay: 600
-                    ToolTip.text: qsTr("Forgets the openings that you paired or left open")
                 }
             }
         }
@@ -283,9 +272,10 @@ Pane {
                 onMoved: bar.tool.pullApart = value
                 Accessible.name: qsTr("Pull apart")
 
-                ToolTip.visible: hovered && !pressed
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Moves the two sides away from each other in the view, to look inside. The result stays where it is.")
+                HelpTip {
+                    text: qsTr("Moves the two sides away from each other in the view, to look inside. The result stays where it is.")
+                    isQuiet: parent.pressed
+                }
             }
             ProgressBar {
                 Layout.fillWidth: true
@@ -294,6 +284,8 @@ Pane {
                 Accessible.name: qsTr("Progress")
             }
             Label {
+                id: message
+
                 objectName: "solidToolProblem"
                 Layout.fillWidth: true
                 Layout.maximumWidth: 420
@@ -302,24 +294,22 @@ Pane {
                 textFormat: Text.PlainText
                 text: bar.tool.hint
             }
-            Button {
+            PushButton {
                 objectName: "solidToolRepair"
                 visible: bar.tool.needsRepair
                 text: qsTr("Repair")
+                tip: qsTr("Repairs that object. After that, you can combine again.")
                 onClicked: bar.repairChosen()
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Repairs that object. After that, you can combine again.")
             }
-            Button {
+            PushButton {
                 objectName: "solidToolCancel"
                 text: qsTr("Cancel")
                 onClicked: bar.tool.cancel()
             }
-            Button {
+            PushButton {
                 objectName: "solidToolApply"
                 text: qsTr("Apply")
+                need: message.text
                 highlighted: true
                 enabled: bar.tool.canApply
                 onClicked: bar.tool.apply()

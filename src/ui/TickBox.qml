@@ -5,6 +5,16 @@ import QtQuick.Controls
 CheckBox {
     id: control
 
+    property alias tip: help.text
+    // What to do first, if it is dimmed.
+    property alias need: help.need
+
+    Accessible.description: help.full
+
+    HelpTip {
+        id: help
+    }
+
     indicator: Rectangle {
         x: control.mirrored ? control.width - width - control.rightPadding : control.leftPadding
         y: control.topPadding + (control.availableHeight - height) / 2

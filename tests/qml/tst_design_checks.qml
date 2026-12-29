@@ -37,6 +37,12 @@ TestCase {
     }
 
     Component {
+        id: overhangComponent
+
+        OverhangTool {}
+    }
+
+    Component {
         id: viewComponent
 
         Viewport {
@@ -47,6 +53,7 @@ TestCase {
             objectColor: "blue"
             holeColor: "red"
             crossingColor: "lime"
+            overhangColor: "red"
         }
     }
 
@@ -231,6 +238,53 @@ TestCase {
         // In the middle, it is reddish, and beside that blue.
         verify(image.red(200, 150) > 60, `${image.pixel(200, 150)}`);
         verify(image.red(130, 150) < 30, `${image.pixel(130, 150)}`);
+    }
+
+    function test_marks_what_needs_support() {
+        const [model, view, tool] = make(overhangComponent, "overhangTool");
+        model.setPrimitiveSize(0, 40);
+        model.setPrimitiveSize(1, 40);
+        view.trigger("view.bottom");
+        view.trigger("view.zoom_to_fit");
+        const isMarked = () => {
+            view.update();
+            waitForRendering(view);
+            // Beside the stripes, it is only red.
+            const image = grabImage(view);
+            const marked = [0, 1, 2, 3, 4, 5, 6, 7].filter(i => image.red(196 + i, 150) > image.blue(196 + i, 150));
+            return marked.length > 2;
+        };
+        verify(!isMarked());
+        view.trigger("view.overhangs");
+        verify(tool.isActive);
+        // It lies on the plate.
+        tryVerify(() => !tool.isWorking);
+        compare(tool.lines.length, 0);
+        verify(!isMarked());
+        model.moveSelectionTo(2, 5);
+        tryVerify(() => !tool.isWorking && tool.lines.length === 1);
+        verify(tool.lines[0].includes("16.00 cm²"), tool.lines[0]);
+        verify(isMarked());
+        // Mirroring turns triangles around, but not what is outside.
+        view.trigger("arrange.mirror_x");
+        verify(isMarked());
+        // The top doesn't need any.
+        view.trigger("view.top");
+        verify(!isMarked());
+
+        view.trigger("view.bottom");
+        model.rotateSelection(0, 40);
+        model.moveSelectionTo(2, 5);
+        tryVerify(() => !tool.isWorking && tool.lines.length === 0);
+        verify(!isMarked());
+        UserSettings.overhangAngle = 45;
+        compare(tool.lines.length, 1);
+        verify(isMarked());
+        view.trigger("view.overhangs");
+        verify(!tool.isActive && !isMarked());
+        UserSettings.overhangAngle = 200;
+        compare(UserSettings.overhangAngle, 89);
+        UserSettings.overhangAngle = 30;
     }
 
     function test_warns_if_something_would_fall_over() {

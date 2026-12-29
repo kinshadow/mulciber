@@ -32,15 +32,12 @@ Pane {
                 textFormat: Text.PlainText
                 text: bar.tool.isWorking ? qsTr("Checking…") : bar.tool.fallingCount > 0 ? qsTr("⚠ %n object(s) would fall over", "", bar.tool.fallingCount) : ""
             }
-            Button {
+            PushButton {
                 objectName: "closeBalanceButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Close")
+                tip: qsTr("Weights are as if objects were solid. With little infill, they differ.")
                 onClicked: bar.tool.isActive = false
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Weights are as if objects were solid. With little infill, they differ.")
             }
         }
 

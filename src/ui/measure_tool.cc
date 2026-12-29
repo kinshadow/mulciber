@@ -15,16 +15,6 @@ QString AngleText(double degrees) {
   return MeasureTool::tr("%1°").arg(UserSettings::FormatNumber(degrees, 1));
 }
 
-QString AreaText(double square_mm) {
-  const UserSettings& user = UserSettings::Instance();
-  if (user.settings().units == LengthUnit::kInches) {
-    return MeasureTool::tr("%1 in²").arg(UserSettings::FormatNumber(square_mm / (25.4 * 25.4), 3));
-  }
-  return square_mm < 1000
-             ? MeasureTool::tr("%1 mm²").arg(UserSettings::FormatNumber(square_mm, 2))
-             : MeasureTool::tr("%1 cm²").arg(UserSettings::FormatNumber(square_mm / 100, 2));
-}
-
 QString LengthText(double millimeters) { return UserSettings::Instance().LengthText(millimeters); }
 
 }  // namespace
@@ -258,7 +248,7 @@ QString MeasureTool::Describe(const MeasuredThing& thing) const {
     case Feature::Kind::kEdge:
       return tr("Edge, %1 long").arg(LengthText(feature.length));
     case Feature::Kind::kFace:
-      return tr("Face, %1").arg(AreaText(feature.area));
+      return tr("Face, %1").arg(UserSettings::Instance().AreaText(feature.area));
     case Feature::Kind::kCircle:
       return feature.uses_middle() ? tr("Circle, diameter %1").arg(diameter)
                                    : tr("Round edge, radius %1").arg(LengthText(feature.radius));
@@ -423,7 +413,7 @@ QString MeasureTool::selectionText() const {
           : tr("volume %1").arg(UserSettings::Instance().VolumeText(amounts_->volume_mm3));
   return tr("Selected: %1 × %2 × %3 %4, %5, surface %6")
       .arg(user.LengthNumber(size.x), user.LengthNumber(size.y), user.LengthNumber(size.z),
-           user.unitName(), volume, AreaText(amounts_->area_mm2));
+           user.unitName(), volume, UserSettings::Instance().AreaText(amounts_->area_mm2));
 }
 
 }  // namespace mulciber

@@ -2,7 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <set>
+#include <string>
+
+#include "core/input/input_presets.h"
 
 namespace mulciber {
 namespace {
@@ -132,6 +137,53 @@ TEST(InputMapTest, UnderstandsInputsThatPeopleWrite) {
        {"", "  ", "Drag", "Ctrl+", "Ctrl+Alt", "Space+Left+Drag", "A+B", "++", "+A", "Ctrl+Drag",
         "Left+Right+Click", "two words"}) {
     EXPECT_FALSE(NormalizeInput(wrong).has_value()) << wrong;
+  }
+}
+
+TEST(InputPresetTest, EveryInputWorksOnEverySystemAndIsGivenOnce) {
+  for (const InputPreset preset : AllInputPresets()) {
+    std::set<std::string> used;
+    const InputMap map(InputsOf(preset));
+    for (const auto& [id, inputs] : InputsOf(preset)) {
+      const auto action = std::ranges::find(AllActions(), std::string_view(id), &ActionInfo::id);
+      ASSERT_NE(action, AllActions().end()) << id;
+      // Else it would only repeat the default.
+      EXPECT_NE(inputs, DefaultInputsFor(id)) << id;
+      EXPECT_EQ(map.InputsFor(id), inputs) << id;
+      for (const std::string& input : inputs) {
+        EXPECT_TRUE(used.insert(input).second) << input;
+        EXPECT_EQ(NormalizeInput(input), input);
+        EXPECT_TRUE(CanStart(input, action->kind)) << input;
+        for (const System system : {System::kWindows, System::kMacOs, System::kLinux}) {
+          EXPECT_FALSE(WhyReserved(input, system).has_value()) << input;
+        }
+      }
+    }
+  }
+}
+
+TEST(InputPresetTest, TheViewCanAlwaysBeMovedAndObjectsSelected) {
+  for (const InputPreset preset : AllInputPresets()) {
+    const InputMap map(InputsOf(preset));
+    for (const std::string_view id :
+         {action::kOrbit, action::kPan, action::kZoom, action::kSelect, action::kToggleSelected,
+          action::kSelectBox, action::kZoomToFit, action::kMoveTool, action::kRotateTool,
+          action::kScaleTool, action::kUndo, action::kSave, action::kDelete}) {
+      EXPECT_FALSE(map.InputsFor(id).empty()) << id;
+    }
+    // With a trackpad too.
+    EXPECT_EQ(map.ActionFor("TwoFingers"), action::kOrbit);
+    EXPECT_EQ(map.ActionFor("Shift+TwoFingers"), action::kPan);
+    EXPECT_EQ(map.ActionFor("Pinch"), action::kZoom);
+  }
+}
+
+TEST(InputPresetTest, KnowsWhichIsInUse) {
+  for (const InputPreset preset : AllInputPresets()) {
+    EXPECT_EQ(PresetWith(InputsOf(preset)), preset);
+    const CustomInputs changed = WithInput(InputsOf(preset), action::kXray, "F9");
+    EXPECT_FALSE(PresetWith(changed).has_value());
+    EXPECT_EQ(PresetWith(WithoutInput(changed, action::kXray, "F9")), preset);
   }
 }
 

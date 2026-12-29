@@ -4,6 +4,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPointF>
+#include <QPointer>
 #include <QQuickItem>
 #include <QString>
 #include <QWheelEvent>
@@ -18,11 +19,23 @@ class InputCatcher : public QQuickItem {
   QML_ELEMENT
   // Whether Ctrl, Shift or Alt alone counts.
   Q_PROPERTY(bool catchesHeldKeys MEMBER catches_held_keys_ NOTIFY catchesHeldKeysChanged)
+  // Tells what is done in this item, rather than in the area. The item still gets all of it but
+  // keys.
+  Q_PROPERTY(QQuickItem* watched READ watched WRITE setWatched NOTIFY watchedChanged)
+  // Whether it is a key, while caught() is sent.
+  Q_PROPERTY(bool isKey READ isKey NOTIFY caught)
 
  public:
   explicit InputCatcher(QQuickItem* parent = nullptr);
 
+  QQuickItem* watched() const { return watched_; }
+  void setWatched(QQuickItem* item);
+  bool isKey() const { return is_key_; }
+
+  bool eventFilter(QObject* object, QEvent* event) override;
+
  signals:
+  void watchedChanged();
   void catchesHeldKeysChanged();
   // Something was done that can be an input. A double click comes after its first click.
   void caught(const QString& input);
@@ -40,9 +53,12 @@ class InputCatcher : public QQuickItem {
   void wheelEvent(QWheelEvent* event) override;
 
  private:
+  void NotePress(const QMouseEvent& event);
   void Catch(Qt::KeyboardModifiers held, const std::string& input);
 
   bool catches_held_keys_ = false;
+  QPointer<QQuickItem> watched_;
+  bool is_key_ = false;
   Qt::MouseButton button_ = Qt::NoButton;  // That is down.
   QPointF start_;
   bool is_drag_ = false;

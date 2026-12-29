@@ -124,6 +124,7 @@ Pane {
                 objectName: "proportionalBox"
                 visible: unitBox.visible
                 text: qsTr("Keep proportions")
+                tip: qsTr("All sides grow or shrink alike.")
                 checked: bar.view.proportional
                 onToggled: bar.view.proportional = checked
             }
@@ -170,16 +171,14 @@ Pane {
             Item {
                 Layout.fillWidth: true
             }
-            Button {
+            PushButton {
                 objectName: "alignButton"
                 visible: bar.document.selectedCount > 1
                 text: qsTr("Align")
+                tip: qsTr("Line up with the object that was selected first, or make equal gaps.")
+                isQuiet: alignMenu.visible
                 highlighted: alignMenu.visible
                 onClicked: alignMenu.popup(this, 0, -alignMenu.height)
-
-                ToolTip.visible: hovered && !alignMenu.visible
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Line up with the object that was selected first, or make equal gaps")
 
                 AlignMenu {
                     id: alignMenu
@@ -188,24 +187,20 @@ Pane {
                     view: bar.view
                 }
             }
-            Button {
+            PushButton {
                 objectName: "settleButton"
                 text: qsTr("Settle")
+                tip: qsTr("Put each selected object on the plate.")
+                actionId: "arrange.settle"
                 onClicked: bar.document.settleSelection()
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: Controls.withInput(qsTr("Put each selected object on the plate"), Controls.inputTexts["arrange.settle"])
             }
-            Button {
+            PushButton {
                 objectName: "layFaceButton"
                 text: qsTr("Lay Face")
+                tip: qsTr("Choose a face that will lie on the plate.")
+                actionId: "arrange.lay_face"
                 highlighted: bar.view.picking === 1
                 onClicked: bar.view.trigger("arrange.lay_face")
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: Controls.withInput(qsTr("Choose a face that will lie on the plate"), Controls.inputTexts["arrange.lay_face"])
             }
         }
     }

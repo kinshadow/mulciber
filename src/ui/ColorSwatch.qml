@@ -22,9 +22,10 @@ AbstractButton {
     Accessible.role: Accessible.RadioButton
     Accessible.name: name
     Accessible.checked: isCurrent
-    ToolTip.visible: hovered
-    ToolTip.delay: 500
-    ToolTip.text: name
+
+    HelpTip {
+        name: swatch.name
+    }
 
     contentItem: Item {
         Text {

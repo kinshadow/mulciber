@@ -12,6 +12,7 @@
 
 #include "core/input/input_map.h"
 #include "core/input/scrolling.h"
+#include "tool_tips.h"
 
 namespace mulciber {
 
@@ -33,6 +34,8 @@ class Controls : public QObject {
   Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)
   // One input of each action in words, for menus and tooltips. Empty if it has none.
   Q_PROPERTY(QVariantMap inputTexts READ inputTexts NOTIFY shortcutsChanged)
+  // What the buttons of the toolbar do. See ToolTips().
+  Q_PROPERTY(QVariantMap toolTips READ toolTips CONSTANT)
 
  public:
   explicit Controls(QObject* parent = nullptr);
@@ -42,6 +45,7 @@ class Controls : public QObject {
 
   static QVariantMap shortcuts();
   static QVariantMap inputTexts();
+  static QVariantMap toolTips() { return ToolTips(); }
 
   // Text for a tooltip, such as "Move (W)".
   Q_INVOKABLE static QString withInput(const QString& text, const QString& input);

@@ -67,8 +67,10 @@ constexpr std::array kSettings = {
     Word{"view/showFaults", QT_TRANSLATE_NOOP("Settings", "Show faults")},
     Word{"view/showCube", QT_TRANSLATE_NOOP("Settings", "Show the view cube")},
     Word{"view/showToolNames", QT_TRANSLATE_NOOP("Settings", "Show names in the toolbar")},
+    Word{"view/showTooltips", QT_TRANSLATE_NOOP("Settings", "Show tooltips")},
     Word{"view/style", QT_TRANSLATE_NOOP("Settings", "View style")},
     Word{"view/projection", QT_TRANSLATE_NOOP("Settings", "Projection")},
+    Word{"view/overhangAngle", QT_TRANSLATE_NOOP("Settings", "Angle of overhangs, in degrees")},
     Word{"colors/list", QT_TRANSLATE_NOOP("Settings", "Colors to choose from")},
     Word{"snapping/distance", QT_TRANSLATE_NOOP("Settings", "Step for moving, in mm")},
     Word{"snapping/angle", QT_TRANSLATE_NOOP("Settings", "Step for turning, in degrees")},
@@ -247,12 +249,25 @@ void ProfileTransfer::startExport() {
   Start(Exporting, AllProfileSections(), AllProfileSections());
 }
 
+void ProfileTransfer::startControlsExport() {
+  imported_.reset();
+  Start(Exporting, {ProfileSection::kInputs}, {ProfileSection::kInputs});
+}
+
 void ProfileTransfer::startReset() {
   imported_.reset();
   Start(Resetting, AllProfileSections(), {});
 }
 
 bool ProfileTransfer::startImport(const QUrl& file) {
+  return StartImport(file, AllProfileSections());
+}
+
+bool ProfileTransfer::startControlsImport(const QUrl& file) {
+  return StartImport(file, {ProfileSection::kInputs});
+}
+
+bool ProfileTransfer::StartImport(const QUrl& file, const ProfileSections& wanted) {
   const std::filesystem::path path = ToPath(file);
   file_name_ = QFileInfo(file.toLocalFile()).fileName();
   if (!file.isLocalFile()) {
@@ -268,9 +283,13 @@ bool ProfileTransfer::startImport(const QUrl& file) {
     return false;
   }
   imported_ = std::get<ImportedProfile>(std::move(read));
+  std::erase_if(imported_->sections,
+                [&wanted](ProfileSection section) { return !wanted.contains(section); });
   if (imported_->sections.empty()) {
     imported_.reset();
-    emit failed(tr("There are no settings in “%1”.").arg(file_name_));
+    emit failed((wanted == AllProfileSections() ? tr("There are no settings in “%1”.")
+                                                : tr("There are no controls in “%1”."))
+                    .arg(file_name_));
     return false;
   }
   resets_others_ = true;

@@ -32,6 +32,8 @@ class UserSettings : public QObject {
   // Enough decimals of that unit for a hundredth of a millimeter or so.
   Q_PROPERTY(int unitDecimals READ unitDecimals NOTIFY unitsChanged)
   Q_PROPERTY(bool showToolNames READ showToolNames WRITE setShowToolNames NOTIFY changed)
+  Q_PROPERTY(bool showTooltips READ showTooltips WRITE setShowTooltips NOTIFY changed)
+  Q_PROPERTY(double overhangAngle READ overhangAngle WRITE setOverhangAngle NOTIFY changed)
   Q_PROPERTY(bool showCube READ showCube WRITE setShowCube NOTIFY changed)
   Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
   // A number from mulciber::ViewStyle.
@@ -143,10 +145,15 @@ class UserSettings : public QObject {
   QString LengthText(double millimeters) const;
   // With one more digit.
   QString SmallLengthText(double millimeters) const;
+  QString AreaText(double square_mm) const;
   // In cubic inches, or in millimeters or centimeters, whichever is easier to read.
   QString VolumeText(double cubic_mm) const;
   bool showCube() const { return settings_.show_cube; }
   void setShowCube(bool value);
+  double overhangAngle() const { return settings_.overhang_angle.degrees; }
+  void setOverhangAngle(double degrees);
+  bool showTooltips() const { return settings_.show_tooltips; }
+  void setShowTooltips(bool value);
   bool showToolNames() const { return settings_.show_tool_names; }
   void setShowToolNames(bool value);
 

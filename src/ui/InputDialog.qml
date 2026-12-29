@@ -161,17 +161,18 @@ Dialog {
     }
 
     footer: DialogButtonBox {
-        Button {
+        PushButton {
             objectName: "useInputButton"
             visible: !dialog.isSearch
             text: dialog.isConflict ? qsTr("Replace") : qsTr("Add")
+            need: dialog.problem !== "" ? dialog.problem : dialog.input === "" ? qsTr("Press or choose an input first.") : qsTr("It does this already.")
             enabled: dialog.input !== "" && dialog.problem === "" && dialog.owner !== dialog.action
             onClicked: {
                 dialog.chosen(dialog.input);
                 dialog.close();
             }
         }
-        Button {
+        PushButton {
             text: qsTr("Cancel")
             onClicked: dialog.close()
         }

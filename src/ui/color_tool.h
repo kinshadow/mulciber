@@ -108,6 +108,9 @@ class ColorTool : public QObject {
   // Colors the selected objects, or the selected part.
   Q_INVOKABLE void colorSelection();
 
+  // For a number in `colors`.
+  ColorChoice ChoiceAt(int index) const;
+
   // What is under the pointer.
   void Hover(const std::optional<PickHit>& hit);
   void Click(const PickHit& hit);
@@ -124,7 +127,7 @@ class ColorTool : public QObject {
  private:
   void UpdateColors();
   void Forget();
-  ColorChoice Choice() const;
+  ColorChoice Choice() const { return ChoiceAt(current_); }
   // The color that `hit` has, as a number in `colors` or as a color that isn't there.
   std::variant<int, QColor> ColorOf(const PickHit& hit) const;
   std::optional<int> IndexOf(const QColor& color) const;

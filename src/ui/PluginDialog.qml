@@ -136,12 +136,12 @@ Dialog {
     }
 
     footer: DialogButtonBox {
-        Button {
+        PushButton {
             objectName: "confirmPluginButton"
             text: dialog.isRemoval ? qsTr("Remove") : dialog.earlierVersion !== "" ? qsTr("Replace") : qsTr("Install")
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
         }
-        Button {
+        PushButton {
             objectName: "refusePluginButton"
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole

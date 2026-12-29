@@ -45,8 +45,9 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="system" units="mm" />
-  <view showFaults="true" showCube="true" showToolNames="true" style="shaded"
-        projection="perspective" mode="preview" /> <!-- Or design -->
+  <view showFaults="true" showCube="true" showToolNames="true" showTooltips="true"
+        style="shaded" projection="perspective" mode="preview"
+        overhangAngle="30" /> <!-- mode: or design -->
   <undo memoryMiB="1024" />
   <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true" /> <!-- 0: no limit -->
   <cutting keepPainting="true" newSurfaces="object" filament="1" /> <!-- Or cutter, or filament -->
@@ -85,7 +86,6 @@ These come with the features that need them:
 ```xml
   <general units="mm" language="system" />
   <snapping distance="1" angle="15" />
-  <controls preset="mulciber" />
   <repair>
     <script name="My scans">
       <step operation="stitch" version="1" distance="0.05" />
@@ -135,6 +135,10 @@ These come with the features that need them:
 
 All of this is in **Settings → Profile**. There is one format, so sets of controls and repair scripts
 need no file types of their own.
+
+Sets of controls are also saved and loaded in **Settings → Controls**. Such a file is a profile with only
+the group `inputs`. A [preset](ui.md#presets-files-and-trying-out) isn't named in the profile: its
+inputs are copied, so a later version that changes a preset doesn't change them.
 
 - **Export** writes all of it or chosen groups: general, what the view shows, steps, plates, moving
   the view, controls, plugins, and the slicer. The file names its groups in the attribute `sections`, and has their

@@ -12,10 +12,12 @@ Dialog {
     required property PluginDialog pluginDialog
 
     anchors.centerIn: Overlay.overlay
-    width: 760
+    // Never wider than the window.
+    width: Math.min(controlsPage.isTrying && tabs.currentIndex === 2 ? 1120 : 760, parent.width - 20)
     height: 560
     modal: true
     title: qsTr("Settings")
+    onClosed: controlsPage.isTrying = false
     standardButtons: Dialog.Close
 
     function openControls() {
@@ -323,7 +325,11 @@ Dialog {
                 }
             }
 
-            ControlsPage {}
+            ControlsPage {
+                id: controlsPage
+
+                profileDialog: dialog.profileDialog
+            }
 
             ColumnLayout {
                 spacing: 12
@@ -356,30 +362,35 @@ Dialog {
                 RowLayout {
                     visible: UserSettings.path !== ""
 
-                    Button {
+                    PushButton {
                         text: qsTr("Open Folder")
+                        tip: qsTr("Shows the file with your settings in its folder.")
                         onClicked: UserSettings.showFile()
                     }
-                    Button {
+                    PushButton {
                         text: qsTr("Copy Path")
+                        tip: qsTr("Copies where the file is, to paste it somewhere.")
                         onClicked: UserSettings.copyPath()
                     }
                 }
                 RowLayout {
-                    Button {
+                    PushButton {
                         objectName: "exportSettingsButton"
                         text: qsTr("Export…")
+                        tip: qsTr("Writes settings to a file, for another computer or as a backup.")
                         onClicked: dialog.profileDialog.chooseExport()
                         Accessible.name: qsTr("Export settings")
                     }
-                    Button {
+                    PushButton {
                         text: qsTr("Import…")
+                        tip: qsTr("Reads settings from such a file. You choose which.")
                         onClicked: dialog.profileDialog.chooseImport()
                         Accessible.name: qsTr("Import settings")
                     }
-                    Button {
+                    PushButton {
                         objectName: "resetSettingsButton"
                         text: qsTr("Reset…")
+                        tip: qsTr("Goes back to the usual settings. You choose which.")
                         onClicked: dialog.profileDialog.chooseReset()
                         Accessible.name: qsTr("Reset settings")
                     }
@@ -421,6 +432,7 @@ Dialog {
                     objectName: "checkForUpdatesBox"
                     enabled: Updates.whyNot === ""
                     text: qsTr("Look for updates once a day")
+                    need: Updates.whyNot
                     checked: UserSettings.checkForUpdates
                     onToggled: UserSettings.checkForUpdates = checked
                 }
@@ -433,6 +445,7 @@ Dialog {
                     objectName: "downloadUpdatesBox"
                     enabled: Updates.canInstall && UserSettings.checkForUpdates
                     text: qsTr("Download updates without asking. Installing always asks")
+                    need: Updates.whyNot !== "" ? Updates.whyNot : qsTr("Look for updates first.")
                     checked: UserSettings.downloadUpdates
                     onToggled: UserSettings.downloadUpdates = checked
                 }
@@ -440,6 +453,7 @@ Dialog {
                     objectName: "offerPreviewsBox"
                     enabled: Updates.whyNot === ""
                     text: qsTr("Offer previews too. There are only previews before version 1.0")
+                    need: Updates.whyNot
                     checked: UserSettings.offerPreviews
                     onToggled: UserSettings.offerPreviews = checked
                 }

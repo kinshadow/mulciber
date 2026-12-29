@@ -50,7 +50,8 @@ void SolidTool::Start(Mode mode) {
   }
   const std::vector<InstanceId>& selected = document_->selection_order();
   const std::optional<Bounds>& bounds = document_->selection_bounds();
-  const bool is_for_one = mode == Mode::kSplit || mode == Mode::kCutHoles;
+  const bool is_for_one =
+      mode == Mode::kSplit || mode == Mode::kCutHoles || mode == Mode::kSubtractFromAll;
   if (selected.size() < (is_for_one ? 1U : 2U) || !bounds ||
       (mode == Mode::kCutHoles && !document_->hasHoles())) {
     return;
@@ -113,12 +114,13 @@ void SolidTool::apply() {
     return;
   }
   const Result result = result_;
-  const QString name = mode_ == Mode::kMerge       ? tr("Merge")
-                       : mode_ == Mode::kSubtract  ? tr("Subtract")
-                       : mode_ == Mode::kIntersect ? tr("Intersect")
-                       : mode_ == Mode::kCutHoles  ? tr("Cut Holes")
-                       : mode_ == Mode::kJoin      ? tr("Join")
-                                                   : tr("Split");
+  const QString name = mode_ == Mode::kMerge             ? tr("Merge")
+                       : mode_ == Mode::kSubtract        ? tr("Subtract")
+                       : mode_ == Mode::kIntersect       ? tr("Intersect")
+                       : mode_ == Mode::kCutHoles        ? tr("Cut Holes")
+                       : mode_ == Mode::kJoin            ? tr("Join")
+                       : mode_ == Mode::kSubtractFromAll ? tr("Subtract from All")
+                                                         : tr("Split");
   cancel();
   const auto& changed = std::get<CombineResult>(result->result);
   document_->Apply(name, changed.scene, changed.changed);
@@ -324,6 +326,15 @@ void SolidTool::StartWork() {
       request.new_ids.push_back(document_->NewObjectId());
     }
     run([scene, work, request] { return Outcome{SplitObjects(*scene, request, *work), {}}; });
+  } else if (mode_ == Mode::kSubtractFromAll) {
+    SubtractFromAllRequest request{
+        .cutters = objects_, .keeps_cutters = keeps_others_, .new_ids = {}, .painting = painting()};
+    for (const Object& object : scene->objects) {
+      for (std::size_t i = 0; i < object.instances.size(); ++i) {
+        request.new_ids.push_back(document_->NewObjectId());
+      }
+    }
+    run([scene, work, request] { return Outcome{SubtractFromAll(*scene, request, *work), {}}; });
   } else if (mode_ == Mode::kCutHoles) {
     CutHolesRequest request{.objects = {}, .part = hole_, .painting = painting()};
     for (const InstanceId& id : objects_) {
@@ -384,6 +395,9 @@ void SolidTool::Receive(const std::shared_ptr<SolidProgress>& work, const Result
       edges_ = report.edges;
       note_ = Describe(report);
     }
+    if (mode_ == Mode::kSubtractFromAll) {
+      note_ = DescribeCut(std::get<CombineResult>(result->result));
+    }
     // Shares the ownership.
     preview_ = ScenePtr(result, result->preview.objects.empty()
                                     ? &std::get<CombineResult>(result->result).scene
@@ -416,13 +430,46 @@ QString SolidTool::NameOf(ObjectId id) const {
   return {};
 }
 
+QString SolidTool::NamesOf(const std::vector<InstanceId>& copies) const {
+  constexpr std::size_t kShown = 8;
+  std::vector<std::pair<QString, int>> counts;
+  for (const InstanceId& copy : copies) {
+    const QString name = NameOf(copy.object);
+    const auto known = std::ranges::find(counts, name, &std::pair<QString, int>::first);
+    if (known == counts.end()) {
+      counts.emplace_back(name, 1);
+    } else {
+      ++known->second;
+    }
+  }
+  QStringList names;
+  for (std::size_t i = 0; i < std::min(counts.size(), kShown); ++i) {
+    const auto& [name, count] = counts[i];
+    names.append(count == 1 ? name : QStringLiteral("%1 (%2)").arg(name).arg(count));
+  }
+  const QString list = names.join(QStringLiteral(", "));
+  return counts.size() <= kShown ? list
+                                 : tr("%1 and %2 more").arg(list).arg(counts.size() - kShown);
+}
+
+QString SolidTool::DescribeLeftAlone(const std::vector<InstanceId>& copies) const {
+  return copies.empty() ? QString()
+                        : tr("Hidden or locked, so they stay whole: %1.").arg(NamesOf(copies));
+}
+
+QString SolidTool::DescribeCut(const CombineResult& result) const {
+  const QString cut = tr("Objects that will be cut: %1.").arg(NamesOf(result.cut));
+  const QString left_alone = DescribeLeftAlone(result.left_alone);
+  return left_alone.isEmpty() ? cut : cut + QLatin1Char(' ') + left_alone;
+}
+
 QString SolidTool::baseName() const {
   return objects_.empty() ? QString() : NameOf(objects_.front().object);
 }
 
 QStringList SolidTool::otherNames() const {
   QStringList result;
-  for (std::size_t i = 1; i < objects_.size(); ++i) {
+  for (std::size_t i = mode_ == Mode::kSubtractFromAll ? 0 : 1; i < objects_.size(); ++i) {
     result.append(NameOf(objects_[i].object));
   }
   return result;
@@ -545,11 +592,19 @@ std::vector<Bounds> SolidTool::BoundsOf(const std::vector<InstanceId>& ids) cons
 }
 
 std::vector<Bounds> SolidTool::BaseBounds() const {
+  if (mode_ == Mode::kSubtractFromAll) {
+    // Those that are cut, as soon as that is known.
+    const auto* const found = result_ ? std::get_if<CombineResult>(&result_->result) : nullptr;
+    return found != nullptr ? BoundsOf(found->cut) : std::vector<Bounds>();
+  }
   // Splitting treats all alike.
   return TreatsAllAlike() || objects_.empty() ? BoundsOf(objects_) : BoundsOf({objects_.front()});
 }
 
 std::vector<Bounds> SolidTool::OtherBounds() const {
+  if (mode_ == Mode::kSubtractFromAll) {
+    return BoundsOf(objects_);
+  }
   return TreatsAllAlike() || objects_.empty() ? std::vector<Bounds>()
                                               : BoundsOf({objects_.begin() + 1, objects_.end()});
 }
@@ -630,12 +685,22 @@ QString SolidTool::Describe(const CombineError& error) const {
         return tr("Nothing would be left of “%1”. Make its holes smaller.")
             .arg(NameOf(error.object.value_or(ObjectId{})));
       }
+      if (mode_ == Mode::kSubtractFromAll) {
+        return tr("Nothing would be left of “%1”. Lock or hide it to leave it out.")
+            .arg(NameOf(error.object.value_or(ObjectId{})));
+      }
       return mode_ == Mode::kSubtract
                  ? tr("Nothing would be left of “%1”. Try to swap the objects.").arg(baseName())
                  : tr("The objects have no space in common, so nothing would be left.");
     case Kind::kNoContact:
       if (mode_ == Mode::kCutHoles) {
         return tr("The holes don't touch the object, so nothing would change. Move them.");
+      }
+      if (mode_ == Mode::kSubtractFromAll) {
+        return error.left_alone.empty()
+                   ? tr("The selection overlaps no other object, so nothing would change.")
+                   : tr("Nothing else overlaps the selection.") + QLatin1Char(' ') +
+                         DescribeLeftAlone(error.left_alone);
       }
       return mode_ == Mode::kSplit
                  ? tr("The plane doesn't go through anything that is selected. Move it.")

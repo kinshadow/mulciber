@@ -32,50 +32,38 @@ Pane {
                 text: qsTr("Section")
                 font.bold: true
             }
-            Button {
+            PushButton {
                 objectName: "openFrontButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Front")
+                tip: qsTr("Leave out what is in front.")
                 onClicked: bar.section.openFront()
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Leave out what is in front")
             }
-            Button {
+            PushButton {
                 objectName: "openRightButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Right")
+                tip: qsTr("Leave out what is on the right.")
                 onClicked: bar.section.openRight()
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Leave out what is on the right")
             }
-            Button {
+            PushButton {
                 objectName: "openTopButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Top")
+                tip: qsTr("Leave out what is on top.")
                 onClicked: bar.section.openTop()
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Leave out what is on top")
             }
-            Button {
+            PushButton {
                 objectName: "turnAroundButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Other Side")
+                tip: qsTr("Leave out the other side of the plane.")
                 onClicked: bar.section.turnAround()
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Leave out the other side of the plane")
             }
             Item {
                 Layout.fillWidth: true
             }
-            Button {
+            PushButton {
                 objectName: "closeSectionButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Close")

@@ -63,17 +63,21 @@ Pane {
                     }
                 }
             }
-            Button {
+            PushButton {
                 objectName: "hollowDrainBottom"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Drain at Bottom")
+                tip: qsTr("Adds a hole below the lowest place inside, where liquid would gather.")
+                need: qsTr("This works once the result is shown.")
                 enabled: bar.tool.canDrain
                 onClicked: bar.tool.addDrainAtBottom()
             }
-            Button {
+            PushButton {
                 objectName: "hollowRemoveDrain"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Remove Last (%1)").arg(bar.tool.drainCount)
+                tip: qsTr("Removes the drain hole that was added last.")
+                need: qsTr("There are no drain holes.")
                 enabled: bar.tool.drainCount > 0
                 onClicked: bar.tool.removeLastDrain()
             }
@@ -91,6 +95,8 @@ Pane {
                 Accessible.name: qsTr("Progress")
             }
             Label {
+                id: message
+
                 objectName: "hollowText"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 280
@@ -104,16 +110,17 @@ Pane {
                     return qsTr("%1 Click the object to add drain holes. X-Ray and Section View show the inside.").arg(bar.tool.summary);
                 }
             }
-            Button {
+            PushButton {
                 objectName: "hollowCancel"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Cancel")
                 onClicked: bar.tool.isActive = false
             }
-            Button {
+            PushButton {
                 objectName: "hollowApply"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Apply")
+                need: message.text
                 highlighted: true
                 enabled: bar.tool.canApply
                 onClicked: bar.tool.apply()

@@ -66,16 +66,19 @@ inline constexpr std::string_view kMeasure = "view.measure";
 inline constexpr std::string_view kWorkPlane = "view.work_plane";
 inline constexpr std::string_view kCheckFit = "view.check_fit";
 inline constexpr std::string_view kBalance = "view.balance";
+inline constexpr std::string_view kOverhangs = "view.overhangs";
 inline constexpr std::string_view kSwitchMode = "view.switch_mode";
 inline constexpr std::string_view kNextPainting = "view.next_painting";
 inline constexpr std::string_view kPlaceOrigin = "view.place_origin";
 inline constexpr std::string_view kGroundSettings = "view.ground_settings";
 inline constexpr std::string_view kShowCube = "view.show_cube";
 inline constexpr std::string_view kShowToolNames = "view.show_tool_names";
+inline constexpr std::string_view kShowTooltips = "view.show_tooltips";
 inline constexpr std::string_view kShowFaults = "view.show_faults";
 
 inline constexpr std::string_view kSelect = "select.click";
 inline constexpr std::string_view kToggleSelected = "select.toggle";
+inline constexpr std::string_view kSelectFaces = "select.faces";
 inline constexpr std::string_view kSelectBox = "select.box";
 inline constexpr std::string_view kSelectAll = "select.all";
 inline constexpr std::string_view kInvertSelection = "select.invert";
@@ -131,6 +134,7 @@ inline constexpr std::string_view kRepair = "edit.repair";
 inline constexpr std::string_view kMerge = "edit.merge";
 inline constexpr std::string_view kJoin = "edit.join";
 inline constexpr std::string_view kSubtract = "edit.subtract";
+inline constexpr std::string_view kSubtractFromAll = "edit.subtract_from_all";
 inline constexpr std::string_view kCutHoles = "edit.cut_holes";
 inline constexpr std::string_view kIntersect = "edit.intersect";
 inline constexpr std::string_view kSplit = "edit.split";
@@ -241,6 +245,9 @@ class InputMap {
 
   // All inputs of an action. Empty if it has none, or doesn't exist.
   std::vector<std::string> InputsFor(std::string_view action) const;
+
+  // True if every input does the same.
+  friend bool operator==(const InputMap&, const InputMap&) = default;
 
  private:
   std::map<std::string, std::string, std::less<>> actions_by_input_;

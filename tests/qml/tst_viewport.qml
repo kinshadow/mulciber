@@ -951,6 +951,52 @@ TestCase {
         }
     }
 
+    function test_subtracting_from_all_names_what_it_cuts() {
+        const [model, view] = boxAndView();
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        view.solidTool = tool;
+        const middle = model.selectionPosition[0];
+        // One that overlaps the first by half, and is the cutter.
+        view.trigger("edit.duplicate");
+        model.moveSelectionTo(0, middle + 10);
+        const step = model.undoName;
+        view.trigger("edit.subtract_from_all");
+        compare(tool.mode, 6);
+        compare(tool.otherNames.length, 1);
+        tryVerify(() => tool.canApply);
+        verify(tool.hint.startsWith("Objects that will be cut: Box"), tool.hint);
+        compare(model.undoName, step);
+        tool.keepsOthers = true;
+        verify(!tool.canApply);
+        tryVerify(() => tool.canApply);
+        tool.apply();
+        tool.keepsOthers = false;
+        compare(tool.mode, -1);
+        compare(model.undoName, "Subtract from All");
+        compare(model.objectCount, 2);
+        compare(model.selectedCount, 1);
+        near(model.selectionSize[0], 10);
+        // Now they only touch, so nothing is left to do.
+        view.trigger("edit.subtract_from_all");
+        tryVerify(() => tool.hint.includes("overlaps no other object"));
+        verify(!tool.canApply);
+        view.trigger("select.clear");
+        compare(tool.mode, -1);
+        model.undo();
+        compare(model.undoName, step);
+        // A locked one is left alone, and named.
+        view.trigger("select.all");
+        model.lockSelection();
+        view.trigger("insert.box");
+        model.moveSelectionTo(0, middle);
+        model.moveSelectionTo(1, 128 - 10);
+        view.trigger("edit.subtract_from_all");
+        tryVerify(() => tool.hint.includes("Hidden or locked"));
+        verify(!tool.canApply);
+    }
+
     // A box of 20 mm with a hole through it, which is selected.
     function boxWithHole() {
         const [model, view] = boxAndView();

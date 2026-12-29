@@ -24,11 +24,13 @@
 #include "core/view/view_cube.h"
 #include "document_model.h"
 #include "extrude_tool.h"
+#include "face_select_tool.h"
 #include "face_tool.h"
 #include "fault_list_model.h"
 #include "fit_tool.h"
 #include "hollow_tool.h"
 #include "measure_tool.h"
+#include "overhang_tool.h"
 #include "place_tool.h"
 #include "render/viewport_renderer.h"
 #include "repair_tool.h"
@@ -69,6 +71,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(mulciber::WorkPlaneTool* workPlaneTool READ workPlaneTool WRITE setWorkPlaneTool NOTIFY
                  workPlaneToolChanged)
   Q_PROPERTY(mulciber::FitTool* fitTool READ fitTool WRITE setFitTool NOTIFY fitToolChanged)
+  Q_PROPERTY(mulciber::OverhangTool* overhangTool READ overhangTool WRITE setOverhangTool NOTIFY
+                 overhangToolChanged)
   Q_PROPERTY(mulciber::BalanceTool* balanceTool READ balanceTool WRITE setBalanceTool NOTIFY
                  balanceToolChanged)
   Q_PROPERTY(mulciber::TextTool* textTool READ textTool WRITE setTextTool NOTIFY textToolChanged)
@@ -80,6 +84,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
       mulciber::SmoothTool* smoothTool READ smoothTool WRITE setSmoothTool NOTIFY smoothToolChanged)
   Q_PROPERTY(mulciber::ExtrudeTool* extrudeTool READ extrudeTool WRITE setExtrudeTool NOTIFY
                  extrudeToolChanged)
+  Q_PROPERTY(mulciber::FaceSelectTool* faceSelectTool READ faceSelectTool WRITE setFaceSelectTool
+                 NOTIFY faceSelectToolChanged)
   Q_PROPERTY(mulciber::FaceTool* faceTool READ faceTool WRITE setFaceTool NOTIFY faceToolChanged)
   Q_PROPERTY(
       mulciber::ColorTool* colorTool READ colorTool WRITE setColorTool NOTIFY colorToolChanged)
@@ -114,6 +120,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(QColor edgeColor MEMBER edge_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor holeColor MEMBER hole_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor crowdedEdgeColor MEMBER crowded_edge_color_ NOTIFY colorsChanged)
+  Q_PROPERTY(QColor overhangColor MEMBER overhang_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor crossingColor MEMBER crossing_color_ NOTIFY colorsChanged)
   // Of what is being repaired, and what was changed.
   Q_PROPERTY(QColor repairColor MEMBER repair_color_ NOTIFY colorsChanged)
@@ -157,6 +164,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setWorkPlaneTool(WorkPlaneTool* tool);
   FitTool* fitTool() const { return fit_tool_; }
   void setFitTool(FitTool* tool);
+  OverhangTool* overhangTool() const { return overhang_tool_; }
+  void setOverhangTool(OverhangTool* tool);
   BalanceTool* balanceTool() const { return balance_tool_; }
   void setBalanceTool(BalanceTool* tool);
   TextTool* textTool() const { return text_tool_; }
@@ -173,6 +182,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setFaceTool(FaceTool* tool);
   ColorTool* colorTool() const { return color_tool_; }
   void setColorTool(ColorTool* tool);
+  FaceSelectTool* faceSelectTool() const { return face_select_tool_; }
+  void setFaceSelectTool(FaceSelectTool* tool);
   QPointF measureSpot() const;
   const QStringList& plateLabels() const { return plate_labels_; }
   QList<QPointF> plateSpots() const;
@@ -218,6 +229,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   // Does an action from Controls::viewActions.
   Q_INVOKABLE void trigger(const QString& action);
+  // Whether an action does anything in a sample: only what moves the view, selects or moves
+  // objects, and neither changes settings nor what was copied.
+  Q_INVOKABLE static bool worksOnSample(const QString& action);
 
   ViewportFrame frame() const override;
 
@@ -230,6 +244,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void screwToolChanged();
   void faceToolChanged();
   void colorToolChanged();
+  void faceSelectToolChanged();
   void copyToolChanged();
   void workPlaneToolChanged();
   void textToolChanged();
@@ -239,6 +254,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void extrudeToolChanged();
   void fitToolChanged();
   void balanceToolChanged();
+  void overhangToolChanged();
   void repairToolChanged();
   void measureSpotChanged();
   void plateLabelsChanged();
@@ -321,12 +337,13 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsChoosingPlane() const { return work_plane_tool_ && work_plane_tool_->isActive(); }
   bool IsMovingFace() const { return face_tool_ && face_tool_->isActive(); }
   bool IsColoring() const { return color_tool_ && color_tool_->isActive(); }
+  bool IsSelectingFaces() const { return face_select_tool_ && face_select_tool_->isActive(); }
   void MoveFaceHandle(HandleDrag moved, const QPointF& position, Snapping snapping);
   // Clicks choose places, and there is nothing to drag.
   bool IsPointing() const {
     return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsColoring() ||
            IsCopying() || IsChoosingPlane() || IsPlacingText() || IsHollowing() ||
-           IsSimplifying() || IsSmoothing() || IsExtruding();
+           IsSimplifying() || IsSmoothing() || IsExtruding() || IsSelectingFaces();
   }
   // Ends all tools for which clicks choose places.
   void StopPointing();
@@ -422,6 +439,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<ScrewTool> screw_tool_;
   QPointer<FaceTool> face_tool_;
   QPointer<ColorTool> color_tool_;
+  QPointer<FaceSelectTool> face_select_tool_;
   QPointer<CopyTool> copy_tool_;
   QPointer<WorkPlaneTool> work_plane_tool_;
   QPointer<TextTool> text_tool_;
@@ -431,6 +449,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<ExtrudeTool> extrude_tool_;
   QPointer<FitTool> fit_tool_;
   QPointer<BalanceTool> balance_tool_;
+  QPointer<OverhangTool> overhang_tool_;
   double face_drag_start_ = 0;  // How far the face was moved when its arrow was taken.
   QPointer<RepairTool> repair_tool_;
   QTimer hover_timer_;
@@ -458,6 +477,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QColor hole_color_ = Qt::red;
   QColor crowded_edge_color_ = Qt::magenta;
   QColor crossing_color_ = Qt::cyan;
+  QColor overhang_color_ = Qt::magenta;
   QColor repair_color_ = Qt::darkGreen;
   QColor x_axis_color_ = Qt::red;
   QColor y_axis_color_ = Qt::green;

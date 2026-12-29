@@ -80,6 +80,8 @@ Pane {
                 Accessible.name: qsTr("Progress")
             }
             Label {
+                id: message
+
                 objectName: "smoothText"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 280
@@ -91,16 +93,17 @@ Pane {
                     return bar.tool.isWorking ? qsTr("Smoothing…") : bar.tool.summary;
                 }
             }
-            Button {
+            PushButton {
                 objectName: "smoothCancel"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Cancel")
                 onClicked: bar.tool.isActive = false
             }
-            Button {
+            PushButton {
                 objectName: "smoothApply"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Apply")
+                need: message.text
                 highlighted: true
                 enabled: bar.tool.canApply
                 onClicked: bar.tool.apply()

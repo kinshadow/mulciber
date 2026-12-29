@@ -38,6 +38,16 @@ struct HoleAllowance {
 };
 inline constexpr double kMaximumHoleAllowance = 2;
 
+// Faces that look down and are flatter than this need support. In degrees between them and the
+// ground, from kMinimumOverhangAngle to kMaximumOverhangAngle.
+struct OverhangAngle {
+  double degrees = 30;
+
+  friend bool operator==(const OverhangAngle&, const OverhangAngle&) = default;
+};
+inline constexpr double kMinimumOverhangAngle = 1;
+inline constexpr double kMaximumOverhangAngle = 89;
+
 struct ControlSettings {
   OrbitCenter orbit_center = OrbitCenter::kSelectionThenPointer;
   // From kMinimumSpeed to kMaximumSpeed. 1 is the usual one.
@@ -209,8 +219,10 @@ struct Settings {
   bool show_faults = true;
   bool show_cube = true;
   bool show_tool_names = true;  // Below the icons of the toolbar.
+  bool show_tooltips = true;
   ViewStyle view_style = ViewStyle::kShaded;
   Projection projection = Projection::kPerspective;
+  OverhangAngle overhang_angle;
   int undo_memory_mib = 1024;  // From kMinimumUndoMemory to kMaximumUndoMemory.
   RepairSettings repair;
   SnapStep snap_distance_mm{1};

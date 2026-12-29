@@ -76,10 +76,11 @@ Dialog {
                 wrapMode: Text.Wrap
                 text: qsTr("This project is for a printer, and the file always keeps the plate of that printer. Another size only shows here whether everything fits. Choose the printer in Bambu Studio.")
             }
-            Button {
+            PushButton {
                 objectName: "showPrinterButton"
                 visible: options.hasPrinter && !options.showsPrinter
                 text: qsTr("Show the Printer's Plate")
+                tip: qsTr("Goes back to the size in the settings of the printer.")
                 onClicked: options.showPrinter()
             }
             RowLayout {
@@ -101,10 +102,11 @@ Dialog {
                     // Another list would otherwise forget it.
                     onModelChanged: currentIndex = Qt.binding(() => options.current)
                 }
-                Button {
+                PushButton {
                     objectName: "removePlateSizeButton"
                     visible: options.isOwn
                     text: qsTr("Forget This Size")
+                    tip: qsTr("Takes this one out of the list of your own sizes.")
                     onClicked: options.removeOwn()
                 }
             }
@@ -144,6 +146,7 @@ Dialog {
                 TickBox {
                     objectName: "plateRoundBox"
                     text: qsTr("Round")
+                    tip: qsTr("For printers with a round plate.")
                     checked: options.isRound
                     onToggled: {
                         options.setRound(checked);
@@ -208,10 +211,10 @@ Dialog {
                     }
                     RowButton {
                         objectName: "removeAreaButton"
+                        tip: qsTr("Remove this area")
                         focusPolicy: Qt.TabFocus
                         picture: RowButton.Bin
                         color: area.palette.windowText
-                        ToolTip.text: qsTr("Remove this area")
                         onClicked: options.removeArea(area.index)
                     }
                 }
@@ -219,12 +222,13 @@ Dialog {
             RowLayout {
                 spacing: 8
 
-                Button {
+                PushButton {
                     objectName: "addAreaButton"
                     text: qsTr("Add Blocked Area")
+                    tip: qsTr("Adds an area that objects must stay out of.")
                     onClicked: options.addArea()
                 }
-                Button {
+                PushButton {
                     objectName: "useAsDefaultButton"
                     enabled: !options.isDefault
                     text: options.isDefault ? qsTr("New documents have this plate") : qsTr("Use for New Documents")
@@ -244,12 +248,14 @@ Dialog {
                     Accessible.name: placeholderText
                     onAccepted: saveButton.clicked()
                 }
-                Button {
+                PushButton {
                     id: saveButton
 
                     objectName: "savePlateSizeButton"
                     enabled: nameField.text.trim() !== ""
                     text: qsTr("Add to My Sizes")
+                    tip: qsTr("Keeps this size in the list for later.")
+                    need: qsTr("Type a name for it first.")
                     onClicked: {
                         nameError.visible = !options.saveAs(nameField.text);
                         if (!nameError.visible)
@@ -355,18 +361,21 @@ Dialog {
                     color: options.color
                     border.color: dialog.palette.mid
                 }
-                Button {
+                PushButton {
                     text: qsTr("Choose…")
+                    tip: qsTr("Chooses the color of the plates.")
                     onClicked: {
                         if (options.hasColor)
                             colorDialog.selectedColor = options.color;
                         colorDialog.open();
                     }
                 }
-                Button {
+                PushButton {
                     objectName: "usualColorButton"
                     enabled: options.hasColor
                     text: qsTr("Usual Color")
+                    tip: qsTr("Goes back to the color that fits light or dark mode.")
+                    need: qsTr("It has the usual color.")
                     onClicked: options.useUsualColor()
                 }
             }

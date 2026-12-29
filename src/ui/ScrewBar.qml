@@ -149,6 +149,8 @@ Pane {
             spacing: 8
 
             Label {
+                id: message
+
                 objectName: "screwHint"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 260
@@ -160,22 +162,26 @@ Pane {
                 objectName: "screwMiddleBox"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Middle of the face")
+                tip: qsTr("Puts the hole in the middle of the face that you click.")
                 checked: bar.tool.isInMiddle
                 onToggled: {
                     bar.tool.isInMiddle = checked;
                     checked = Qt.binding(() => bar.tool.isInMiddle);
                 }
             }
-            Button {
+            PushButton {
                 objectName: "screwBack"
                 focusPolicy: Qt.TabFocus
                 text: bar.tool.hasPlace ? qsTr("Back") : qsTr("Close")
+                tip: bar.tool.hasPlace ? qsTr("Goes back to choosing a place.") : ""
                 onClicked: bar.tool.back()
             }
-            Button {
+            PushButton {
                 objectName: "screwApply"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Add")
+                tip: qsTr("Adds the hole to the object.")
+                need: message.text
                 highlighted: true
                 enabled: bar.tool.canApply
                 onClicked: bar.tool.apply()

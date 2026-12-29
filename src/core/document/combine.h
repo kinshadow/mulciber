@@ -39,6 +39,14 @@ struct CombineRequest {
   PaintingChoice painting = {};
 };
 
+// Takes objects away from all others at once.
+struct SubtractFromAllRequest {
+  std::vector<InstanceId> cutters;
+  bool keeps_cutters = false;
+  std::vector<ObjectId> new_ids;  // One for each copy in the scene.
+  PaintingChoice painting = {};
+};
+
 struct CutHolesRequest {
   std::vector<ObjectId> objects;
   std::optional<std::size_t> part = {};  // Only this hole. Otherwise all of them.
@@ -107,15 +115,20 @@ struct CombineError {
     kCrossing,        // The same: surfaces would pass through each other.
   };
   Kind kind = Kind::kFailed;
-  // For kNotSolid, kCutterHasHoles and kNoPartner, which one it is about.
+  // For kNotSolid, kNothingLeft, kCutterHasHoles and kNoPartner, which one it is about, if known.
   std::optional<ObjectId> object = {};
-  JoinEdges edges = {};  // When joining, also if it failed.
+  JoinEdges edges = {};                     // When joining, also if it failed.
+  std::vector<InstanceId> left_alone = {};  // As in CombineResult.
 };
 
 struct CombineResult {
   Scene scene;
   Selection changed;     // What came out of it.
   JoinReport join = {};  // Only for joining.
+  // Only for subtracting from all, with the names of the scene before: what was cut, and what would
+  // have been if it weren't hidden or locked. The latter may include some that aren't solid.
+  std::vector<InstanceId> cut = {};
+  std::vector<InstanceId> left_alone = {};
 };
 
 // A merged object is one part with the filament or the color of the base. When subtracting or
@@ -124,6 +137,12 @@ struct CombineResult {
 // also those of the others.
 [[nodiscard]] std::variant<CombineResult, CombineError> CombineObjects(
     const Scene& scene, const CombineRequest& request, SolidProgress& progress);
+
+// Takes the cutters away from every other copy that they overlap. Each of those becomes an object
+// of its own in the same place, cut like by CombineObjects(). What only touches them stays the
+// same, as do hidden and locked copies.
+[[nodiscard]] std::variant<CombineResult, CombineError> SubtractFromAll(
+    const Scene& scene, const SubtractFromAllRequest& request, SolidProgress& progress);
 
 // Joins solids at flat faces that look at each other, without a gap or a wall between them, so that
 // holes that meet stay open. If a surface isn't closed, joins all of them at their openings

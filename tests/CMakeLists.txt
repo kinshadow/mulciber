@@ -46,6 +46,7 @@ add_executable(
   core/mesh_test.cc
   core/nearest_test.cc
   core/organize_test.cc
+  core/overhang_test.cc
   core/operation_results_test.cc
   core/paint_layer_test.cc
   core/paint_tree_test.cc
@@ -57,6 +58,7 @@ add_executable(
   core/scrolling_test.cc
   core/extrude_down_test.cc
   core/coloring_test.cc
+  core/face_selection_test.cc
   core/simplify_objects_test.cc
   core/simplify_test.cc
   core/smooth_objects_test.cc
@@ -126,6 +128,8 @@ if(Python3_FOUND)
                                     ${CMAKE_CURRENT_SOURCE_DIR}/update/network_use_test.py)
   add_test(NAME array_iterators COMMAND Python3::Interpreter
                                         ${CMAKE_CURRENT_SOURCE_DIR}/array_iterator_test.py)
+  add_test(NAME tooltips COMMAND Python3::Interpreter
+                                 ${CMAKE_CURRENT_SOURCE_DIR}/tooltips_test.py)
   add_test(NAME mesh_op_independence
            COMMAND Python3::Interpreter
                    ${CMAKE_CURRENT_SOURCE_DIR}/mesh_ops/independence_test.py)

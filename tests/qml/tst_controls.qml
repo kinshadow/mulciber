@@ -346,4 +346,131 @@ TestCase {
         testFiles.openProfile(file);
         compare(Controls.shortcuts["view.front"], ["1", "F9"]);
     }
+
+    function test_starting_from_a_preset() {
+        openControls();
+        const label = findChild(window, "presetLabel");
+        const names = ["Mulciber", "Like 3D Builder", "Like Bambu Studio", "Like Blender"];
+        compare(label.text, "Preset: Mulciber");
+        const dialog = findChild(window, "presetDialog");
+        const expected = [["view.front", "1"], ["camera.pan", "Right+Drag"], ["view.top", "Ctrl+1"], ["view.top", "7"]];
+        const model = createTemporaryObject(modelComponent, testCase);
+        for (const number of [1, 2, 3, 0]) {
+            mouseClick(findChild(window, "presetButton"));
+            tryCompare(dialog, "opened", true);
+            const choice = findChild(dialog.contentItem, "preset" + number);
+            verify(!findChild(dialog.footer, "usePresetButton").enabled);
+            waitForItemPolished(choice);
+            mouseClick(choice);
+            mouseClick(findChild(dialog.footer, "usePresetButton"));
+            tryCompare(dialog, "visible", false);
+            compare(label.text, "Preset: " + names[number]);
+            compare(model.ownerOf(expected[number][1]), expected[number][0]);
+        }
+        verify(!model.hasChanges);
+        model.add("view.front", "F9");
+        compare(label.text, "Your own controls");
+        mouseClick(findChild(window, "presetButton"));
+        tryCompare(dialog, "opened", true);
+        verify(findChild(dialog.contentItem, "ownControlsWarning").visible);
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        compare(model.ownerOf("F9"), "view.front");
+    }
+
+    function test_the_number_pad_works_as_in_blender() {
+        const model = createTemporaryObject(modelComponent, testCase);
+        model.usePreset(3);
+        const before = UserSettings.orthographic;
+        findChild(window, "viewport").forceActiveFocus();
+        keyClick(Qt.Key_5, Qt.KeypadModifier);
+        tryVerify(() => UserSettings.orthographic !== before);
+        keyClick(Qt.Key_5);
+        tryCompare(UserSettings, "orthographic", before);
+    }
+
+    function test_a_set_of_controls_is_saved_and_loaded() {
+        const model = createTemporaryObject(modelComponent, testCase);
+        const profile = findChild(window, "profileDialog") as ProfileDialog;
+        const transfer = findChild(window, "profileTransfer") as ProfileTransfer;
+        const file = testFiles.url("my controls.xml");
+        model.usePreset(3);
+        model.add("view.xray", "F9");
+        model.remove("camera.pan", "Shift+Right+Drag");
+        UserSettings.panSpeed = 2;
+        const wanted = JSON.stringify(Controls.shortcuts);
+        transfer.startControlsExport();
+        transfer.exportTo(file);
+        verify(!String(testFiles.read(file)).includes("panSpeed"));
+
+        model.resetAll();
+        model.add("view.front", "F9");
+        profile.importControlsFrom(file);
+        tryCompare(profile, "opened", true);
+        compare(transfer.sections.length, 1);
+        verify(transfer.sections[0].changes.length > 10);
+        mouseClick(findChild(profile.footer, "finishButton"));
+        tryCompare(profile, "visible", false);
+        compare(JSON.stringify(Controls.shortcuts), wanted);
+        compare(model.ownerOf("F9"), "view.xray");
+        compare(model.ownerOf("Shift+Right+Drag"), "");
+        compare(UserSettings.panSpeed, 2);
+        UserSettings.panSpeed = 1;
+
+        // The defaults are a set too.
+        model.resetAll();
+        transfer.startControlsExport();
+        transfer.exportTo(file);
+        model.usePreset(1);
+        verify(transfer.startControlsImport(file));
+        transfer.finish();
+        verify(!model.hasChanges);
+    }
+
+    function test_trying_out_controls_on_a_sample() {
+        openControls();
+        mouseClick(findChild(window, "tryOutButton"));
+        const view = findChild(window, "sampleView") as Viewport;
+        const says = findChild(window, "sampleSays");
+        const model = createTemporaryObject(modelComponent, testCase);
+        // The dialog gets wider first.
+        tryVerify(() => view.width > 300 && view.height > 300);
+        waitForItemPolished(view);
+        compare(view.document.objectCount, 3);
+        tryCompare(view, "activeFocus", true);
+
+        const azimuth = view.azimuth;
+        mouseDrag(view, 20, 20, 60, 0, Qt.RightButton);
+        verify(view.azimuth !== azimuth);
+        compare(says.text, model.textOf("Right+Drag") + ": Orbit");
+        mouseWheel(view, 50, 50, 0, 120);
+        compare(says.text, model.textOf("Wheel") + ": Zoom");
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        compare(view.document.selectedCount, 3);
+        compare(findChild(window, "viewport").document.selectedCount, 0);
+
+        // Settings are for the whole app, so they stay.
+        const orthographic = UserSettings.orthographic;
+        keyClick(Qt.Key_5);
+        verify(says.text.includes("isn't done here"), says.text);
+        compare(UserSettings.orthographic, orthographic);
+        keyClick(Qt.Key_F9);
+        compare(says.text, "F9 does nothing.");
+
+        // Changes work at once.
+        model.add("select.clear", "F9");
+        keyClick(Qt.Key_F9);
+        compare(view.document.selectedCount, 0);
+        mouseDrag(view, 20, 20, 60, 0, Qt.RightButton);
+        model.usePreset(1);
+        mouseDrag(view, 20, 20, 60, 0, Qt.RightButton);
+        compare(says.text, model.textOf("Right+Drag") + ": Pan");
+
+        // The window's own document was left alone.
+        compare(findChild(window, "viewport").document.objectCount, 0);
+        const dialog = findChild(window, "settingsDialog");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        tryVerify(() => findChild(window, "sampleView") === null);
+    }
 }

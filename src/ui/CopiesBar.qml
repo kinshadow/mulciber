@@ -204,6 +204,7 @@ Pane {
                 visible: bar.tool.pattern === 1
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Turn along")
+                tip: qsTr("Each copy is turned as it goes around the center.")
                 checked: bar.tool.turnsAlong
                 onToggled: {
                     bar.tool.turnsAlong = checked;
@@ -211,6 +212,8 @@ Pane {
                 }
             }
             Label {
+                id: message
+
                 objectName: "copiesHint"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 260
@@ -229,16 +232,19 @@ Pane {
                     }
                 }
             }
-            Button {
+            PushButton {
                 objectName: "copiesBack"
                 focusPolicy: Qt.TabFocus
                 text: bar.tool.hasPlace ? qsTr("Back") : qsTr("Close")
+                tip: bar.tool.hasPlace ? qsTr("Goes back one step.") : ""
                 onClicked: bar.tool.back()
             }
-            Button {
+            PushButton {
                 objectName: "copiesApply"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Apply")
+                tip: qsTr("Makes the copies as they are shown.")
+                need: message.text
                 highlighted: true
                 enabled: bar.tool.canApply
                 onClicked: bar.tool.apply()

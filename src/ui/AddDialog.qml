@@ -31,25 +31,27 @@ Dialog {
     }
 
     footer: DialogButtonBox {
-        Button {
+        PushButton {
             objectName: "openProjectButton"
             text: dialog.isProject ? qsTr("&Open as Project") : qsTr("&New Project")
+            tip: dialog.isProject ? qsTr("Opens it as it is, with its plates and settings, in place of this document.") : qsTr("Starts a new document with its objects, in place of this one.")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
                 dialog.close();
                 dialog.openChosen();
             }
         }
-        Button {
+        PushButton {
             objectName: "addObjectsButton"
             text: dialog.fileCount > 1 ? qsTr("&Add All") : qsTr("&Add Its Objects")
+            tip: qsTr("Keeps this document, and adds what is in the files.")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
                 dialog.close();
                 dialog.addChosen();
             }
         }
-        Button {
+        PushButton {
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }

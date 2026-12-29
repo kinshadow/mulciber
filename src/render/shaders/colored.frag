@@ -13,9 +13,21 @@ layout(std140, binding = 0) uniform Block {
     vec4 view;
     // The plane of the section, seen from the camera. What is above it isn't drawn.
     vec4 cut;
-    // 1 for stripes with gaps, 2 for dots.
+    // First 1 for stripes with gaps, or 2 for dots. Then 1 if triangles are seen from outside when
+    // they look to the front, -1 if it is the other way, and 0 if overhangs aren't shown.
     vec4 pattern;
+    // The height of a point in the view is dot(up, point), for the overhangs.
+    vec4 up;
+    // The last is the cosine of the angle to the ground. What is flatter gets the color.
+    vec4 overhang;
 };
+
+bool needsSupport(vec3 towardCamera) {
+    // Inside of an object, such as in a section, a surface is seen from behind.
+    bool isOutside = gl_FrontFacing == (pattern.y > 0.0);
+    return pattern.y != 0.0 && isOutside && -dot(up.xyz, towardCamera) > overhang.w &&
+           dot(up, vec4(viewPosition, 1.0)) >= 0.0;
+}
 
 void main() {
     // Reading it across the screen must come first, since pixels that end have no neighbors.
@@ -42,5 +54,12 @@ void main() {
         float place = fract((gl_FragCoord.x - gl_FragCoord.y) / (12.0 * view.w));
         alpha *= mix(0.25, 1.0, smoothstep(0.20, 0.30, abs(place - 0.5)));
     }
-    fragColor = vec4(surfaceColor.rgb * light * alpha, alpha);
+    vec3 surface = surfaceColor.rgb;
+    if (needsSupport(normal)) {
+        float place = fract((gl_FragCoord.x + gl_FragCoord.y) / (8.0 * view.w));
+        surface = mix(overhang.rgb, surface, 0.45 * smoothstep(0.25, 0.35, abs(place - 0.5)));
+        // What looks down is often dark.
+        light = max(light, 0.7);
+    }
+    fragColor = vec4(surface * light * alpha, alpha);
 }

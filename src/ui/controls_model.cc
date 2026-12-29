@@ -9,6 +9,7 @@
 
 #include "controls.h"
 #include "core/input/input_map.h"
+#include "core/input/input_presets.h"
 #include "user_settings.h"
 
 namespace mulciber {
@@ -70,6 +71,7 @@ constexpr std::array kTexts = {
     ActionText{action::kToggleSelected, kSelection,
                QT_TRANSLATE_NOOP("Actions", "Add to the selection or remove from it")},
     ActionText{action::kSelectBox, kSelection, QT_TRANSLATE_NOOP("Actions", "Select with a box")},
+    ActionText{action::kSelectFaces, kSelection, QT_TRANSLATE_NOOP("Actions", "Select faces")},
     ActionText{action::kSelectAll, kSelection, QT_TRANSLATE_NOOP("Actions", "Select all")},
     ActionText{action::kInvertSelection, kSelection,
                QT_TRANSLATE_NOOP("Actions", "Invert the selection")},
@@ -109,6 +111,7 @@ constexpr std::array kTexts = {
     ActionText{action::kWorkPlane, kViews, QT_TRANSLATE_NOOP("Actions", "Choose a work plane")},
     ActionText{action::kCheckFit, kViews, QT_TRANSLATE_NOOP("Actions", "Check fit")},
     ActionText{action::kBalance, kViews, QT_TRANSLATE_NOOP("Actions", "Show the center of mass")},
+    ActionText{action::kOverhangs, kViews, QT_TRANSLATE_NOOP("Actions", "Show overhangs")},
     ActionText{action::kSwitchMode, kViews,
                QT_TRANSLATE_NOOP("Actions", "Switch between print preview and design")},
     ActionText{action::kNextPainting, kViews,
@@ -121,6 +124,7 @@ constexpr std::array kTexts = {
                QT_TRANSLATE_NOOP("Actions", "Snap to the grid or not")},
     ActionText{action::kShowToolNames, kViews,
                QT_TRANSLATE_NOOP("Actions", "Show or hide names in the toolbar")},
+    ActionText{action::kShowTooltips, kViews, QT_TRANSLATE_NOOP("Actions", "Show tooltips or not")},
     ActionText{action::kShowCube, kViews,
                QT_TRANSLATE_NOOP("Actions", "Show the view cube or not")},
     ActionText{action::kShowFaults, kViews, QT_TRANSLATE_NOOP("Actions", "Show faults or not")},
@@ -231,6 +235,8 @@ constexpr std::array kTexts = {
     ActionText{action::kJoin, kSolids,
                QT_TRANSLATE_NOOP("Actions", "Join objects that lie against each other")},
     ActionText{action::kSubtract, kSolids, QT_TRANSLATE_NOOP("Actions", "Subtract")},
+    ActionText{action::kSubtractFromAll, kSolids,
+               QT_TRANSLATE_NOOP("Actions", "Subtract from all other objects")},
     ActionText{action::kIntersect, kSolids, QT_TRANSLATE_NOOP("Actions", "Intersect")},
     ActionText{action::kSplit, kSolids, QT_TRANSLATE_NOOP("Actions", "Split")},
     ActionText{action::kMoveFace, kSolids, QT_TRANSLATE_NOOP("Actions", "Move a face")},
@@ -511,6 +517,54 @@ void ControlsModel::resetAll() {
     actions.push_back(action.id);
   }
   Reset(actions);
+}
+
+QVariantList ControlsModel::presets() {
+  QVariantList result;
+  for (const InputPreset preset : AllInputPresets()) {
+    QString name;
+    QString about;
+    switch (preset) {
+      case InputPreset::kMulciber:
+        name = tr("Mulciber");
+        about = tr("The usual ones.");
+        break;
+      case InputPreset::k3dBuilder:
+        name = tr("Like 3D Builder");
+        about =
+            tr("The left button turns the view, and the right one moves it. Shift with a click "
+               "adds to the selection.");
+        break;
+      case InputPreset::kBambuStudio:
+        name = tr("Like Bambu Studio");
+        about =
+            tr("The left button turns the view, and the right one moves it. M, R and S move, "
+               "rotate and scale.");
+        break;
+      case InputPreset::kBlender:
+        name = tr("Like Blender");
+        about =
+            tr("The middle button turns the view, and a drag with the left one selects. G, R "
+               "and S move, rotate and scale, and the number pad has the views.");
+        break;
+    }
+    result.append(QVariantMap{{"name", name}, {"about", about}});
+  }
+  return result;
+}
+
+int ControlsModel::preset() {
+  const auto preset = PresetWith(Custom());
+  return preset ? static_cast<int>(std::distance(AllInputPresets().begin(),
+                                                 std::ranges::find(AllInputPresets(), *preset)))
+                : -1;
+}
+
+void ControlsModel::usePreset(int number) {
+  const auto presets = AllInputPresets();
+  if (number >= 0 && static_cast<std::size_t>(number) < presets.size()) {
+    UserSettings::Instance().SetInputs(InputsOf(presets[static_cast<std::size_t>(number)]));
+  }
 }
 
 }  // namespace mulciber

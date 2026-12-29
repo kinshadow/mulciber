@@ -77,31 +77,28 @@ Pane {
                     }
                 }
             }
-            Button {
+            PushButton {
                 objectName: "sampleColor"
                 focusPolicy: Qt.TabFocus
                 checkable: true
                 checked: bar.tool.isSampling
                 text: qsTr("Pick")
-                ToolTip.visible: hovered
-                ToolTip.delay: 500
-                ToolTip.text: qsTr("Use the color of the place that you click next")
+                tip: qsTr("Use the color of the place that you click next.")
                 onToggled: bar.tool.isSampling = checked
             }
-            Button {
+            PushButton {
                 objectName: "otherColor"
                 visible: bar.tool.isFree
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Other…")
+                tip: qsTr("Uses a color that is not in the list.")
                 onClicked: dialog.open()
             }
-            Button {
+            PushButton {
                 objectName: "editColors"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Edit…")
-                ToolTip.visible: hovered
-                ToolTip.delay: 500
-                ToolTip.text: bar.tool.isFree ? qsTr("Change this list of colors") : qsTr("Change the colors of the filaments")
+                tip: bar.tool.isFree ? qsTr("Change this list of colors.") : qsTr("Change the colors of the filaments.")
                 onClicked: listDialog.open()
             }
         }
@@ -122,6 +119,7 @@ Pane {
                     objectName: `colorTarget${index}`
                     focusPolicy: Qt.TabFocus
                     text: modelData
+                    tip: [qsTr("Everything of the object that is printed."), qsTr("Only the part that you click."), qsTr("Everything up to the next sharp edges.")][index]
                     checked: bar.tool.target === index
                     ButtonGroup.group: targets
                     onToggled: bar.tool.target = index
@@ -159,6 +157,7 @@ Pane {
                 visible: !numbers.visible
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Keep painting")
+                tip: qsTr("Faces that have a color of their own keep it.")
                 checked: bar.tool.keepsPainting
                 onToggled: bar.tool.keepsPainting = checked
             }
@@ -181,14 +180,16 @@ Pane {
                     return [qsTr("Click an object. All of its copies change."), qsTr("Click a part of an object."), qsTr("Click a face.")][bar.tool.target];
                 }
             }
-            Button {
+            PushButton {
                 objectName: "colorSelection"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Color Selection")
+                tip: qsTr("Colors all that is selected.")
+                need: qsTr("Select something first.")
                 enabled: bar.document.selectedCount > 0
                 onClicked: bar.tool.colorSelection()
             }
-            Button {
+            PushButton {
                 objectName: "colorClose"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Close")

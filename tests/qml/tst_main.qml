@@ -15,6 +15,12 @@ TestCase {
     }
 
     Component {
+        id: controlsComponent
+
+        ControlsModel {}
+    }
+
+    Component {
         id: iconComponent
 
         ToolIcon {}
@@ -516,9 +522,88 @@ TestCase {
         UserSettings.showToolNames = false;
         verify(waitForPolish(window));
         verify(bar.height < high);
-        // The tooltip has the name then.
-        verify(toolOf(window, "insert.box").hint.includes("Box"));
+        // The tooltip has the name then, even if there are no others.
+        const box = toolOf(window, "insert.box");
+        verify(box.hint.startsWith("Box\n"), box.hint);
+        UserSettings.showTooltips = false;
+        compare(box.hint, "Box");
         UserSettings.showToolNames = true;
+        compare(box.hint, "");
+        UserSettings.showTooltips = true;
+    }
+
+    function test_every_button_of_the_toolbar_has_a_tooltip() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const buttons = [];
+        const visit = item => {
+            if (item.objectName.startsWith("tool:"))
+                buttons.push(item);
+            for (const child of item.children)
+                visit(child);
+        };
+        visit(findChild(window, "mainToolBar").contentItem);
+        verify(buttons.length > 40, buttons.length);
+        for (const button of buttons) {
+            verify(button.tip.endsWith("."), button.actionId);
+            verify(button.hint.startsWith(button.tip), button.actionId);
+            // Says what is needed when it is dimmed. This one never is.
+            verify(button.actionId === "file.open" || button.need.endsWith("."), button.actionId);
+        }
+    }
+
+    function test_tooltips_show_the_shortcut_that_is_set() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const inputs = createTemporaryObject(controlsComponent, testCase) as ControlsModel;
+        const settle = toolOf(window, "arrange.settle");
+        verify(settle.hint.endsWith("Shortcut: S"), settle.hint);
+        inputs.reset("arrange.settle");
+        inputs.add("arrange.settle", "Ctrl+J");
+        inputs.remove("arrange.settle", "S");
+        // A Mac shows it in its own way.
+        tryVerify(() => settle.hint.endsWith("Shortcut: " + inputs.textOf("Ctrl+J")), 1000, settle.hint);
+        inputs.reset("arrange.settle");
+        tryVerify(() => settle.hint.endsWith("Shortcut: S"));
+    }
+
+    function test_tooltips_can_be_turned_off() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const view = findChild(window, "viewport") as Viewport;
+        showTab(window, 0);
+        const box = toolOf(window, "insert.box");
+        mouseMove(box, 10, 10);
+        tryVerify(() => box.showsHint);
+        verify(UserSettings.showTooltips);
+        findChild(window, "showTooltipsItem").action.trigger();
+        verify(!UserSettings.showTooltips);
+        tryVerify(() => !box.showsHint);
+        UserSettings.showTooltips = true;
+        tryVerify(() => box.showsHint);
+        mouseMove(view, 10, 10);
+        tryVerify(() => !box.showsHint);
+    }
+
+    function test_a_dimmed_button_of_a_bar_says_what_is_missing() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const view = findChild(window, "viewport") as Viewport;
+        view.trigger("insert.box");
+        view.trigger("arrange.place_against");
+        const apply = findChild(window, "placeApply");
+        verify(!apply.enabled);
+        verify(apply.need.startsWith("Click a flat face"), apply.need);
+        const tip = findChild(apply, "helpTip");
+        verify(waitForItemPolished(apply));
+        mouseMove(apply, 10, 10);
+        tryVerify(() => tip.isOpen);
+        compare(tip.shown, apply.need);
+        mouseMove(apply, -40, 10);
+        tryVerify(() => !tip.isOpen);
+        const back = findChild(window, "placeBack");
+        compare(back.tip, "");
+        compare(findChild(back, "helpTip").shown, "");
     }
 
     function test_a_narrow_toolbar_scrolls() {
@@ -1283,7 +1368,7 @@ TestCase {
         const bar = findChild(window, "solidToolBar");
         const menu = findChild(window, "combineMenu");
         view.trigger("insert.box");
-        verify(!menu.itemAt(1).enabled && menu.itemAt(4).enabled);
+        verify(!menu.itemAt(1).enabled && menu.itemAt(2).enabled && menu.itemAt(6).enabled);
         view.trigger("insert.tube");
         view.trigger("select.all");
         verify(menu.itemAt(1).enabled);
@@ -1919,6 +2004,70 @@ TestCase {
         compare(view.document.selectedCount, 1);
     }
 
+    function test_selects_faces_and_colors_them() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "faceSelectBar");
+        const tool = findChild(window, "faceSelectTool");
+        view.trigger("insert.box");
+        view.trigger("edit.color");
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "select.faces"));
+        verify(tool.isActive && findChild(window, "selectFacesItem").checked);
+        verify(!findChild(window, "colorTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        view.trigger("view.top");
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryCompare(tool, "count", 2);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "faceColor3"));
+        compare(view.document.undoName, "Color Faces");
+        compare(tool.count, 2);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        compare(tool.count, 0);
+        verify(tool.isActive);
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive && !bar.visible);
+        compare(view.document.selectedCount, 1);
+    }
+
+    function test_subtracts_from_all() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const bar = findChild(window, "solidToolBar");
+        for (const height of [0, 30]) {
+            view.trigger("insert.box");
+            model.moveSelectionTo(0, 100);
+            model.moveSelectionTo(1, 100);
+            model.moveSelectionTo(2, height);
+        }
+        view.trigger("insert.cylinder");
+        model.setPrimitiveSize(2, 60);
+        model.moveSelectionTo(0, 110);
+        model.moveSelectionTo(1, 110);
+        model.moveSelectionTo(2, 0);
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "edit.subtract_from_all"));
+        verify(bar.visible && findChild(bar, "keepsOthersBox").visible);
+        verify(!findChild(bar, "swapButton").visible && !findChild(bar, "makesHolesBox").visible);
+        compare(findChild(bar, "solidToolText").text, "Take Cylinder away from all others");
+        const apply = findChild(bar, "solidToolApply");
+        tryVerify(() => apply.enabled);
+        const hint = findChild(bar, "solidToolProblem").text;
+        verify(hint.startsWith("Objects that will be cut: Box"), hint);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width);
+        mouseClick(apply);
+        compare(model.undoName, "Subtract from All");
+        compare(model.objectCount, 2);
+        compare(model.selectedCount, 2);
+    }
+
     function test_moves_a_face() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;
@@ -2223,6 +2372,16 @@ TestCase {
         view.trigger("view.check_fit");
         view.trigger("view.balance");
         verify(!fitBar.visible && !balanceBar.visible);
+
+        view.trigger("view.overhangs");
+        const overhangBar = findChild(window, "overhangBar");
+        verify(overhangBar.visible && findChild(window, "overhangItem").checked);
+        const angle = findChild(overhangBar, "overhangAngle");
+        waitForItemPolished(overhangBar);
+        mouseClick(angle);
+        verify(overhangBar.hasKeyboard);
+        view.trigger("view.overhangs");
+        verify(!overhangBar.visible);
     }
 
     function test_bars_for_the_section_and_measuring_fit_beside_the_objects() {

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <memory>
 #include <utility>
 
@@ -331,6 +332,200 @@ std::variant<CombineResult, CombineError> CombineObjects(const Scene& scene,
   std::vector<Object> added;
   added.push_back(std::move(result));
   return Replaced(scene, request.base, std::move(added), std::move(removed));
+}
+
+namespace {
+
+// In cubic units of the mesh.
+double VolumeInside(const Mesh& mesh) {
+  if (mesh.vertices().empty()) {
+    return 0;
+  }
+  // Measured from the mesh itself, so that the numbers stay small.
+  const Vec3d start = ToDouble(mesh.vertices().front());
+  double result = 0;
+  for (const Triangle& triangle : mesh.triangles()) {
+    const Vec3d a = ToDouble(mesh.vertices()[triangle[0]]) - start;
+    const Vec3d b = ToDouble(mesh.vertices()[triangle[1]]) - start;
+    const Vec3d c = ToDouble(mesh.vertices()[triangle[2]]) - start;
+    result += Dot(a, Cross(b, c)) / 6;
+  }
+  return result;
+}
+
+// What the cutters leave of one part.
+struct CutPart {
+  bool is_cut = false;       // Otherwise they only touch it, or not even that.
+  std::optional<Part> part;  // Nothing if none of it is left. Only if it is cut.
+};
+
+// `world` goes from the part.
+std::variant<CutPart, SolidError> CutPartWith(const Scene& scene, const Part& part,
+                                              const Matrix4& world,
+                                              const std::vector<Found>& cutters,
+                                              const SubtractFromAllRequest& request,
+                                              SolidProgress& progress) {
+  const std::optional<Matrix4> to_local = world.Inverse();
+  if (!to_local) {
+    return SolidError{};
+  }
+  const Bounds bounds = part.mesh->BoundsAfter(world);
+  Ingredients ingredients(scene, request.painting);
+  ingredients.StartGroup();
+  ingredients.Add(part, Matrix4(), Use::kSurface);
+  for (const Found& cutter : cutters) {
+    if (MayTouch(bounds, cutter)) {
+      ingredients.AddGroup(cutter, *to_local, Use::kCut);
+    }
+  }
+  if (ingredients.groups().size() == 1) {
+    return CutPart{};
+  }
+  auto combined = CombineGroups(ingredients.groups(), BooleanOperation::kSubtract, progress);
+  if (const auto* error = std::get_if<SolidError>(&combined)) {
+    return *error;
+  }
+  auto& mesh = std::get<SolidMesh>(combined);
+  if (!mesh.mesh) {
+    return CutPart{.is_cut = true, .part = {}};
+  }
+  // Faces that lie on each other may differ by rounding, which isn't an overlap.
+  constexpr double kLeastVolume = 1e-3;  // In cubic millimeters.
+  const double scale =
+      std::abs(Dot(world.TransformVector({1, 0, 0}),
+                   Cross(world.TransformVector({0, 1, 0}), world.TransformVector({0, 0, 1}))));
+  const bool has_new_surface = std::ranges::any_of(
+      mesh.origins, [](const SolidTriangle& triangle) { return triangle.mesh > 0; });
+  if (!has_new_surface ||
+      (VolumeInside(*part.mesh) - VolumeInside(*mesh.mesh)) * scale < kLeastVolume) {
+    return CutPart{};
+  }
+  return CutPart{
+      .is_cut = true,
+      .part = WithMesh(part, std::move(mesh), SourcesFor(ingredients, request), world, progress)};
+}
+
+}  // namespace
+
+std::variant<CombineResult, CombineError> SubtractFromAll(const Scene& scene,
+                                                          const SubtractFromAllRequest& request,
+                                                          SolidProgress& progress) {
+  std::vector<Found> cutters;
+  for (const InstanceId& id : request.cutters) {
+    if (const auto cutter = Find(scene, id)) {
+      cutters.push_back(*cutter);
+    }
+  }
+  // Only what may be cut takes time.
+  std::vector<InstanceId> targets;
+  std::size_t step_count = 0;
+  for (const Object& object : scene.objects) {
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      const InstanceId id{object.id, i};
+      if (std::ranges::find(request.cutters, id) != request.cutters.end()) {
+        continue;
+      }
+      const Matrix4 world = scene.WorldTransform(object.instances[i]);
+      if (std::ranges::any_of(object.parts, [&](const Part& part) {
+            const Bounds bounds = part.mesh->BoundsAfter(world * part.transform);
+            return part.role == PartRole::kNormal &&
+                   std::ranges::any_of(
+                       cutters, [&](const Found& cutter) { return MayTouch(bounds, cutter); });
+          })) {
+        targets.push_back(id);
+        step_count += object.parts.size();
+      }
+    }
+  }
+  if (cutters.empty() || request.new_ids.size() < targets.size()) {
+    return CombineError{};
+  }
+  CombineResult result{scene, {}};
+  std::size_t step = 0;
+  std::vector<Object> added;
+  for (const InstanceId& id : targets) {
+    const std::optional<Found> found = Find(scene, id);
+    if (!found) {
+      continue;
+    }
+    const Instance& copy = found->object->instances[id.index];
+    const bool is_left_alone = copy.is_hidden || copy.is_locked;
+    Object cut;
+    cut.id = request.new_ids[added.size()];
+    cut.name = found->object->name;
+    cut.file_data = found->object->file_data;
+    cut.instances = {copy};
+    bool is_cut = false;
+    for (const Part& part : found->object->parts) {
+      progress.StartStep(step++, step_count);
+      if (part.role != PartRole::kNormal || (is_left_alone && is_cut)) {
+        cut.parts.push_back(part);
+        continue;
+      }
+      auto outcome =
+          CutPartWith(scene, part, found->world * part.transform, cutters, request, progress);
+      if (const auto* error = std::get_if<SolidError>(&outcome)) {
+        // The first group is the part.
+        const bool is_about_part = error->kind == SolidError::Kind::kNotSolid && error->group == 0;
+        if (is_about_part && is_left_alone) {
+          is_cut = true;  // Nobody can tell.
+          continue;
+        }
+        if (error->kind != SolidError::Kind::kNotSolid || is_about_part) {
+          return ToCombineError(*error, id.object);
+        }
+        // Not all cutters may be near this part.
+        const Bounds bounds = part.mesh->BoundsAfter(found->world * part.transform);
+        std::vector<Found> near_by;
+        std::ranges::copy_if(cutters, std::back_inserter(near_by),
+                             [&](const Found& cutter) { return MayTouch(bounds, cutter); });
+        return ToCombineError(*error, near_by.at(error->group - 1).object->id);
+      }
+      auto& left = std::get<CutPart>(outcome);
+      is_cut |= left.is_cut;
+      if (!left.is_cut) {
+        cut.parts.push_back(part);
+      } else if (left.part) {
+        cut.parts.push_back(*std::move(left.part));
+      }
+    }
+    if (!is_cut) {
+      continue;
+    }
+    if (is_left_alone) {
+      result.left_alone.push_back(id);
+      continue;
+    }
+    if (std::ranges::none_of(cut.parts,
+                             [](const Part& part) { return part.role == PartRole::kNormal; })) {
+      return CombineError{.kind = Kind::kNothingLeft, .object = id.object};
+    }
+    result.cut.push_back(id);
+    result.changed.insert({cut.id, 0});
+    added.push_back(std::move(cut));
+  }
+  if (progress.is_canceled()) {
+    return CombineError{.kind = Kind::kCanceled};
+  }
+  if (added.empty()) {
+    return CombineError{.kind = Kind::kNoContact, .left_alone = std::move(result.left_alone)};
+  }
+  // Each one goes after the object that it was a copy of.
+  std::vector<Object> objects;
+  std::size_t next = 0;
+  for (const Object& object : scene.objects) {
+    objects.push_back(object);
+    for (; next < added.size() && result.cut[next].object == object.id; ++next) {
+      objects.push_back(std::move(added[next]));
+    }
+  }
+  result.scene.objects = std::move(objects);
+  Selection removed(result.cut.begin(), result.cut.end());
+  if (!request.keeps_cutters) {
+    removed.insert(request.cutters.begin(), request.cutters.end());
+  }
+  result.scene = Without(result.scene, removed);
+  return result;
 }
 
 namespace {

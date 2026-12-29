@@ -37,6 +37,13 @@ bool ScrollInput::nativeEventFilter(const QByteArray& type, void* message, qintp
 }
 
 ScrollKind ScrollInput::KindOf(const QWheelEvent& event) {
+  // Two items may ask about the same event, and the detector must see it once.
+  if (last_kind_ && event.timestamp() != 0 && event.timestamp() == last_timestamp_ &&
+      event.angleDelta() == last_step_ && event.modifiers() == last_held_) {
+    return *last_kind_;
+  }
+  last_timestamp_ = event.timestamp();
+  last_step_ = event.angleDelta();
   const bool is_touchpad =
       event.device() != nullptr && event.device()->type() == QInputDevice::DeviceType::TouchPad;
   const ScrollKind kind =

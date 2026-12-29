@@ -3,6 +3,7 @@
 
 #include <QAbstractNativeEventFilter>
 #include <QByteArray>
+#include <QPoint>
 #include <QWheelEvent>
 #include <optional>
 
@@ -30,6 +31,8 @@ class ScrollInput : public QAbstractNativeEventFilter {
   ScrollMessage last_message_;
   // To log only changes.
   std::optional<ScrollKind> last_kind_;
+  quint64 last_timestamp_ = 0;
+  QPoint last_step_;
   Qt::KeyboardModifiers last_held_;
 };
 

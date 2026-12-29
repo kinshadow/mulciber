@@ -14,6 +14,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A shortcut that the user pressed is stored as another key, such as `Shift+!` for Shift+1 | [Letting the user press a shortcut](#letting-the-user-press-a-shortcut) |
 | Menus don't show their shortcuts | [Shortcuts in menus](#shortcuts-in-menus) |
 | Dark mode can't be chosen in the app on some Linux systems | [Choosing light or dark](#choosing-light-or-dark) |
+| A selected surface looks as if it was painted | [Marking a surface that has colors](#marking-a-surface-that-has-colors) |
 | In dark mode, one can't tell which radio button is on | [Gray buttons in dark mode](#gray-buttons-in-dark-mode) |
 | Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
@@ -153,6 +154,16 @@ so rounding, which differs between processors and compilers, chose one.
 the active, inactive and disabled groups separately, or disabled buttons look enabled.
 
 **Code:** `src/ui/user_settings.cc`
+
+### Marking a surface that has colors
+
+- **Seen:** selected faces were tinted in the color of the selection. In an app that also gives colors to
+  faces, that looked like paint, and nobody could tell what was chosen from what was done.
+- **Cause:** a tint is what a color looks like. It also hides the color below it, so the result of painting
+  can't be seen until the selection is gone.
+- **Fix:** mark with a pattern that no paint has, and leave the surface visible: small dots of a fixed size
+  on the screen, with a white rim so that they are seen on every color, and a line around the region.
+- **Code:** `src/render/shaders/overlay.frag`, `FaceSelection::Border` in `src/core/document/face_selection.cc`
 
 ### Gray buttons in dark mode
 

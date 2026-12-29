@@ -49,22 +49,26 @@ Pane {
             }
         }
         Label {
+            id: message
+
             objectName: "faceHint"
             Layout.preferredWidth: 280
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
             text: bar.tool.problem !== "" ? bar.tool.problem : bar.tool.hasFace ? qsTr("Drag the arrow, or type how far. Negative numbers push the face in.") : qsTr("Click a flat face.")
         }
-        Button {
+        PushButton {
             objectName: "faceBack"
             focusPolicy: Qt.TabFocus
             text: bar.tool.hasFace ? qsTr("Back") : qsTr("Close")
+            tip: bar.tool.hasFace ? qsTr("Goes back to choosing a face.") : ""
             onClicked: bar.tool.back()
         }
-        Button {
+        PushButton {
             objectName: "faceApply"
             focusPolicy: Qt.TabFocus
             text: qsTr("Apply")
+            need: message.text
             highlighted: true
             enabled: bar.tool.canApply
             onClicked: bar.tool.apply()

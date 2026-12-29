@@ -36,6 +36,7 @@ Pane {
                 objectName: "simplifyByChange"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Largest change")
+                tip: qsTr("Takes out as many triangles as it can without going farther from the surface.")
                 checked: !bar.tool.byCount
                 onClicked: bar.tool.byCount = false
             }
@@ -43,6 +44,7 @@ Pane {
                 objectName: "simplifyByCount"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Number of triangles")
+                tip: qsTr("Goes on until so many are left.")
                 checked: bar.tool.byCount
                 onClicked: bar.tool.byCount = true
             }
@@ -95,6 +97,8 @@ Pane {
                 Accessible.name: qsTr("Progress")
             }
             Label {
+                id: message
+
                 objectName: "simplifyText"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 280
@@ -106,16 +110,17 @@ Pane {
                     return bar.tool.isWorking ? qsTr("Simplifying…") : bar.tool.summary;
                 }
             }
-            Button {
+            PushButton {
                 objectName: "simplifyCancel"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Cancel")
                 onClicked: bar.tool.isActive = false
             }
-            Button {
+            PushButton {
                 objectName: "simplifyApply"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Apply")
+                need: message.text
                 highlighted: true
                 enabled: bar.tool.canApply
                 onClicked: bar.tool.apply()

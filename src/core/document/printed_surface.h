@@ -15,6 +15,9 @@ namespace mulciber {
 // is inside out. Holes aren't taken away.
 void AddPrintedSurface(const Object& object, const Matrix4& to_place, std::vector<Facet>& facets);
 
+// Whether the triangles of a closed mesh look inward.
+[[nodiscard]] bool IsInsideOut(const Mesh& mesh);
+
 struct PrintedSolid {
   std::vector<Facet> facets;
   // False if a part isn't closed. Then parts can lie in each other, and holes aren't taken away.

@@ -24,14 +24,16 @@ Dialog {
         RowLayout {
             Layout.alignment: Qt.AlignRight
 
-            Button {
+            PushButton {
                 objectName: "retryButton"
                 text: qsTr("Try Again")
+                tip: qsTr("Reads the file again.")
                 onClicked: UserSettings.retry()
             }
-            Button {
+            PushButton {
                 objectName: "useDefaultsButton"
                 text: qsTr("Use Defaults for Now")
+                tip: qsTr("Starts with the usual settings. The file stays as it is.")
                 onClicked: UserSettings.useDefaults()
             }
         }

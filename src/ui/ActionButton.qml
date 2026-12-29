@@ -1,17 +1,20 @@
 import QtQuick
 import QtQuick.Controls
 
-// A button of the toolbar for an action of the table. Its tooltip shows the input that does the same.
+// A flat button. Its tooltip shows the input that does the same, if it is for an action of the table.
 ToolButton {
     id: button
 
-    required property string actionId
-    property string hint: text.replace("&", "")
+    property string actionId: ""
+    property alias tip: help.text
+    // What to do first, if it is dimmed.
+    property alias need: help.need
 
-    ToolTip.visible: hovered && ToolTip.text !== ""
-    ToolTip.delay: 600
-    ToolTip.text: {
-        const input = Controls.inputTexts[actionId] ?? "";
-        return input === "" ? "" : Controls.withInput(hint, input);
+    Accessible.description: help.full
+
+    HelpTip {
+        id: help
+
+        actionId: button.actionId
     }
 }

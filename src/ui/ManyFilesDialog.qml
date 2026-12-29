@@ -22,12 +22,12 @@ Dialog {
     title: qsTr("Add all files in the folder?")
 
     footer: DialogButtonBox {
-        Button {
+        PushButton {
             objectName: "addFolderButton"
             text: qsTr("&Add All")
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
         }
-        Button {
+        PushButton {
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }

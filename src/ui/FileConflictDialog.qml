@@ -39,9 +39,10 @@ Dialog {
 
     footer: DialogButtonBox {
         // One button, since the box keeps the place of a hidden one.
-        Button {
+        PushButton {
             objectName: "useOneButton"
             text: dialog.isSaving ? qsTr("Replace") : qsTr("Load New Version")
+            tip: dialog.isSaving ? qsTr("Writes this document over the new version of the file.") : qsTr("Drops your changes and opens the file again.")
             onClicked: {
                 dialog.accept();
                 if (dialog.isSaving)
@@ -50,18 +51,20 @@ Dialog {
                     dialog.reloadChosen();
             }
         }
-        Button {
+        PushButton {
             objectName: "saveCopyButton"
             visible: dialog.isSaving || dialog.hasChanges
             text: qsTr("Save As…")
+            tip: qsTr("Writes this document to another file.")
             onClicked: {
                 dialog.accept();
                 dialog.saveAsChosen();
             }
         }
-        Button {
+        PushButton {
             objectName: "keepButton"
             text: dialog.isSaving ? qsTr("Cancel") : qsTr("Keep This Version")
+            tip: dialog.isSaving ? "" : qsTr("Goes on with this document. Saving will ask again.")
             onClicked: dialog.reject()
         }
     }

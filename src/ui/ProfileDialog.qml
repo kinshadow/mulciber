@@ -20,6 +20,20 @@ Dialog {
         importDialog.open();
     }
 
+    function chooseControlsExport() {
+        transfer.startControlsExport();
+        exportDialog.open();
+    }
+
+    function chooseControlsImport() {
+        controlsImportDialog.open();
+    }
+
+    function importControlsFrom(file: url) {
+        if (transfer.startControlsImport(file))
+            open();
+    }
+
     function chooseReset() {
         transfer.startReset();
         open();
@@ -59,6 +73,14 @@ Dialog {
         title: qsTr("Import settings")
         nameFilters: [qsTr("Settings (*.xml)")]
         onAccepted: dialog.importFrom(selectedFile)
+    }
+
+    FileDialog {
+        id: controlsImportDialog
+
+        title: qsTr("Load controls")
+        nameFilters: [qsTr("Settings (*.xml)")]
+        onAccepted: dialog.importControlsFrom(selectedFile)
     }
 
     FileDialog {
@@ -114,6 +136,7 @@ Dialog {
                             objectName: "sectionBox" + section.modelData.id
                             text: section.modelData.name
                             checked: section.modelData.isChosen
+                            need: qsTr("Nothing here would change.")
                             enabled: transfer.mode === ProfileTransfer.Exporting || section.modelData.changes.length > 0
                             onToggled: transfer.choose(section.modelData.id, checked)
                         }
@@ -154,13 +177,14 @@ Dialog {
     }
 
     footer: DialogButtonBox {
-        Button {
+        PushButton {
             objectName: "finishButton"
             text: transfer.mode === ProfileTransfer.Exporting ? qsTr("Export…") : transfer.mode === ProfileTransfer.Resetting ? qsTr("Reset") : qsTr("Import")
+            need: transfer.mode === ProfileTransfer.Exporting ? qsTr("Choose at least one group.") : qsTr("Choose something that would change.")
             enabled: transfer.canFinish
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
         }
-        Button {
+        PushButton {
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }

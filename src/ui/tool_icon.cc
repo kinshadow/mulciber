@@ -409,6 +409,14 @@ void Subtract(Sketch& s) {
   s.Dashed(Second());
   s.Shape(First().subtracted(Second()), Fill::kLight);
 }
+void SubtractFromAll(Sketch& s) {
+  // One bolt through three plates.
+  const QPainterPath bolt = Sketch::Rectangle(8.5, 1.5, 7, 21);
+  for (const double top : {4.0, 10.0, 16.0}) {
+    s.Shape(Sketch::Rectangle(2, top, 20, 4).subtracted(bolt), Fill::kLight);
+  }
+  s.Dashed(bolt);
+}
 void Intersect(Sketch& s) {
   s.Dashed(First());
   s.Dashed(Second());
@@ -468,6 +476,18 @@ void ExtrudeDown(Sketch& s) {
   s.Line({{4, 11}, {20, 11}});
   s.Line({{12, 13}, {12, 19}});
   s.Line({{9, 16.5}, {12, 19}, {15, 16.5}});
+}
+
+void SelectFaces(Sketch& s) {
+  // A box with one side marked, and a pointer on it.
+  s.Polygon({{12, 2}, {21, 6.5}, {12, 11}, {3, 6.5}});
+  s.Polygon({{12, 11}, {21, 6.5}, {21, 16.5}, {12, 21}});
+  QPainterPath side(QPointF(3, 6.5));
+  side.lineTo(12, 11);
+  side.lineTo(12, 21);
+  side.lineTo(3, 16.5);
+  side.closeSubpath();
+  s.Shape(side, Sketch::Fill::kFull);
 }
 
 void PaintColor(Sketch& s) {
@@ -600,6 +620,12 @@ void CenterOfMass(Sketch& s) {
   s.Line({{3, 21}, {21, 21}});
 }
 
+void Overhangs(Sketch& s) {
+  s.Shape(Sketch::Closed({{3, 3}, {21, 3}, {21, 7}, {11, 15}, {11, 21}, {3, 21}}), Fill::kLight);
+  s.Dashed(Sketch::Open({{15, 15}, {15, 21}}));
+  s.Dashed(Sketch::Open({{20, 11}, {20, 21}}));
+}
+
 void Faults(Sketch& s) {
   s.Polygon({{12, 3}, {22, 20.5}, {2, 20.5}}, Fill::kLight);
   s.Line({{12, 9.5}, {12, 14.5}});
@@ -663,6 +689,7 @@ constexpr std::array kPictures = {
     Picture{action::kMerge, Merge},
     Picture{action::kJoin, Join},
     Picture{action::kSubtract, Subtract},
+    Picture{action::kSubtractFromAll, SubtractFromAll},
     Picture{action::kIntersect, Intersect},
     Picture{action::kSplit, Split},
     Picture{action::kMoveFace, MoveFace},
@@ -671,6 +698,7 @@ constexpr std::array kPictures = {
     Picture{action::kSmooth, Smooth},
     Picture{action::kExtrudeDown, ExtrudeDown},
     Picture{action::kColor, PaintColor},
+    Picture{action::kSelectFaces, SelectFaces},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},
@@ -685,6 +713,7 @@ constexpr std::array kPictures = {
     Picture{action::kWorkPlane, WorkPlane},
     Picture{action::kCheckFit, CheckFit},
     Picture{action::kBalance, CenterOfMass},
+    Picture{action::kOverhangs, Overhangs},
     Picture{action::kShowFaults, Faults},
     Picture{action::kShowCube, ViewCube},
     Picture{action::kIsolate, Isolate},

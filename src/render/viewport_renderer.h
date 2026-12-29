@@ -40,10 +40,13 @@ struct Outline {
   std::vector<Vec3d> markers = {};  // Small diamonds.
 };
 
-// Areas in one color, on top of everything. Shared, since they can be large.
+// Areas in one color, on top of surfaces. Shared, since they can be large.
 struct Highlight {
   std::shared_ptr<const std::vector<Facet>> facets;  // Never null.
   QColor color;
+  // Marks what is selected: dots and a border, so that it doesn't look like a color of the surface.
+  // They aren't seen through what is in front of them.
+  std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> border = nullptr;
 };
 
 // An endless grid, on the ground or on a work plane.
@@ -69,6 +72,13 @@ struct SplitLook {
   bool keeps_below = true;
   bool shows_painting = true;
   std::optional<QColor> inside_color;  // Otherwise that of the part.
+};
+
+// Marks what looks down and needs support.
+struct OverhangLook {
+  double degrees = 30;   // Flatter faces are marked. 0 is a ceiling, and 90 a wall.
+  double ground_mm = 0;  // What lies there isn't marked.
+  QColor color;
 };
 
 // Everything needed to draw one picture.
@@ -99,6 +109,7 @@ struct ViewportFrame {
   // What it takes away isn't drawn, and what it goes through is filled.
   std::optional<Cut> cut;
   std::optional<SplitLook> split;
+  std::optional<OverhangLook> overhangs;
   std::vector<FrameBox> boxes;
   std::vector<Outline> outlines;
   std::vector<Highlight> highlights;

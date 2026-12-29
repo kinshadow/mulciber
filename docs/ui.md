@@ -33,7 +33,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
 | **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth, extrude down; cut holes, separate; repair; delete. Later **edit mesh** |
-| **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
+| **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, overhangs, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Brush and more. Until then, **Color** is on the Edit tab |
 
 - Every command is in a menu as well, with its shortcut.
@@ -56,9 +56,16 @@ above a big viewport, a list on the side, and numbers at the bottom.
 - **View → Show Names in the Toolbar** turns the names off, which makes the toolbar lower. The
   tooltips have them then.
 
-**Tooltips** (U11, U12, later in M4) say in a sentence what a button does, with its shortcut. For example:
-"Moves an object until one of its faces lies on another. T". **View → Show Tooltips** will
-turn them off.
+**Tooltips** (U11, U12) say in a sentence what a button does, in the toolbar as well as in bars, dialogs and
+the side panel:
+
+- The shortcut that is set now is on a line of its own: "Shortcut: S".
+- A dimmed button also says what is needed first. In the bars of tools, that is what the bar says.
+- Buttons whose text says it all, such as Close and Cancel, have none.
+- **View → Show Tooltips** turns them off. The names of buttons that show only a picture stay, such as in the
+  toolbar without names, the list of objects and the colors.
+- Screen readers get the same text as a description, also when tooltips are off.
+- `tests/tooltips_test.py` finds buttons without one.
 
 **Simple mode** (U13, U14, in M7.5) hides most of this for people who are new: only shapes, combining and
 a few ways to look remain. Which commands exactly is still open (Q11 in the [roadmap](roadmap.md)). It is
@@ -117,8 +124,16 @@ cutters become holes of the first object instead, which can still be moved.
 - An object that is not a solid is refused by name. The offer to repair it comes with repairing (BO5).
 - Painting stays on what is left. See below.
 
-**Subtract from All** (BO16, later in M4) takes the selection away from every other object that it overlaps,
-such as one bolt from all plates of a stack. What is cut is outlined and listed before Apply.
+**Subtract from All** (BO16) takes the selection away from every other object that it overlaps, such as one
+bolt from all plates of a stack. Select one or more objects, or a group, then **Combine → Subtract from All**.
+
+- What will be cut is outlined, and named in the bar. **Keep the cutters** leaves the selection in place.
+- Objects that only touch it stay as they are. So do hidden and locked ones, and the bar names those that
+  would have been cut.
+- Of an object with several copies, only those that it overlaps change. Each becomes an object of its own.
+- If nothing would be left of an object, or if one isn't a solid, the bar says which. Lock or hide it to leave
+  it out, or repair it.
+- It is one undo step, and has the same choices for painting as Subtract.
 
 **Holes** (PR5): with one object selected, Insert > As a Hole adds a shape that will be taken away from it.
 The hole is a part of the object, listed below it, and seen through in the color of the cutters.
@@ -272,6 +287,7 @@ see the preview, apply.
 | **Move face** | See [below](#moving-a-face) |
 | **Copies** | See [below](#making-copies) |
 | **Work plane** | See [below](#work-plane) |
+| **Overhangs** | See [below](#overhangs) |
 | **Check fit** | See [below](#checking-fit) |
 | **Center of mass** | See [below](#center-of-mass) |
 | **Outline** (M6) | Draw on the work plane, then raise, cut or turn it |
@@ -308,6 +324,20 @@ gives a plane to raise and lean freely.
 - **Done** closes the bar, and the plane stays. A sign below the mode switch says so, with buttons to change
   it and to go back to the ground.
 - The plane doesn't move with its face. It isn't an undo step, isn't saved, and ends with the document.
+
+### Overhangs
+
+**View → Overhangs** (VI7), also on the View tab. Marks everything that looks down and is flatter than an angle,
+since it can't be printed without supports. The marked places have a color of their own and stripes.
+
+- The angle is between the face and the plate, as in the support settings of Bambu Studio: 0° is a flat
+  ceiling, and 90° a wall. It is 30° at first, and the last one is kept in the profile.
+- It follows at once while objects are moved, turned or changed, also in the preview of a tool.
+- What lies on the plate or the ground isn't marked.
+- A list says how much of each object that isn't hidden is marked, with the largest first. Holes are taken
+  away for that. The view doesn't mark the roof of a hole before it is cut with **Cut Holes**.
+- Bridges between two sides count too, although many printers manage short ones. So does what rests on
+  another object.
 
 ### Checking fit
 
@@ -424,6 +454,22 @@ one undo step.
 - Colors and painting stay on what is above. The new sides have the object's color.
 - Other copies of the object change too. The height counts for the first selected one.
 - Only closed objects can be cut. For others, the bar says that they need repair.
+
+### Selecting faces
+
+**Combine → Select Faces**, also on the Edit tab. Click a face to select it, and add or remove others with the key
+that does it for objects, Ctrl at first. The view shows the outline before the click.
+
+- **Triangle** selects one triangle, **Flat** everything around it in the same plane, and **Smooth** everything
+  around it that bends by no more than an angle from one triangle to the next, at first 30°.
+- What is selected has small dots with a white rim, and a line around it. Between the dots, the surface keeps
+  its look, so that a selection isn't mistaken for a color, and a color that was given is seen at once.
+- Ways can be mixed, and faces can be on several objects. The bar says how many triangles are selected, and
+  their area. For an object with copies, that is the area of one.
+- A click on a color gives it to all selected faces, as one undo step. They stay selected. More to do with them
+  comes with mesh editing (M5).
+- Faces stay selected while objects are moved. When a surface changes, those on it are unselected.
+- Escape unselects all faces, and once more ends it. Copies of an object always have the same faces selected.
 
 ### Coloring
 
@@ -694,7 +740,30 @@ With the defaults, no action needs a right click, a hover or a middle button.
 - Menus and tooltips show the keys that are set now. The menu bar of macOS shows only those of
   the File menu and similar ones.
 
-From M4 there are also presets, and sets that can be saved as files (CT9). Mesh editing mode (M5) gets
+### Presets, files and trying out
+
+- **Start from a Preset** replaces all inputs with those of Mulciber, or with ones like those of 3D
+  Builder, Bambu Studio or Blender. The page says which preset is in use, or "Your own controls" once
+  something is changed. If own changes would be lost, it says so first, and offers to save them.
+- **A preset follows the other program** only where Mulciber has something alike. What has no counterpart
+  keeps its default, unless its input is needed. Some are left out on purpose: Ctrl+D deletes
+  everything in Bambu Studio, and Alt+H opens a menu here.
+- **Save and Load** use a file with only the controls, in the format of the [profile](user-profile.md#sharing).
+  Loading shows first what would change, and takes only the controls from a file that has more.
+- **Try Out** shows a sample beside the list. What is done there is named, and moves the view, selects or
+  moves the sample. Actions that would change settings, files or the clipboard are only named.
+
+| Preset | Turn the view | Move the view | Add to the selection | Move, rotate, scale |
+|---|---|---|---|---|
+| Mulciber | Right drag, or left on empty space | Middle drag, Shift+right drag | Ctrl+click | W, E, R |
+| Like 3D Builder | Left drag | Right or middle drag | Shift+click, Ctrl+click | W, E, R |
+| Like Bambu Studio | Left drag | Right or middle drag | Ctrl+click | M, R, S |
+| Like Blender | Middle or right drag | The same with Shift | Shift+click | G, R, S |
+
+The whole lists are in `src/core/input/input_presets.cc`. That of 3D Builder follows Microsoft's guide,
+which names only the mouse. That of Bambu Studio follows the list of OrcaSlicer, which is made from it.
+
+Mesh editing mode (M5) gets
 its own list, so that 1 to 4 can mean different things there. An input for both is marked
 "everywhere", and conflicts with either.
 
