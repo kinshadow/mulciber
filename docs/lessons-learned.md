@@ -36,6 +36,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Finding the shortest distance is quick for most shapes and takes minutes for a few | [Surfaces with an even gap](#surfaces-with-an-even-gap) |
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
 | A simplified mesh is refused as not solid, though the one before was fine | [Simplifying that leaves faults](#simplifying-that-leaves-faults) |
+| Smoothing makes a box vanish, or moves parts of a model by many millimeters | [Smoothing counts in triangles](#smoothing-counts-in-triangles) |
 | A simplified surface is farther away than the limit it was given | [Limits that are averages](#limits-that-are-averages) |
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
 | Memory runs out, or an object is nowhere, although every number was checked | [A view without a size](#a-view-without-a-size) |
@@ -548,6 +549,19 @@ Qt 6.8.
   lock the corners around them, and simplify the original again. Two or three rounds end with none.
 - A fallback that works hides a fault: print how often it is used while measuring.
 - **Code:** `Simplified` in `src/core/geometry/cavity.cc`
+
+### Smoothing counts in triangles
+
+- **Seen:** at 25 %, a box of 12 triangles shrank to a point. A real model with very uneven triangles moved by
+  25 mm, and some corners landed on each other, which gave new faults in files without corner numbers.
+- **Cause:** averaging with neighbors knows edges, not millimeters. On a box, the whole shape is only two edges
+  long. Across large triangles, a few edges are a long way.
+- **Fix:** limit the width by the number of corners of each separate surface. Where edges are longer than usual,
+  go only a part of the way in each step. "Usual" is the root mean square: with the middle value, thousands
+  of tiny triangles decided, and nothing happened any more. Look for corners that met, as for crossings.
+- **Speed:** to know *whether* something crosses, stop at the first crossing. That took 84 s down to 5 s for a
+  model that has many already.
+- **Code:** `src/core/mesh_ops/smooth/smooth.cc`
 
 ### Limits that are averages
 

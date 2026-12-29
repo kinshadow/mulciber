@@ -445,6 +445,18 @@ void Simplify(Sketch& s) {
   s.Line({{4.5, 15.75}, {7, 20}});
 }
 
+void Smooth(Sketch& s) {
+  // A jagged line above, and a wave below.
+  s.Line({{2, 9}, {5, 3}, {8, 9}, {11, 4}, {14, 9.5}, {17, 3}, {20, 8}, {22, 5}});
+  QPainterPath wave(QPointF(2, 16.5));
+  wave.cubicTo(6, 11.5, 9, 11.5, 12, 15);
+  wave.cubicTo(15, 18.5, 18, 18.5, 22, 13.5);
+  wave.lineTo(22, 21.5);
+  wave.lineTo(2, 21.5);
+  wave.closeSubpath();
+  s.Shape(wave, Fill::kLight);
+}
+
 void Repair(Sketch& s) {
   // A wrench.
   QPainterPath path(QPointF(14.6, 3.4));
@@ -632,6 +644,7 @@ constexpr std::array kPictures = {
     Picture{action::kMoveFace, MoveFace},
     Picture{action::kHollow, Hollow},
     Picture{action::kSimplify, Simplify},
+    Picture{action::kSmooth, Smooth},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},

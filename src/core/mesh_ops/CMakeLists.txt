@@ -9,6 +9,7 @@ set(MULCIBER_MESH_OPERATIONS
     remove_shells
     resolve_intersections
     simplify
+    smooth
     CACHE STRING "The mesh operations to build")
 
 add_core_library(mulciber_mesh_ops_api api/mesh_operation.cc)
@@ -41,10 +42,12 @@ foreach(operation IN LISTS MULCIBER_MESH_OPERATIONS)
   string(APPEND OPERATION_DECLARATIONS "const MeshOperation& ${function}Operation();\n")
   string(APPEND OPERATION_ENTRIES "      &${function}Operation(),\n")
 endforeach()
-if(TARGET mulciber_op_simplify AND NOT MSVC)
-  # Otherwise ARM processors round differently, and may choose other triangles.
-  target_compile_options(mulciber_op_simplify PRIVATE -ffp-contract=off)
-endif()
+foreach(operation IN ITEMS simplify smooth)
+  if(TARGET mulciber_op_${operation} AND NOT MSVC)
+    # Otherwise ARM processors round differently, and may choose other triangles or places.
+    target_compile_options(mulciber_op_${operation} PRIVATE -ffp-contract=off)
+  endif()
+endforeach()
 list(LENGTH MULCIBER_MESH_OPERATIONS OPERATION_COUNT)
 configure_file(runner/operations.cc.in runner/operations.cc @ONLY)
 

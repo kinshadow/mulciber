@@ -112,3 +112,17 @@ simplify 1 ball_with_specks 60 252 492 0 4069.919 1238.663 0.03272499
 simplify 1 box_with_crumbs 0 16 26 0 6000 2200.02 0
 simplify 1 crossing_balls 136 730 1448 0 12209.86 3715.893 0.03272508
 simplify 1 crossing_boxes 0 16 24 0 8000 3200 0
+smooth 1 good_ball 266 266 528 0 3976.366 1220.229 0.2162552
+smooth 1 box_taken_apart 0 36 12 0 6000 2200 0
+smooth 1 ball_with_gaps 0 1584 528 528 4074.237 1239.895 0
+smooth 1 ball_with_holes 252 266 519 3 3874.237 1193.281 0.4593261
+smooth 1 open_box 0 8 10 1 5000 1600 0
+smooth 1 ball_facing_both_ways 266 266 528 0 2838.705 1220.229 0.2162552
+smooth 1 box_inside_out 0 8 12 0 -6000 2200 0
+smooth 1 box_with_doubles 0 8 15 0 7000 2450 0
+smooth 1 boxes_sharing_an_edge 0 16 24 0 12000 4400 0
+smooth 1 box_with_a_fin 0 9 13 1 6375 2290.139 0
+smooth 1 ball_with_specks 266 282 552 0 3976.366 1220.269 0.2162552
+smooth 1 box_with_crumbs 0 16 26 0 6000 2200.02 0
+smooth 1 crossing_balls 798 798 1584 0 11929.1 3660.686 0.2162552
+smooth 1 crossing_boxes 0 16 24 0 8000 3200 0

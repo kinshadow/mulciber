@@ -34,7 +34,7 @@ Object MakeObject(ObjectId id, const std::vector<MeshPtr>& meshes) {
   return object;
 }
 
-std::variant<SimplifiedObjects, SimplifyError> Simplify(
+std::variant<SimplifiedObjects, ObjectChangeError> Simplify(
     const Scene& scene, const SimplifyRequest& request,
     std::uint64_t limit = MemoryBudget::kNoLimit) {
   SolidProgress progress;
@@ -219,12 +219,13 @@ TEST_F(SimplifyObjectsTest, SaysWhyItEnded) {
   Scene scene;
   scene.objects = {MakeObject(kBall, {MakeSphere(20, 100, 60)})};
   const SimplifyRequest request{.objects = {kBall}, .most_mm = 0.1};
-  EXPECT_EQ(std::get<SimplifyError>(Simplify(scene, request, 1000)), SimplifyError::kOutOfMemory);
+  EXPECT_EQ(std::get<ObjectChangeError>(Simplify(scene, request, 1000)),
+            ObjectChangeError::kOutOfMemory);
   SolidProgress progress;
   progress.Cancel();
   MemoryBudget memory;
-  EXPECT_EQ(std::get<SimplifyError>(SimplifyObjects(scene, request, progress, memory)),
-            SimplifyError::kCanceled);
+  EXPECT_EQ(std::get<ObjectChangeError>(SimplifyObjects(scene, request, progress, memory)),
+            ObjectChangeError::kCanceled);
   // Nothing to do is no error.
   scene.objects = {MakeObject(kBall, {MakeBox({10, 10, 10})})};
   const auto same = Simplify(scene, request);

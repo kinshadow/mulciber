@@ -360,17 +360,25 @@ class Simplify : public MeshOperation {
     }
     CrossingOptions options;
     options.should_stop = [&context] { return context.is_canceled(); };
-    const std::optional<Crossings> crossings = FindCrossings(*std::get<MeshPtr>(made), options);
-    context.Check();
-    if (!crossings || crossings->lines.empty()) {
+    const auto has_any = [&](const Mesh& of) {
+      CrossingOptions first = options;
+      first.max_lines = 1;
+      const std::optional<Crossings> found = FindCrossings(of, first);
+      context.Check();
+      return found && !found->lines.empty();
+    };
+    if (had_crossings.value_or(false) || !has_any(*std::get<MeshPtr>(made))) {
       return false;
     }
     if (!had_crossings) {
-      const std::optional<Crossings> before = FindCrossings(mesh, options);
-      context.Check();
-      had_crossings = before && !before->lines.empty();
+      had_crossings = has_any(mesh);
+      if (*had_crossings) {
+        return false;
+      }
     }
-    if (had_crossings.value_or(false)) {
+    const std::optional<Crossings> crossings = FindCrossings(*std::get<MeshPtr>(made), options);
+    context.Check();
+    if (!crossings) {
       return false;
     }
     std::vector<Box> boxes(mesh.triangles().size());

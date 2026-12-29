@@ -1,0 +1,19 @@
+#ifndef MULCIBER_CORE_DOCUMENT_CHANGED_OBJECTS_H_
+#define MULCIBER_CORE_DOCUMENT_CHANGED_OBJECTS_H_
+
+#include "core/document/document.h"
+
+namespace mulciber {
+
+// What comes out when a mesh operation changes whole objects.
+struct ChangedObjects {
+  Scene scene;
+  bool is_changed = false;  // Otherwise the scene is the same.
+  double change_mm = 0;     // The farthest that the surface moved, in the world.
+};
+
+enum class ObjectChangeError { kCanceled, kOutOfMemory, kNotInThisBuild, kFailed };
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_CORE_DOCUMENT_CHANGED_OBJECTS_H_

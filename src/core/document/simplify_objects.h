@@ -6,6 +6,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/document/changed_objects.h"
 #include "core/document/document.h"
 #include "core/geometry/memory_budget.h"
 #include "core/geometry/solids.h"
@@ -24,21 +25,17 @@ struct SimplifyRequest {
   double ground_mm = 0;
 };
 
-struct SimplifiedObjects {
-  Scene scene;
+struct SimplifiedObjects : ChangedObjects {
   // Over all parts, but for only one copy of each object.
   std::size_t before = 0;
   std::size_t after = 0;
-  double change_mm = 0;  // The farthest that the surface moved, in the world.
   // Triangles that stay because the line between two colors goes along them.
   std::size_t kept_for_colors = 0;
 };
 
-enum class SimplifyError { kCanceled, kOutOfMemory, kNotInThisBuild, kFailed };
-
 // May take long, and can be called from any thread. What is solid stays solid. Without anything to
 // take out, the scene is the same.
-[[nodiscard]] std::variant<SimplifiedObjects, SimplifyError> SimplifyObjects(
+[[nodiscard]] std::variant<SimplifiedObjects, ObjectChangeError> SimplifyObjects(
     const Scene& scene, const SimplifyRequest& request, SolidProgress& progress,
     MemoryBudget& memory);
 

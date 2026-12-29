@@ -105,7 +105,7 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 | Checks (RE1) | Own; edge table, 0.1 s for 1.25 million triangles. Self-intersection with a bounding volume tree, 1 s, shown when it is ready |
 | Repair (RE3, AR) | Own modules, run as a script, 13 s for 2.5 million triangles. Crossing shells are united by Manifold. From M5, if still not solid, offer to wrap: rebuild from a distance field, which loses detail and says so |
 | Simplify (ME1, AE8) | Our own: takes out corners one at a time, and checks the distance at each step. Then measured, and looked at for crossings |
-| Smooth (ME2, AE9) | Own; Taubin smoothing, which doesn't shrink the model |
+| Smooth (ME2, AE9) | Own; a low-pass filter on the surface, which keeps the size. Computed with Chebyshev polynomials, so it takes at most about 60 steps |
 | Hollow (ME3) | Surface at one distance inside, from a distance field that is only calculated near it, on all cores. Fewer triangles with meshoptimizer, then subtract |
 | Extrude down (ME6) | Cut at the height, extrude the outline to the plate, merge |
 | Extrude (AE14) | Move the selection, and join its outline to the old surface with new triangles |

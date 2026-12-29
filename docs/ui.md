@@ -32,7 +32,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 |---|---|
 | **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
-| **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify; cut holes, separate; repair; delete. Later extrude down, smooth, and **edit mesh** |
+| **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth; cut holes, separate; repair; delete. Later extrude down, and **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
 | **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
 
@@ -394,6 +394,20 @@ before **Apply** makes it one undo step.
   triangles. The bar says how many those are. Smooth changes of color get coarser.
 - Takes about 10 s for 2 million triangles, and more for models with many faults. It can be canceled at
   any time.
+
+### Smoothing
+
+**Combine → Smooth**, also on the Edit tab, with one or more objects selected. The view shows the result
+before **Apply** makes it one undo step.
+
+- **Strength** goes from 1 to 100 %, at first 25 %. A higher one also takes away wider bumps: those of up to
+  about 5 triangles at 25 %, and 20 at 100 %. The bar says how far the surface moved.
+- The size stays nearly the same, but sharp edges become round, and thin parts can get thinner.
+- No triangles are added or removed. So objects of only a few, such as a box, hardly change, and the bar
+  says so. A box stays as it is.
+- Colors and painting stay on their triangles. Holes, modifiers and support blockers in an object don't change.
+- What is closed stays closed. Where the surface would pass through itself, it moves less.
+- Open edges stay where they are. Objects that stand on the plate still do.
 
 ### Screw holes
 
