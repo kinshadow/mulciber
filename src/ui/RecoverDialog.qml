@@ -62,18 +62,20 @@ Dialog {
                     opacity: 0.7
                     text: row.modelData.time
                 }
-                Button {
+                PushButton {
                     objectName: "recoverButton"
                     text: qsTr("Recover")
+                    tip: qsTr("Opens what was not saved.")
                     onClicked: {
                         dialog.recoverChosen(row.modelData.id);
                         dialog.close();
                     }
                     Accessible.name: qsTr("Recover “%1”").arg(row.modelData.name)
                 }
-                Button {
+                PushButton {
                     objectName: "deleteCopyButton"
                     text: qsTr("Delete")
+                    tip: qsTr("Deletes the copy for good.")
                     onClicked: {
                         const id = row.modelData.id;
                         dialog.deleteChosen(id);
@@ -88,8 +90,9 @@ Dialog {
     }
 
     footer: DialogButtonBox {
-        Button {
+        PushButton {
             text: qsTr("Ask Again Next Time")
+            tip: qsTr("Keeps the copy until the app starts again.")
             onClicked: dialog.close()
         }
     }

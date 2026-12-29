@@ -54,14 +54,16 @@ Pane {
                     return [qsTr("Click the first one."), qsTr("Click the second one."), ""][bar.tool.things.length];
                 }
             }
-            Button {
+            PushButton {
                 objectName: "measureClearButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Clear")
+                tip: qsTr("Forgets what was clicked and starts again.")
+                need: qsTr("Nothing was clicked yet.")
                 enabled: bar.tool.things.length > 0
                 onClicked: bar.tool.clear()
             }
-            Button {
+            PushButton {
                 objectName: "measureCloseButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Close")
@@ -131,10 +133,11 @@ Pane {
                     onEntered: number => bar.tool.moveTo(number * UserSettings.unitMillimeters)
                     onEscaped: bar.escaped()
                 }
-                Button {
+                PushButton {
                     objectName: "measureSwapButton"
                     focusPolicy: Qt.TabFocus
                     text: qsTr("Move the Other")
+                    tip: qsTr("A typed distance moves the other object.")
                     onClicked: bar.tool.swapMoving()
                 }
             }

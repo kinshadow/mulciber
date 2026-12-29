@@ -78,6 +78,7 @@ Settings AllChanged() {
       .show_faults = false,
       .show_cube = false,
       .show_tool_names = false,
+      .show_tooltips = false,
       .view_style = ViewStyle::kWireframe,
       .projection = Projection::kOrthographic,
       .undo_memory_mib = 256,

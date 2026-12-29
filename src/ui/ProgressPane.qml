@@ -28,7 +28,7 @@ Pane {
             value: pane.progress
             Accessible.name: qsTr("Progress")
         }
-        Button {
+        PushButton {
             objectName: "cancelButton"
             Layout.alignment: Qt.AlignRight
             text: qsTr("Cancel")

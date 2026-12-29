@@ -97,27 +97,30 @@ Pane {
                 visible: bar.isWorking
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Show on the model")
+                tip: qsTr("Colors what the repair is changing.")
                 checked: UserSettings.showRepairs
                 onToggled: UserSettings.showRepairs = checked
             }
             Item {
                 Layout.fillWidth: true
             }
-            Button {
+            PushButton {
                 objectName: "repairGoOn"
                 visible: bar.isAsking
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Repair Anyway")
+                tip: qsTr("Goes on although the memory may not be enough.")
                 onClicked: bar.tool.goOn()
             }
-            Button {
+            PushButton {
                 objectName: "repairUndo"
                 visible: bar.tool.canUndo
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Undo")
+                tip: qsTr("Takes the repair back.")
                 onClicked: bar.tool.undo()
             }
-            Button {
+            PushButton {
                 objectName: "repairCancel"
                 focusPolicy: Qt.TabFocus
                 text: bar.isWorking || bar.isAsking ? qsTr("Cancel") : qsTr("Close")

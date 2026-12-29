@@ -15,15 +15,20 @@ ToolButton {
     // Whether the thing in the picture is so: seen, or locked.
     property bool isOn: true
     required property color color
+    // What it does.
+    required property string tip
 
     implicitWidth: 24
     implicitHeight: 24
     padding: 0
     // The list has the keyboard, and the menus have the same commands.
     focusPolicy: Qt.NoFocus
-    Accessible.name: ToolTip.text
-    ToolTip.visible: hovered
-    ToolTip.delay: 600
+    Accessible.name: tip
+
+    HelpTip {
+        // It is all that says what the picture means.
+        name: button.tip
+    }
 
     onIsOnChanged: canvas.requestPaint()
     onColorChanged: canvas.requestPaint()

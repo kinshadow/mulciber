@@ -34,6 +34,7 @@ ToolBar {
     readonly property bool hasSelection: view.visible && document.selectedCount > 0
     readonly property bool hasSeveral: view.visible && document.selectedCount > 1
 
+    readonly property string needsView: qsTr("This needs the 3D view, which can't be shown on this computer.")
     readonly property string needsObject: qsTr("Insert or open something first.")
     readonly property string needsSelection: qsTr("Select something first.")
     readonly property string needsSeveral: qsTr("Select two or more objects.")
@@ -47,6 +48,7 @@ ToolBar {
 
     component Tool: IconButton {
         objectName: "tool:" + actionId
+        need: bar.needsView
         onChosen: bar.actionChosen(actionId)
         onHasFocusChanged: if (hasFocus)
             bar.show(this)
@@ -94,6 +96,7 @@ ToolBar {
                 actionId: "file.save"
                 text: qsTr("Save")
                 usable: bar.canSave
+                need: qsTr("Insert or open something first.")
             }
             Gap {}
             TabBar {
@@ -119,11 +122,13 @@ ToolBar {
                 actionId: "edit.undo"
                 text: qsTr("Undo")
                 usable: bar.document.undoName !== ""
+                need: qsTr("Nothing was changed yet.")
             }
             LowTool {
                 actionId: "edit.redo"
                 text: qsTr("Redo")
                 usable: bar.document.redoName !== ""
+                need: qsTr("Nothing was taken back.")
             }
         }
 
@@ -134,13 +139,15 @@ ToolBar {
 
             spacing: 0
 
-            ToolButton {
+            ActionButton {
                 objectName: "scrollToolsLeft"
                 Layout.fillHeight: true
                 visible: lower.isTooNarrow
                 enabled: !scroller.atXBeginning
                 focusPolicy: Qt.NoFocus
                 text: "‹"
+                tip: qsTr("Shows more tools on the left.")
+                need: qsTr("There are no more on this side.")
                 Accessible.name: qsTr("More tools on the left")
                 onClicked: bar.scrollBy(-scroller.width / 2)
             }
@@ -565,6 +572,7 @@ ToolBar {
                                         isToggle: true
                                         isOn: UserSettings.orthographic === (index === 1)
                                         usable: bar.view.visible
+                                        need: bar.needsView
                                         onChosen: if (!isOn)
                                             bar.actionChosen("view.switch_projection")
                                         onHasFocusChanged: if (hasFocus)
@@ -630,13 +638,15 @@ ToolBar {
                     }
                 }
             }
-            ToolButton {
+            ActionButton {
                 objectName: "scrollToolsRight"
                 Layout.fillHeight: true
                 visible: lower.isTooNarrow
                 enabled: !scroller.atXEnd
                 focusPolicy: Qt.NoFocus
                 text: "›"
+                tip: qsTr("Shows more tools on the right.")
+                need: qsTr("There are no more on this side.")
                 Accessible.name: qsTr("More tools on the right")
                 onClicked: bar.scrollBy(scroller.width / 2)
             }

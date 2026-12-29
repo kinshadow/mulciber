@@ -34,6 +34,7 @@ Pane {
             objectName: "textRaised"
             focusPolicy: Qt.TabFocus
             text: qsTr("Raised")
+            tip: qsTr("The text stands out from the face.")
             checked: !bar.tool.cuts
             onToggled: bar.tool.cuts = false
         }
@@ -41,10 +42,11 @@ Pane {
             objectName: "textCut"
             focusPolicy: Qt.TabFocus
             text: qsTr("Cut in")
+            tip: qsTr("The text goes into the face.")
             checked: bar.tool.cuts
             onToggled: bar.tool.cuts = true
         }
-        Button {
+        PushButton {
             objectName: "closeTextBar"
             focusPolicy: Qt.TabFocus
             text: qsTr("Close")

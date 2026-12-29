@@ -15,6 +15,12 @@ TestCase {
     }
 
     Component {
+        id: controlsComponent
+
+        ControlsModel {}
+    }
+
+    Component {
         id: iconComponent
 
         ToolIcon {}
@@ -516,9 +522,87 @@ TestCase {
         UserSettings.showToolNames = false;
         verify(waitForPolish(window));
         verify(bar.height < high);
-        // The tooltip has the name then.
-        verify(toolOf(window, "insert.box").hint.includes("Box"));
+        // The tooltip has the name then, even if there are no others.
+        const box = toolOf(window, "insert.box");
+        verify(box.hint.startsWith("Box\n"), box.hint);
+        UserSettings.showTooltips = false;
+        compare(box.hint, "Box");
         UserSettings.showToolNames = true;
+        compare(box.hint, "");
+        UserSettings.showTooltips = true;
+    }
+
+    function test_every_button_of_the_toolbar_has_a_tooltip() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const buttons = [];
+        const visit = item => {
+            if (item.objectName.startsWith("tool:"))
+                buttons.push(item);
+            for (const child of item.children)
+                visit(child);
+        };
+        visit(findChild(window, "mainToolBar").contentItem);
+        verify(buttons.length > 40, buttons.length);
+        for (const button of buttons) {
+            verify(button.tip.endsWith("."), button.actionId);
+            verify(button.hint.startsWith(button.tip), button.actionId);
+            // Says what is needed when it is dimmed. This one never is.
+            verify(button.actionId === "file.open" || button.need.endsWith("."), button.actionId);
+        }
+    }
+
+    function test_tooltips_show_the_shortcut_that_is_set() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const inputs = createTemporaryObject(controlsComponent, testCase) as ControlsModel;
+        const settle = toolOf(window, "arrange.settle");
+        verify(settle.hint.endsWith("Shortcut: S"), settle.hint);
+        inputs.reset("arrange.settle");
+        inputs.add("arrange.settle", "Ctrl+J");
+        inputs.remove("arrange.settle", "S");
+        tryVerify(() => settle.hint.endsWith("Shortcut: Ctrl+J"), 1000, settle.hint);
+        inputs.reset("arrange.settle");
+        tryVerify(() => settle.hint.endsWith("Shortcut: S"));
+    }
+
+    function test_tooltips_can_be_turned_off() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const view = findChild(window, "viewport") as Viewport;
+        showTab(window, 0);
+        const box = toolOf(window, "insert.box");
+        mouseMove(box, 10, 10);
+        tryVerify(() => box.showsHint);
+        verify(UserSettings.showTooltips);
+        findChild(window, "showTooltipsItem").action.trigger();
+        verify(!UserSettings.showTooltips);
+        tryVerify(() => !box.showsHint);
+        UserSettings.showTooltips = true;
+        tryVerify(() => box.showsHint);
+        mouseMove(view, 10, 10);
+        tryVerify(() => !box.showsHint);
+    }
+
+    function test_a_dimmed_button_of_a_bar_says_what_is_missing() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const view = findChild(window, "viewport") as Viewport;
+        view.trigger("insert.box");
+        view.trigger("arrange.place_against");
+        const apply = findChild(window, "placeApply");
+        verify(!apply.enabled);
+        verify(apply.need.startsWith("Click a flat face"), apply.need);
+        const tip = findChild(apply, "helpTip");
+        verify(waitForItemPolished(apply));
+        mouseMove(apply, 10, 10);
+        tryVerify(() => tip.isOpen);
+        compare(tip.shown, apply.need);
+        mouseMove(apply, -40, 10);
+        tryVerify(() => !tip.isOpen);
+        const back = findChild(window, "placeBack");
+        compare(back.tip, "");
+        compare(findChild(back, "helpTip").shown, "");
     }
 
     function test_a_narrow_toolbar_scrolls() {

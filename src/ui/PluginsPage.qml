@@ -50,6 +50,8 @@ ColumnLayout {
                     TickBox {
                         objectName: "enabledBox"
                         Layout.alignment: Qt.AlignTop
+                        tip: qsTr("Files that only this plugin can read can't be opened while it is off.")
+                        need: qsTr("This plugin is for another version of Mulciber.")
                         enabled: row.modelData.fits
                         checked: row.modelData.isEnabled && row.modelData.fits
                         onToggled: Plugins.setEnabled(row.modelData.id, checked)
@@ -86,10 +88,11 @@ ColumnLayout {
                         opacity: 0.8
                         text: qsTr("Comes with Mulciber")
                     }
-                    Button {
+                    PushButton {
                         objectName: "removeButton"
                         visible: !row.modelData.isIncluded
                         text: qsTr("Remove…")
+                        tip: qsTr("Removes the plugin from this computer.")
                         onClicked: page.pluginDialog.askToRemove(row.modelData.id, row.modelData.name)
                         Accessible.name: qsTr("Remove %1").arg(row.modelData.name)
                     }
@@ -136,10 +139,12 @@ ColumnLayout {
     RowLayout {
         spacing: 12
 
-        Button {
+        PushButton {
             objectName: "installPluginButton"
             enabled: !Plugins.isUnpacking
             text: qsTr("Install…")
+            tip: qsTr("Adds a plugin from a file.")
+            need: qsTr("Another one is being installed.")
             onClicked: page.pluginDialog.choose()
             Accessible.name: qsTr("Install a plugin")
         }

@@ -56,9 +56,16 @@ above a big viewport, a list on the side, and numbers at the bottom.
 - **View → Show Names in the Toolbar** turns the names off, which makes the toolbar lower. The
   tooltips have them then.
 
-**Tooltips** (U11, U12, later in M4) say in a sentence what a button does, with its shortcut. For example:
-"Moves an object until one of its faces lies on another. T". **View → Show Tooltips** will
-turn them off.
+**Tooltips** (U11, U12) say in a sentence what a button does, in the toolbar as well as in bars, dialogs and
+the side panel:
+
+- The shortcut that is set now is on a line of its own: "Shortcut: S".
+- A dimmed button also says what is needed first. In the bars of tools, that is what the bar says.
+- Buttons whose text says it all, such as Close and Cancel, have none.
+- **View → Show Tooltips** turns them off. The names of buttons that show only a picture stay, such as in the
+  toolbar without names, the list of objects and the colors.
+- Screen readers get the same text as a description, also when tooltips are off.
+- `tests/tooltips_test.py` finds buttons without one.
 
 **Simple mode** (U13, U14, in M7.5) hides most of this for people who are new: only shapes, combining and
 a few ways to look remain. Which commands exactly is still open (Q11 in the [roadmap](roadmap.md)). It is

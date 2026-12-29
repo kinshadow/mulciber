@@ -99,27 +99,25 @@ Pane {
         RowLayout {
             spacing: 8
 
-            Button {
+            PushButton {
                 objectName: "workPlaneOnGround"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Start on the Ground")
+                tip: qsTr("For a plane at any height and angle.")
                 onClicked: bar.tool.startOnGround()
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("For a plane at any height and angle")
             }
             Item {
                 Layout.fillWidth: true
             }
-            Button {
+            PushButton {
                 objectName: "workPlaneLeave"
                 visible: bar.tool.hasPlane
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Back to Ground")
+                tip: qsTr("New shapes stand on the ground again.")
                 onClicked: bar.tool.leavePlane()
             }
-            Button {
+            PushButton {
                 objectName: "workPlaneDone"
                 focusPolicy: Qt.TabFocus
                 text: bar.tool.hasPlane ? qsTr("Done") : qsTr("Close")

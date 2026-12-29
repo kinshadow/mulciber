@@ -65,18 +65,21 @@ ColumnLayout {
             }
             Accessible.name: placeholderText
         }
-        Button {
+        PushButton {
             objectName: "findInputButton"
             text: qsTr("Find by Input…")
+            tip: qsTr("Press a key or move the mouse to see what it does.")
             onClicked: {
                 controlsModel.search = "";
                 controlsModel.searchedInput = "";
                 inputDialog.ask("");
             }
         }
-        Button {
+        PushButton {
             objectName: "resetAllButton"
             text: qsTr("Reset All…")
+            tip: qsTr("Goes back to the usual inputs of all actions.")
+            need: qsTr("All of them are the usual ones.")
             enabled: controlsModel.hasChanges
             onClicked: resetDialog.open()
         }
@@ -91,8 +94,9 @@ ColumnLayout {
             wrapMode: Text.Wrap
             text: controlsModel.count > 0 ? qsTr("%1 does this:").arg(controlsModel.textOf(controlsModel.searchedInput)) : qsTr("%1 does nothing yet.").arg(controlsModel.textOf(controlsModel.searchedInput))
         }
-        Button {
+        PushButton {
             text: qsTr("Show All")
+            tip: qsTr("Shows all actions again.")
             onClicked: controlsModel.searchedInput = ""
         }
     }
@@ -143,8 +147,9 @@ ColumnLayout {
                         font.bold: true
                         text: header.section
                     }
-                    ToolButton {
+                    ActionButton {
                         text: qsTr("Reset Group")
+                        tip: qsTr("Goes back to the usual inputs of this group.")
                         onClicked: page.message = controlsModel.resetGroup(header.section)
                         Accessible.name: qsTr("Reset the group “%1”").arg(header.section)
                     }
@@ -187,7 +192,7 @@ ColumnLayout {
                         Repeater {
                             model: row.inputs
 
-                            Button {
+                            PushButton {
                                 id: chip
 
                                 required property var modelData
@@ -197,11 +202,9 @@ ColumnLayout {
                                 leftPadding: 8
                                 rightPadding: 8
                                 text: qsTr("%1  ×").arg(modelData.text)
+                                tip: qsTr("Removes this input.")
                                 onClicked: controlsModel.remove(row.action, modelData.input)
                                 Accessible.name: qsTr("Remove %1 from “%2”").arg(modelData.text).arg(row.name)
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 600
-                                ToolTip.text: qsTr("Remove")
                             }
                         }
                         Label {
@@ -212,16 +215,18 @@ ColumnLayout {
                             text: qsTr("None")
                         }
                     }
-                    ToolButton {
+                    ActionButton {
                         objectName: "reset " + row.action
                         visible: row.isChanged
                         text: qsTr("Reset")
+                        tip: qsTr("Goes back to its usual inputs.")
                         onClicked: page.message = controlsModel.reset(row.action)
                         Accessible.name: qsTr("Reset “%1”").arg(row.name)
                     }
-                    ToolButton {
+                    ActionButton {
                         objectName: "add " + row.action
                         text: qsTr("Add…")
+                        tip: qsTr("Adds a key, a click or a movement that does this.")
                         onClicked: inputDialog.ask(row.action)
                         Accessible.name: qsTr("Add an input for “%1”").arg(row.name)
                     }

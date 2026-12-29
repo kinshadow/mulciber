@@ -300,6 +300,7 @@ ApplicationWindow {
             "view.show_cube": showCubeAction,
             "view.show_faults": showFaultsAction,
             "view.show_tool_names": showToolNamesAction,
+            "view.show_tooltips": showTooltipsAction,
             "view.ground_settings": groundSettingsAction,
             "arrange.plate_settings": plateSettingsAction
         })
@@ -389,11 +390,11 @@ ApplicationWindow {
         }
 
         footer: DialogButtonBox {
-            Button {
+            PushButton {
                 text: qsTr("Replace")
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
-            Button {
+            PushButton {
                 text: qsTr("Cancel")
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
@@ -420,11 +421,11 @@ ApplicationWindow {
         }
 
         footer: DialogButtonBox {
-            Button {
+            PushButton {
                 text: qsTr("Save and Open")
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
-            Button {
+            PushButton {
                 text: qsTr("Cancel")
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
@@ -1062,6 +1063,16 @@ ApplicationWindow {
         checkable: true
         checked: UserSettings.showToolNames
         onTriggered: UserSettings.showToolNames = checked
+    }
+
+    Action {
+        id: showTooltipsAction
+
+        text: qsTr("Show T&ooltips")
+        shortcut: window.firstShortcut("view.show_tooltips")
+        checkable: true
+        checked: UserSettings.showTooltips
+        onTriggered: UserSettings.showTooltips = checked
     }
 
     Action {
@@ -1885,6 +1896,11 @@ ApplicationWindow {
                 actionId: "view.show_tool_names"
             }
             ActionItem {
+                objectName: "showTooltipsItem"
+                action: showTooltipsAction
+                actionId: "view.show_tooltips"
+            }
+            ActionItem {
                 action: showFaultsAction
                 actionId: "view.show_faults"
             }
@@ -2275,12 +2291,14 @@ ApplicationWindow {
                 action: previewAction
                 actionId: "view.switch_mode"
                 text: qsTr("Print Preview")
+                tip: Controls.toolTips["view.switch_mode.preview"]
             }
             ActionButton {
                 objectName: "designButton"
                 action: designAction
                 actionId: "view.switch_mode"
                 text: qsTr("Design")
+                tip: Controls.toolTips["view.switch_mode.design"]
             }
         }
     }
@@ -2307,16 +2325,18 @@ ApplicationWindow {
             Label {
                 text: qsTr("On a work plane")
             }
-            Button {
+            PushButton {
                 objectName: "changeWorkPlane"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Change")
+                tip: qsTr("Chooses another plane.")
                 onClicked: viewport.trigger("view.work_plane")
             }
-            Button {
+            PushButton {
                 objectName: "leaveWorkPlane"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Back to Ground")
+                tip: qsTr("New shapes stand on the ground again.")
                 onClicked: workPlaneTool.leavePlane()
             }
         }
@@ -2614,9 +2634,11 @@ ApplicationWindow {
             font.pixelSize: 20
             text: qsTr("Drop a 3D model here")
         }
-        Button {
+        PushButton {
             Layout.alignment: Qt.AlignHCenter
             action: openAction
+            tip: Controls.toolTips["file.open"]
+            actionId: "file.open"
         }
     }
 
@@ -2665,7 +2687,7 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 text: [noticeBar.text, noticeBar.settingsText].filter(text => text !== "").join("\n")
             }
-            Button {
+            PushButton {
                 text: qsTr("Close")
                 onClicked: {
                     noticeBar.text = "";

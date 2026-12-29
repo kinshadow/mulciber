@@ -121,6 +121,7 @@ constexpr std::array kTexts = {
                QT_TRANSLATE_NOOP("Actions", "Snap to the grid or not")},
     ActionText{action::kShowToolNames, kViews,
                QT_TRANSLATE_NOOP("Actions", "Show or hide names in the toolbar")},
+    ActionText{action::kShowTooltips, kViews, QT_TRANSLATE_NOOP("Actions", "Show tooltips or not")},
     ActionText{action::kShowCube, kViews,
                QT_TRANSLATE_NOOP("Actions", "Show the view cube or not")},
     ActionText{action::kShowFaults, kViews, QT_TRANSLATE_NOOP("Actions", "Show faults or not")},

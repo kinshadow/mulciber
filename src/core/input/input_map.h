@@ -72,6 +72,7 @@ inline constexpr std::string_view kPlaceOrigin = "view.place_origin";
 inline constexpr std::string_view kGroundSettings = "view.ground_settings";
 inline constexpr std::string_view kShowCube = "view.show_cube";
 inline constexpr std::string_view kShowToolNames = "view.show_tool_names";
+inline constexpr std::string_view kShowTooltips = "view.show_tooltips";
 inline constexpr std::string_view kShowFaults = "view.show_faults";
 
 inline constexpr std::string_view kSelect = "select.click";

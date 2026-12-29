@@ -227,28 +227,28 @@ Pane {
                     }
                     RowButton {
                         objectName: "deletePlateButton"
+                        tip: qsTr("Delete the plate and everything on it")
                         visible: row.isPlate && row.hovered
                         picture: RowButton.Bin
                         color: row.textColor
-                        ToolTip.text: qsTr("Delete the plate and everything on it")
                         onClicked: objectModel.removePlate(row.index)
                     }
                     RowButton {
                         objectName: "lockButton"
+                        tip: row.isLocked ? qsTr("Unlock") : qsTr("Lock, so that nothing changes it")
                         visible: row.isObject && (row.isLocked || row.hovered || row.selected)
                         picture: RowButton.Lock
                         isOn: row.isLocked
                         color: row.textColor
-                        ToolTip.text: row.isLocked ? qsTr("Unlock") : qsTr("Lock, so that nothing changes it")
                         onClicked: objectModel.setLocked(row.index, !row.isLocked)
                     }
                     RowButton {
                         objectName: "eyeButton"
+                        tip: row.isShown ? qsTr("Hide") : qsTr("Show")
                         visible: row.isObject
                         picture: RowButton.Eye
                         isOn: row.isShown
                         color: row.textColor
-                        ToolTip.text: row.isShown ? qsTr("Hide") : qsTr("Show")
                         onClicked: {
                             if (!row.isShown && panel.document.isIsolated)
                                 panel.document.isolateSelection();
@@ -300,10 +300,12 @@ Pane {
                 wrapMode: Text.Wrap
                 text: qsTr("Holes can be moved until they are cut.")
             }
-            Button {
+            PushButton {
                 objectName: "cutHolesButton"
                 enabled: panel.canRepair
                 text: panel.document.selectedPartRole === primitivePanel.holeRole ? qsTr("Cut This Hole") : qsTr("Cut Holes")
+                tip: qsTr("Cuts them out of the object for good. Until then they can be moved.")
+                need: qsTr("Finish the repair first.")
                 onClicked: panel.cutHolesChosen()
             }
         }
@@ -317,10 +319,12 @@ Pane {
                 font.bold: true
                 text: qsTr("Faults of the selection")
             }
-            Button {
+            PushButton {
                 objectName: "repairButton"
                 enabled: panel.canRepair
                 text: qsTr("Repair")
+                tip: qsTr("Mends the faults that are listed here.")
+                need: qsTr("Finish the repair first.")
                 onClicked: panel.repairChosen()
             }
         }
@@ -370,11 +374,13 @@ Pane {
                         color: fault.highlighted ? fault.palette.highlightedText : fault.palette.text
                         text: fault.description
                     }
-                    Button {
+                    PushButton {
                         objectName: "fillButton"
                         visible: fault.isHole
                         enabled: panel.canRepair
                         text: qsTr("Fill")
+                        tip: qsTr("Closes this opening.")
+                        need: qsTr("Finish the repair first.")
                         Accessible.name: qsTr("Fill: %1").arg(fault.description)
                         onClicked: panel.holeChosen(fault.index)
                     }

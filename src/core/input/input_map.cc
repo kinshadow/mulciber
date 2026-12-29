@@ -192,6 +192,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kSnapToObjects, ActionKind::kOnce},
     ActionInfo{action::kSnapToGrid, ActionKind::kOnce},
     ActionInfo{action::kShowToolNames, ActionKind::kOnce},
+    ActionInfo{action::kShowTooltips, ActionKind::kOnce},
     ActionInfo{action::kShowCube, ActionKind::kOnce},
     ActionInfo{action::kShowFaults, ActionKind::kOnce},
     ActionInfo{action::kHide, ActionKind::kOnce},

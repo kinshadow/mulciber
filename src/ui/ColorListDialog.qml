@@ -82,35 +82,40 @@ Dialog {
         RowLayout {
             spacing: 8
 
-            Button {
+            PushButton {
                 id: changeButton
 
                 objectName: "changeColor"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Change…")
+                tip: qsTr("Replaces the marked color with another one.")
                 onClicked: {
                     colorDialog.isNew = false;
                     colorDialog.selectedColor = dialog.tool.colors[dialog.chosen].color;
                     colorDialog.open();
                 }
             }
-            Button {
+            PushButton {
                 objectName: "addColor"
                 visible: dialog.tool.isFree
                 enabled: dialog.tool.canAdd
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Add…")
+                tip: qsTr("Adds a color to the end of the list.")
+                need: qsTr("The list is full.")
                 onClicked: {
                     colorDialog.isNew = true;
                     colorDialog.open();
                 }
             }
-            Button {
+            PushButton {
                 objectName: "removeColor"
                 visible: dialog.tool.isFree
                 enabled: dialog.tool.canRemove
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Remove")
+                tip: qsTr("Takes the marked color out of the list.")
+                need: qsTr("One color has to stay.")
                 onClicked: dialog.tool.removeColor(dialog.chosen)
             }
         }
@@ -123,24 +128,27 @@ Dialog {
             Layout.fillWidth: true
             spacing: 8
 
-            Button {
+            PushButton {
                 objectName: "restoreColors"
                 visible: !dialog.tool.isFree
                 enabled: dialog.tool.canRestore
                 focusPolicy: Qt.TabFocus
                 text: qsTr("As in the File")
+                tip: qsTr("Goes back to the colors that were opened or saved last.")
+                need: qsTr("They are the same as in the file.")
                 onClicked: dialog.tool.restoreColors()
             }
             Repeater {
                 model: dialog.tool.presets
 
-                Button {
+                PushButton {
                     required property int index
                     required property string modelData
 
                     objectName: `preset${index}`
                     focusPolicy: Qt.TabFocus
                     text: modelData
+                    tip: dialog.tool.isFree ? qsTr("Replaces the list with these colors.") : qsTr("Gives these colors to the filaments.")
                     onClicked: dialog.tool.usePreset(index)
                 }
             }

@@ -74,7 +74,7 @@ Pane {
             Item {
                 Layout.fillWidth: true
             }
-            Button {
+            PushButton {
                 objectName: "closeFitButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Close")

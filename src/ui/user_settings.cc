@@ -377,6 +377,8 @@ void UserSettings::setSnapsToGrid(bool value) { Set(settings_.snaps_to_grid, val
 
 void UserSettings::SetCutting(const CuttingSettings& value) { Set(settings_.cutting, value); }
 
+void UserSettings::setShowTooltips(bool value) { Set(settings_.show_tooltips, value); }
+
 void UserSettings::setShowToolNames(bool value) { Set(settings_.show_tool_names, value); }
 void UserSettings::setShowCube(bool value) { Set(settings_.show_cube, value); }
 

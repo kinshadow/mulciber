@@ -145,21 +145,23 @@ FocusScope {
         RowLayout {
             spacing: 4
 
-            Button {
+            PushButton {
                 objectName: "textBold"
                 focusPolicy: Qt.TabFocus
                 enabled: !settings.isFontMissing
                 text: qsTr("Bold")
+                need: qsTr("This font is not on this computer.")
                 font.bold: true
                 checkable: true
                 checked: settings.isBold
                 onToggled: settings.isBold = checked
             }
-            Button {
+            PushButton {
                 objectName: "textItalic"
                 focusPolicy: Qt.TabFocus
                 enabled: !settings.isFontMissing
                 text: qsTr("Italic")
+                need: qsTr("This font is not on this computer.")
                 font.italic: true
                 checkable: true
                 checked: settings.isItalic

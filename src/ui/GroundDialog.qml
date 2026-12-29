@@ -43,6 +43,7 @@ Dialog {
         ChoiceButton {
             objectName: "cornerButton"
             text: qsTr("In the front left corner of the first plate")
+            tip: qsTr("Distances begin where the slicer begins too.")
             checked: !dialog.document.hasPlacedOrigin && !UserSettings.originInMiddle
             ButtonGroup.group: originGroup
             onClicked: {
@@ -54,6 +55,7 @@ Dialog {
         ChoiceButton {
             objectName: "middleButton"
             text: qsTr("In the middle of the first plate")
+            tip: qsTr("Good for round printers, and for shapes around a middle.")
             checked: !dialog.document.hasPlacedOrigin && UserSettings.originInMiddle
             ButtonGroup.group: originGroup
             onClicked: {
@@ -69,13 +71,17 @@ Dialog {
                 objectName: "placedButton"
                 enabled: dialog.document.hasPlacedOrigin
                 text: qsTr("At a point of this document")
+                tip: qsTr("The point that was chosen for this document only.")
+                need: qsTr("Choose the point first.")
                 checked: dialog.document.hasPlacedOrigin
                 ButtonGroup.group: originGroup
             }
-            Button {
+            PushButton {
                 objectName: "placeButton"
                 enabled: UserSettings.designMode
                 text: qsTr("Choose the Point…")
+                tip: qsTr("Closes this window. Then click where the origin should be.")
+                need: qsTr("This works in design mode only.")
                 onClicked: dialog.placingChosen()
             }
         }
@@ -107,6 +113,7 @@ Dialog {
             TickBox {
                 objectName: "fixedStepBox"
                 text: qsTr("A line every")
+                tip: qsTr("Without it, the distance between lines follows the zoom.")
                 checked: UserSettings.groundStep > 0
                 onToggled: UserSettings.groundStep = checked ? 10 * UserSettings.unitMillimeters / (UserSettings.unitMillimeters === 1 ? 1 : 10) : 0
             }

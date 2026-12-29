@@ -33,6 +33,8 @@ Pane {
                 font.bold: true
             }
             Label {
+                id: message
+
                 objectName: "placeHint"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 260
@@ -128,44 +130,40 @@ Pane {
                 visible: bar.tool.step === 2 && bar.tool.isRound
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Middle on middle")
+                tip: qsTr("Also moves along the axis, until the middles meet.")
                 checked: bar.tool.linesUpHeights
                 onToggled: {
                     bar.tool.linesUpHeights = checked;
                     checked = Qt.binding(() => bar.tool.linesUpHeights);
                 }
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Also moves along the axis, until the middles meet")
             }
             TickBox {
                 objectName: "turnedOverBox"
                 visible: bar.tool.step === 2
                 focusPolicy: Qt.TabFocus
                 text: bar.tool.isRound ? qsTr("Other way round") : qsTr("Same side")
+                tip: bar.tool.isRound ? qsTr("Turns it end over end.") : qsTr("The faces look the same way, instead of at each other.")
                 checked: bar.tool.isTurnedOver
                 onToggled: {
                     bar.tool.isTurnedOver = checked;
                     checked = Qt.binding(() => bar.tool.isTurnedOver);
                 }
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: bar.tool.isRound ? qsTr("Turns it end over end") : qsTr("The faces look the same way, instead of at each other")
             }
             Item {
                 Layout.fillWidth: true
             }
-            Button {
+            PushButton {
                 objectName: "placeBack"
                 focusPolicy: Qt.TabFocus
                 text: bar.tool.step === 0 ? qsTr("Close") : qsTr("Back")
+                tip: bar.tool.step === 0 ? "" : qsTr("Goes back one step.")
                 onClicked: bar.tool.back()
             }
-            Button {
+            PushButton {
                 objectName: "placeApply"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Apply")
+                need: message.text
                 highlighted: true
                 enabled: bar.tool.canApply
                 onClicked: bar.tool.apply()

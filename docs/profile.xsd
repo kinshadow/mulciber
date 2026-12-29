@@ -33,6 +33,7 @@
             <xs:attribute name="showFaults" type="YesOrNo" default="true"/>
             <xs:attribute name="showCube" type="YesOrNo" default="true"/>
             <xs:attribute name="showToolNames" type="YesOrNo" default="true"/>
+            <xs:attribute name="showTooltips" type="YesOrNo" default="true"/>
             <!-- On plates, or on an endless ground. -->
             <xs:attribute name="mode" default="preview">
               <xs:simpleType>

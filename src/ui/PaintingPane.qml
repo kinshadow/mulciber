@@ -61,9 +61,11 @@ Pane {
                 }
                 Accessible.name: qsTr("Painting")
 
-                ToolTip.visible: hovered && !down
-                ToolTip.delay: 600
-                ToolTip.text: Controls.inputTexts["view.next_painting"] ?? ""
+                HelpTip {
+                    text: qsTr("Chooses which painting of the file is shown.")
+                    actionId: "view.next_painting"
+                    isQuiet: parent.down
+                }
             }
         }
         Meaning {
