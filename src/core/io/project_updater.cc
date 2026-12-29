@@ -10,6 +10,7 @@
 #include <locale>
 #include <map>
 #include <new>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <pugixml.hpp>
 #include <random>
@@ -219,6 +220,8 @@ class Updater {
   std::vector<PicturedPart> PartsOn(std::size_t plate) const;
   std::vector<pugi::xml_node> PlaceNodes(pugi::xml_node config);
   void UpdatePlates(pugi::xml_node config);
+  void UpdateFilamentColors();
+  std::vector<Color> FilamentsOfFile() const;
   void UpdatePlateNumbers();
   void UpdateAssembly(pugi::xml_node config) const;
   void UpdateSliceInfo(const std::set<std::size_t>& plates);
@@ -680,6 +683,13 @@ void Updater::FillObject(pugi::xml_node node, const Target& target) const {
        std::stoul(extruder) > filaments)) {
     SetSetting(node, "extruder", "1");
   }
+  // Bambu Studio only looks at the filament of a part if the object has several.
+  if (const auto& filament = object.parts.front().filament; object.parts.size() == 1 && filament) {
+    const std::string number = std::to_string((*filament < filaments ? *filament : 0) + 1);
+    if (Setting(node, "extruder") != number) {
+      SetSetting(node, "extruder", number);
+    }
+  }
   std::size_t triangles = 0;
   for (std::size_t i = 0; i < object.parts.size(); ++i) {
     const Part& part = object.parts[i];
@@ -862,6 +872,58 @@ void ReplaceArray(std::string& json, std::string_view name,
   json.replace(start, end - start + 1, text + "\n    ]");
 }
 
+// Such as "#FF8000".
+std::string WithoutAlpha(const Color& color) {
+  constexpr std::string_view kDigits = "0123456789ABCDEF";
+  std::string result = "#";
+  for (const unsigned value : {color.red, color.green, color.blue}) {
+    result += kDigits[value / 16];
+    result += kDigits[value % 16];
+  }
+  return result;
+}
+
+// The colors that the user has changed. The others keep their text.
+void Updater::UpdateFilamentColors() {
+  const std::vector<Color>& old = index_.scene.filaments;
+  if (std::ranges::equal(FilamentsOfFile(), old) || !Exists(kProjectSettings)) {
+    return;
+  }
+  std::string text = Read(kProjectSettings);
+  const nlohmann::json settings = nlohmann::json::parse(text, nullptr, false);
+  // Newer versions have filaments of several colors too. A chosen one takes the place of them all.
+  for (const char* const name : {"filament_colour", "filament_multi_colour"}) {
+    const auto found = settings.is_object() ? settings.find(name) : settings.end();
+    if (found == settings.end() || !found->is_array() || found->size() != old.size()) {
+      continue;
+    }
+    std::vector<std::string> colors;
+    for (std::size_t i = 0; i < old.size(); ++i) {
+      const nlohmann::json& before = (*found)[i];
+      const Color& now = scene_.filaments[i];
+      colors.push_back(now == old[i] && before.is_string() ? before.get<std::string>()
+                                                           : WithoutAlpha(now));
+    }
+    // Anything else could end the array too early.
+    if (std::ranges::all_of(colors, [](const std::string& color) {
+          return color.find_first_not_of("#0123456789abcdefABCDEF ") == std::string::npos;
+        })) {
+      ReplaceArray(text, name, colors);
+    }
+  }
+  changes_[std::string(kProjectSettings)] = std::move(text);
+}
+
+// Those that the file has a place for.
+std::vector<Color> Updater::FilamentsOfFile() const {
+  std::vector<Color> result = scene_.filaments;
+  if (result.size() < index_.scene.filaments.size()) {
+    return index_.scene.filaments;
+  }
+  result.resize(index_.scene.filaments.size());
+  return result;
+}
+
 // What other package parts say about plates by their number.
 void Updater::UpdatePlateNumbers() {
   if (!has_other_plates_) {
@@ -870,7 +932,9 @@ void Updater::UpdatePlateNumbers() {
   // It comes from slicing, which finds it again.
   RemovePart(std::string(kFilamentSequence));
   if (Exists(kProjectSettings)) {
-    const std::string before = Read(kProjectSettings);
+    const auto changed = changes_.find(std::string(kProjectSettings));
+    const std::string before =
+        changed != changes_.end() ? changed->second.value_or("") : Read(kProjectSettings);
     std::string text = before;
     for (const bool is_x : {true, false}) {
       const std::string_view name = is_x ? "wipe_tower_x" : "wipe_tower_y";
@@ -1255,6 +1319,7 @@ Package::Changes Updater::Run() {
   if (index_.has_settings) {
     UpdateSettings();
     UpdateSliceInfo(changed_plates_);
+    UpdateFilamentColors();
     UpdatePlateNumbers();
     const auto elements = [](const EntriesByPlace& entries, const std::string&) {
       return ElementsToText(entries);
@@ -1273,7 +1338,7 @@ Package::Changes Updater::Run() {
 ProjectIndexPtr Updater::NewIndex() {
   auto result = std::make_shared<ProjectIndex>();
   result->scene = scene_;
-  result->scene.filaments = index_.scene.filaments;
+  result->scene.filaments = FilamentsOfFile();
   result->copies = std::move(copies_);
   result->root_name = index_.root_name;
   result->has_settings = index_.has_settings;

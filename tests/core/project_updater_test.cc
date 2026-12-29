@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/document/arrange.h"
+#include "core/document/coloring.h"
 #include "core/document/combine.h"
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
@@ -817,6 +818,92 @@ TEST_F(ProjectUpdaterTest, AGroupOfItsObjectsReadsBackAsOneObject) {
   Save();
   EXPECT_EQ(saved().objects.size(), 4U);
   EXPECT_NEAR(Length(saved().WorldBounds().value_or(Bounds{}).center() - bounds.center()), 0, 1e-6);
+}
+
+// The numbers after "extruder" of an object and its parts.
+std::string FilamentsIn(const Contents& contents, const std::string& name) {
+  const std::string& text = contents.at("Metadata/model_settings.config");
+  const std::size_t start = text.rfind("<object", text.find("value=\"" + name + "\""));
+  const std::string object = text.substr(start, text.find("</object>", start) - start);
+  const std::string key = "key=\"extruder\" value=\"";
+  std::string result;
+  for (std::size_t i = object.find(key); i != std::string::npos; i = object.find(key, i + 1)) {
+    result += object[i + key.size()];
+  }
+  return result;
+}
+
+TEST_F(ProjectUpdaterTest, TheFilamentOfALonePartIsThatOfTheObject) {
+  // Bambu Studio only looks there.
+  Open(BambuParts());
+  Object lone;
+  lone.id = NewId();
+  lone.name = "lone";
+  lone.instances = {{}};
+  Part part;
+  part.name = "part";
+  part.mesh = MakeBox({10, 10, 10});
+  part.filament = 1;
+  lone.parts = {part};
+  Object pair = lone;
+  pair.id = NewId();
+  pair.name = "pair";
+  pair.parts.push_back(part);
+  scene().objects.push_back(lone);
+  scene().objects.push_back(pair);
+  Save();
+  EXPECT_EQ(FilamentsIn(after(), "lone")[0], '2');
+  EXPECT_EQ(FilamentsIn(after(), "pair"), "122");
+  // The same when an object from the file is changed.
+  const std::size_t last = scene().objects.size() - 2;
+  scene() = WithObjectsColored(scene(), {lone.id}, std::size_t{0}, true);
+  Save();
+  EXPECT_EQ(FilamentsIn(after(), "lone")[0], '1');
+  EXPECT_EQ(saved().objects[last].parts[0].filament, 0U);
+}
+
+TEST_F(ProjectUpdaterTest, ColoredObjectsAndFacesReadBackAndKeepOtherPainting) {
+  Open(BambuParts());
+  const ObjectId id = scene().objects[0].id;
+  const Part before_part = scene().objects[0].parts[0];
+  scene() = WithObjectsColored(scene(), {id}, std::size_t{0}, true);
+  const std::vector<std::uint32_t> face = {0, 1};
+  scene() = WithTrianglesColored(scene(), id, 0, face, std::size_t{1});
+  // It has a copy on each plate, and slicing is no longer right there. Nothing else is lost.
+  EXPECT_EQ(NoteKinds(), (std::vector{SaveNote::Kind::kSlicing, SaveNote::Kind::kSlicing}));
+  Save();
+  const Part& part = saved().objects[0].parts[0];
+  EXPECT_EQ(part.filament, 0U);
+  ASSERT_TRUE(part.surface);
+  ASSERT_EQ(part.surface->painted.size(), 3U);  // One was painted before.
+  EXPECT_EQ(part.surface->TextOf(part.surface->painted[1]), "8");
+  // Supports on the first triangle.
+  EXPECT_NE(part.file_data->attributes, nullptr);
+  EXPECT_EQ(before_part.mesh->triangles().size(), part.mesh->triangles().size());
+}
+
+TEST_F(ProjectUpdaterTest, WritesChangedColorsOfFilaments) {
+  Package::NewParts parts = BambuParts();
+  for (auto& [name, text] : parts) {
+    if (name == "Metadata/project_settings.config") {
+      text = R"({"filament_colour": ["#112233", "#445566"], "layer_height": "0.2",
+          "filament_multi_colour": ["#112233 #aabbcc", "#445566"]})";
+    }
+  }
+  Open(parts);
+  scene().filaments[1] = {255, 128, 0, 255};
+  // Both plates.
+  EXPECT_EQ(NoteKinds(), std::vector(2, SaveNote::Kind::kSlicing));
+  Save();
+  const std::string& text = after().at("Metadata/project_settings.config");
+  EXPECT_EQ(saved().filaments, scene().filaments);
+  EXPECT_NE(text.find("\"#112233 #aabbcc\""), std::string::npos) << text;
+  EXPECT_NE(text.find("\"layer_height\": \"0.2\""), std::string::npos) << text;
+  EXPECT_EQ(text.find("#445566"), std::string::npos) << text;
+  // And back, now that the file has the new one.
+  scene().filaments[1] = {0x44, 0x55, 0x66, 255};
+  Save();
+  EXPECT_EQ(saved().filaments, scene().filaments);
 }
 
 TEST_F(ProjectUpdaterTest, FilamentsThatTheFileDoesNotHaveBecomeTheFirst) {

@@ -14,6 +14,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A shortcut that the user pressed is stored as another key, such as `Shift+!` for Shift+1 | [Letting the user press a shortcut](#letting-the-user-press-a-shortcut) |
 | Menus don't show their shortcuts | [Shortcuts in menus](#shortcuts-in-menus) |
 | Dark mode can't be chosen in the app on some Linux systems | [Choosing light or dark](#choosing-light-or-dark) |
+| In dark mode, one can't tell which radio button is on | [Gray buttons in dark mode](#gray-buttons-in-dark-mode) |
 | Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
 | The debug build has no warnings, and the same code fails in the release build | [Warnings that need optimizing](#warnings-that-need-optimizing) |
@@ -36,6 +37,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Finding the shortest distance is quick for most shapes and takes minutes for a few | [Surfaces with an even gap](#surfaces-with-an-even-gap) |
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
 | A simplified mesh is refused as not solid, though the one before was fine | [Simplifying that leaves faults](#simplifying-that-leaves-faults) |
+| An object has another filament in Bambu Studio | [The filament of a lone part](#the-filament-of-a-lone-part) |
 | A reference result differs only on macOS | [Rounding on ARM](#rounding-on-arm) |
 | Smoothing makes a box vanish, or moves parts of a model by many millimeters | [Smoothing counts in triangles](#smoothing-counts-in-triangles) |
 | A simplified surface is farther away than the limit it was given | [Limits that are averages](#limits-that-are-averages) |
@@ -151,6 +153,18 @@ so rounding, which differs between processors and compilers, chose one.
 the active, inactive and disabled groups separately, or disabled buttons look enabled.
 
 **Code:** `src/ui/user_settings.cc`
+
+### Gray buttons in dark mode
+
+**Seen:** in dark mode, a radio button that is on looked almost like the others.
+
+**Cause:** the Fusion style draws the dot by mixing colors of the palette. On a dark ground, that is a
+gray dot on dark gray. The palette itself was right.
+
+**Fix:** our own indicators. What is on is filled with the highlight color, and also has a white dot or
+tick, so that the color isn't the only sign. Look at every kind of control in both modes.
+
+**Code:** `src/ui/ChoiceButton.qml`, `src/ui/TickBox.qml`
 
 ### qmllint and types from private modules
 
@@ -550,6 +564,16 @@ Qt 6.8.
   lock the corners around them, and simplify the original again. Two or three rounds end with none.
 - A fallback that works hides a fault: print how often it is used while measuring.
 - **Code:** `Simplified` in `src/core/geometry/cavity.cc`
+
+### The filament of a lone part
+
+- **Seen:** an object that was given filament 8 was sliced with filament 1. Mulciber itself showed it right.
+- **Cause:** Bambu Studio ignores the filament of a part if the object has only that one, and takes the
+  object's. We wrote only the part's, and read it back in the same way, so our own tests agreed with the mistake.
+- **Fix:** write it to the object too, and read it like Bambu Studio does.
+- **Rule:** after a change to what is saved, slice a file with Bambu Studio's command line, and compare what it
+  used. Reading our own file back proves only that we agree with ourselves.
+- **Code:** `Updater::FillObject` in `src/core/io/project_updater.cc`, and `src/core/io/project_reader.cc`
 
 ### Rounding on ARM
 

@@ -32,9 +32,9 @@ above a big viewport, a list on the side, and numbers at the bottom.
 |---|---|
 | **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
-| **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth; cut holes, separate; repair; delete. Later extrude down, and **edit mesh** |
+| **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth, extrude down; cut holes, separate; repair; delete. Later **edit mesh** |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; perspective or orthographic; section, measure, check fit, center of mass; only the selection; faults, view cube |
-| **Paint** (later) | Filament list; color object, faces, fill, brush; clear |
+| **Paint** (later) | Brush and more. Until then, **Color** is on the Edit tab |
 
 - Every command is in a menu as well, with its shortcut.
 - A command that can't be used now is dimmed, and its tooltip says why: "Select two or more objects."
@@ -408,6 +408,47 @@ before **Apply** makes it one undo step.
 - Colors and painting stay on their triangles. Holes, modifiers and support blockers in an object don't change.
 - What is closed stays closed. Where the surface would pass through itself, it moves less.
 - Open edges stay where they are. Objects that stand on the plate still do.
+
+### Extruding down
+
+**Combine → Extrude Down**, also on the Edit tab, with one or more objects selected. It removes what is below a
+height, and goes straight down from the outline there to the plate. So a figure gets a base, and what is
+narrow at the bottom gets sides that need no supports. The view shows the result before **Apply** makes it
+one undo step.
+
+- **From height** is counted from the plate. It starts a tenth of the way up, and can be dragged or typed.
+- Flat faces that look down at just this height belong to the outline. At the lowest height, an object that
+  floats is extended to the plate.
+- Holes in the outline go down too, and so do holes that are parts of the object. A hole that is below the
+  height goes away. Modifiers and support blockers don't change.
+- Colors and painting stay on what is above. The new sides have the object's color.
+- Other copies of the object change too. The height counts for the first selected one.
+- Only closed objects can be cut. For others, the bar says that they need repair.
+
+### Coloring
+
+**Combine → Color**, also on the Edit tab. Choose a color, then what a click gives it to. Each click is one undo
+step, and the tool stays on until **Close** or the Escape key.
+
+- **Object** colors everything of it that is printed, and **Part** only that part. All copies change.
+- **Face** colors everything around the place up to sharp edges, at first those of more than 30°. So the wall
+  of a hole is one face, and with 0° only what is flat. The view shows the outline before the click.
+- **Color Selection** colors all selected objects, or the selected part.
+- With **Keep painting**, faces that have a color keep it when their object or part gets one. If nothing of
+  the new color would be seen, the bar says so.
+- The first choice takes colors away: of a face, or everything that was painted on an object or a part.
+- In a Bambu Studio project, the choices are its filaments, and faces are painted as Bambu Studio does it.
+  Each shows its number, which tells similar ones apart. Otherwise there are ten colors, and **Other…** for any.
+- **Pick** makes the next click take the color of that place instead of giving one. Until then, the bar names
+  the color or the filament under the pointer. Escape ends it.
+- **Edit…** changes the list. Without filaments, colors can be changed, added and removed. The list is in the
+  profile and the same for all documents. Objects that have a color keep it.
+- In a project, **Edit…** changes the colors of its filaments, and with them everything that uses them. This is
+  an undo step. As after any change, plates have to be sliced again, since their G-code has the colors in it.
+- **Reset to** has the usual colors, pastel, earth and gray ones. In a project, **As in the File** goes back to the
+  colors that were opened or saved last. A preset has up to ten colors; filaments after that keep theirs.
+- Painting for supports, the seam and fuzzy skin stays.
+- Changing the size of a basic shape keeps the colors of its faces. With another number of sides, they go.
 
 ### Screw holes
 

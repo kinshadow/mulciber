@@ -121,7 +121,7 @@ says `Mulciber-<version>`.
 | `3D/3dmodel.model` | Objects, build items, metadata | Reads and writes |
 | `3D/Objects/*.model` | Meshes, one file per object, with the Production extension | Reads and writes |
 | `Metadata/model_settings.config` (XML) | Names, part roles, filament per object and part, plates and what is on them | Reads and writes; keeps unknown keys |
-| `Metadata/project_settings.config` (JSON) | Every print setting. Includes `filament_colour` and the bed's shape | Reads a few keys; keeps |
+| `Metadata/project_settings.config` (JSON) | Every print setting. Includes `filament_colour` and the bed's shape | Reads a few keys; changes `filament_colour`, and `filament_multi_colour` if it is there, when the user does; keeps the rest |
 | `Metadata/process_settings_*`, `filament_settings_*`, `machine_settings_*` | Presets stored in the project | Keeps |
 | `Metadata/layer_heights_profile.txt`, `layer_config_ranges.xml`, `brim_ear_points.txt` | Settings by height or position, **by object number** | Renumbers; see below |
 | `Metadata/custom_gcode_per_layer.xml` | Pauses and color changes, by plate | Keeps |
@@ -149,7 +149,9 @@ says `Mulciber-<version>`.
 
 - **A negative part cuts only the parts before it in its object.** Bambu Studio always shows it, also
   when it cuts nothing. So holes are written after the last normal part.
-- The `extruder` key gives the filament, counting from 1. A part without one uses its object's.
+- The `extruder` key gives the filament, counting from 1. A part without one uses its object's. If an object
+  has only one part, Bambu Studio 2.5 uses the object's, whatever the part says, and filament 1 if the object
+  says nothing. Holes and modifiers count as parts here.
 - Settings that apply to one object or part are other keys in the same place. They are kept, and
   copied when an object is duplicated or split.
 - Several package parts refer to an object by its **place in the list**, counting from 1. Deleting,

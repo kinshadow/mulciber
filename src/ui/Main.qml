@@ -73,7 +73,7 @@ ApplicationWindow {
     property var afterSaving: null
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible || colorBar.hasOpenDialog
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -271,7 +271,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -679,6 +679,13 @@ ApplicationWindow {
         document: documentModel
     }
 
+    ColorTool {
+        id: colorTool
+
+        objectName: "colorTool"
+        document: documentModel
+    }
+
     HollowTool {
         id: hollowTool
 
@@ -697,6 +704,13 @@ ApplicationWindow {
         id: smoothTool
 
         objectName: "smoothTool"
+        document: documentModel
+    }
+
+    ExtrudeTool {
+        id: extrudeTool
+
+        objectName: "extrudeTool"
         document: documentModel
     }
 
@@ -1183,6 +1197,24 @@ ApplicationWindow {
             checked: smoothTool.isActive
             enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || smoothTool.isActive)
             onTriggered: viewport.trigger("edit.smooth")
+        }
+        ActionItem {
+            objectName: "extrudeItem"
+            text: qsTr("E&xtrude Down…")
+            actionId: "edit.extrude_down"
+            checkable: true
+            checked: extrudeTool.isActive
+            enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || extrudeTool.isActive)
+            onTriggered: viewport.trigger("edit.extrude_down")
+        }
+        ActionItem {
+            objectName: "colorItem"
+            text: qsTr("C&olor…")
+            actionId: "edit.color"
+            checkable: true
+            checked: colorTool.isActive
+            enabled: window.viewportAvailable && documentModel.objectCount > 0
+            onTriggered: viewport.trigger("edit.color")
         }
         ViewItem {
             text: qsTr("&Cut Holes")
@@ -1995,9 +2027,11 @@ ApplicationWindow {
         placeIsOn: placeTool.isActive
         screwIsOn: screwTool.isActive
         faceIsOn: faceTool.isActive
+        colorIsOn: colorTool.isActive
         hollowIsOn: hollowTool.isActive
         simplifyIsOn: simplifyTool.isActive
         smoothIsOn: smoothTool.isActive
+        extrudeIsOn: extrudeTool.isActive
         copiesIsOn: copyTool.isActive
         textIsOn: textTool.isActive
         workPlaneIsOn: workPlaneTool.isActive || documentModel.hasWorkPlane
@@ -2094,9 +2128,11 @@ ApplicationWindow {
         placeTool: placeTool
         screwTool: screwTool
         faceTool: faceTool
+        colorTool: colorTool
         hollowTool: hollowTool
         simplifyTool: simplifyTool
         smoothTool: smoothTool
+        extrudeTool: extrudeTool
         copyTool: copyTool
         workPlaneTool: workPlaneTool
         textTool: textTool
@@ -2307,7 +2343,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2383,6 +2419,19 @@ ApplicationWindow {
         onEscaped: viewport.forceActiveFocus()
     }
 
+    ColorBar {
+        id: colorBar
+
+        objectName: "colorBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && colorTool.isActive
+        tool: colorTool
+        document: documentModel
+        onEscaped: viewport.forceActiveFocus()
+    }
+
     HollowBar {
         id: hollowBar
 
@@ -2416,6 +2465,18 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && smoothTool.isActive
         tool: smoothTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    ExtrudeBar {
+        id: extrudeBar
+
+        objectName: "extrudeBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && extrudeTool.isActive
+        tool: extrudeTool
         onEscaped: viewport.forceActiveFocus()
     }
 
@@ -2493,7 +2554,7 @@ ApplicationWindow {
 
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : textBar.visible ? textBar.top : repairBar.visible ? repairBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : colorBar.visible ? colorBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : textBar.visible ? textBar.top : repairBar.visible ? repairBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -2525,9 +2586,11 @@ ApplicationWindow {
             placeTool.isActive = false;
             screwTool.isActive = false;
             faceTool.isActive = false;
+            colorTool.isActive = false;
             hollowTool.isActive = false;
             simplifyTool.isActive = false;
             smoothTool.isActive = false;
+            extrudeTool.isActive = false;
             copyTool.isActive = false;
             workPlaneTool.isActive = false;
             textTool.isActive = false;

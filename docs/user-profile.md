@@ -28,7 +28,7 @@ chose it, with buttons to show the file and to copy its path.
 
 | In the profile | Not in the profile |
 |---|---|
-| Units, snapping, painting when cutting, plates (default and own sizes, use, looks), ground, appearance, language | Recent files |
+| Units, snapping, painting when cutting, colors to choose from, plates (default and own sizes, use, looks), ground, appearance, language | Recent files |
 | Controls: only what differs from the defaults, and saved sets | Window size and position |
 | Repair scripts the user made; memory limit | Recovery copies, logs, caches |
 | Answers remembered for imports, and settings of plugins | The plugins themselves |
@@ -50,6 +50,7 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
   <undo memoryMiB="1024" />
   <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true" /> <!-- 0: no limit -->
   <cutting keepPainting="true" newSurfaces="object" filament="1" /> <!-- Or cutter, or filament -->
+  <colors list="#d32f2f #1976d2" /> <!-- To choose from. None: the usual ones -->
   <snapping distance="1" angle="15" toGrid="false" toObjects="true" />
   <screwHoles allowance="0.2" /> <!-- Added to their widths -->
   <plates margin="5" gap="5" addPlates="true" showGrid="true" gridStep="10" showNames="true"

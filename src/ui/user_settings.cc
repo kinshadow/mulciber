@@ -286,6 +286,8 @@ void UserSettings::SetPlugins(const PluginSettings& plugins) { Set(settings_.plu
 
 void UserSettings::SetPlates(const PlateSettings& plates) { Set(settings_.plates, plates); }
 
+void UserSettings::SetColors(const ColorList& colors) { Set(settings_.colors, colors); }
+
 void UserSettings::setUnits(int value) {
   const auto units = static_cast<LengthUnit>(std::clamp(value, 0, 1));
   if (units != settings_.units) {

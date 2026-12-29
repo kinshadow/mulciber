@@ -199,7 +199,7 @@ Pane {
         RowLayout {
             spacing: 8
 
-            CheckBox {
+            TickBox {
                 objectName: "copiesTurnBox"
                 visible: bar.tool.pattern === 1
                 focusPolicy: Qt.TabFocus

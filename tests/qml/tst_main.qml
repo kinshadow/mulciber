@@ -1891,6 +1891,34 @@ TestCase {
         verify(!tool.isActive);
     }
 
+    function test_colors_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "colorBar");
+        const tool = findChild(window, "colorTool");
+        const item = findChild(window, "colorItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("edit.move_face");
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "edit.color"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "faceTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "color5"));
+        mouseClick(findChild(bar, "colorSelection"));
+        compare(view.document.undoName, "Color Object");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive && !bar.visible);
+        compare(view.document.selectedCount, 1);
+    }
+
     function test_moves_a_face() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;
@@ -2008,6 +2036,38 @@ TestCase {
         compare(view.document.undoName, "Smooth");
         verify(!bar.visible);
         view.trigger("edit.smooth");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+        compare(view.document.selectedCount, 2);
+    }
+
+    function test_extrudes_objects_down() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "extrudeBar");
+        const tool = findChild(window, "extrudeTool");
+        const item = findChild(window, "extrudeItem");
+        verify(!item.enabled);
+        view.trigger("insert.sphere");
+        view.trigger("insert.sphere");
+        view.document.selectAll();
+        verify(item.enabled);
+        view.trigger("edit.hollow");
+        showTab(window, 2);
+        clickTool(window, toolOf(window, "edit.extrude_down"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "hollowTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        tryVerify(() => tool.canApply);
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "extrudeApply"));
+        compare(view.document.undoName, "Extrude Down");
+        verify(!bar.visible);
+        view.trigger("edit.extrude_down");
         window.requestActivate();
         tryCompare(window, "active", true);
         view.forceActiveFocus();

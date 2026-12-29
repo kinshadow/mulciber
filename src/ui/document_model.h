@@ -137,6 +137,8 @@ class DocumentModel : public QObject {
                           std::chrono::milliseconds delay = std::chrono::seconds(10));
 
   const ScenePtr& scene() const { return document_.scene(); }
+  // As they were when the project was opened or saved last.
+  std::vector<Color> SavedFilaments() const;
   // Changes when the user turns plugins on or off, or installs them.
   static const PluginList& plugins() { return *Plugins::Instance().list(); }
   static const PluginListPtr& shared_plugins() { return Plugins::Instance().list(); }

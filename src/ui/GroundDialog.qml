@@ -40,7 +40,7 @@ Dialog {
         ButtonGroup {
             id: originGroup
         }
-        RadioButton {
+        ChoiceButton {
             objectName: "cornerButton"
             text: qsTr("In the front left corner of the first plate")
             checked: !dialog.document.hasPlacedOrigin && !UserSettings.originInMiddle
@@ -51,7 +51,7 @@ Dialog {
                 checked = Qt.binding(() => !dialog.document.hasPlacedOrigin && !UserSettings.originInMiddle);
             }
         }
-        RadioButton {
+        ChoiceButton {
             objectName: "middleButton"
             text: qsTr("In the middle of the first plate")
             checked: !dialog.document.hasPlacedOrigin && UserSettings.originInMiddle
@@ -65,7 +65,7 @@ Dialog {
         RowLayout {
             spacing: 8
 
-            RadioButton {
+            ChoiceButton {
                 objectName: "placedButton"
                 enabled: dialog.document.hasPlacedOrigin
                 text: qsTr("At a point of this document")
@@ -83,19 +83,19 @@ Dialog {
         Heading {
             text: qsTr("Grid")
         }
-        CheckBox {
+        TickBox {
             objectName: "groundGridBox"
             text: qsTr("On the ground")
             checked: UserSettings.showGroundGrid
             onToggled: UserSettings.showGroundGrid = checked
         }
-        CheckBox {
+        TickBox {
             objectName: "frontGridBox"
             text: qsTr("Upright, seen from the front")
             checked: UserSettings.showFrontGrid
             onToggled: UserSettings.showFrontGrid = checked
         }
-        CheckBox {
+        TickBox {
             objectName: "sideGridBox"
             text: qsTr("Upright, seen from the side")
             checked: UserSettings.showSideGrid
@@ -104,7 +104,7 @@ Dialog {
         RowLayout {
             spacing: 8
 
-            CheckBox {
+            TickBox {
                 objectName: "fixedStepBox"
                 text: qsTr("A line every")
                 checked: UserSettings.groundStep > 0
@@ -128,7 +128,7 @@ Dialog {
                 text: qsTr("%1. Otherwise the step follows the zoom.").arg(UserSettings.unitName)
             }
         }
-        CheckBox {
+        TickBox {
             objectName: "snapsToGridBox"
             text: qsTr("Snap to its lines when moving, also on plates")
             checked: UserSettings.snapsToGrid
@@ -138,19 +138,19 @@ Dialog {
         Heading {
             text: qsTr("Axes")
         }
-        CheckBox {
+        TickBox {
             objectName: "axesShownBox"
             text: qsTr("Lines")
             checked: UserSettings.showAxes
             onToggled: UserSettings.showAxes = checked
         }
-        CheckBox {
+        TickBox {
             objectName: "axisLabelsBox"
             text: qsTr("Letters and distances")
             checked: UserSettings.showAxisLabels
             onToggled: UserSettings.showAxisLabels = checked
         }
-        CheckBox {
+        TickBox {
             objectName: "originShownBox"
             text: qsTr("A mark at the origin")
             checked: UserSettings.showOrigin

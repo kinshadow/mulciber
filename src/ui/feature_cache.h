@@ -31,6 +31,8 @@ class FeatureCache : public QObject {
   // Nothing if the mesh is gone, or wasn't looked at yet. Then that is started, and ready() comes
   // later.
   std::optional<Feature> At(const Scene& scene, const PickedPlace& place, bool only_points = false);
+  // The same for MeshFeatures::AreaAt().
+  std::optional<SurfaceArea> AreaAt(const Scene& scene, const PickHit& hit, double most_degrees);
   // Forgets the meshes that aren't in the scene.
   void KeepOnly(const Scene& scene);
   void Clear() { features_.clear(); }
@@ -40,6 +42,12 @@ class FeatureCache : public QObject {
 
  private:
   using Features = std::shared_ptr<const MeshFeatures>;
+  struct Found {
+    Features features;  // Never null.
+    Matrix4 world;
+  };
+
+  std::optional<Found> Find(const Scene& scene, const PickHit& hit);
 
   std::map<MeshPtr, Features> features_;  // Null while it is being made.
 };

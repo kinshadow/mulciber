@@ -141,7 +141,7 @@ Dialog {
                 Label {
                     text: UserSettings.unitName
                 }
-                CheckBox {
+                TickBox {
                     objectName: "plateRoundBox"
                     text: qsTr("Round")
                     checked: options.isRound
@@ -294,7 +294,7 @@ Dialog {
                     text: UserSettings.unitName
                 }
             }
-            CheckBox {
+            TickBox {
                 objectName: "addPlatesBox"
                 text: qsTr("Add plates if one isn't enough")
                 checked: options.addsPlates
@@ -307,7 +307,7 @@ Dialog {
             RowLayout {
                 spacing: 8
 
-                CheckBox {
+                TickBox {
                     objectName: "showGridBox"
                     text: qsTr("Grid with a line every")
                     checked: options.showsGrid
@@ -324,19 +324,19 @@ Dialog {
                     text: UserSettings.unitName
                 }
             }
-            CheckBox {
+            TickBox {
                 objectName: "showNamesBox"
                 text: qsTr("Names and numbers")
                 checked: options.showsNames
                 onToggled: options.showsNames = checked
             }
-            CheckBox {
+            TickBox {
                 objectName: "showSizeBox"
                 text: qsTr("Size")
                 checked: options.showsSize
                 onToggled: options.showsSize = checked
             }
-            CheckBox {
+            TickBox {
                 objectName: "showHeightBox"
                 text: qsTr("Outline of the space that the printer reaches")
                 checked: options.showsHeight

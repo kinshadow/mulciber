@@ -47,7 +47,7 @@ ColumnLayout {
                     width: content.width
                     spacing: 8
 
-                    CheckBox {
+                    TickBox {
                         objectName: "enabledBox"
                         Layout.alignment: Qt.AlignTop
                         enabled: row.modelData.fits

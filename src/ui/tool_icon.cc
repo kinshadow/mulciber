@@ -457,6 +457,30 @@ void Smooth(Sketch& s) {
   s.Shape(wave, Fill::kLight);
 }
 
+void ExtrudeDown(Sketch& s) {
+  // A dome on straight sides, and an arrow down in it.
+  QPainterPath path(QPointF(4, 21));
+  path.lineTo(4, 11);
+  path.cubicTo(4, 0.5, 20, 0.5, 20, 11);
+  path.lineTo(20, 21);
+  path.closeSubpath();
+  s.Shape(path, Fill::kLight);
+  s.Line({{4, 11}, {20, 11}});
+  s.Line({{12, 13}, {12, 19}});
+  s.Line({{9, 16.5}, {12, 19}, {15, 16.5}});
+}
+
+void PaintColor(Sketch& s) {
+  // A brush, and what it has painted.
+  s.Polygon({{12.5, 11}, {19.5, 3}, {21.5, 5}, {14, 12.5}});
+  QPainterPath tip(QPointF(12.5, 11));
+  tip.lineTo(14, 12.5);
+  tip.cubicTo(14.5, 17, 10, 18, 7, 16.5);
+  tip.cubicTo(9.5, 15.5, 8.5, 11.5, 12.5, 11);
+  s.Shape(tip, Sketch::Fill::kFull);
+  s.Line({{3, 21}, {21, 21}});
+}
+
 void Repair(Sketch& s) {
   // A wrench.
   QPainterPath path(QPointF(14.6, 3.4));
@@ -645,6 +669,8 @@ constexpr std::array kPictures = {
     Picture{action::kHollow, Hollow},
     Picture{action::kSimplify, Simplify},
     Picture{action::kSmooth, Smooth},
+    Picture{action::kExtrudeDown, ExtrudeDown},
+    Picture{action::kColor, PaintColor},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},

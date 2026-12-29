@@ -175,6 +175,19 @@
             </xs:attribute>
           </xs:complexType>
         </xs:element>
+        <!-- To choose from where there are no filaments. -->
+        <xs:element name="colors" minOccurs="0">
+          <xs:complexType>
+            <!-- Up to 64, with a space between them. Empty means the usual ones. -->
+            <xs:attribute name="list" default="">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:pattern value="(#[0-9a-fA-F]{6}( #[0-9a-fA-F]{6}){0,63})?"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+          </xs:complexType>
+        </xs:element>
         <!-- Merging, subtracting, intersecting and splitting. -->
         <xs:element name="cutting" minOccurs="0">
           <xs:complexType>

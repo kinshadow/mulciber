@@ -128,6 +128,9 @@ unknown.
   million and many faults takes 73 s.
 - **Done:** smoothing with a chosen strength (ME2). 2 million triangles take 2 to 3 s, and the real model
   with 4.5 million 5 to 9 s.
+- **Done:** extruding down from a height to the plate (ME6). 2 million triangles take about 4 s.
+- **Done:** coloring objects, parts and faces (CO2, CO3), picking a color from the view, and
+  changing the list of colors or those of the filaments (CO10 to CO12).
 
 ## Try these first
 

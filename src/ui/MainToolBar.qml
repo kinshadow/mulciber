@@ -15,9 +15,11 @@ ToolBar {
     required property bool placeIsOn
     required property bool screwIsOn
     required property bool faceIsOn
+    required property bool colorIsOn
     required property bool hollowIsOn
     required property bool simplifyIsOn
     required property bool smoothIsOn
+    required property bool extrudeIsOn
     required property bool copiesIsOn
     required property bool workPlaneIsOn
     required property bool textIsOn
@@ -458,6 +460,22 @@ ToolBar {
                             isOn: bar.smoothIsOn
                             usable: bar.hasSelection || bar.smoothIsOn
                             need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.extrude_down"
+                            text: qsTr("Extrude Down")
+                            isToggle: true
+                            isOn: bar.extrudeIsOn
+                            usable: bar.hasSelection || bar.extrudeIsOn
+                            need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.color"
+                            text: qsTr("Color")
+                            isToggle: true
+                            isOn: bar.colorIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
                         }
                         Gap {}
                         Tool {

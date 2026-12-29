@@ -73,6 +73,7 @@ void ForEachSetting(const Visit& visit) {
   visit({"cutting"}, "keepPainting", [](auto& s) -> auto& { return s.cutting.keeps_painting; });
   visit({"cutting"}, "newSurfaces", [](auto& s) -> auto& { return s.cutting.surfaces; });
   visit({"cutting"}, "filament", [](auto& s) -> auto& { return s.cutting.filament; });
+  visit({"colors"}, "list", [](auto& s) -> auto& { return s.colors; });
   visit({"snapping"}, "distance", [](auto& s) -> auto& { return s.snap_distance_mm; });
   visit({"snapping"}, "angle", [](auto& s) -> auto& { return s.snap_angle_degrees; });
   visit({"snapping"}, "toGrid", [](auto& s) -> auto& { return s.snaps_to_grid; });
@@ -205,6 +206,22 @@ bool Parse(std::string_view text, CustomColor& color) {
   return true;
 }
 
+// With spaces between them.
+bool Parse(std::string_view text, ColorList& list) {
+  std::vector<std::string> colors;
+  while (!text.empty()) {
+    const std::size_t end = std::min(text.find(' '), text.size());
+    CustomColor color;
+    if (end == 0 || colors.size() == kMaximumColors || !Parse(text.substr(0, end), color)) {
+      return false;
+    }
+    colors.push_back(std::move(color.text));
+    text.remove_prefix(std::min(end + 1, text.size()));
+  }
+  list.colors = std::move(colors);
+  return true;
+}
+
 template <typename Enum>
 bool Parse(std::string_view text, Enum& value) {
   const auto names = NamesOf(value);
@@ -242,6 +259,14 @@ std::string ToText(const GridStep& step) { return ToText(step.mm); }
 std::string ToText(const GroundStep& step) { return ToText(step.mm); }
 
 std::string ToText(const CustomColor& color) { return color.text; }
+
+std::string ToText(const ColorList& list) {
+  std::string result;
+  for (const std::string& color : list.colors) {
+    result += (result.empty() ? "" : " ") + color;
+  }
+  return result;
+}
 
 std::string ToText(const FilamentNumber& filament) { return ToText(filament.number); }
 

@@ -396,8 +396,7 @@ Object Loader::MakeObject(const ProjectIndex::Key& key, const std::vector<Shape>
     part.color = shape.color;
     part.surface = shape.geometry.surface;
     const auto primitive = own_.primitives.find(shape.key.second);
-    if (primitive != own_.primitives.end() && part.surface == nullptr &&
-        HashOf(*part.mesh) == primitive->second.mesh_hash) {
+    if (primitive != own_.primitives.end() && HashOf(*part.mesh) == primitive->second.mesh_hash) {
       part.primitive = primitive->second.primitive;
     }
     const auto text = own_.texts.find(shape.key.second);
@@ -416,7 +415,8 @@ Object Loader::MakeObject(const ProjectIndex::Key& key, const std::vector<Shape>
         part.name = part_settings->name;
       }
       if (part_settings->filament) {
-        part.filament = part_settings->filament;
+        // Bambu Studio doesn't look at that of a part which is alone.
+        part.filament = shapes.size() > 1 ? *part_settings->filament : part.filament.value_or(0);
       }
     }
     if (object.name.empty()) {

@@ -120,7 +120,7 @@ Pane {
                 visible: bar.view.arrangeTool === bar.moveTool
                 text: bar.document.hasWorkPlane ? qsTr("from the work plane") : bar.document.measuresFromOrigin ? qsTr("from the origin") : qsTr("from the plate's corner")
             }
-            CheckBox {
+            TickBox {
                 objectName: "proportionalBox"
                 visible: unitBox.visible
                 text: qsTr("Keep proportions")

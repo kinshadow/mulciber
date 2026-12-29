@@ -130,7 +130,7 @@ Dialog {
                         Accessible.name: qsTr("Show lengths in")
                     }
                 }
-                CheckBox {
+                TickBox {
                     text: qsTr("Show faults on the model")
                     checked: UserSettings.showFaults
                     onToggled: UserSettings.showFaults = checked
@@ -160,7 +160,7 @@ Dialog {
                 RowLayout {
                     spacing: 12
 
-                    CheckBox {
+                    TickBox {
                         objectName: "repairMemoryLimitBox"
                         text: qsTr("Limit memory for repairs to about, in MB")
                         checked: UserSettings.repairMemoryMib > 0
@@ -180,7 +180,7 @@ Dialog {
                         Accessible.name: qsTr("Limit memory for repairs to about, in MB")
                     }
                 }
-                CheckBox {
+                TickBox {
                     objectName: "warnAboutRepairMemoryBox"
                     text: qsTr("Ask before a repair that may need more memory than is free")
                     checked: UserSettings.warnAboutRepairMemory
@@ -296,22 +296,22 @@ Dialog {
                     columns: 2
                     columnSpacing: 24
 
-                    CheckBox {
+                    TickBox {
                         text: qsTr("Orbit left and right")
                         checked: UserSettings.reverseOrbitHorizontal
                         onToggled: UserSettings.reverseOrbitHorizontal = checked
                     }
-                    CheckBox {
+                    TickBox {
                         text: qsTr("Orbit up and down")
                         checked: UserSettings.reverseOrbitVertical
                         onToggled: UserSettings.reverseOrbitVertical = checked
                     }
-                    CheckBox {
+                    TickBox {
                         text: qsTr("Pan")
                         checked: UserSettings.reversePan
                         onToggled: UserSettings.reversePan = checked
                     }
-                    CheckBox {
+                    TickBox {
                         objectName: "reverseZoomBox"
                         text: qsTr("Zoom")
                         checked: UserSettings.reverseZoom
@@ -417,7 +417,7 @@ Dialog {
                     wrapMode: Text.Wrap
                     text: Updates.whyNot
                 }
-                CheckBox {
+                TickBox {
                     objectName: "checkForUpdatesBox"
                     enabled: Updates.whyNot === ""
                     text: qsTr("Look for updates once a day")
@@ -429,14 +429,14 @@ Dialog {
                     wrapMode: Text.Wrap
                     text: qsTr("Mulciber asks GitHub whether there is a new version. Nothing about you or your files is sent.")
                 }
-                CheckBox {
+                TickBox {
                     objectName: "downloadUpdatesBox"
                     enabled: Updates.canInstall && UserSettings.checkForUpdates
                     text: qsTr("Download updates without asking. Installing always asks")
                     checked: UserSettings.downloadUpdates
                     onToggled: UserSettings.downloadUpdates = checked
                 }
-                CheckBox {
+                TickBox {
                     objectName: "offerPreviewsBox"
                     enabled: Updates.whyNot === ""
                     text: qsTr("Offer previews too. There are only previews before version 1.0")

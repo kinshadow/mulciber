@@ -110,7 +110,7 @@ Dialog {
                         width: groups.width
                         spacing: 2
 
-                        CheckBox {
+                        TickBox {
                             objectName: "sectionBox" + section.modelData.id
                             text: section.modelData.name
                             checked: section.modelData.isChosen
@@ -138,7 +138,7 @@ Dialog {
                 }
             }
         }
-        CheckBox {
+        TickBox {
             objectName: "resetsOthersBox"
             visible: transfer.mode === ProfileTransfer.Importing
             text: qsTr("In these groups, reset what the file doesn't mention")
