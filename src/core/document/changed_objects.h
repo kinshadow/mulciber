@@ -18,6 +18,7 @@ enum class ObjectChangeError {
   kNotInThisBuild,
   kNotSolid,
   kNothingLeft,  // Of one of the objects.
+  kTooMany,      // More objects or parts would be made than anyone can use.
   kFailed,
 };
 

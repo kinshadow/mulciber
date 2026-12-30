@@ -23,6 +23,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Deleting a row of a list moves the keyboard elsewhere, or starts something in that row | [Rows that are going away](#rows-that-are-going-away) |
 | A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
 | Right after start, or after one toolbar replaces another, everything below is drawn or clicked in the wrong place | [Heights that come late](#heights-that-come-late) |
+| Something that is shown while the pointer is on it disappears at once | [Entering before leaving](#entering-before-leaving) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
 | A double click on a file opens it a second time, though the app checks for that | [One app for all files](#one-app-for-all-files) |
@@ -308,6 +309,16 @@ when one more plugin made a list longer than its page (`scrollTo` in `tests/qml/
 - **Fix:** an `Item` whose `implicitHeight` is bound to that of the toolbar that is shown. A binding is
   evaluated at once. This also avoids a first picture that jumps.
 - **Code:** `header` in `src/ui/Main.qml`
+
+### Entering before leaving
+
+- **Seen:** pointing at a row of a list should mark something in the view beside it, but nothing appeared.
+  Moving on to the next row worked.
+- **Cause:** when the pointer goes from one item to another, the new one can be told first. Then the old one says
+  "the pointer has left", and that cleared what the new one had just shown.
+- **Fix:** whoever shows something remembers who asked for it, and only that one can take it away. The same goes
+  for the rows of a list. Test it with a pointer that comes from the other item.
+- **Code:** `MeshEditTool::Hover` in `src/ui/mesh_edit_tool.cc`, `hoveredRow` in `src/ui/MeshPanel.qml`
 
 ### Test output on Windows
 

@@ -64,9 +64,11 @@ struct ElementLook {
   static constexpr std::size_t kMostPoints = 20'000;
   static constexpr std::size_t kMostLines = 200'000;
 
-  std::vector<Facet> facets;                // Of triangles and shells.
-  std::vector<std::array<Vec3d, 2>> lines;  // Edges, or the border of the triangles.
-  std::vector<Vec3d> points;                // Vertices.
+  std::vector<Facet> facets;  // Of triangles and shells.
+  // Edges, or the border of the triangles. Closed shells have none, so there it is their sharp
+  // edges, or a box around them.
+  std::vector<std::array<Vec3d, 2>> lines;
+  std::vector<Vec3d> points;  // Vertices.
 };
 [[nodiscard]] ElementLook LookOf(const MeshElements& elements, const ElementSet& set,
                                  const Matrix4& world);

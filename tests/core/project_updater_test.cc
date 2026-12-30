@@ -20,6 +20,7 @@
 #include "core/document/arrange.h"
 #include "core/document/coloring.h"
 #include "core/document/combine.h"
+#include "core/document/mesh_extract.h"
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
 #include "core/document/plates.h"
@@ -818,6 +819,36 @@ TEST_F(ProjectUpdaterTest, AGroupOfItsObjectsReadsBackAsOneObject) {
   Save();
   EXPECT_EQ(saved().objects.size(), 4U);
   EXPECT_NEAR(Length(saved().WorldBounds().value_or(Bounds{}).center() - bounds.center()), 0, 1e-6);
+}
+
+TEST_F(ProjectUpdaterTest, WritesWhatWasExtractedFromAMesh) {
+  Open(BambuParts());
+  const Bounds bounds = scene().WorldBounds().value_or(Bounds{});
+  for (const bool as_parts : {false, true}) {
+    const EditedPart place{{scene().objects[0].id, 0}, 0};
+    const Part part = scene().objects[0].parts[0];
+    const MeshElements elements(part.mesh);
+    ElementSet triangles = elements.None(ElementKind::kTriangle);
+    triangles.Set(0, true);
+    triangles.Set(1, true);
+    SolidProgress progress;
+    MemoryBudget memory;
+    const auto extracted = Extract(part, elements, triangles, {.closes = true}, progress, memory);
+    ASSERT_TRUE(std::holds_alternative<ExtractedParts>(extracted));
+    const std::size_t objects = scene().objects.size();
+    const std::size_t parts = scene().objects[0].parts.size();
+    scene() = WithExtracted(scene(), place, std::get<ExtractedParts>(extracted), as_parts, "piece",
+                            [this] { return NewId(); });
+    Save();
+    ASSERT_EQ(saved().objects.size(), objects + (as_parts ? 0 : 1));
+    ASSERT_EQ(saved().objects[0].parts.size(), parts + (as_parts ? 1 : 0));
+    const Part& piece = as_parts ? saved().objects[0].parts[1] : saved().objects[1].parts[0];
+    EXPECT_EQ(piece.name, "piece");
+    EXPECT_EQ(piece.mesh->triangles().size(),
+              std::get<ExtractedParts>(extracted).pieces[0].mesh->triangles().size());
+    EXPECT_NEAR(Length(saved().WorldBounds().value_or(Bounds{}).center() - bounds.center()), 0,
+                1e-6);
+  }
 }
 
 // The numbers after "extruder" of an object and its parts.

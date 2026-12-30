@@ -127,6 +127,16 @@ TEST(MeshEditTest, ManyVerticesAreShownAsAnArea) {
   EXPECT_EQ(look.facets.size(), elements.CountOf(ElementKind::kTriangle));
 }
 
+TEST(MeshEditTest, ClosedShellsAreShownWithAnOutline) {
+  const auto lines_of = [](const MeshPtr& mesh) {
+    const MeshElements elements(mesh);
+    return LookOf(elements, elements.Inverted(elements.None(ElementKind::kShell)), Matrix4())
+        .lines.size();
+  };
+  EXPECT_EQ(lines_of(MakeBox({10, 20, 30})), 12U);   // The sharp edges.
+  EXPECT_EQ(lines_of(MakeSphere(10, 60, 30)), 12U);  // Those of a box around it.
+}
+
 TEST(MeshEditTest, TrianglesAreShownWithTheirBorder) {
   const MeshElements elements(MakeBox({10, 20, 30}));
   ElementSet set = elements.None(ElementKind::kTriangle);
@@ -145,7 +155,7 @@ TEST(MeshEditTest, TrianglesAreShownWithTheirBorder) {
   const ElementLook shell =
       LookOf(elements, elements.Converted(set, ElementKind::kShell), Matrix4());
   EXPECT_EQ(shell.facets.size(), 12U);
-  EXPECT_TRUE(shell.lines.empty());
+  EXPECT_EQ(shell.lines.size(), 12U);
 }
 
 }  // namespace

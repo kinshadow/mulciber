@@ -27,7 +27,7 @@ add_core_library(mulciber_document core/document/arrange.cc
                  core/document/repair_objects.cc core/document/simplify_objects.cc
                  core/document/object_operation.cc core/document/smooth_objects.cc
                  core/document/extrude_objects.cc core/document/coloring.cc
-                 core/document/face_selection.cc core/document/mesh_edit.cc)
+                 core/document/face_selection.cc core/document/mesh_edit.cc core/document/mesh_extract.cc core/geometry/shell_facts.cc)
 target_link_libraries(mulciber_document PUBLIC mulciber_geometry mulciber_mesh_ops)
 
 add_core_library(mulciber_input core/input/input_map.cc core/input/input_presets.cc core/input/scrolling.cc)
@@ -128,7 +128,7 @@ qt_add_shaders(
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
 set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ColorsPage.qml ui/ControlsPage.qml ui/FaceSelectBar.qml ui/GroundDialog.qml ui/IconButton.qml ui/InputDialog.qml ui/Main.qml ui/MainToolBar.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/TryOutPane.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/PresetDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/ListEdge.qml ui/RowButton.qml ui/RowPicture.qml ui/StateMark.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
-    ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/HollowBar.qml ui/LineList.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/MeshEnterDialog.qml ui/MeshLeaveDialog.qml ui/MeshToolBar.qml ui/NumberField.qml ui/OverhangBar.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/ScrewBar.qml ui/SectionBar.qml ui/SimplifyBar.qml ui/SmoothBar.qml ui/ExtrudeBar.qml ui/ChoiceButton.qml ui/HelpTip.qml ui/PushButton.qml ui/ColorBar.qml ui/ColorListDialog.qml ui/ColorSwatch.qml ui/TickBox.qml ui/TransformBar.qml ui/UnitDialog.qml)
+    ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/HollowBar.qml ui/LineList.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/MeshEnterDialog.qml ui/MeshExtractDialog.qml ui/MeshPanel.qml ui/MeshLeaveDialog.qml ui/MeshToolBar.qml ui/NumberField.qml ui/OverhangBar.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/ScrewBar.qml ui/SectionBar.qml ui/SimplifyBar.qml ui/SmoothBar.qml ui/ExtrudeBar.qml ui/ChoiceButton.qml ui/HelpTip.qml ui/PushButton.qml ui/ColorBar.qml ui/ColorListDialog.qml ui/ColorSwatch.qml ui/TickBox.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
     ui/about_info.h
@@ -217,6 +217,8 @@ set(UI_SOURCES
     ui/color_tool.cc
     ui/mesh_edit_tool.cc
     ui/mesh_edit_tool.h
+    ui/mesh_shell_model.cc
+    ui/mesh_shell_model.h
     ui/face_select_tool.cc
     ui/face_select_tool.h
     ui/color_tool.h

@@ -92,7 +92,7 @@ ApplicationWindow {
     }
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || colorBar.hasOpenDialog
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || meshExtractDialog.visible || colorBar.hasOpenDialog
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -791,6 +791,14 @@ ApplicationWindow {
         document: documentModel
         onAsked: meshEnterDialog.open()
         onBrokenFound: meshLeaveDialog.open()
+        onExtractAsked: meshExtractDialog.open()
+    }
+
+    MeshExtractDialog {
+        id: meshExtractDialog
+
+        objectName: "meshExtractDialog"
+        tool: meshEditTool
     }
 
     MeshEnterDialog {
@@ -2081,6 +2089,10 @@ ApplicationWindow {
                 }
                 MenuSeparator {}
                 MeshItem {
+                    text: qsTr("E&xtract…")
+                    actionId: "mesh.extract"
+                }
+                MeshItem {
                     text: qsTr("&Done")
                     actionId: "mesh.leave"
                 }
@@ -3002,6 +3014,9 @@ ApplicationWindow {
         visible: !isEmpty
         showsList: window.showsObjectList
         document: documentModel
+        meshTool: meshEditTool
+        onShellZoomed: viewport.trigger("view.zoom_to_selection")
+        onExtractChosen: viewport.trigger("mesh.extract")
         onEscaped: viewport.forceActiveFocus()
         onFaultChosen: row => viewport.zoomToFault(faults, row)
         canRepair: window.viewportAvailable && !window.hasOpenDialog && repairTool.state !== 2

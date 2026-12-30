@@ -114,6 +114,7 @@ void MeshEditTool::End() {
     return;
   }
   state_ = State::kOff;
+  is_in_list_ = false;
   if (running_) {
     running_->Cancel();
     running_.reset();
@@ -122,6 +123,7 @@ void MeshEditTool::End() {
   first_mesh_.reset();
   mesh_.reset();
   known_.reset();
+  LearnShells();
   problem_.clear();
   selection_ = {};
   UpdateLook();
@@ -190,6 +192,7 @@ void MeshEditTool::DocumentChanged() {
     is_checking_ = false;
     ForgetHovered();
     Learn();
+    LearnShells();
     UpdateLook();  // The object may have been moved.
     emit changed();
   }
@@ -209,7 +212,38 @@ void MeshEditTool::Learn() {
         if (mesh == mesh_) {
           known_ = known;
           selection_ = known_->elements.None(kind_);
+          LearnShells();
           emit changed();
+        }
+      });
+}
+
+void MeshEditTool::LearnShells() {
+  const MeshPtr mesh = known_ ? mesh_ : nullptr;
+  const Matrix4 world = mesh ? WorldOf(*document_->scene(), place_) : Matrix4();
+  if (mesh == shells_mesh_ && world == shells_world_) {
+    return;
+  }
+  shells_mesh_ = mesh;
+  shells_world_ = world;
+  if (shells_) {
+    shells_.reset();
+    emit shellsChanged();
+  }
+  if (!mesh) {
+    return;
+  }
+  using Facts = std::shared_ptr<const std::vector<ShellFacts>>;
+  RunInBackground<Facts>(
+      this,
+      [known = known_, world]() -> Facts {
+        return std::make_shared<const std::vector<ShellFacts>>(
+            FindShellFacts(known->elements, world));
+      },
+      [this, mesh, world](const Facts& facts) {
+        if (mesh == shells_mesh_ && world == shells_world_) {
+          shells_ = facts;
+          emit shellsChanged();
         }
       });
 }
@@ -365,6 +399,9 @@ void MeshEditTool::Hover(const std::optional<PickHit>& hit) {
   if (!isEditing()) {
     return;
   }
+  if (!hit && is_in_list_) {
+    return;
+  }
   if (!hit || !known_ || running_) {
     if (!hovered_.empty()) {
       ForgetHovered();
@@ -510,6 +547,138 @@ void MeshEditTool::deleteSelected() {
   }
 }
 
+void MeshEditTool::ClickShell(std::uint32_t shell, bool toggles) {
+  if (!known_ || running_ || shell >= known_->elements.CountOf(ElementKind::kShell)) {
+    return;
+  }
+  setKind(static_cast<int>(ElementKind::kShell));
+  problem_.clear();
+  const bool keeps = toggles || is_adding_;
+  ElementSet next = keeps ? selection_ : known_->elements.None(kind_);
+  next.Set(shell, !toggles || !selection_.Contains(shell));
+  Use(std::move(next));
+}
+
+void MeshEditTool::HoverShell(std::optional<std::uint32_t> shell) {
+  is_in_list_ = shell.has_value();
+  if (!known_ || running_ || (shell && *shell >= known_->elements.CountOf(ElementKind::kShell))) {
+    return;
+  }
+  ForgetHovered();
+  if (shell) {
+    hovered_ = known_->elements.None(ElementKind::kShell);
+    hovered_.Set(*shell, true);
+    hovered_look_ = LookOf(known_->elements, hovered_, WorldOf(*document_->scene(), place_));
+  }
+  emit changed();
+}
+
+bool MeshEditTool::IsShellSelected(std::uint32_t shell) const {
+  return kind_ == ElementKind::kShell && shell < selection_.size() && selection_.Contains(shell);
+}
+
+void MeshEditTool::selectSmallShells(double millimeters) {
+  if (!known_ || running_ || !shells_) {
+    return;
+  }
+  setKind(static_cast<int>(ElementKind::kShell));
+  ElementSet found = is_adding_ ? selection_ : known_->elements.None(kind_);
+  for (std::size_t i = 0; i < shells_->size(); ++i) {
+    if ((*shells_)[i].LongestSide() < millimeters) {
+      found.Set(i, true);
+    }
+  }
+  problem_ = found.empty() ? tr("No shell is smaller than that.") : QString();
+  Use(std::move(found));
+}
+
+ElementSet MeshEditTool::ToExtract() const {
+  if (!known_ || selection_.empty()) {
+    return {};
+  }
+  return takes_touching_ ? known_->elements.TrianglesTouching(selection_)
+                         : known_->elements.Converted(selection_, ElementKind::kTriangle);
+}
+
+bool MeshEditTool::extractsAll() const {
+  const ElementSet triangles = ToExtract();
+  return !triangles.empty() && triangles.count() == triangles.size();
+}
+
+void MeshEditTool::askToExtract() {
+  if (known_ && !running_ && !is_checking_ && !selection_.empty()) {
+    problem_.clear();
+    ForgetHovered();
+    emit changed();
+    emit extractAsked();
+  }
+}
+
+void MeshEditTool::extract() {
+  if (!known_ || running_ || is_checking_ || selection_.empty()) {
+    return;
+  }
+  problem_.clear();
+  ForgetHovered();
+  const auto work = std::make_shared<SolidProgress>();
+  running_ = work;
+  const ScenePtr scene = document_->scene();
+  //: The name of an undo step. %1 is what was extracted, such as "3 triangles".
+  const QString step = tr("Extract %1").arg(summary());
+  RunInBackground<ExtractResult>(
+      this,
+      [work, scene, place = place_, known = known_, triangles = ToExtract(),
+       options = extract_options_]() -> ExtractResult {
+        MemoryBudget memory;
+        auto done =
+            Extract(*FindPart(*scene, place), known->elements, triangles, options, *work, memory);
+        if (const auto* error = std::get_if<ObjectChangeError>(&done)) {
+          return *error;
+        }
+        return std::make_shared<const ExtractedParts>(std::get<ExtractedParts>(std::move(done)));
+      },
+      [this, work, scene, step](const ExtractResult& result) {
+        ReceiveExtracted(work, scene, step, result);
+      });
+  emit changed();
+}
+
+void MeshEditTool::ReceiveExtracted(const std::shared_ptr<SolidProgress>& work,
+                                    const ScenePtr& before, const QString& step,
+                                    const ExtractResult& result) {
+  if (work != running_) {
+    return;
+  }
+  running_.reset();
+  if (const auto* error = std::get_if<ObjectChangeError>(&result)) {
+    problem_ = ProblemText(*error);
+  } else if (document_->scene() == before) {
+    //: The name of something that was a piece of an object. %1 is the name of that.
+    const QString piece =
+        tr("Piece of %1").arg(QString::fromStdString(FindPart(*before, place_)->name));
+    document_->CommitPreview(
+        step,
+        WithExtracted(*before, place_, *std::get<std::shared_ptr<const ExtractedParts>>(result),
+                      extracts_parts_, piece.toStdString(),
+                      [this] { return document_->NewObjectId(); }));
+  }
+  emit changed();
+}
+
+QString MeshEditTool::ProblemText(ObjectChangeError error) {
+  switch (error) {
+    case ObjectChangeError::kNothingLeft:
+      return tr("Nothing would be left. To take all of it, press Done first.");
+    case ObjectChangeError::kOutOfMemory:
+      return tr("There isn't enough memory for this.");
+    case ObjectChangeError::kTooMany:
+      return tr("These are more than %L1 pieces. Select fewer, or don't divide them.")
+          .arg(ExtractedParts::kMost);
+    default:
+      return tr("This couldn't be done.");
+  }
+}
+
 void MeshEditTool::Run(std::string_view operation, const QString& step) {
   if (!known_ || running_ || is_checking_) {
     return;
@@ -542,16 +711,7 @@ void MeshEditTool::Receive(const std::shared_ptr<SolidProgress>& work, const Sce
   }
   running_.reset();
   if (const auto* error = std::get_if<ObjectChangeError>(&result)) {
-    switch (*error) {
-      case ObjectChangeError::kNothingLeft:
-        problem_ = tr("Nothing would be left. To delete all of it, press Done first.");
-        break;
-      case ObjectChangeError::kOutOfMemory:
-        problem_ = tr("There isn't enough memory for this.");
-        break;
-      default:
-        problem_ = tr("This couldn't be done.");
-    }
+    problem_ = ProblemText(*error);
   } else if (document_->scene() == before) {
     document_->CommitPreview(step, std::get<std::shared_ptr<const ChangedObjects>>(result)->scene);
   }

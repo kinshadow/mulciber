@@ -16,6 +16,7 @@
 #include "core/document/arrange.h"
 #include "core/document/combine.h"
 #include "core/document/document.h"
+#include "core/document/mesh_extract.h"
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
 #include "core/document/plates.h"
@@ -93,6 +94,24 @@ Scene Edited(const Scene& scene, std::string_view edit, std::uint64_t& next_id) 
     const auto result = WithHole(scene, first, PrimitiveShape::kCylinder, "Cylinder");
     return result ? result->scene : scene;
   }
+  if (edit == "extract" || edit == "extract_part") {
+    // Half of the first part, as another object or part.
+    const Part& part = scene.objects.front().parts.front();
+    const MeshElements elements(part.mesh);
+    ElementSet half = elements.None(ElementKind::kTriangle);
+    for (std::size_t i = 0; i < half.size() / 2; ++i) {
+      half.Set(i, true);
+    }
+    SolidProgress progress;
+    MemoryBudget memory;
+    auto result = Extract(part, elements, half, {.closes = true}, progress, memory);
+    if (auto* parts = std::get_if<ExtractedParts>(&result)) {
+      return WithExtracted(scene, {first, 0}, std::move(*parts), edit == "extract_part", "Piece",
+                           new_id);
+    }
+    std::cerr << "can't be extracted\n";
+    return scene;
+  }
   if (edit == "cut") {
     SplitRequest request;
     request.objects = {first};
@@ -113,6 +132,7 @@ int Run(std::span<char*> arguments) {
   if (arguments.size() != 4 && arguments.size() != 5) {
     std::cerr << "Usage: edit_project input.3mf output.3mf "
                  "move|mirror|delete|duplicate|cut|group|ungroup|separate|hole|box|subtract|fill|"
+                 "extract|extract_part|"
                  "remove_plate|none, "
                  "or several with + between them, "
                  "and then new for a file that isn't based on the input\n";

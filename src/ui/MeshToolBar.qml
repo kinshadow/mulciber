@@ -275,6 +275,10 @@ ToolBar {
                 height: 50
             }
             Tool {
+                actionId: "mesh.extract"
+                text: qsTr("Extract…")
+            }
+            Tool {
                 actionId: "edit.delete"
                 text: qsTr("Delete")
             }

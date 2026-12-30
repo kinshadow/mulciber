@@ -91,6 +91,7 @@ constexpr std::array kTexts = {
     ActionText{action::kMeshShrink, kMesh, QT_TRANSLATE_NOOP("Actions", "Shrink the selection")},
     ActionText{action::kMeshConnected, kMesh,
                QT_TRANSLATE_NOOP("Actions", "Select all that is connected")},
+    ActionText{action::kMeshExtract, kMesh, QT_TRANSLATE_NOOP("Actions", "Extract the selection")},
     ActionText{action::kMeshLeave, kMesh, QT_TRANSLATE_NOOP("Actions", "Leave mesh editing")},
     ActionText{action::kOrbit, kCamera, QT_TRANSLATE_NOOP("Actions", "Orbit")},
     ActionText{action::kPan, kCamera, QT_TRANSLATE_NOOP("Actions", "Pan")},

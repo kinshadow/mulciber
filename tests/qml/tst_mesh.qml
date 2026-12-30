@@ -19,6 +19,12 @@ TestCase {
     }
 
     Component {
+        id: shellsComponent
+
+        MeshShellModel {}
+    }
+
+    Component {
         id: toolComponent
 
         MeshEditTool {}
@@ -237,6 +243,115 @@ TestCase {
         deleteOne();
         compare(model.triangleCount, triangles - 1);
         compare(model.objectCount, 2);
+    }
+
+    // Two boxes in one mesh, and the tool that edits it, with a list of its shells.
+    function editTwoShells(): var {
+        const model = createTemporaryObject(modelComponent, testCase);
+        const tool = createTemporaryObject(toolComponent, testCase, {
+            document: model
+        });
+        const list = createTemporaryObject(shellsComponent, testCase, {
+            tool: tool
+        });
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: model,
+            meshEditTool: tool
+        });
+        model.open(Qt.resolvedUrl("../data/two_shells.stl"));
+        tryCompare(model, "objectCount", 1);
+        view.trigger("select.all");
+        view.trigger("edit.mesh");
+        tryCompare(list, "count", 2);
+        return {
+            model: model,
+            tool: tool,
+            list: list,
+            view: view
+        };
+    }
+
+    function test_the_list_shows_and_selects_shells() {
+        const made = editTwoShells();
+        const [list, tool] = [made.list, made.tool];
+        const roles = ["name", "size", "detail", "triangles", "isFaulty"];
+        const text = (row, role) => list.data(list.index(row, 0), Qt.UserRole + roles.indexOf(role));
+        // The largest is first, though it is second in the file.
+        compare(text(0, "size"), "20 × 20 × 20 mm · 8.00 cm³");
+        compare(text(1, "size"), "2 × 2 × 2 mm");
+        verify(!text(0, "isFaulty") && text(1, "isFaulty"));
+        compare(text(1, "detail"), "1 hole");
+        tryCompare(list, "isChecked", true);
+        compare(list.faults, ["Holes: 1"]);
+
+        list.activate(0, "select.click");
+        compare(tool.summary, "1 shell");
+        compare(tool.kind, MeshEditTool.Shells);
+        compare(list.firstSelected, 0);
+        list.activate(1, "select.toggle");
+        compare(tool.count, 2);
+        list.activate(0, "select.toggle");
+        compare(list.firstSelected, 1);
+
+        tool.selectSmallShells(1);
+        verify(tool.problem !== "" && tool.count === 0);
+        tool.selectSmallShells(5);
+        verify(tool.problem === "" && list.firstSelected === 1);
+    }
+
+    function test_a_shell_becomes_an_object() {
+        const made = editTwoShells();
+        const [model, list, tool, view] = [made.model, made.list, made.tool, made.view];
+        const asked = createTemporaryObject(spyComponent, testCase, {
+            target: tool,
+            signalName: "extractAsked"
+        });
+        view.trigger("mesh.extract");
+        compare(asked.count, 0);
+        list.activate(1, "select.click");
+        view.trigger("mesh.extract");
+        compare(asked.count, 1);
+        const triangles = model.triangleCount;
+        tool.extract();
+        tryCompare(model, "objectCount", 2);
+        verify(tool.isEditing);
+        compare(model.triangleCount, triangles);
+        compare(model.undoName, "Extract 1 shell");
+        tryCompare(list, "count", 1);
+        tryVerify(() => list.isChecked && list.faults.length === 0);
+
+        // All that is left can only be copied.
+        list.activate(0, "select.click");
+        verify(tool.extractsAll);
+        tool.extract();
+        tryVerify(() => !tool.isWorking && tool.problem !== "");
+        tool.keepsOriginal = true;
+        tool.extractsParts = true;
+        tool.extract();
+        tryCompare(model, "triangleCount", triangles + 12);
+        compare(model.objectCount, 2);
+        model.undo();
+        model.undo();
+        compare(model.objectCount, 1);
+        tryCompare(list, "count", 2);
+    }
+
+    function test_vertices_take_the_triangles_between_them() {
+        const made = editTwoShells();
+        const [list, tool, view] = [made.list, made.tool, made.view];
+        list.activate(0, "select.click");
+        view.trigger("mesh.vertices");
+        compare(tool.count, 8);
+        compare(tool.extractCount, 12);
+        // One corner has only triangles that go on to others.
+        view.trigger("select.clear");
+        view.trigger("view.top");
+        view.trigger("view.zoom_to_fit");
+        mouseClick(view, 200, 150);
+        compare(tool.count, 1);
+        compare(tool.extractCount, 0);
+        tool.takesTouching = true;
+        verify(tool.extractCount > 0 && !tool.extractsAll);
     }
 
     function test_with_nothing_selected_the_part_is_clicked() {

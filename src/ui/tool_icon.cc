@@ -570,6 +570,11 @@ void MeshConnected(Sketch& s) {
   s.Line({kMeshTop, kMeshLow});
   s.Line({kMeshLeft, kMeshRight});
 }
+void MeshExtract(Sketch& s) {
+  s.Polygon({{3, 10}, {9, 10}, {9, 21}, {3, 21}}, Fill::kLight);
+  s.Polygon({{14, 12}, {21, 12}, {21, 21}, {14, 21}}, Fill::kFull);
+  s.Arrow({6, 5}, {18, 5});
+}
 void InvertSelection(Sketch& s) {
   // What was empty is full.
   s.Polygon({{3, 3}, {21, 3}, {21, 21}, {3, 21}}, Fill::kFull);
@@ -794,6 +799,7 @@ constexpr std::array kPictures = {
     Picture{action::kMeshGrow, MeshGrow},
     Picture{action::kMeshShrink, MeshShrink},
     Picture{action::kMeshConnected, MeshConnected},
+    Picture{action::kMeshExtract, MeshExtract},
     Picture{action::kInvertSelection, InvertSelection},
     Picture{action::kZoomToFit, ZoomToFit},
     Picture{action::kZoomToSelection, ZoomToSelection},

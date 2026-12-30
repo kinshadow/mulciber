@@ -1153,7 +1153,7 @@ void Viewport::SwitchPointing(Tool* tool) {
 bool Viewport::EditMesh(std::string_view action) {
   using Kind = MeshEditTool::Kind;
   MeshEditTool& tool = *mesh_edit_tool_;
-  const std::array<std::pair<std::string_view, std::function<void()>>, 13> meanings = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 14> meanings = {
       {{action::kClearSelection, [&tool] { tool.back(); }},
        {action::kSelectAll, [&tool] { tool.selectAll(); }},
        {action::kInvertSelection, [&tool] { tool.invert(); }},
@@ -1171,6 +1171,7 @@ bool Viewport::EditMesh(std::string_view action) {
        {action::kMeshGrow, [&tool] { tool.grow(); }},
        {action::kMeshShrink, [&tool] { tool.shrink(); }},
        {action::kMeshConnected, [&tool] { tool.selectConnected(); }},
+       {action::kMeshExtract, [&tool] { tool.askToExtract(); }},
        {action::kMeshLeave, [&tool] { tool.leave(); }}}};
   const auto found = std::ranges::find(meanings, action,
                                        &std::pair<std::string_view, std::function<void()>>::first);
@@ -2479,16 +2480,6 @@ void Viewport::AddMeshEditing(ViewportFrame& frame) const {
   }
   const ElementLook& hovered = mesh_edit_tool_->hovered_look();
   frame.outlines.push_back({hovered.lines, active_handle_color_, hovered.points});
-  if (hovered.lines.empty() && !hovered.facets.empty()) {
-    // A closed shell has no border.
-    Bounds bounds{hovered.facets[0][0], hovered.facets[0][0]};
-    for (const Facet& facet : hovered.facets) {
-      for (const Vec3d& corner : facet) {
-        bounds = bounds.MergedWith({corner, corner});
-      }
-    }
-    frame.boxes.push_back({bounds, active_handle_color_});
-  }
 }
 
 ViewportFrame Viewport::frame() const {

@@ -451,6 +451,56 @@ TestCase {
         compare(all.filter(id => !found.includes(id)), []);
     }
 
+    function test_shells_take_the_place_of_the_objects_and_can_be_extracted() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const view = findChild(window, "viewport") as Viewport;
+        const tool = findChild(window, "meshEditTool") as MeshEditTool;
+        const panel = findChild(window, "meshPanel") as Item;
+        const shells = findChild(window, "shellList") as ListView;
+        const dialog = findChild(window, "meshExtractDialog");
+        const button = findChild(dialog, "extractButton") as Item;
+        model.open(Qt.resolvedUrl("../data/two_shells.stl"));
+        tryCompare(model, "objectCount", 1);
+        const width = view.width;
+        view.trigger("select.all");
+        verify(!panel.visible);
+        view.trigger("edit.mesh");
+        verify(panel.visible);
+        compare(view.width, width);
+        tryCompare(shells, "count", 2);
+        waitForItemPolished(shells);
+        mouseClick(shells.itemAtIndex(1));
+        compare(tool.summary, "1 shell");
+        compare(shells.currentIndex, 1);
+        // The view shows which one the pointer is on, also when it comes from there.
+        mouseMove(view, 20, view.height - 20);
+        compare(tool.hoveredLineCount(), 0);
+        mouseMove(shells.itemAtIndex(0));
+        wait(50);
+        compare(tool.hoveredLineCount(), 12);
+        clickTool(window, findChild(window, "meshTool:mesh.extract"));
+        tryCompare(dialog, "opened", true);
+        verify(button.enabled);
+        mouseClick(button);
+        tryCompare(model, "objectCount", 2);
+        tryCompare(shells, "count", 1);
+
+        // Nothing would be left of the other one.
+        waitForItemPolished(shells);
+        mouseClick(shells.itemAtIndex(0));
+        mouseClick(findChild(window, "extractShellsButton"));
+        tryCompare(dialog, "opened", true);
+        verify(!button.enabled && (findChild(dialog, "extractObstacle") as Item).visible);
+        findChild(dialog, "extractKeeps").toggle();
+        findChild(dialog, "extractKeeps").toggled();
+        verify(tool.keepsOriginal && button.enabled);
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        tool.isActive = false;
+        verify(!panel.visible);
+    }
+
     function test_editing_a_mesh_has_its_own_toolbar_and_keys() {
         const window = createTemporaryObject(mainComponent, testCase);
         window.requestActivate();

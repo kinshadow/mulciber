@@ -690,7 +690,7 @@ tabs:
 ```
 │ Editing mesh: Bracket / body              Selected: 3 triangles  ↶ ↷ [Done] │
 │ [Vertices] [Edges] [Triangles] [Shells] │ A click takes: ◉ One ○ Flat ○ Smooth │
-│ ☐ Keep Adding  ☐ Hidden Too │ [Grow] [Shrink] [Connected] [Invert] │ [Delete] │
+│ ☐ Keep Adding  ☐ Hidden Too │ [Grow] [Shrink] [Connected] [Invert] │ [Extract…] [Delete]
 ```
 
 The edges of the part are shown, up to a million triangles. Selected triangles have dots and a border, as in
@@ -703,7 +703,8 @@ Later, with more tools:
 │ Select │ Edit │ Repair │ View                                                 │
 ```
 
-The side panel will show **Shells** (size, volume, faults) in place of objects, and **Faults** below it:
+The side panel shows **Shells** (size, volume, faults) in place of objects, and **Faults** below it. It has the
+width of the object list, and hides with it. The faults are only counted so far. Later:
 
 ```
 │ Faults                     │
@@ -719,7 +720,7 @@ The side panel will show **Shells** (size, volume, faults) in place of objects, 
   operation's own description, so all look alike.
 - Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop
   do the same for selections.
-- **Extract** and **Extrude** will be among these tools. Extrude shows an arrow on the selection: its end sets
+- **Extrude** will be among these tools. Extrude shows an arrow on the selection: its end sets
   the distance, and turning it sets the direction. The panel has the same in numbers.
 
 ## View cube
@@ -772,6 +773,7 @@ Alt with a drag moves the window on some Linux desktops. Those users can choose 
 | Vertex, edge, triangle, shell (in place of the standard views) | 1, 2, 3, 4 |
 | Grow, shrink the selection | Ctrl + and Ctrl − |
 | Select all that is connected | L |
+| Extract | X |
 | Invert the selection | Ctrl+I |
 | Next, previous fault (later) | N, Shift+N |
 | Leave the mode | Ctrl+Enter; Escape while nothing is selected |
