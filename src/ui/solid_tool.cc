@@ -118,7 +118,7 @@ void SolidTool::apply() {
                        : mode_ == Mode::kSubtract        ? tr("Subtract")
                        : mode_ == Mode::kIntersect       ? tr("Intersect")
                        : mode_ == Mode::kCutHoles        ? tr("Cut Holes")
-                       : mode_ == Mode::kJoin            ? tr("Join")
+                       : mode_ == Mode::kJoin            ? tr("Join Touching")
                        : mode_ == Mode::kSubtractFromAll ? tr("Subtract from All")
                                                          : tr("Split");
   cancel();

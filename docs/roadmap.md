@@ -103,6 +103,11 @@ unknown.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).
 
+### M4.5 so far
+
+- **Done:** new groups and names for menus and tabs (U16), after the owner's review.
+- **Done:** buttons for dark or light and for the object list (U17, U18). Neither is saved.
+
 ### M4 so far
 
 - **Done:** a clear view of where a split will cut (BO15). Finding the line takes 2 ms with a million
@@ -324,5 +329,4 @@ holes and pins with radii from 1.5 to 10 mm. Part of the walls and faces that we
 | Q8 | Which other slicers matter: OrcaSlicer, PrusaSlicer? | M3 | After 1.0, except to open and not lose data |
 | Q10 | Should design mode have its own arrangement, so that a model can be put together there while its parts lie flat on the plates? | M3 | One arrangement for now, as PV1 says. Bambu Studio keeps a second one for its assembly view, which could be used for this later |
 | Q9 | Do Star Citizen's terms allow reading its `.p4k` files and printing its models, and should the `p4k` plugin come with the app? | M7 | Read the terms first. Make it a separate download, so that the app itself doesn't depend on the answer |
-| Q12 | Does the button for the object list (U18) hide only the list, or the properties below it too? | M4.5 | Only the list. The properties of what is selected stay, and the whole panel goes if there are none |
 | Q11 | Which commands should simple mode show? The owner decides, from a list that is made then. Certain so far: inserting shapes, merging, subtracting and intersecting, and a few ways to look at the model | M7.5 | A short list, tried by a new user |

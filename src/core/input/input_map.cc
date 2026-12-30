@@ -203,6 +203,8 @@ constexpr std::array kActions = {
     ActionInfo{action::kShowToolNames, ActionKind::kOnce},
     ActionInfo{action::kShowTooltips, ActionKind::kOnce},
     ActionInfo{action::kShowCube, ActionKind::kOnce},
+    ActionInfo{action::kDarkForNow, ActionKind::kOnce},
+    ActionInfo{action::kShowObjectList, ActionKind::kOnce},
     ActionInfo{action::kShowFaults, ActionKind::kOnce},
     ActionInfo{action::kHide, ActionKind::kOnce},
     ActionInfo{action::kShowAll, ActionKind::kOnce},

@@ -787,7 +787,7 @@ TestCase {
         // Its pieces are its parts.
         view.trigger("edit.separate");
         tryCompare(model, "objectCount", 2);
-        compare(model.undoName, "Separate");
+        compare(model.undoName, "Separate Pieces");
         model.undo();
         model.selectAll();
         view.trigger("edit.ungroup");
@@ -1131,7 +1131,7 @@ TestCase {
         compare(model.triangleCount, triangles);
         verify(!tool.canLineUpHoles);
         tool.apply();
-        compare(model.undoName, "Join");
+        compare(model.undoName, "Join Touching");
         compare(model.objectCount, 1);
         near(model.selectionSize[0], 41);
         model.undo();

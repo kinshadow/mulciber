@@ -17,10 +17,14 @@ Item {
     property bool isOn: false
     // A low one, with its name beside the picture.
     property bool isLow: false
+    // Has only the picture, even if the others have their names.
+    property bool isBare: false
+    // How wide it is unless it is bare.
+    readonly property real fullWidth: UserSettings.showToolNames ? nameLabel.implicitWidth + 34 : 28
     // Opens below the button, instead of doing something.
     property Menu menu: null
 
-    readonly property bool showsName: UserSettings.showToolNames
+    readonly property bool showsName: UserSettings.showToolNames && !isBare
     readonly property bool hasFocus: button.activeFocus
     // What it does, in a sentence.
     readonly property string tip: Controls.toolTips[actionId] ?? ""
@@ -29,7 +33,7 @@ Item {
 
     signal chosen
 
-    implicitWidth: isLow ? (showsName ? nameLabel.implicitWidth + 34 : 28) : showsName ? Math.max(50, nameLabel.implicitWidth + 10) : 36
+    implicitWidth: isLow ? (isBare ? 28 : fullWidth) : showsName ? Math.max(50, nameLabel.implicitWidth + 10) : 36
     implicitHeight: isLow ? 28 : showsName ? 50 : 36
 
     // The button gets no pointer while it is dimmed.

@@ -169,6 +169,11 @@ constexpr std::array kTexts = {
     ToolText{"view.show_cube",
              QT_TRANSLATE_NOOP("Tips",
                                "Shows the cube in the corner. Click its sides to turn the view.")},
+    ToolText{"view.dark_for_now",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Switches between dark and light until Mulciber closes. What it "
+                               "starts with is chosen in the settings.")},
+    ToolText{"view.show_object_list", QT_TRANSLATE_NOOP("Tips", "Shows the list of objects.")},
     ToolText{"view.switch_mode.preview",
              QT_TRANSLATE_NOOP("Tips", "Shows the plates of the printer.")},
     ToolText{"view.switch_mode.design",

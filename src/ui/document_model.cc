@@ -1389,7 +1389,7 @@ void DocumentModel::arrangeOnPlates() {
     names.resize(kMostNames);
     names.append(tr("%L1 others").arg(others));
   }
-  Commit(tr("Arrange"), std::move(result.scene));
+  Commit(tr("Auto-Arrange"), std::move(result.scene));
   emit arranged(names.isEmpty()
                     ? QString()
                     : tr("There is no room on a plate for: %1").arg(names.join(tr(", "))),
@@ -1725,7 +1725,7 @@ void DocumentModel::separateSelection() {
           emit notSeparated(tr("Everything that is selected is in one piece."));
           return;
         }
-        Apply(tr("Separate"), std::move(result->scene), std::move(result->changed));
+        Apply(tr("Separate Pieces"), std::move(result->scene), std::move(result->changed));
       });
   promise->start();
   QThreadPool::globalInstance()->start([promise, scene = scene(), selection = selection_] {
