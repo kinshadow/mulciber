@@ -96,6 +96,13 @@ inline constexpr std::string_view kMeshVertices = "mesh.vertices";
 inline constexpr std::string_view kMeshEdges = "mesh.edges";
 inline constexpr std::string_view kMeshTriangles = "mesh.triangles";
 inline constexpr std::string_view kMeshShells = "mesh.shells";
+inline constexpr std::string_view kMeshBrush = "mesh.brush";
+inline constexpr std::string_view kMeshBrushBigger = "mesh.brush_bigger";
+inline constexpr std::string_view kMeshBrushSmaller = "mesh.brush_smaller";
+// These count only while the brush is used.
+inline constexpr std::string_view kMeshBrushAdd = "mesh.brush_add";
+inline constexpr std::string_view kMeshBrushRemove = "mesh.brush_remove";
+inline constexpr std::string_view kMeshBrushSize = "mesh.brush_size";
 inline constexpr std::string_view kMeshGrow = "mesh.grow";
 inline constexpr std::string_view kMeshShrink = "mesh.shrink";
 inline constexpr std::string_view kMeshConnected = "mesh.connected";
@@ -222,6 +229,7 @@ enum class ActionKind {
   kMoveView,   // Follows a drag, a wheel or fingers.
   kZoom,       // The same, and pinching.
   kBox,        // Only a drag.
+  kScroll,     // Only a wheel or two fingers.
   kPoint,      // Needs a place in the view: a click.
   kWhileHeld,  // For as long as Ctrl, Shift or Alt is held.
 };

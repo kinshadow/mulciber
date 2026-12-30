@@ -1,5 +1,6 @@
 #include "mesh_edit_tool.h"
 
+#include <QElapsedTimer>
 #include <QLocale>
 #include <algorithm>
 #include <cmath>
@@ -12,7 +13,18 @@
 
 namespace mulciber {
 
-MeshEditTool::MeshEditTool(QObject* parent) : QObject(parent) {}
+MeshEditTool::MeshEditTool(QObject* parent) : QObject(parent) {
+  look_timer_.setSingleShot(true);
+  connect(&look_timer_, &QTimer::timeout, this, [this] {
+    QElapsedTimer time;
+    time.start();
+    UpdateLook();
+    emit changed();
+    // Most of the time is left for following the pointer.
+    constexpr qint64 kLongest = 400;
+    look_timer_.setInterval(static_cast<int>(std::min(2 * time.elapsed(), kLongest)));
+  });
+}
 
 MeshEditTool::~MeshEditTool() {
   if (running_) {
@@ -104,6 +116,7 @@ void MeshEditTool::enter(bool alone) {
   // Before the state changes, since the mode ends when something is selected.
   document_->clearSelection();
   state_ = State::kEditing;
+  steps_scene_ = document_->scene();
   const Part* const part = FindPart(*document_->scene(), place_);
   first_mesh_ = part != nullptr ? part->mesh : nullptr;
   Learn();
@@ -127,6 +140,10 @@ void MeshEditTool::End() {
   LearnShells();
   problem_.clear();
   remembered_.clear();
+  ForgetSteps();
+  steps_scene_.reset();
+  brush_.reset();
+  brush_place_ = {};
   selection_ = {};
   ++selection_number_;
   UpdateLook();
@@ -194,6 +211,11 @@ void MeshEditTool::DocumentChanged() {
   if (isEditing()) {
     is_checking_ = false;
     ForgetHovered();
+    if (document_->scene() != steps_scene_) {
+      CancelSweep();
+      ForgetSteps();
+      steps_scene_ = document_->scene();
+    }
     Learn();
     LearnShells();
     UpdateLook();  // The object may have been moved.
@@ -211,6 +233,9 @@ void MeshEditTool::Learn() {
   }
   mesh_ = part->mesh;
   known_.reset();
+  ForgetSteps();
+  brush_.reset();
+  brush_place_ = {};
   selection_ = {};
   ++selection_number_;
   RunInBackground<std::shared_ptr<const Known>>(
@@ -221,8 +246,8 @@ void MeshEditTool::Learn() {
           const auto found = std::ranges::find_if(
               remembered_, [&mesh](const auto& entry) { return entry.first.lock() == mesh; });
           LearnShells();
-          Use(found == remembered_.end() ? known_->elements.None(kind_)
-                                         : FromOperation(known_->elements, found->second, kind_));
+          Show(found == remembered_.end() ? known_->elements.None(kind_)
+                                          : FromOperation(known_->elements, found->second, kind_));
         }
       });
 }
@@ -325,6 +350,9 @@ void MeshEditTool::setKind(int kind) {
 }
 
 int MeshEditTool::reach() const {
+  if (is_brushing_) {
+    return static_cast<int>(Reach::Brush);
+  }
   const Reach reach = kind_ == ElementKind::kTriangle ? triangle_reach_
                       : kind_ == ElementKind::kEdge   ? edge_reach_
                                                       : Reach::One;
@@ -333,6 +361,12 @@ int MeshEditTool::reach() const {
 
 void MeshEditTool::setReach(int reach) {
   const auto chosen = static_cast<Reach>(reach);
+  if (is_brushing_ != (chosen == Reach::Brush)) {
+    ToggleBrush();
+  }
+  if (is_brushing_) {
+    return;
+  }
   if (kind_ == ElementKind::kTriangle && reach >= 0 && chosen <= Reach::Smooth) {
     triangle_reach_ = chosen;
   } else if (kind_ == ElementKind::kEdge && (chosen == Reach::One || chosen == Reach::Loop)) {
@@ -352,6 +386,26 @@ void MeshEditTool::setAngle(double degrees) {
   if (angle != angle_) {
     angle_ = angle;
     ForgetHovered();
+    emit changed();
+  }
+}
+
+void MeshEditTool::ToggleBrush() {
+  FinishSweep();
+  is_brushing_ = !is_brushing_;
+  ForgetHovered();
+  emit changed();
+}
+
+void MeshEditTool::setBrushSize(double points) {
+  constexpr double kSmallest = 2;
+  constexpr double kLargest = 1000;
+  if (!std::isfinite(points)) {
+    return;
+  }
+  const double size = std::clamp(std::round(points), kSmallest, kLargest);
+  if (size != brush_size_) {
+    brush_size_ = size;
     emit changed();
   }
 }
@@ -475,7 +529,7 @@ void MeshEditTool::Click(const std::optional<PickHit>& hit, bool toggles) {
       next.Set(element, is_in);
     }
     Use(std::move(next));
-  } else if (!keeps) {
+  } else if (!keeps && !is_brushing_) {
     unselectAll();
   }
   emit changed();
@@ -497,7 +551,116 @@ void MeshEditTool::SelectInside(const Camera& camera, double aspect_ratio, const
   Use(std::move(found));
 }
 
+bool MeshEditTool::StartSweep(const Camera& camera, const ViewSize& size,
+                              const std::optional<Cut>& cut, const ViewSpot& spot, bool removes) {
+  FinishSweep();
+  if (!CanBrush()) {
+    return false;
+  }
+  const Matrix4 world = WorldOf(*document_->scene(), place_);
+  const BrushPlace place = {.known = known_,
+                            .kind = kind_,
+                            .world = world,
+                            .camera = camera,
+                            .size = size,
+                            .is_through = takes_hidden_,
+                            .cut = cut};
+  if (!brush_ || place != brush_place_) {
+    brush_ = std::make_shared<const ElementBrush>(
+        std::shared_ptr<const MeshElements>(known_, &known_->elements), kind_, world, camera, size,
+        takes_hidden_, cut);
+    brush_place_ = place;
+  }
+  if (brush_->Sweep(spot, spot, brush_size_ / 2).empty()) {
+    return false;
+  }
+  problem_.clear();
+  ForgetHovered();
+  sweep_ = Sweep{.before = selection_, .last = spot, .removes = removes};
+  SweepTo(spot);
+  return true;
+}
+
+void MeshEditTool::SweepTo(const ViewSpot& spot) {
+  if (!sweep_) {
+    return;
+  }
+  const std::size_t count = selection_.count();
+  for (const std::uint32_t element : brush_->Sweep(sweep_->last, spot, brush_size_ / 2)) {
+    selection_.Set(element, !sweep_->removes);
+  }
+  sweep_->last = spot;
+  if (selection_.count() != count && !look_timer_.isActive()) {
+    look_timer_.start();
+  }
+}
+
+void MeshEditTool::FinishSweep() {
+  if (sweep_) {
+    ElementSet swept = std::exchange(selection_, std::move(sweep_->before));
+    sweep_.reset();
+    Use(std::move(swept));
+  }
+}
+
+bool MeshEditTool::CancelSweep() {
+  if (!sweep_) {
+    return false;
+  }
+  ElementSet before = std::move(sweep_->before);
+  sweep_.reset();
+  Show(std::move(before));
+  return true;
+}
+
 void MeshEditTool::Use(ElementSet selection) {
+  // What was swept until now is a step of its own.
+  FinishSweep();
+  if (selection != selection_ && !(selection.empty() && selection_.empty())) {
+    AddStep(undo_steps_, std::move(selection_));
+    redo_steps_.clear();
+  }
+  Show(std::move(selection));
+}
+
+void MeshEditTool::AddStep(std::vector<ElementSet>& steps, ElementSet selection) {
+  constexpr std::size_t kMostBytes = 100'000'000;
+  constexpr std::size_t kMost = 100;
+  const std::size_t most =
+      std::clamp(kMostBytes / std::max(selection.size(), std::size_t{1}), std::size_t{5}, kMost);
+  if (steps.size() >= most) {
+    steps.erase(steps.begin());
+  }
+  steps.push_back(std::move(selection));
+}
+
+void MeshEditTool::TakeStep(std::vector<ElementSet>& from, std::vector<ElementSet>& to) {
+  FinishSweep();
+  if (!CanSelect() || from.empty()) {
+    return;
+  }
+  problem_.clear();
+  ForgetHovered();
+  ElementSet next = std::move(from.back());
+  from.pop_back();
+  AddStep(to, std::move(selection_));
+  kind_ = next.kind();
+  Show(std::move(next));
+}
+
+void MeshEditTool::undoSelecting() { TakeStep(undo_steps_, redo_steps_); }
+
+void MeshEditTool::redoSelecting() { TakeStep(redo_steps_, undo_steps_); }
+
+void MeshEditTool::ForgetSteps() {
+  sweep_.reset();
+  undo_steps_.clear();
+  redo_steps_.clear();
+}
+
+void MeshEditTool::Show(ElementSet selection) {
+  look_timer_.stop();
+  look_timer_.setInterval(0);
   selection_ = std::move(selection);
   ++selection_number_;
   UpdateLook();

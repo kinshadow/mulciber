@@ -37,6 +37,17 @@ ToolBar {
         horizontalPadding: 2
     }
 
+    function reachesOf(kind: int): list<int> {
+        switch (kind) {
+        case MeshEditTool.Triangles:
+            return [MeshEditTool.One, MeshEditTool.Flat, MeshEditTool.Smooth, MeshEditTool.Brush];
+        case MeshEditTool.Edges:
+            return [MeshEditTool.One, MeshEditTool.Loop, MeshEditTool.Brush];
+        default:
+            return [MeshEditTool.One, MeshEditTool.Brush];
+        }
+    }
+
     padding: 2
 
     ButtonGroup {
@@ -84,6 +95,9 @@ ToolBar {
                             return qsTr("Working…");
                         if (bar.tool.summary !== "")
                             return qsTr("Selected: %1").arg(bar.tool.summary);
+                        const sweep = Controls.inputTexts["mesh.brush_add"] ?? "";
+                        if (bar.tool.reach === MeshEditTool.Brush && sweep !== "")
+                            return qsTr("Sweep over the surface: %1").arg(sweep);
                         const box = Controls.inputTexts["select.box"] ?? "";
                         return box !== "" ? qsTr("Click something, or put a box around it: %1").arg(box) : qsTr("Click something.");
                     }
@@ -94,7 +108,7 @@ ToolBar {
                     isLow: true
                     isBare: true
                     palette.windowText: bar.palette.highlightedText
-                    usable: bar.document.undoName !== ""
+                    usable: bar.tool.canUndoSelecting || bar.document.undoName !== ""
                     need: qsTr("Nothing was changed yet.")
                 }
                 Tool {
@@ -103,7 +117,7 @@ ToolBar {
                     isLow: true
                     isBare: true
                     palette.windowText: bar.palette.highlightedText
-                    usable: bar.document.redoName !== ""
+                    usable: bar.tool.canRedoSelecting || bar.document.redoName !== ""
                     need: qsTr("Nothing was taken back.")
                 }
                 PushButton {
@@ -146,9 +160,8 @@ ToolBar {
             Gap {
                 height: 50
             }
-            // How much a click takes.
+            // What is taken together.
             Row {
-                visible: bar.tool.kind === MeshEditTool.Triangles || bar.tool.kind === MeshEditTool.Edges
                 height: 50
                 spacing: 6
 
@@ -156,14 +169,14 @@ ToolBar {
                     anchors.verticalCenter: parent.verticalCenter
                     // Without it, all fits in one row of the smallest window.
                     visible: bar.width > 1060
-                    text: qsTr("A click takes:")
+                    text: qsTr("Select:")
                 }
                 Repeater {
                     model: [
                         {
                             reach: MeshEditTool.One,
                             text: qsTr("One"),
-                            tip: qsTr("Only the triangle or edge that you click.")
+                            tip: qsTr("Only what you click.")
                         },
                         {
                             reach: MeshEditTool.Flat,
@@ -179,8 +192,13 @@ ToolBar {
                             reach: MeshEditTool.Loop,
                             text: qsTr("Loop"),
                             tip: qsTr("The whole outline of a hole, or a sharp edge up to the next corner.")
+                        },
+                        {
+                            reach: MeshEditTool.Brush,
+                            text: qsTr("Brush"),
+                            tip: qsTr("Everything that you sweep over with the button held: %1. To unselect: %2. For another size: %3.").arg(Controls.inputTexts["mesh.brush_add"] ?? "–").arg(Controls.inputTexts["mesh.brush_remove"] ?? "–").arg(Controls.inputTexts["mesh.brush_size"] ?? "–")
                         }
-                    ].filter(item => item.reach === MeshEditTool.One || (item.reach === MeshEditTool.Loop) === (bar.tool.kind === MeshEditTool.Edges))
+                    ].filter(item => bar.reachesOf(bar.tool.kind).includes(item.reach))
 
                     ChoiceButton {
                         required property var modelData
@@ -201,7 +219,9 @@ ToolBar {
                     id: numbers
 
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: bar.tool.reach === MeshEditTool.Smooth
+                    visible: bar.tool.reach === MeshEditTool.Smooth || isForBrush
+                    readonly property bool isForBrush: bar.tool.reach === MeshEditTool.Brush
+
                     implicitWidth: field.implicitWidth
                     implicitHeight: field.implicitHeight
 
@@ -210,22 +230,26 @@ ToolBar {
 
                         objectName: "meshReachAngle"
                         implicitWidth: 48
-                        name: qsTr("Largest bend between triangles, in degrees")
-                        value: bar.tool.angle
+                        name: numbers.isForBrush ? qsTr("Size of the brush in the view") : qsTr("Largest bend between triangles, in degrees")
+                        value: numbers.isForBrush ? bar.tool.brushSize : bar.tool.angle
                         decimals: 0
-                        onEntered: number => bar.tool.angle = number
+                        onEntered: number => {
+                            if (numbers.isForBrush)
+                                bar.tool.brushSize = number;
+                            else
+                                bar.tool.angle = number;
+                        }
                         onEscaped: bar.escaped()
                     }
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: numbers.visible
+                    visible: numbers.visible && !numbers.isForBrush
                     text: "°"
                 }
             }
             Gap {
                 height: 50
-                visible: bar.tool.kind === MeshEditTool.Triangles || bar.tool.kind === MeshEditTool.Edges
             }
             Column {
                 height: 50
@@ -235,7 +259,7 @@ ToolBar {
                     height: 25
                     focusPolicy: Qt.TabFocus
                     text: qsTr("Keep Adding")
-                    tip: qsTr("What you click or put in a box is added to the selection.")
+                    tip: qsTr("What you click or put in a box is added to the selection. The brush always adds.")
                     checked: bar.tool.isAdding
                     onToggled: bar.tool.isAdding = checked
                 }
@@ -244,7 +268,7 @@ ToolBar {
                     height: 25
                     focusPolicy: Qt.TabFocus
                     text: qsTr("Hidden Too")
-                    tip: qsTr("A box also selects what is behind the surface.")
+                    tip: qsTr("A box or the brush also selects what is behind the surface.")
                     checked: bar.tool.takesHidden
                     onToggled: bar.tool.takesHidden = checked
                 }

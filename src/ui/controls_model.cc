@@ -87,6 +87,13 @@ constexpr std::array kTexts = {
     ActionText{action::kMeshEdges, kMesh, QT_TRANSLATE_NOOP("Actions", "Select edges")},
     ActionText{action::kMeshTriangles, kMesh, QT_TRANSLATE_NOOP("Actions", "Select triangles")},
     ActionText{action::kMeshShells, kMesh, QT_TRANSLATE_NOOP("Actions", "Select shells")},
+    ActionText{action::kMeshBrush, kMesh, QT_TRANSLATE_NOOP("Actions", "Use the brush")},
+    ActionText{action::kMeshBrushAdd, kMesh, QT_TRANSLATE_NOOP("Actions", "Brush: select")},
+    ActionText{action::kMeshBrushRemove, kMesh, QT_TRANSLATE_NOOP("Actions", "Brush: unselect")},
+    ActionText{action::kMeshBrushSize, kMesh,
+               QT_TRANSLATE_NOOP("Actions", "Brush: change the size")},
+    ActionText{action::kMeshBrushBigger, kMesh, QT_TRANSLATE_NOOP("Actions", "Brush: bigger")},
+    ActionText{action::kMeshBrushSmaller, kMesh, QT_TRANSLATE_NOOP("Actions", "Brush: smaller")},
     ActionText{action::kMeshGrow, kMesh, QT_TRANSLATE_NOOP("Actions", "Grow the selection")},
     ActionText{action::kMeshShrink, kMesh, QT_TRANSLATE_NOOP("Actions", "Shrink the selection")},
     ActionText{action::kMeshConnected, kMesh,
@@ -314,9 +321,9 @@ std::vector<std::string> CommonInputs() {
     result.push_back("F" + std::to_string(i));
   }
   result.insert(result.end(),
-                {"Left",  "Right",  "Up",     "Down",      "PgUp",   "PgDown", "Home",
-                 "End",   "Insert", "Delete", "Backspace", "Return", "Enter",  "Escape",
-                 "Space", "+",      "-",      "=",         ",",      "."});
+                {"Left",   "Right",  "Up",        "Down",   "PgUp",  "PgDown", "Home",  "End",
+                 "Insert", "Delete", "Backspace", "Return", "Enter", "Escape", "Space", "+",
+                 "-",      "=",      ",",         ".",      "[",     "]"});
   return result;
 }
 
@@ -460,6 +467,8 @@ QString ControlsModel::problemWith(const QString& action, const QString& input) 
         return tr("This needs a drag, the wheel, two fingers or a pinch.");
       case ActionKind::kBox:
         return tr("This needs a drag.");
+      case ActionKind::kScroll:
+        return tr("This needs the wheel or two fingers.");
       case ActionKind::kPoint:
         return tr("This needs a click, since it matters where.");
       case ActionKind::kWhileHeld:

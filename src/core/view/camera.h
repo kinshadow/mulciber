@@ -31,6 +31,8 @@ struct Camera {
   double vertical_field_degrees = 35;
   Projection projection = Projection::kPerspective;
 
+  friend bool operator==(const Camera&, const Camera&) = default;
+
   Vec3d Position() const;
 
   // From the world to the camera, which looks along -z.

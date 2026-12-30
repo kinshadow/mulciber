@@ -33,7 +33,8 @@ target_link_libraries(mulciber_document PUBLIC mulciber_geometry mulciber_mesh_o
 add_core_library(mulciber_input core/input/input_map.cc core/input/input_presets.cc core/input/scrolling.cc)
 
 add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc core/view/smooth_normals.cc
-                 core/view/element_box.cc core/view/handles.cc core/view/pick.cc core/view/picture.cc
+                 core/view/depth_picture.cc
+                 core/view/element_box.cc core/view/element_brush.cc core/view/handles.cc core/view/pick.cc core/view/picture.cc
                  core/view/ground.cc core/view/paint_layer.cc core/view/plate_lines.cc core/view/tilted_plane.cc core/view/view_colors.cc core/view/view_cube.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 

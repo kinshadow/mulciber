@@ -691,7 +691,7 @@ tabs:
 
 ```
 │ Editing mesh: Bracket / body              Selected: 3 triangles  ↶ ↷ [Done] │
-│ [Vertices] [Edges] [Triangles] [Shells] │ A click takes: ◉ One ○ Flat ○ Smooth │
+│ [Vertices] [Edges] [Triangles] [Shells] │ Select: ◉ One ○ Flat ○ Smooth ○ Brush │
 │ ☐ Keep Adding  ☐ Hidden Too │ [Grow] [Shrink] [Connected] [Invert]
 │ [Move] [Rotate] [Scale] [Extrude] │ [Line Up] [Merge] [Add Faces] [Divide]
 │ [Simplify] [Smooth] │ [Extract…] [Delete]
@@ -700,6 +700,10 @@ tabs:
 The edges of the part are shown, up to a million triangles. Selected triangles look as in
 [Select Faces](#selecting-faces). Selected edges are thick, and selected vertices are small squares. If too
 many of these are selected to show each, the triangles between them are marked.
+
+With **Brush**, a circle at the pointer shows what a sweep touches, and a number beside the choice says how wide
+it is in the view. So zooming in makes the brush finer. A drag that starts beside the mesh turns the view as
+usual, and Escape during a sweep gives it up. There is no circle over a handle, which is dragged as always.
 
 Later, with more tools:
 
@@ -785,6 +789,9 @@ Alt with a drag moves the window on some Linux desktops. Those users can choose 
 | Move, rotate, scale; extrude | W, E, R; T |
 | Merge; add faces | M; F |
 | Extract | X |
+| Use the brush, or stop using it | B |
+| Select, unselect with the brush | Left drag, Ctrl+left drag |
+| Change the size of the brush | Shift+wheel; ] and [ |
 | Invert the selection | Ctrl+I |
 | Next, previous fault (later) | N, Shift+N |
 | Leave the mode | Ctrl+Enter; Escape while nothing is selected |

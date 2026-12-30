@@ -62,6 +62,7 @@ add_executable(
   core/face_selection_test.cc
   core/mesh_elements_test.cc
   core/element_box_test.cc
+  core/element_brush_test.cc
   core/mesh_edit_test.cc
   core/mesh_extract_test.cc
   core/mesh_change_test.cc
@@ -184,7 +185,7 @@ add_test(NAME self_check COMMAND mulciber_desktop --self-check ${CMAKE_CURRENT_S
 set_tests_properties(
   self_check PROPERTIES PASS_REGULAR_EXPRESSION "started, (Software|OpenGL|Direct3D|Vulkan|Metal)")
 set_tests_properties(self_check PROPERTIES TIMEOUT 60)
-# Only ends a run that hangs. On the build computer with Windows it takes about 4 minutes.
+# Only ends a run that hangs. If one that works comes near it, look for what became slow.
 set_tests_properties(ui PROPERTIES TIMEOUT 600)
 # Not the developer's own profile.
 set_tests_properties(self_check PROPERTIES ENVIRONMENT

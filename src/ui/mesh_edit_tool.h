@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 #include <QtQmlIntegration>
 #include <array>
 #include <memory>
@@ -19,6 +20,7 @@
 #include "core/geometry/mesh_features.h"
 #include "core/geometry/shell_facts.h"
 #include "core/view/element_box.h"
+#include "core/view/element_brush.h"
 #include "core/view/pick.h"
 #include "document_model.h"
 
@@ -46,13 +48,19 @@ class MeshEditTool : public QObject {
 
   // What is selected, a number from Kind.
   Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed)
-  // How much a click takes, a number from Reach. Not every kind has all of them.
+  // What is taken together, a number from Reach. Not every kind has all of them.
   Q_PROPERTY(int reach READ reach WRITE setReach NOTIFY changed)
   // For Smooth: how much the surface may bend from one triangle to the next, in degrees.
   Q_PROPERTY(double angle READ angle WRITE setAngle NOTIFY changed)
-  // A click or a box leaves the rest selected.
+  // How wide the brush is in the view, in points.
+  Q_PROPERTY(double brushSize READ brushSize WRITE setBrushSize NOTIFY changed)
+  // Selecting has steps of its own, which come before those of the document. They are forgotten
+  // when the document changes.
+  Q_PROPERTY(bool canUndoSelecting READ canUndoSelecting NOTIFY changed)
+  Q_PROPERTY(bool canRedoSelecting READ canRedoSelecting NOTIFY changed)
+  // A click or a box leaves the rest selected. The brush always does.
   Q_PROPERTY(bool isAdding READ isAdding WRITE setAdding NOTIFY changed)
-  // A box also takes what is hidden behind the surface.
+  // A box or the brush also takes what is hidden behind the surface.
   Q_PROPERTY(bool takesHidden READ takesHidden WRITE setTakesHidden NOTIFY changed)
   Q_PROPERTY(int count READ count NOTIFY changed)
   // What is selected, in words. Empty if that is nothing.
@@ -75,7 +83,8 @@ class MeshEditTool : public QObject {
   // QML needs a capital at the start. The order is that of ElementKind.
   enum class Kind { Vertices, Edges, Triangles, Shells };  // NOLINT(readability-identifier-naming)
   Q_ENUM(Kind)
-  enum class Reach { One, Flat, Smooth, Loop };  // NOLINT(readability-identifier-naming)
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  enum class Reach { One, Flat, Smooth, Loop, Brush };
   Q_ENUM(Reach)
 
   explicit MeshEditTool(QObject* parent = nullptr);
@@ -96,6 +105,12 @@ class MeshEditTool : public QObject {
   void setReach(int reach);
   double angle() const { return angle_; }
   void setAngle(double degrees);
+  // Uses the brush, or again what was used before.
+  void ToggleBrush();
+  double brushSize() const { return brush_size_; }
+  void setBrushSize(double points);
+  bool canUndoSelecting() const { return CanSelect() && !undo_steps_.empty(); }
+  bool canRedoSelecting() const { return CanSelect() && !redo_steps_.empty(); }
   bool isAdding() const { return is_adding_; }
   void setAdding(bool is_adding);
   bool takesHidden() const { return takes_hidden_; }
@@ -114,6 +129,8 @@ class MeshEditTool : public QObject {
   // One step: stops working, or unselects all, or leaves.
   Q_INVOKABLE void back();
 
+  Q_INVOKABLE void undoSelecting();
+  Q_INVOKABLE void redoSelecting();
   Q_INVOKABLE void selectAll();
   Q_INVOKABLE void unselectAll();
   Q_INVOKABLE void invert();
@@ -165,6 +182,17 @@ class MeshEditTool : public QObject {
   void SelectInside(const Camera& camera, double aspect_ratio, const ViewBox& box,
                     const std::optional<Cut>& cut);
 
+  // The brush can be used now.
+  bool CanBrush() const { return is_brushing_ && CanSelect(); }
+  // Starts selecting with the brush, or unselecting if it `removes`. False if nothing is under it.
+  // Afterwards, a sweep ends with FinishSweep() or CancelSweep(), or by another change.
+  bool StartSweep(const Camera& camera, const ViewSize& size, const std::optional<Cut>& cut,
+                  const ViewSpot& spot, bool removes);
+  void SweepTo(const ViewSpot& spot);
+  void FinishSweep();
+  // Selects again what was selected before. False if there is no sweep.
+  bool CancelSweep();
+
   // What can be clicked now.
   ScenePtr clickable_scene() const;
   // Only while the mode is on, and not while a part is still to be clicked.
@@ -200,6 +228,25 @@ class MeshEditTool : public QObject {
   using Result = std::variant<std::shared_ptr<const ChangedObjects>, ObjectChangeError>;
   using ExtractResult = std::variant<std::shared_ptr<const ExtractedParts>, ObjectChangeError>;
 
+  // What a brush was made for.
+  struct BrushPlace {
+    std::shared_ptr<const Known> known;
+    ElementKind kind = ElementKind::kTriangle;
+    Matrix4 world;
+    Camera camera;
+    ViewSize size;
+    bool is_through = false;
+    std::optional<Cut> cut;
+
+    friend bool operator==(const BrushPlace&, const BrushPlace&) = default;
+  };
+  struct Sweep {
+    ElementSet before;
+    ViewSpot last;
+    bool removes = false;
+  };
+
+  bool CanSelect() const { return isEditing() && known_ && !running_ && !is_checking_; }
   bool has_place() const {
     return document_ && (state_ == State::kAsking || state_ == State::kEditing);
   }
@@ -219,7 +266,13 @@ class MeshEditTool : public QObject {
   void End();
   // What the click takes. Empty if it is still unknown.
   ElementSet At(const PickHit& hit) const;
+  // Selects this, as one step.
   void Use(ElementSet selection);
+  // The same without a step.
+  void Show(ElementSet selection);
+  void ForgetSteps();
+  void AddStep(std::vector<ElementSet>& steps, ElementSet selection);
+  void TakeStep(std::vector<ElementSet>& from, std::vector<ElementSet>& to);
   void UpdateLook();
   void ForgetHovered();
   void Remember(const MeshPtr& mesh, MeshSelection selection);
@@ -247,6 +300,8 @@ class MeshEditTool : public QObject {
   ElementKind kind_ = ElementKind::kTriangle;
   Reach triangle_reach_ = Reach::One;
   Reach edge_reach_ = Reach::One;
+  bool is_brushing_ = false;
+  double brush_size_ = 40;
   double angle_ = 30;
   bool is_adding_ = false;
   bool takes_hidden_ = false;
@@ -255,6 +310,16 @@ class MeshEditTool : public QObject {
   bool takes_touching_ = false;
   ElementSet selection_;
   int selection_number_ = 0;
+  // What was selected before, and what was taken back. The newest is last.
+  std::vector<ElementSet> undo_steps_;
+  std::vector<ElementSet> redo_steps_;
+  ScenePtr steps_scene_;
+  // Kept after a sweep, as the next one is often from the same side.
+  std::shared_ptr<const ElementBrush> brush_;
+  BrushPlace brush_place_;
+  std::optional<Sweep> sweep_;
+  // Showing much takes longer than the pointer needs to its next place.
+  QTimer look_timer_;
   // What was selected in earlier meshes, so that undoing brings it back. The newest is last.
   std::vector<std::pair<std::weak_ptr<const Mesh>, MeshSelection>> remembered_;
   std::shared_ptr<const std::vector<Facet>> facets_;

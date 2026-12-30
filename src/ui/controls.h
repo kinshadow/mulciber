@@ -71,9 +71,11 @@ class Controls : public QObject {
   // True while a key for turning snapping off is held.
   static bool IsSnappingOff(Qt::KeyboardModifiers held);
   static std::optional<std::string_view> ActionForDrag(Qt::MouseButton button,
-                                                       Qt::KeyboardModifiers held);
+                                                       Qt::KeyboardModifiers held,
+                                                       bool is_brushing = false);
   static std::optional<std::string_view> ActionForScrolling(ScrollKind kind,
-                                                            Qt::KeyboardModifiers held);
+                                                            Qt::KeyboardModifiers held,
+                                                            bool is_brushing = false);
   static std::optional<std::string_view> ActionForPinch(Qt::KeyboardModifiers held);
 
  signals:

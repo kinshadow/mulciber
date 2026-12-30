@@ -115,8 +115,9 @@ unknown.
   following (AE6), and extruding them in any direction (AE14).
 - **Done:** merging and lining up vertices, adding faces and bridges, dividing (AE7), and simplifying or
   smoothing only an area (AE8, AE9).
+- **Done:** a brush for selecting, which the Owner asked for, and undoing what was selected.
 - **Next:** advanced repair, and thickness for open surfaces. Even triangles (AE10) come after that.
-- **Not yet:** lasso, brush, selecting by fault, selecting triangles by size, and names for selections.
+- **Not yet:** lasso, selecting by fault, selecting triangles by size, and names for selections.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
 

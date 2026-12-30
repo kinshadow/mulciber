@@ -65,6 +65,12 @@ constexpr std::array kDefaults = {
     DefaultInput{action::kMeshEdges, "2"},
     DefaultInput{action::kMeshTriangles, "3"},
     DefaultInput{action::kMeshShells, "4"},
+    DefaultInput{action::kMeshBrush, "B"},
+    DefaultInput{action::kMeshBrushBigger, "]"},
+    DefaultInput{action::kMeshBrushSmaller, "["},
+    DefaultInput{action::kMeshBrushAdd, "Left+Drag"},
+    DefaultInput{action::kMeshBrushRemove, "Ctrl+Left+Drag"},
+    DefaultInput{action::kMeshBrushSize, "Shift+Wheel"},
     DefaultInput{action::kMeshGrow, "Ctrl++"},
     DefaultInput{action::kMeshGrow, "Ctrl+="},  // As for zooming.
     DefaultInput{action::kMeshShrink, "Ctrl+-"},
@@ -179,6 +185,12 @@ constexpr std::array kActions = {
     ActionInfo{action::kMeshEdges, ActionKind::kOnce},
     ActionInfo{action::kMeshTriangles, ActionKind::kOnce},
     ActionInfo{action::kMeshShells, ActionKind::kOnce},
+    ActionInfo{action::kMeshBrush, ActionKind::kOnce},
+    ActionInfo{action::kMeshBrushAdd, ActionKind::kBox},
+    ActionInfo{action::kMeshBrushRemove, ActionKind::kBox},
+    ActionInfo{action::kMeshBrushSize, ActionKind::kScroll},
+    ActionInfo{action::kMeshBrushBigger, ActionKind::kOnce},
+    ActionInfo{action::kMeshBrushSmaller, ActionKind::kOnce},
     ActionInfo{action::kMeshGrow, ActionKind::kOnce},
     ActionInfo{action::kMeshShrink, ActionKind::kOnce},
     ActionInfo{action::kMeshConnected, ActionKind::kOnce},
@@ -468,6 +480,8 @@ bool CanStart(std::string_view input, ActionKind kind) {
       return is("Drag") || scrolls;
     case ActionKind::kBox:
       return is("Drag");
+    case ActionKind::kScroll:
+      return scrolls;
     case ActionKind::kPoint:
       return is("Click");
     case ActionKind::kOnce:

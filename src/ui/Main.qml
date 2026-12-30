@@ -982,19 +982,19 @@ ApplicationWindow {
     Action {
         id: undoAction
 
-        text: documentModel.undoName === "" ? qsTr("&Undo") : qsTr("&Undo %1").arg(documentModel.undoName)
+        text: meshEditTool.canUndoSelecting ? qsTr("&Undo Selecting") : documentModel.undoName === "" ? qsTr("&Undo") : qsTr("&Undo %1").arg(documentModel.undoName)
         shortcut: window.firstShortcut("edit.undo")
-        enabled: !window.hasOpenDialog && documentModel.undoName !== ""
-        onTriggered: documentModel.undo()
+        enabled: !window.hasOpenDialog && (documentModel.undoName !== "" || meshEditTool.canUndoSelecting)
+        onTriggered: meshEditTool.canUndoSelecting ? meshEditTool.undoSelecting() : documentModel.undo()
     }
 
     Action {
         id: redoAction
 
-        text: documentModel.redoName === "" ? qsTr("&Redo") : qsTr("&Redo %1").arg(documentModel.redoName)
+        text: meshEditTool.canRedoSelecting ? qsTr("&Redo Selecting") : documentModel.redoName === "" ? qsTr("&Redo") : qsTr("&Redo %1").arg(documentModel.redoName)
         shortcut: window.firstShortcut("edit.redo")
-        enabled: !window.hasOpenDialog && documentModel.redoName !== ""
-        onTriggered: documentModel.redo()
+        enabled: !window.hasOpenDialog && (documentModel.redoName !== "" || meshEditTool.canRedoSelecting)
+        onTriggered: meshEditTool.canRedoSelecting ? meshEditTool.redoSelecting() : documentModel.redo()
     }
 
     Action {
@@ -2083,6 +2083,25 @@ ApplicationWindow {
                     actionId: "mesh.shells"
                 }
                 MenuSeparator {}
+                Menu {
+                    objectName: "meshBrushMenu"
+                    title: qsTr("&Brush")
+
+                    MeshItem {
+                        text: qsTr("&Use the Brush")
+                        actionId: "mesh.brush"
+                        checkable: true
+                        checked: meshEditTool.reach === MeshEditTool.Brush
+                    }
+                    MeshItem {
+                        text: qsTr("&Bigger")
+                        actionId: "mesh.brush_bigger"
+                    }
+                    MeshItem {
+                        text: qsTr("&Smaller")
+                        actionId: "mesh.brush_smaller"
+                    }
+                }
                 MeshItem {
                     text: qsTr("&Grow Selection")
                     actionId: "mesh.grow"
@@ -2659,6 +2678,28 @@ ApplicationWindow {
             visible: width > 0 || height > 0
             color: Qt.alpha(ViewColors.selection, 0.2)
             border.color: ViewColors.selection
+        }
+
+        // Two rings, so that one of them can be seen on any color.
+        Rectangle {
+            objectName: "brushCircle"
+            x: viewport.brushCircle.x
+            y: viewport.brushCircle.y
+            width: viewport.brushCircle.width
+            height: viewport.brushCircle.height
+            visible: width > 0
+            radius: width / 2
+            color: "transparent"
+            border.color: ViewColors.selection
+            border.width: 2
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -1
+                radius: width / 2
+                color: "transparent"
+                border.color: ViewColors.background
+            }
         }
 
         Label {

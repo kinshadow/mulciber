@@ -154,6 +154,135 @@ TestCase {
         compare(model.selectedCount, 0);
     }
 
+    function sweep(view: var, fromX: real, toX: real, modifiers: int) {
+        mousePress(view, fromX, 150, Qt.LeftButton, modifiers);
+        // A single jump leaves no gap.
+        mouseMove(view, toX, 150, -1, Qt.LeftButton, modifiers);
+    }
+
+    function test_the_brush_selects_and_unselects_data(): var {
+        return [
+            {
+                tag: "vertices",
+                action: "mesh.vertices"
+            },
+            {
+                tag: "edges",
+                action: "mesh.edges"
+            },
+            {
+                tag: "triangles",
+                action: "mesh.triangles"
+            }
+        ];
+    }
+
+    function test_the_brush_selects_and_unselects(data: var) {
+        const [model, view, tool] = make("sphere");
+        view.trigger(data.action);
+        view.trigger("mesh.brush");
+        compare(tool.reach, MeshEditTool.Brush);
+        sweep(view, 170, 230, Qt.NoModifier);
+        const step = model.undoName;
+        mouseRelease(view, 230, 150, Qt.LeftButton);
+        const swept = tool.count;
+        verify(swept > 10, swept);
+        // Another sweep adds, and what was selected already doesn't change.
+        sweep(view, 170, 260, Qt.NoModifier);
+        mouseRelease(view, 260, 150, Qt.LeftButton);
+        const more = tool.count;
+        verify(more > swept, more);
+        sweep(view, 200, 260, Qt.ControlModifier);
+        mouseRelease(view, 260, 150, Qt.LeftButton, Qt.ControlModifier);
+        const less = tool.count;
+        verify(less > 0 && less < swept, less);
+        // Each sweep is one step.
+        tool.undoSelecting();
+        compare(tool.count, more);
+        tool.undoSelecting();
+        compare(tool.count, swept);
+        tool.undoSelecting();
+        compare(tool.count, 0);
+        verify(!tool.canUndoSelecting);
+        for (const count of [swept, more, less]) {
+            tool.redoSelecting();
+            compare(tool.count, count);
+        }
+        verify(!tool.canRedoSelecting);
+        compare(model.undoName, step);
+        // The whole width of the ball, with its back.
+        tool.takesHidden = true;
+        tool.brushSize = 1000;
+        sweep(view, 200, 201, Qt.NoModifier);
+        mouseRelease(view, 201, 150, Qt.LeftButton);
+        view.trigger("select.invert");
+        compare(tool.count, 0);
+        // Another way of selecting comes back when the brush goes.
+        view.trigger("mesh.brush");
+        compare(tool.reach, MeshEditTool.One);
+    }
+
+    function test_the_brush_shows_its_size_and_can_be_given_up() {
+        const [, view, tool] = make("sphere");
+        mouseMove(view, 210, 150);
+        compare(view.brushCircle.width, 0);
+        view.trigger("mesh.brush");
+        compare(view.brushCircle, Qt.rect(190, 130, 40, 40));
+        view.trigger("mesh.brush_bigger");
+        compare(tool.brushSize, 48);
+        compare(view.brushCircle, Qt.rect(186, 126, 48, 48));
+        view.trigger("mesh.brush_smaller");
+        compare(tool.brushSize, 40);
+        mouseWheel(view, 210, 150, 0, 120, Qt.NoButton, Qt.ShiftModifier);
+        compare(tool.brushSize, 48);
+        mouseWheel(view, 210, 150, 0, -120, Qt.NoButton, Qt.ShiftModifier);
+        compare(tool.brushSize, 40);
+        mouseClick(view, 200, 150);
+        const count = tool.count;
+        verify(count > 0);
+        // It shows what is swept before the button is released.
+        sweep(view, 200, 250, Qt.NoModifier);
+        tryVerify(() => tool.count > count);
+        compare(view.brushCircle, Qt.rect(230, 130, 40, 40));
+        view.trigger("select.clear");
+        compare(tool.count, count);
+        mouseMove(view, 170, 150, -1, Qt.LeftButton);
+        mouseRelease(view, 170, 150, Qt.LeftButton);
+        compare(tool.count, count);
+        // Beside the mesh, the same drag turns the view, and a click changes nothing.
+        const before = grabImage(view);
+        mouseClick(view, 5, 5);
+        compare(tool.count, count);
+        mousePress(view, 5, 5);
+        mouseMove(view, 30, 40, -1, Qt.LeftButton);
+        mouseMove(view, 60, 60, -1, Qt.LeftButton);
+        mouseRelease(view, 60, 60);
+        compare(tool.count, count);
+        tryVerify(() => !grabImage(view).equals(before));
+        view.trigger("mesh.leave");
+        compare(view.brushCircle.width, 0);
+    }
+
+    function test_undoing_goes_from_the_selection_to_the_mesh() {
+        const [model, view, tool] = make("box");
+        const step = model.undoName;
+        mouseClick(view, 200, 140);
+        view.trigger("mesh.edges");
+        compare(tool.count, 3);
+        tool.undoSelecting();
+        compare(tool.kind, MeshEditTool.Triangles);
+        compare(tool.count, 1);
+        view.trigger("edit.delete");
+        tryVerify(() => !tool.isWorking && model.undoName !== step);
+        // What was selected in the mesh before can't come back in this one.
+        verify(!tool.canUndoSelecting);
+        verify(!tool.canRedoSelecting);
+        model.undo();
+        tryCompare(tool, "count", 1);
+        verify(!tool.canUndoSelecting);
+        compare(model.undoName, step);
+    }
+
     function test_deleting_is_one_step_and_leaving_asks() {
         const [model, view, tool] = make("box");
         const broken = createTemporaryObject(spyComponent, testCase, {

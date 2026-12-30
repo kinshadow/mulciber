@@ -78,6 +78,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D72 | Lining up is a way of moving, without a module of its own | Default | Going the shortest way onto a plane or a line is a matrix, like turning or scaling, and `move_vertices` takes any matrix | A module `align_vertices`, as planned at first, which would have done the same again |
 | D73 | Merging within a distance counts from one vertex, not from neighbor to neighbor | Default | From neighbor to neighbor, all of a surface with short edges became one point | Neighbor to neighbor, whose result doesn't depend on the order |
 | D74 | What is selected on a surface gets an outline with a rim, thin lines along the triangles and a light tint | Owner reported the need; the way is proposed | Details, colors and handles stay visible, and it still doesn't look like paint | Dots, as before, which hid details and handles; thin stripes, which were one more thing to look past |
+| D75 | The brush has a size in the view, not in millimeters, and takes what it touches | Proposed | One size suits a small part and a large one, and zooming makes it finer. Large triangles can be selected too, which rarely fit in a circle completely | A size in millimeters, which is often too large or too small to be seen; only what is completely inside, as with a box |
+| D76 | Undo also takes back selecting in a mesh | Proposed | Selecting with a brush is work, and a slip shouldn't cost it | Only undoing changes to the mesh, as before; Undo is used up by steps that change nothing in the file |
 
 \* From memory; check before relying on it.
 
