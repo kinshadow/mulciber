@@ -134,7 +134,7 @@ TestCase {
         tryCompare(dialog, "opened", true);
         // Nothing yet.
         compare(UserSettings.appearance, 0);
-        compare(changesOf(transfer, 0).changes, ["Colors: same as the system → dark"]);
+        compare(changesOf(transfer, 0).changes, ["Light or dark: same as the system → dark"]);
         compare(changesOf(transfer, 5).changes, ["Front: 1 → F", "Lay a face on the plate: F → nothing"]);
         const slicer = changesOf(transfer, 7);
         verify(!slicer.isChosen);
@@ -244,5 +244,69 @@ TestCase {
         compare(UserSettings.notes, ["general appearance: pink"]);
         verify(!bar.settingsText.includes("damaged"));
         verify(bar.visible);
+    }
+
+    function test_the_colors_of_the_view_can_be_changed() {
+        UserSettings.showForNow(false);
+        ViewColors.resetAll();
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const tabs = findChild(window, "settingsTabs");
+        const [selection, background, xAxis] = [0, 3, 5];
+        const usual = ViewColors.background;
+        findChild(window, "settingsDialog").open();
+        tabs.currentIndex = 6;
+        const page = findChild(window, "colorsPage");
+        tryCompare(page, "visible", true);
+        verify(waitForPolish(window));
+        const row = index => findItem(page, `viewColor${index}`);
+        const reset = findChild(page, "resetColors");
+
+        // None of the usual ones is hard to see.
+        verify(ViewColors.items.every(item => item.warning === "" && !item.isOwn && item.name !== ""));
+        verify(!reset.enabled);
+
+        ViewColors.change(background, "#102030");
+        compare(view.backgroundColor, "#102030");
+        compare(view.activeHandleColor, "#ffffff");
+        verify(row(background).modelData.isOwn);
+        ViewColors.change(xAxis, "#112233");
+        compare(view.xAxisColor, "#112233");
+        compare(row(xAxis).modelData.warning, "Hard to see on the background");
+        verify(waitForPolish(window));
+        mouseClick(findItem(row(xAxis), "resetColor"));
+        compare(view.xAxisColor, "#d32f2f");
+        compare(row(xAxis).modelData.warning, "");
+
+        // Dark has its own.
+        mouseClick(findChild(page, "darkLook"));
+        verify(ViewColors.isDark);
+        verify(!ViewColors.items[background].isOwn);
+        verify(view.backgroundColor.hslLightness < 0.5);
+        mouseClick(findChild(page, "lightLook"));
+        compare(view.backgroundColor, "#102030");
+
+        for (const set of [0, 1]) {
+            mouseClick(findItem(page, `colorSet${set}`));
+            for (const dark of [true, false]) {
+                UserSettings.showForNow(dark);
+                verify(ViewColors.items.every(item => item.isOwn && item.warning === ""));
+                compare(view.selectionColor, ViewColors.items[selection].color);
+            }
+        }
+        mouseClick(reset);
+        compare(view.backgroundColor, usual);
+        verify(!ViewColors.hasOwn);
+    }
+
+    function findItem(item: Item, name: string): Item {
+        if (item.objectName === name)
+            return item;
+        for (const child of item.children) {
+            const found = findItem(child, name);
+            if (found)
+                return found;
+        }
+        return null;
     }
 }

@@ -17,6 +17,7 @@
 #include "controls.h"
 #include "controls_model.h"
 #include "user_settings.h"
+#include "view_colors.h"
 
 namespace mulciber {
 namespace {
@@ -53,7 +54,7 @@ struct Word {
 };
 
 constexpr std::array kSettings = {
-    Word{"general/appearance", QT_TRANSLATE_NOOP("Settings", "Colors")},
+    Word{"general/appearance", QT_TRANSLATE_NOOP("Settings", "Light or dark")},
     Word{"general/units", QT_TRANSLATE_NOOP("Settings", "Lengths")},
     Word{"undo/memoryMiB", QT_TRANSLATE_NOOP("Settings", "Memory for undo, in MB")},
     Word{"repair/memoryLimitMiB",
@@ -189,6 +190,26 @@ QString NameOfPluginSetting(const std::string& id) {
                            : ProfileTransfer::tr("Use “%1”").arg(rest);
 }
 
+// Such as "colors/dark/selection". Nothing if it is something else.
+QString NameOfViewColor(const std::string& id) {
+  for (std::size_t i = 0; i < kViewColorCount; ++i) {
+    const std::string end = std::string("/") + kViewColorIds.at(i);
+    const QString name = ViewColors::NameOf(static_cast<ViewColor>(i));
+    if (id == "colors/light" + end) {
+      return ProfileTransfer::tr("Color in light mode, %1").arg(name);
+    }
+    if (id == "colors/dark" + end) {
+      return ProfileTransfer::tr("Color in dark mode, %1").arg(name);
+    }
+  }
+  return {};
+}
+
+QString NameOfSetting(const std::string& id) {
+  const QString color = NameOfViewColor(id);
+  return color.isEmpty() ? InWords(kSettings, id) : color;
+}
+
 QString InWords(const SettingChange& change) {
   if (change.section == ProfileSection::kPlugins) {
     const auto value = [&change](const std::vector<std::string>& texts) {
@@ -218,7 +239,7 @@ QString InWords(const SettingChange& change) {
                        : change.id.starts_with(kOwnPlate)
                            ? ProfileTransfer::tr("Plate “%1”")
                                  .arg(InWords(kSettings, change.id.substr(kOwnPlate.size())))
-                           : InWords(kSettings, change.id);
+                           : NameOfSetting(change.id);
   return ProfileTransfer::tr("%1: %2 → %3").arg(name, values(change.before), values(change.after));
 }
 

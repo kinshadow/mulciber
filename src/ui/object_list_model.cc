@@ -9,6 +9,7 @@
 #include "core/document/plates.h"
 #include "core/geometry/mesh_check.h"
 #include "core/input/input_map.h"
+#include "view_colors.h"
 
 namespace mulciber {
 namespace {
@@ -74,6 +75,11 @@ ObjectListModel::ObjectListModel(QObject* parent) : QAbstractListModel(parent) {
   connect(&pictures_, &ObjectPictures::drawn, this, [this] {
     if (!rows_.empty()) {
       emit dataChanged(index(0), index(count() - 1), {kPicture});
+    }
+  });
+  connect(&ViewColors::Instance(), &ViewColors::changed, this, [this] {
+    if (document_) {
+      pictures_.Update(*document_->scene());
     }
   });
 }

@@ -79,6 +79,12 @@ void ForEachSetting(const Visit& visit) {
   visit({"cutting"}, "newSurfaces", [](auto& s) -> auto& { return s.cutting.surfaces; });
   visit({"cutting"}, "filament", [](auto& s) -> auto& { return s.cutting.filament; });
   visit({"colors"}, "list", [](auto& s) -> auto& { return s.colors; });
+  for (std::size_t i = 0; i < kViewColorCount; ++i) {
+    visit({"colors", "light"}, kViewColorIds.at(i),
+          [i](auto& s) -> auto& { return s.view_colors.light.at(i); });
+    visit({"colors", "dark"}, kViewColorIds.at(i),
+          [i](auto& s) -> auto& { return s.view_colors.dark.at(i); });
+  }
   visit({"snapping"}, "distance", [](auto& s) -> auto& { return s.snap_distance_mm; });
   visit({"snapping"}, "angle", [](auto& s) -> auto& { return s.snap_angle_degrees; });
   visit({"snapping"}, "toGrid", [](auto& s) -> auto& { return s.snaps_to_grid; });

@@ -215,6 +215,11 @@
         <!-- To choose from where there are no filaments. -->
         <xs:element name="colors" minOccurs="0">
           <xs:complexType>
+            <!-- What the view shows, for each look. Empty means the usual color. -->
+            <xs:all>
+              <xs:element name="light" type="ViewColors" minOccurs="0"/>
+              <xs:element name="dark" type="ViewColors" minOccurs="0"/>
+            </xs:all>
             <!-- Up to 64, with a space between them. Empty means the usual ones. -->
             <xs:attribute name="list" default="">
               <xs:simpleType>
@@ -471,6 +476,30 @@
     <xs:restriction base="xs:double">
       <xs:minInclusive value="0"/>
       <xs:maxInclusive value="90"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="ViewColors">
+    <xs:attribute name="selection" type="ColorOrNone" default=""/>
+    <xs:attribute name="object" type="ColorOrNone" default=""/>
+    <xs:attribute name="unpainted" type="ColorOrNone" default=""/>
+    <xs:attribute name="background" type="ColorOrNone" default=""/>
+    <xs:attribute name="grid" type="ColorOrNone" default=""/>
+    <xs:attribute name="xAxis" type="ColorOrNone" default=""/>
+    <xs:attribute name="yAxis" type="ColorOrNone" default=""/>
+    <xs:attribute name="zAxis" type="ColorOrNone" default=""/>
+    <xs:attribute name="cut" type="ColorOrNone" default=""/>
+    <xs:attribute name="hole" type="ColorOrNone" default=""/>
+    <xs:attribute name="overhang" type="ColorOrNone" default=""/>
+    <xs:attribute name="opening" type="ColorOrNone" default=""/>
+    <xs:attribute name="sharedEdge" type="ColorOrNone" default=""/>
+    <xs:attribute name="crossing" type="ColorOrNone" default=""/>
+    <xs:attribute name="repaired" type="ColorOrNone" default=""/>
+  </xs:complexType>
+
+  <xs:simpleType name="ColorOrNone">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="(#[0-9a-fA-F]{6})?"/>
     </xs:restriction>
   </xs:simpleType>
 

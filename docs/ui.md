@@ -115,9 +115,6 @@ the side panel:
 - Screen readers get the same text as a description, also when tooltips are off.
 - `tests/tooltips_test.py` finds buttons without one.
 
-**Still planned for M4.5: a clearer interface**
-
-- **Colors** (U19, U20): see [Accessibility](#accessibility).
 
 **Simple mode** (U13, U14, in M7.5) hides most of this for people who are new: only shapes, combining and
 a few ways to look remain. Which commands exactly is still open (Q11 in the [roadmap](roadmap.md)). It is
@@ -936,6 +933,16 @@ removed. **Install…** asks first, with a warning (PL7).
   in one selects in the other.
 - Axes have letters as well as colors. Faults have shapes as well as colors.
 - Colors are taken from the palette, except for axes, filaments and the model itself.
-- Planned for M4.5 (U19, U20): the user can choose the colors of the selection, unpainted objects, background,
-  grid, axes, outlines of cuts, faults, overhangs and holes, for light and for dark. There are ready sets for
-  the common kinds of color blindness, and a note if a color can hardly be seen on its background.
+- **Settings → Colors** (U19) changes the 15 colors of the view that mean something: selection, objects without a
+  color, unpainted places, background, grid, the three axes, outlines of cuts, holes, overhangs, three kinds of
+  faults, and what a repair changes. Light and dark have their own, and the page changes the look that is
+  shown. Each has a Reset, and Reset All is for both looks. They are in the profile (`colors/light`,
+  `colors/dark`).
+- **Sets** for people who can't tell some colors from each other: "Without Red and Green" and "Without Blue and
+  Yellow". A test calculates how the colors look to them, and checks that those with different meanings stay
+  apart. The usual colors don't pass: the X and Y axes look nearly the same without the cones for green.
+- **A warning** (U20) stands below a color that can hardly be seen on the background or, if it lies on objects,
+  on those without a color. It is a distance below 0.1 in the color space Oklab, where white and black are 1
+  apart.
+- Text on the background is black or white if the user chose the background, whichever is easier to read.
+- The color of plates (**Arrange → Plates → Plate Settings**), if there is one, goes before that of the grid.

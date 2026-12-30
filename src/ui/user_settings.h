@@ -130,6 +130,7 @@ class UserSettings : public QObject {
   void SetPlugins(const PluginSettings& plugins);
   void SetPlates(const PlateSettings& plates);
   void SetColors(const ColorList& colors);
+  void SetViewColors(const ViewColorSettings& colors);
   // A version that shouldn't be offered any more.
   void SetSkippedVersion(const std::string& version);
 

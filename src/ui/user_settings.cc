@@ -286,6 +286,10 @@ void UserSettings::SetPlugins(const PluginSettings& plugins) { Set(settings_.plu
 
 void UserSettings::SetPlates(const PlateSettings& plates) { Set(settings_.plates, plates); }
 
+void UserSettings::SetViewColors(const ViewColorSettings& colors) {
+  Set(settings_.view_colors, colors);
+}
+
 void UserSettings::SetColors(const ColorList& colors) { Set(settings_.colors, colors); }
 
 void UserSettings::setUnits(int value) {

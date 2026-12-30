@@ -40,15 +40,15 @@ ColumnLayout {
         Layout.fillHeight: true
         activeFocusOnTab: true
         document: sample
-        selectionColor: colors.highlight
-        edgeColor: Qt.alpha(colors.windowText, 0.6)
-        backgroundColor: colors.base
-        gridColor: Qt.alpha(colors.windowText, 0.35)
-        objectColor: "#e08a3c"
-        xAxisColor: "#d32f2f"
-        yAxisColor: "#2e8b30"
-        zAxisColor: "#2f6fd8"
-        activeHandleColor: colors.windowText
+        selectionColor: ViewColors.selection
+        edgeColor: Qt.alpha(ViewColors.ink, 0.6)
+        backgroundColor: ViewColors.background
+        gridColor: ViewColors.grid
+        objectColor: ViewColors.object
+        xAxisColor: ViewColors.xAxis
+        yAxisColor: ViewColors.yAxis
+        zAxisColor: ViewColors.zAxis
+        activeHandleColor: ViewColors.ink
         Component.onCompleted: forceActiveFocus()
 
         Accessible.role: Accessible.Graphic

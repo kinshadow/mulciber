@@ -109,6 +109,8 @@ unknown.
 - **Done:** buttons for dark or light and for the object list (U17, U18). Neither is saved.
 - **Done:** pictures and marks in the object list, and an edge that can be dragged until only pictures are
   left (SE7 to SE9).
+- **Done:** the user's own colors for the view, sets for color blindness, and a warning for colors that can
+  hardly be seen (U19, U20). With this, all of M4.5 is there.
 
 ### M4 so far
 

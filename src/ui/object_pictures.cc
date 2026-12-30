@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "background.h"
+#include "view_colors.h"
 
 namespace mulciber {
 namespace {
@@ -13,14 +14,17 @@ namespace {
 constexpr int kSize = 96;
 constexpr int kPauseMs = 80;
 
-// Like the viewport shows it.
-constexpr Color kNoColor{0xe0, 0x8a, 0x3c, 255};
-constexpr Color kHoleColor{0xc0, 0, 0xc0, 255};
+Color ToColor(const QColor& color) {
+  return {static_cast<std::uint8_t>(color.red()), static_cast<std::uint8_t>(color.green()),
+          static_cast<std::uint8_t>(color.blue())};
+}
 
 PicturedPart Pictured(const Scene& scene, const Part& part, const Matrix4& turned) {
   PicturedPart result{part.mesh, turned * part.transform, {}};
-  result.color =
-      part.role == PartRole::kNegative ? kHoleColor : scene.PartColor(part).value_or(kNoColor);
+  // As the viewport shows it.
+  result.color = part.role == PartRole::kNegative
+                     ? ToColor(ViewColors::Of(ViewColor::kHole))
+                     : scene.PartColor(part).value_or(ToColor(ViewColors::Of(ViewColor::kObject)));
   if (part.role != PartRole::kNegative && part.surface && !part.surface->empty()) {
     result.surface = part.surface;
     result.filaments = scene.filaments;

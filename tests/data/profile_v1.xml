@@ -5,7 +5,10 @@
   <undo memoryMiB="256" />
   <repair memoryLimitMiB="4096" warnAboutMemory="false" showProgress="false" />
   <cutting keepPainting="false" newSurfaces="filament" filament="3" />
-  <colors list="#1a2b3c #ffffff" />
+  <colors list="#1a2b3c #ffffff">
+    <light selection="#101020" object="#111020" unpainted="#121020" background="#131020" grid="#141020" xAxis="#151020" yAxis="#161020" zAxis="#171020" cut="#181020" hole="#191020" overhang="#1a1020" opening="#1b1020" sharedEdge="#1c1020" crossing="#1d1020" repaired="#1e1020" />
+    <dark selection="#10f0e0" object="#11f0e0" unpainted="#12f0e0" background="#13f0e0" grid="#14f0e0" xAxis="#15f0e0" yAxis="#16f0e0" zAxis="#17f0e0" cut="#18f0e0" hole="#19f0e0" overhang="#1af0e0" opening="#1bf0e0" sharedEdge="#1cf0e0" crossing="#1df0e0" repaired="#1ef0e0" />
+  </colors>
   <snapping distance="0.5" angle="0" toGrid="true" toObjects="false" />
   <screwHoles allowance="0.35" />
   <plates margin="2.5" gap="0" addPlates="false" showGrid="false" gridStep="25" showNames="false" showSize="false" showHeight="true" color="#1a2b3c">

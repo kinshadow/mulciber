@@ -9,6 +9,7 @@
 #include "core/document/document.h"
 #include "core/input/input_map.h"
 #include "core/input/scrolling.h"
+#include "core/view/view_colors.h"
 #include "core/view/view_style.h"
 
 namespace mulciber {
@@ -156,6 +157,14 @@ struct ColorList {
 };
 inline constexpr std::size_t kMaximumColors = 64;
 
+// Light and dark have their own.
+struct ViewColorSettings {
+  ForEachViewColor<CustomColor> light = {};
+  ForEachViewColor<CustomColor> dark = {};
+
+  friend bool operator==(const ViewColorSettings&, const ViewColorSettings&) = default;
+};
+
 struct PlateSettings {
   Bed default_bed = {};                                   // Of new documents.
   std::map<std::string, Bed, std::less<>> own_beds = {};  // By the names that the user gave them.
@@ -246,6 +255,7 @@ struct Settings {
   ViewMode view_mode = ViewMode::kPreview;
   GroundSettings ground;
   ColorList colors;
+  ViewColorSettings view_colors;
   bool snaps_to_objects = true;  // When moving, to the sides and middles of others.
   bool snaps_to_grid = false;    // When moving, instead of going in steps.
   CuttingSettings cutting;

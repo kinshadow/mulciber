@@ -118,6 +118,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(QColor selectionColor MEMBER selection_color_ NOTIFY colorsChanged)
   // Of what cuts the selected object.
   Q_PROPERTY(QColor cutterColor MEMBER cutter_color_ NOTIFY colorsChanged)
+  // Of parts that are taken away from the others.
+  Q_PROPERTY(QColor negativeColor MEMBER negative_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor edgeColor MEMBER edge_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor holeColor MEMBER hole_color_ NOTIFY colorsChanged)
   Q_PROPERTY(QColor crowdedEdgeColor MEMBER crowded_edge_color_ NOTIFY colorsChanged)
@@ -478,6 +480,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   std::set<PaintLayer> paint_layers_ = {PaintLayer::kColors};
   QColor selection_color_ = Qt::blue;
   QColor cutter_color_ = Qt::darkRed;
+  QColor negative_color_ = Qt::darkRed;
   QColor edge_color_ = Qt::black;
   QColor hole_color_ = Qt::red;
   QColor crowded_edge_color_ = Qt::magenta;
