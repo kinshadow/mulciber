@@ -213,7 +213,7 @@ Dialog {
                         objectName: "removeAreaButton"
                         tip: qsTr("Remove this area")
                         focusPolicy: Qt.TabFocus
-                        picture: RowButton.Bin
+                        picture: RowPicture.Bin
                         color: area.palette.windowText
                         onClicked: options.removeArea(area.index)
                     }

@@ -64,8 +64,8 @@ to the model decides where it is:
 - **Dark for Now** switches between light and dark in all windows until the app closes, for example to see colors
   on another background while painting. Which one the app starts with is chosen in the settings. Choosing there
   ends it.
-- **Object List** hides the list in this window, and shows it again. The properties of what is selected
-  stay (Q12), and without any, the view takes the whole width. Renaming shows the list.
+- **Object List** hides the list in this window, and shows it again. The view then takes the
+  whole width, and what is about the selection is on a card (SE10). Renaming shows the list.
 
 - Every command is in a menu as well, with its shortcut.
 - A command that can't be used now is dimmed, and its tooltip says why: "Select two or more objects."
@@ -115,12 +115,6 @@ the side panel:
 - Screen readers get the same text as a description, also when tooltips are off.
 - `tests/tooltips_test.py` finds buttons without one.
 
-**Still planned for M4.5: a clearer interface**
-
-- **The object list** (SE7 to SE9) gets a small picture of each object. Its edge can be dragged. Below a
-  certain width, only the pictures are left, with their names as tooltips. Marks on the pictures show
-  what needs repair, is hidden, locked, or outside its plate.
-- **Colors** (U19, U20): see [Accessibility](#accessibility).
 
 **Simple mode** (U13, U14, in M7.5) hides most of this for people who are new: only shapes, combining and
 a few ways to look remain. Which commands exactly is still open (Q11 in the [roadmap](roadmap.md)). It is
@@ -236,7 +230,23 @@ place of the first selected object. Its parts are listed below it.
 
 **The object list** shows plates, objects and the parts of groups.
 
-- Pictures of the objects, a width that can be dragged, and marks for more states come in M4.5, see below.
+- **Pictures** (SE7): each object and part has one, in its colors and turned as on the plate. They are drawn
+  in the background, one at a time, without the graphics card. Until a new one is there, the old one stays.
+  Holes and modifiers are only in the picture of an object that has nothing else.
+- **Width** (SE8): the edge of the list can be dragged. Below 150 pixels only the pictures are left, with
+  names and states as tooltips. With names, it is at least 240 wide, and at most half of the window. A double
+  click on the edge goes between pictures only and the usual width. With the keyboard, Tab goes to the edge,
+  and the left and right arrows move it. The width is in the profile (`listWidth`).
+- With only pictures, the names come back while one is typed.
+- **Card** (SE10): faults, and the properties of a shape, a text or a hole, are below a list with names.
+  With only pictures or no list, they are on a card over the view, below the view cube, so that selecting
+  something never changes the size of the view. If there are only faults, the card is one line at first:
+  how many there are, and **Repair**. A click on the line shows them all, and another folds it again. Each
+  window remembers that until it closes.
+- **Marks** (SE9) are on the pictures, each in its own corner and with its own drawing: a crossed-out eye for
+  hidden, a lock for locked, an exclamation mark for needs repair, and a box over the end of a plate for
+  outside its plate. With names, the buttons on the right show the first two. The tooltip says all of
+  it in words.
 - F2 or a double click gives an object or a part another name. Enter keeps it, Escape doesn't.
 - Dragging moves an object up or down, as do Alt+Up and Alt+Down. In a Bambu project, this is also
   the order in the file.
@@ -927,6 +937,16 @@ removed. **Install…** asks first, with a warning (PL7).
   in one selects in the other.
 - Axes have letters as well as colors. Faults have shapes as well as colors.
 - Colors are taken from the palette, except for axes, filaments and the model itself.
-- Planned for M4.5 (U19, U20): the user can choose the colors of the selection, unpainted objects, background,
-  grid, axes, outlines of cuts, faults, overhangs and holes, for light and for dark. There are ready sets for
-  the common kinds of color blindness, and a note if a color can hardly be seen on its background.
+- **Settings → Colors** (U19) changes the 15 colors of the view that mean something: selection, objects without a
+  color, unpainted places, background, grid, the three axes, outlines of cuts, holes, overhangs, three kinds of
+  faults, and what a repair changes. Light and dark have their own, and the page changes the look that is
+  shown. Each has a Reset, and Reset All is for both looks. They are in the profile (`colors/light`,
+  `colors/dark`).
+- **Sets** for people who can't tell some colors from each other: "Without Red and Green" and "Without Blue and
+  Yellow". A test calculates how the colors look to them, and checks that those with different meanings stay
+  apart. The usual colors don't pass: the X and Y axes look nearly the same without the cones for green.
+- **A warning** (U20) stands below a color that can hardly be seen on the background or, if it lies on objects,
+  on those without a color. It is a distance below 0.1 in the color space Oklab, where white and black are 1
+  apart.
+- Text on the background is black or white if the user chose the background, whichever is easier to read.
+- The color of plates (**Arrange → Plates → Plate Settings**), if there is one, goes before that of the grid.

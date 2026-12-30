@@ -68,6 +68,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D62 | A milestone M4.5 for a clearer interface, before mesh editing | Owner; place proposed | Menus are crowded already, and M5 adds many more commands. New names are easier to learn before there are many users | With the simple mode in M7.5; bit by bit in each milestone |
 | D63 | On Windows and Linux, a second start of the app hands its files to the first one through a local socket, and ends | Owner reported the need; the way is proposed | A double click starts the app each time. Two apps can't see that a file is open already, and can't share copied objects. If the first one doesn't answer within 10 seconds, the second one starts as usual | Marking open files in a shared folder; Windows' own messages between programs (DDE) |
 | D64 | Ten menus and six tabs, sorted by what a command does to the model. Tabs have the names of menus | Owner, after a review | View had 34 entries and Object 29, and most of Combine combined nothing | Fewer menus with more submenus; a Paint menu now, which would have had two commands until M6 |
+| D65 | Two sets of colors for color blindness, found by a search, and tested by calculating what is seen | Default | One for red and green together, since the same colors work for both kinds | One set for all: too few colors stay apart. Published palettes: they have 8 colors, and none for a background |
 
 \* From memory; check before relying on it.
 

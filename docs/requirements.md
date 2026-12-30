@@ -151,6 +151,7 @@ slices anything.
 | SE7 | Must show a small picture of each object in the object list, with its colors. Must make them in the background, so that large models don't hold anything up. | M4.5 | Image comparison; PE tests |
 | SE8 | Must allow dragging the edge of the object list to change its width. Below a certain width, must show only the pictures, with names as tooltips. The width is kept in the profile. | M4.5 | UI test |
 | SE9 | Must show the state of each object in the list, also when only pictures are shown: needs repair, hidden, locked, outside its plate. Must not use color alone (U8), and the tooltip must say it in words. | M4.5 | UI test |
+| SE10 | Selecting something must never change the size of the view. Without a list with names, faults and properties of the selection must be on a card over the view, which can be folded to one line. | M4.5 | UI test |
 
 ## Arranging
 

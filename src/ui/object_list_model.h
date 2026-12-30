@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "document_model.h"
+#include "object_pictures.h"
 
 namespace mulciber {
 
@@ -32,9 +33,13 @@ class ObjectListModel : public QAbstractListModel {
     kIsObject,  // False for plates and parts.
     kIsShown,   // Not while other objects are isolated either.
     kIsLocked,
+    kNeedsRepair,
+    kIsOutside,    // Of its plate, or where the printer can't print.
+    kPlateNumber,  // From 1, or 0 if the row isn't about a plate.
+    kPicture,      // A QImage. Null for plates, and until it is drawn.
   };
 
-  using QAbstractListModel::QAbstractListModel;
+  explicit ObjectListModel(QObject* parent = nullptr);
 
   DocumentModel* document() const { return document_; }
   void setDocument(DocumentModel* document);
@@ -67,7 +72,8 @@ class ObjectListModel : public QAbstractListModel {
     QString name;
     int depth = 0;
     QString detail;
-    bool is_faulty = false;
+    bool needs_repair = false;
+    bool is_outside = false;
     std::optional<std::size_t> plate = {};  // Its number from 0, if the row is about one.
     std::optional<InstanceId> instance;
     std::optional<std::size_t> part;  // Its number, if the row is about one.
@@ -83,6 +89,7 @@ class ObjectListModel : public QAbstractListModel {
 
   QPointer<DocumentModel> document_;
   std::vector<Row> rows_;
+  ObjectPictures pictures_;
   Selection hidden_;  // While rows_ is being made.
 };
 

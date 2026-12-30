@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "core/geometry/primitives.h"
@@ -71,6 +72,35 @@ TEST(PictureTest, WhatIsAboveOrInFrontHidesWhatIsBehind) {
     EXPECT_GT(last_red, kSize / 2);
     EXPECT_GT(last_blue, last_red);
   }
+}
+
+TEST(PictureTest, ShowsPaintedTriangles) {
+  const MeshPtr box = Box({100, 100, 100});
+  const Color gray{100, 100, 100, 255};
+  // Every triangle has its own color, so that nothing of the part's is left.
+  auto surface = std::make_shared<SurfaceColors>();
+  for (std::uint32_t i = 0; i < box->triangles().size(); ++i) {
+    const Color blue{0, 0, 200, 255};
+    surface->corners.push_back({i, {blue, blue, blue}});
+  }
+  const std::vector<std::uint8_t> pixels =
+      DrawPicture(std::vector<PicturedPart>{{box, Matrix4(), gray, surface}}, kSize);
+  const Pixel middle = At(pixels, kSize / 2, kSize / 2);
+  EXPECT_EQ(middle[0], 0);
+  EXPECT_GT(middle[2], 60);
+
+  // With a filament, in Bambu Studio's notation: "8" is the second one.
+  auto painted = std::make_shared<SurfaceColors>();
+  for (std::uint32_t i = 0; i < box->triangles().size(); ++i) {
+    painted->painted.push_back({i, 1, i});
+    painted->paint_text += '8';
+  }
+  const std::vector<Color> filaments = {gray, {0, 200, 0, 255}};
+  const Pixel green =
+      At(DrawPicture(std::vector<PicturedPart>{{box, Matrix4(), gray, painted, filaments}}, kSize),
+         kSize / 2, kSize / 2);
+  EXPECT_EQ(green[0], 0);
+  EXPECT_GT(green[1], 60);
 }
 
 }  // namespace

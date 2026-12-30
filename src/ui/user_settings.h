@@ -33,6 +33,8 @@ class UserSettings : public QObject {
   Q_PROPERTY(int unitDecimals READ unitDecimals NOTIFY unitsChanged)
   Q_PROPERTY(bool showToolNames READ showToolNames WRITE setShowToolNames NOTIFY changed)
   Q_PROPERTY(bool showTooltips READ showTooltips WRITE setShowTooltips NOTIFY changed)
+  // Of the object list, in pixels. 0 means that it has only pictures.
+  Q_PROPERTY(int listWidth READ listWidth WRITE setListWidth NOTIFY changed)
   Q_PROPERTY(double overhangAngle READ overhangAngle WRITE setOverhangAngle NOTIFY changed)
   Q_PROPERTY(bool showCube READ showCube WRITE setShowCube NOTIFY changed)
   Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
@@ -128,6 +130,7 @@ class UserSettings : public QObject {
   void SetPlugins(const PluginSettings& plugins);
   void SetPlates(const PlateSettings& plates);
   void SetColors(const ColorList& colors);
+  void SetViewColors(const ViewColorSettings& colors);
   // A version that shouldn't be offered any more.
   void SetSkippedVersion(const std::string& version);
 
@@ -157,6 +160,13 @@ class UserSettings : public QObject {
   void setOverhangAngle(double degrees);
   bool showTooltips() const { return settings_.show_tooltips; }
   void setShowTooltips(bool value);
+  int listWidth() const { return settings_.list_width.pixels; }
+  void setListWidth(int value);
+  // The width that the list gets if the user wants `wanted`.
+  Q_INVOKABLE static int fittingListWidth(double wanted);
+  // The next one up or down, for the keyboard.
+  Q_INVOKABLE static int nextListWidth(int width, bool wider);
+  Q_INVOKABLE static int usualListWidth() { return ListWidth().pixels; }
   bool showToolNames() const { return settings_.show_tool_names; }
   void setShowToolNames(bool value);
 

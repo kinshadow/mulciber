@@ -1253,7 +1253,7 @@ TestCase {
         if (GraphicsInfo.api === GraphicsInfo.Software)
             skip("no graphics driver");
         const [model, view] = boxWithHole();
-        view.cutterColor = "#00c000";
+        view.negativeColor = "#00c000";
         view.trigger("view.top");
         view.trigger("select.clear");
         verify(waitForRendering(view));

@@ -9,6 +9,7 @@
 #include "core/document/document.h"
 #include "core/input/input_map.h"
 #include "core/input/scrolling.h"
+#include "core/view/view_colors.h"
 #include "core/view/view_style.h"
 
 namespace mulciber {
@@ -96,6 +97,16 @@ struct PluginSettings {
   friend bool operator==(const PluginSettings&, const PluginSettings&) = default;
 };
 
+// Of the object list, in pixels, from kMinimumListWidth to kMaximumListWidth. 0 means that it has
+// only pictures, and is as wide as they are (SE8).
+struct ListWidth {
+  int pixels = 280;
+
+  friend bool operator==(const ListWidth&, const ListWidth&) = default;
+};
+inline constexpr int kMinimumListWidth = 240;
+inline constexpr int kMaximumListWidth = 800;
+
 // In MiB. 0 means that there is no limit.
 struct RepairMemory {
   int mib = 0;
@@ -145,6 +156,14 @@ struct ColorList {
   friend bool operator==(const ColorList&, const ColorList&) = default;
 };
 inline constexpr std::size_t kMaximumColors = 64;
+
+// Light and dark have their own.
+struct ViewColorSettings {
+  ForEachViewColor<CustomColor> light = {};
+  ForEachViewColor<CustomColor> dark = {};
+
+  friend bool operator==(const ViewColorSettings&, const ViewColorSettings&) = default;
+};
 
 struct PlateSettings {
   Bed default_bed = {};                                   // Of new documents.
@@ -220,6 +239,7 @@ struct Settings {
   bool show_cube = true;
   bool show_tool_names = true;  // Below the icons of the toolbar.
   bool show_tooltips = true;
+  ListWidth list_width;
   ViewStyle view_style = ViewStyle::kShaded;
   Shading shading = Shading::kFlat;
   Projection projection = Projection::kPerspective;
@@ -235,6 +255,7 @@ struct Settings {
   ViewMode view_mode = ViewMode::kPreview;
   GroundSettings ground;
   ColorList colors;
+  ViewColorSettings view_colors;
   bool snaps_to_objects = true;  // When moving, to the sides and middles of others.
   bool snaps_to_grid = false;    // When moving, instead of going in steps.
   CuttingSettings cutting;

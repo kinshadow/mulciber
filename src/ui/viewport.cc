@@ -2427,7 +2427,7 @@ ViewportFrame Viewport::frame() const {
   result.selection_color = selection_color_;
   result.edge_color = edge_color_;
   result.style = UserSettings::Instance().settings().view_style;
-  result.negative_color = cutter_color_;
+  result.negative_color = negative_color_;
   result.hole_color = hole_color_;
   result.crowded_edge_color = crowded_edge_color_;
   result.crossing_color = crossing_color_;

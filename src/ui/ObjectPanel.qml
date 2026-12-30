@@ -11,7 +11,27 @@ Pane {
     required property DocumentModel document
     // Without the list, only what is about the selection is left.
     property bool showsList: true
-    readonly property bool isEmpty: !showsList && document.primitiveShape < 0 && !textPanel.hasText && !document.hasHoles && faultList.count === 0
+    // Something about the selection is shown.
+    readonly property bool hasProperties: document.primitiveShape >= 0 || textPanel.hasText || document.hasHoles || faultList.count > 0
+    readonly property bool isEmpty: !showsList && !hasProperties
+    // How wide the list can be at most.
+    property real room: 800
+
+    readonly property int listWidth: listEdge.isDragged ? listEdge.draggedWidth : UserSettings.listWidth
+    // Or else only pictures. A name that is being typed needs its place.
+    readonly property bool showsNames: listWidth > 0 || objectList.renamedRow >= 0
+    // Without a wide list there is no place for what is about the selection. It is on a card over the
+    // view then, so that selecting something never changes the size of that.
+    readonly property bool hasCard: hasProperties && !(showsList && showsNames)
+    // Where the card is, for what must not be hidden below it. Empty without one.
+    readonly property rect cardArea: hasCard ? Qt.rect(x + properties.x, y + properties.y, properties.width, properties.height) : Qt.rect(0, 0, 0, 0)
+    // How far from the top the card is.
+    property real cardTop: 12
+    readonly property bool hasOnlyFaults: document.primitiveShape < 0 && !textPanel.hasText && !document.hasHoles
+    // Faults can wait, but sizes are there to be changed. Kept until the window closes.
+    property bool foldsFaults: true
+    property bool foldsOthers: false
+    readonly property bool isFolded: hasCard && (hasOnlyFaults ? foldsFaults : foldsOthers)
 
     // True while a number is being typed, so that keys belong to it.
     readonly property bool hasKeyboard: primitivePanel.hasKeyboard || textPanel.hasKeyboard || objectList.renamedRow >= 0
@@ -32,6 +52,16 @@ Pane {
 
     readonly property alias faults: faultModel
 
+    // What the card says in its first line.
+    readonly property string cardTitle: {
+        const faults = faultList.count === 1 ? qsTr("1 fault") : faultList.count > 1 ? qsTr("%1 faults").arg(faultList.count) : "";
+        if (hasOnlyFaults)
+            return faults;
+        if (!isFolded)
+            return qsTr("Properties");
+        return [document.primitiveShape >= 0 ? qsTr("Shape") : "", textPanel.hasText ? qsTr("Text") : "", document.hasHoles ? qsTr("Holes") : "", faults].filter(text => text !== "").join(" · ");
+    }
+
     // Lets the user type another name for the selected object, or for the row with the keyboard.
     function rename() {
         const row = objectList.activeFocus && objectList.currentIndex >= 0 ? objectList.currentIndex : objectModel.firstSelected();
@@ -43,29 +73,25 @@ Pane {
     }
 
     padding: 0
-
-    component Mark: Rectangle {
-        implicitWidth: 16
-        implicitHeight: 16
-        radius: 8
-        color: "#c62828"
-
-        Label {
-            anchors.centerIn: parent
-            color: "white"
-            font.bold: true
-            font.pixelSize: 12
-            text: "!"
-        }
+    width: {
+        if (!showsList)
+            return 0;
+        if (!showsNames)
+            return 68;
+        return Math.min(room, listWidth > 0 ? listWidth : UserSettings.usualListWidth());
     }
 
     ColumnLayout {
-        anchors.fill: parent
+        id: listColumn
+
+        width: parent.width
+        height: panel.hasCard ? parent.height : properties.y
+        visible: panel.showsList
         spacing: 0
 
         Label {
             Layout.margins: 8
-            visible: panel.showsList
+            visible: panel.showsNames
             font.bold: true
             text: qsTr("Objects")
         }
@@ -81,7 +107,6 @@ Pane {
             onCountChanged: renamedRow = -1
 
             objectName: "objectList"
-            visible: panel.showsList
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -114,7 +139,12 @@ Pane {
                 required property bool isObject
                 required property bool isShown
                 required property bool isLocked
+                required property bool needsRepair
+                required property bool isOutside
+                required property int plateNumber
+                required property var picture
 
+                readonly property bool isPart: !isPlate && !isObject
                 readonly property color textColor: highlighted ? palette.highlightedText : palette.text
                 // A row that is going away has the number -1.
                 readonly property bool isRenamed: index >= 0 && objectList.renamedRow === index
@@ -123,8 +153,10 @@ Pane {
 
                 objectName: "objectRow" + index
                 width: ListView.view.width
-                leftPadding: 8 + 16 * depth
+                leftPadding: panel.showsNames ? 8 + 16 * depth : 8
                 rightPadding: 4
+                topPadding: 3
+                bottomPadding: 3
                 highlighted: selected
                 Accessible.name: state === "" ? name : qsTr("%1. %2").arg(name).arg(state)
                 Accessible.selected: selected
@@ -134,6 +166,14 @@ Pane {
                     objectModel.activate(index, Controls.clickAction());
                 }
                 onDoubleClicked: objectList.renamedRow = index
+
+                HelpTip {
+                    // Without names, this is all that says which object it is.
+                    name: panel.showsNames ? "" : [row.name, row.state].filter(line => line !== "").join("\n")
+                    text: panel.showsNames ? row.state : ""
+                    // The buttons have their own.
+                    isQuiet: binButton.hovered || lockButton.hovered || eyeButton.hovered || objectList.dropRow >= 0 || row.isRenamed
+                }
 
                 DragHandler {
                     enabled: row.isObject && !row.isRenamed
@@ -178,8 +218,74 @@ Pane {
                 contentItem: RowLayout {
                     spacing: 8
 
+                    Item {
+                        id: pictures
+
+                        readonly property int size: panel.showsNames ? (row.isObject ? 32 : 24) : row.isPart ? 32 : 44
+
+                        objectName: "pictures"
+                        visible: !row.isPlate || !panel.showsNames
+                        Layout.alignment: Qt.AlignCenter
+                        implicitWidth: size
+                        implicitHeight: row.isPlate ? 24 : size
+
+                        PictureItem {
+                            objectName: "picture"
+                            anchors.fill: parent
+                            visible: !row.isPlate
+                            opacity: row.isShown ? 1 : 0.35
+                            image: row.picture
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: row.isPlate
+                            radius: 3
+                            color: "transparent"
+                            border.width: 1
+                            border.color: row.textColor
+
+                            Label {
+                                anchors.centerIn: parent
+                                font.bold: true
+                                color: row.textColor
+                                text: row.plateNumber
+                            }
+                        }
+                        // Each has its own corner, so that all of them can be there. With names, the
+                        // buttons show the upper two.
+                        StateMark {
+                            objectName: "hiddenMark"
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            visible: !panel.showsNames && row.isObject && !row.isShown
+                            picture: RowPicture.Eye
+                            isOn: false
+                        }
+                        StateMark {
+                            objectName: "lockedMark"
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            visible: !panel.showsNames && row.isObject && row.isLocked
+                            picture: RowPicture.Lock
+                        }
+                        StateMark {
+                            objectName: "outsideMark"
+                            anchors.left: parent.left
+                            anchors.bottom: parent.bottom
+                            visible: row.isOutside
+                            picture: RowPicture.Outside
+                        }
+                        StateMark {
+                            objectName: "repairMark"
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            visible: row.needsRepair
+                            picture: RowPicture.Exclamation
+                        }
+                    }
                     ColumnLayout {
                         Layout.fillWidth: true
+                        visible: panel.showsNames
                         spacing: 0
                         opacity: row.isShown ? 1 : 0.5
 
@@ -227,31 +333,34 @@ Pane {
                             text: row.detail
                         }
                     }
-                    Mark {
-                        visible: row.isFaulty
-                    }
                     RowButton {
+                        id: binButton
+
                         objectName: "deletePlateButton"
                         tip: qsTr("Delete the plate and everything on it")
-                        visible: row.isPlate && row.hovered
-                        picture: RowButton.Bin
+                        visible: panel.showsNames && row.isPlate && row.hovered
+                        picture: RowPicture.Bin
                         color: row.textColor
                         onClicked: objectModel.removePlate(row.index)
                     }
                     RowButton {
+                        id: lockButton
+
                         objectName: "lockButton"
                         tip: row.isLocked ? qsTr("Unlock") : qsTr("Lock, so that nothing changes it")
-                        visible: row.isObject && (row.isLocked || row.hovered || row.selected)
-                        picture: RowButton.Lock
+                        visible: panel.showsNames && row.isObject && (row.isLocked || row.hovered || row.selected)
+                        picture: RowPicture.Lock
                         isOn: row.isLocked
                         color: row.textColor
                         onClicked: objectModel.setLocked(row.index, !row.isLocked)
                     }
                     RowButton {
+                        id: eyeButton
+
                         objectName: "eyeButton"
                         tip: row.isShown ? qsTr("Hide") : qsTr("Show")
-                        visible: row.isObject
-                        picture: RowButton.Eye
+                        visible: panel.showsNames && row.isObject
+                        picture: RowPicture.Eye
                         isOn: row.isShown
                         color: row.textColor
                         onClicked: {
@@ -264,139 +373,208 @@ Pane {
                 }
             }
         }
+    }
 
-        PrimitivePanel {
-            id: primitivePanel
+    Pane {
+        id: properties
 
-            objectName: "primitivePanel"
-            Layout.fillWidth: true
-            Layout.margins: 8
-            visible: panel.document.primitiveShape >= 0
-            document: panel.document
-            onEscaped: panel.escaped()
+        objectName: "propertiesPane"
+        x: panel.hasCard ? -width - 12 : 0
+        // A tall one starts higher, so that its end stays in the window.
+        y: panel.hasCard ? Math.max(12, Math.min(panel.cardTop, parent.height - height - 12)) : parent.height - height
+        width: !panel.hasCard ? parent.width : panel.isFolded ? implicitWidth : 260
+        height: visible ? implicitHeight : 0
+        visible: panel.hasProperties
+        padding: panel.hasCard ? 1 : 0
+        bottomPadding: panel.hasCard && !panel.isFolded ? 6 : padding
+
+        background: Rectangle {
+            visible: panel.hasCard
+            color: properties.palette.window
+            border.color: properties.palette.mid
+            radius: 4
         }
 
-        TextPanel {
-            id: textPanel
+        contentItem: ColumnLayout {
+            spacing: 0
 
-            objectName: "textPanel"
-            Layout.fillWidth: true
-            Layout.margins: 8
-            visible: hasText
-            document: panel.document
-            onEscaped: panel.escaped()
+            RowLayout {
+                visible: panel.hasCard
+                Layout.margins: 4
+                spacing: 6
 
-            Connections {
-                target: panel.document
-
-                function onTextAdded() {
-                    textPanel.edit();
+                PushButton {
+                    objectName: "foldButton"
+                    flat: true
+                    focusPolicy: Qt.TabFocus
+                    text: (panel.isFolded ? "▸ " : "▾ ") + panel.cardTitle
+                    tip: panel.isFolded ? qsTr("Shows what is about the selection.") : qsTr("Leaves only this line.")
+                    Accessible.name: panel.cardTitle
+                    onClicked: {
+                        if (panel.hasOnlyFaults)
+                            panel.foldsFaults = !panel.foldsFaults;
+                        else
+                            panel.foldsOthers = !panel.foldsOthers;
+                    }
+                }
+                Item {
+                    Layout.fillWidth: true
+                    visible: !panel.isFolded
+                }
+                StateMark {
+                    visible: faultList.count > 0
+                    picture: RowPicture.Exclamation
+                }
+                PushButton {
+                    objectName: "cardRepairButton"
+                    visible: faultList.count > 0 && (panel.isFolded || panel.hasOnlyFaults)
+                    enabled: panel.canRepair
+                    text: qsTr("Repair")
+                    tip: qsTr("Mends the faults of the selection.")
+                    need: qsTr("Finish the repair first.")
+                    onClicked: panel.repairChosen()
                 }
             }
-        }
 
-        RowLayout {
-            objectName: "holeRow"
-            Layout.margins: 8
-            visible: panel.document.hasHoles
+            PrimitivePanel {
+                id: primitivePanel
 
-            Label {
+                objectName: "primitivePanel"
                 Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: qsTr("Holes can be moved until they are cut.")
-            }
-            PushButton {
-                objectName: "cutHolesButton"
-                enabled: panel.canRepair
-                text: panel.document.selectedPartRole === primitivePanel.holeRole ? qsTr("Cut This Hole") : qsTr("Cut Holes")
-                tip: qsTr("Cuts them out of the object for good. Until then they can be moved.")
-                need: qsTr("Finish the repair first.")
-                onClicked: panel.cutHolesChosen()
-            }
-        }
-
-        RowLayout {
-            Layout.margins: 8
-            visible: faultList.visible
-
-            Label {
-                Layout.fillWidth: true
-                font.bold: true
-                text: qsTr("Faults of the selection")
-            }
-            PushButton {
-                objectName: "repairButton"
-                enabled: panel.canRepair
-                text: qsTr("Repair")
-                tip: qsTr("Mends the faults that are listed here.")
-                need: qsTr("Finish the repair first.")
-                onClicked: panel.repairChosen()
-            }
-        }
-
-        ListView {
-            id: faultList
-
-            objectName: "faultList"
-            Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(contentHeight, panel.height * 0.4)
-            visible: count > 0
-            clip: true
-            activeFocusOnTab: true
-            boundsBehavior: Flickable.StopAtBounds
-            Accessible.role: Accessible.List
-            Accessible.name: qsTr("Faults of the selection")
-            Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
-            ScrollBar.vertical: ScrollBar {}
-
-            model: FaultListModel {
-                id: faultModel
-
+                Layout.margins: 8
+                visible: panel.document.primitiveShape >= 0 && !panel.isFolded
                 document: panel.document
+                onEscaped: panel.escaped()
             }
 
-            delegate: ItemDelegate {
-                id: fault
+            TextPanel {
+                id: textPanel
 
-                required property int index
-                required property string description
-                required property bool hasPlace
-                required property bool isHole
+                objectName: "textPanel"
+                Layout.fillWidth: true
+                Layout.margins: 8
+                visible: hasText && !panel.isFolded
+                document: panel.document
+                onEscaped: panel.escaped()
 
-                width: ListView.view.width
-                enabled: hasPlace
-                Accessible.name: description
-                highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                onClicked: {
-                    ListView.view.currentIndex = index;
-                    panel.faultChosen(index);
+                Connections {
+                    target: panel.document
+
+                    function onTextAdded() {
+                        panel.foldsOthers = false;
+                        textPanel.edit();
+                    }
+                }
+            }
+
+            RowLayout {
+                objectName: "holeRow"
+                Layout.margins: 8
+                visible: panel.document.hasHoles && !panel.isFolded
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("Holes can be moved until they are cut.")
+                }
+                PushButton {
+                    objectName: "cutHolesButton"
+                    enabled: panel.canRepair
+                    text: panel.document.selectedPartRole === primitivePanel.holeRole ? qsTr("Cut This Hole") : qsTr("Cut Holes")
+                    tip: qsTr("Cuts them out of the object for good. Until then they can be moved.")
+                    need: qsTr("Finish the repair first.")
+                    onClicked: panel.cutHolesChosen()
+                }
+            }
+
+            RowLayout {
+                Layout.margins: 8
+                visible: faultList.visible && !(panel.hasCard && panel.hasOnlyFaults)
+
+                Label {
+                    Layout.fillWidth: true
+                    font.bold: true
+                    text: qsTr("Faults of the selection")
+                }
+                PushButton {
+                    objectName: "repairButton"
+                    enabled: panel.canRepair
+                    text: qsTr("Repair")
+                    tip: qsTr("Mends the faults that are listed here.")
+                    need: qsTr("Finish the repair first.")
+                    onClicked: panel.repairChosen()
+                }
+            }
+
+            ListView {
+                id: faultList
+
+                objectName: "faultList"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, panel.height * 0.4)
+                visible: count > 0 && !panel.isFolded
+                clip: true
+                activeFocusOnTab: true
+                boundsBehavior: Flickable.StopAtBounds
+                Accessible.role: Accessible.List
+                Accessible.name: qsTr("Faults of the selection")
+                Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+                ScrollBar.vertical: ScrollBar {}
+
+                model: FaultListModel {
+                    id: faultModel
+
+                    document: panel.document
                 }
 
-                contentItem: RowLayout {
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        color: fault.highlighted ? fault.palette.highlightedText : fault.palette.text
-                        text: fault.description
+                delegate: ItemDelegate {
+                    id: fault
+
+                    required property int index
+                    required property string description
+                    required property bool hasPlace
+                    required property bool isHole
+
+                    width: ListView.view.width
+                    enabled: hasPlace
+                    Accessible.name: description
+                    highlighted: ListView.isCurrentItem && ListView.view.activeFocus
+                    onClicked: {
+                        ListView.view.currentIndex = index;
+                        panel.faultChosen(index);
                     }
-                    PushButton {
-                        objectName: "fillButton"
-                        visible: fault.isHole
-                        enabled: panel.canRepair
-                        text: qsTr("Fill")
-                        tip: qsTr("Closes this opening.")
-                        need: qsTr("Finish the repair first.")
-                        Accessible.name: qsTr("Fill: %1").arg(fault.description)
-                        onClicked: panel.holeChosen(fault.index)
+
+                    contentItem: RowLayout {
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: fault.highlighted ? fault.palette.highlightedText : fault.palette.text
+                            text: fault.description
+                        }
+                        PushButton {
+                            objectName: "fillButton"
+                            visible: fault.isHole
+                            enabled: panel.canRepair
+                            text: qsTr("Fill")
+                            tip: qsTr("Closes this opening.")
+                            need: qsTr("Finish the repair first.")
+                            Accessible.name: qsTr("Fill: %1").arg(fault.description)
+                            onClicked: panel.holeChosen(fault.index)
+                        }
                     }
                 }
             }
         }
+    }
 
-        // Takes the place of the list.
-        Item {
-            Layout.fillHeight: true
-            visible: !panel.showsList
-        }
+    ListEdge {
+        id: listEdge
+
+        objectName: "listEdge"
+        x: listColumn.x - width / 2
+        height: parent.height
+        visible: panel.showsList
+        listWidth: panel.listWidth
+        space: panel.contentItem
     }
 }

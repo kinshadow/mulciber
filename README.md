@@ -28,14 +28,14 @@ unknown. To see that your file is the one from here, compare its checksum with `
 same release:
 
 ```powershell
-Get-FileHash .\Mulciber-0.1.0-windows-x64.exe
+Get-FileHash .\Mulciber-0.2.0-windows-x64.exe
 ```
 
 If it is the same, choose **More info**, then **Run anyway**.
 
 ## Converting files without a window
 
-`mulciber-cli` is in the same folder as the app. From versions after 0.1.0:
+`mulciber-cli` is in the same folder as the app:
 
 ```powershell
 .\mulciber-cli.exe convert model.dae model.stl
@@ -47,13 +47,13 @@ unit of a file that doesn't have one, `--up y` stands a model up that lies on it
 
 ## What it sends
 
-Nothing. Version 0.1.0 doesn't use the network. Later versions can look for updates, and ask before they
-do that for the first time.
+Nothing about you or your files. Mulciber can ask GitHub once a day whether there is a new version, and
+asks you before it does that for the first time. It uses the network for nothing else.
 
 ## Problems and ideas
 
 Please open an [issue](https://github.com/kinshadow/mulciber/issues), with the version from
-**Help > About Mulciber**. The log (**Help > Show the log file**) helps, and has no names or contents of
+**Help > About Mulciber**. The log (**Help > Show Log File**) helps, and has no names or contents of
 your files.
 
 ## Build it yourself
@@ -101,7 +101,7 @@ On Windows, unpack the `.zip` and make the installer from it with
 [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or later:
 
 ```bash
-ISCC /DSource=C:\path\to\Mulciber-0.1.0-windows-x64 packaging\windows\mulciber.iss
+ISCC /DSource=C:\path\to\Mulciber-0.2.0-windows-x64 packaging\windows\mulciber.iss
 ```
 
 See [`docs/requirements.md`](docs/requirements.md) for what must work on every platform.

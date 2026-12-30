@@ -286,6 +286,10 @@ void UserSettings::SetPlugins(const PluginSettings& plugins) { Set(settings_.plu
 
 void UserSettings::SetPlates(const PlateSettings& plates) { Set(settings_.plates, plates); }
 
+void UserSettings::SetViewColors(const ViewColorSettings& colors) {
+  Set(settings_.view_colors, colors);
+}
+
 void UserSettings::SetColors(const ColorList& colors) { Set(settings_.colors, colors); }
 
 void UserSettings::setUnits(int value) {
@@ -392,6 +396,28 @@ void UserSettings::SetCutting(const CuttingSettings& value) { Set(settings_.cutt
 void UserSettings::setOverhangAngle(double degrees) {
   Set(settings_.overhang_angle,
       OverhangAngle{std::clamp(degrees, kMinimumOverhangAngle, kMaximumOverhangAngle)});
+}
+
+void UserSettings::setListWidth(int value) {
+  Set(settings_.list_width, ListWidth{fittingListWidth(value)});
+}
+
+int UserSettings::fittingListWidth(double wanted) {
+  // Names that are cut off after a few letters say less than pictures.
+  constexpr double kOnlyPicturesBelow = 150;
+  if (!(wanted >= kOnlyPicturesBelow)) {
+    return 0;
+  }
+  return static_cast<int>(
+      std::lround(std::clamp(wanted, double{kMinimumListWidth}, double{kMaximumListWidth})));
+}
+
+int UserSettings::nextListWidth(int width, bool wider) {
+  constexpr int kStep = 20;
+  if (wider) {
+    return std::clamp(width + kStep, kMinimumListWidth, kMaximumListWidth);
+  }
+  return width <= kMinimumListWidth ? 0 : std::max(width - kStep, kMinimumListWidth);
 }
 
 void UserSettings::setShowTooltips(bool value) { Set(settings_.show_tooltips, value); }

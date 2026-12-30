@@ -5,7 +5,8 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
-#include <optional>
+
+#include "core/view/colored_surface.h"
 
 namespace mulciber {
 namespace {
@@ -93,6 +94,69 @@ class Drawing {
   std::vector<Sample> samples_;
 };
 
+// Puts parts into a drawing. `view` turns the world to face the viewer, and `center` is what is in
+// the middle after that.
+class Painter {
+ public:
+  Painter(Drawing& drawing, const Matrix4& view, double scale, const Vec3d& center)
+      : drawing_(drawing), view_(view), scale_(scale), center_(center) {}
+
+  void Add(const PicturedPart& part) {
+    const Matrix4 matrix = view_ * part.world;
+    std::vector<Vec3d> points;
+    if (part.surface && !part.surface->empty()) {
+      const ColoredSurface colored =
+          MakeColoredSurface(*part.mesh, *part.surface, part.filaments, part.color);
+      points.reserve(colored.vertices.size());
+      for (const ColoredVertex& vertex : colored.vertices) {
+        points.push_back(ToSamples(matrix, vertex.position));
+      }
+      for (const Triangle& triangle : colored.triangles) {
+        AddTriangle(points, triangle, colored.vertices[triangle[0]].color);
+      }
+      return;
+    }
+    points.reserve(part.mesh->vertices().size());
+    for (const Vec3f& vertex : part.mesh->vertices()) {
+      points.push_back(ToSamples(matrix, vertex));
+    }
+    for (const Triangle& triangle : part.mesh->triangles()) {
+      AddTriangle(points, triangle, part.color);
+    }
+  }
+
+ private:
+  Vec3d ToSamples(const Matrix4& matrix, const Vec3f& vertex) const {
+    const double middle = drawing_.size() / 2.0;
+    const Vec3d point = matrix.TransformPoint(ToDouble(vertex)) - center_;
+    return {middle + point.x * scale_, middle + point.y * scale_, point.z * scale_};
+  }
+
+  void AddTriangle(const std::vector<Vec3d>& points, const Triangle& triangle, const Color& color) {
+    const std::array<Vec3d, 3> corners = {points[triangle[0]], points[triangle[1]],
+                                          points[triangle[2]]};
+    const Vec3d normal = Cross(corners[1] - corners[0], corners[2] - corners[0]);
+    const double length = Length(normal);
+    if (length == 0) {
+      return;
+    }
+    // Lit from above and from the viewer. The direction doesn't matter, since a mirrored part
+    // has its corners the other way around.
+    const Vec3d light = Normalized({-0.3, -0.6, 1});
+    const double facing = normal.z < 0 ? -1 : 1;
+    const double brightness = 0.35 + 0.65 * std::max(0.0, facing * Dot(normal, light) / length);
+    const auto shade = [brightness](std::uint8_t value) {
+      return static_cast<float>(value * brightness);
+    };
+    drawing_.AddTriangle(corners, {shade(color.red), shade(color.green), shade(color.blue)});
+  }
+
+  Drawing& drawing_;
+  Matrix4 view_;
+  double scale_;
+  Vec3d center_;
+};
+
 }  // namespace
 
 std::vector<std::uint8_t> DrawPicture(std::span<const PicturedPart> parts, int size) {
@@ -108,45 +172,19 @@ std::vector<std::uint8_t> DrawPicture(std::span<const PicturedPart> parts, int s
     view.at(row, 1) = axes.at(row).y;
     view.at(row, 2) = axes.at(row).z;
   }
-  std::optional<Bounds> bounds;
-  for (const PicturedPart& part : parts) {
-    const Bounds more = part.mesh->BoundsAfter(view * part.world);
-    bounds = bounds ? bounds->MergedWith(more) : more;
-  }
-  if (!bounds) {
+  if (parts.empty()) {
     return drawing.Pixels();
   }
+  Bounds bounds = parts.front().mesh->BoundsAfter(view * parts.front().world);
+  for (const PicturedPart& part : parts.subspan(1)) {
+    bounds = bounds.MergedWith(part.mesh->BoundsAfter(view * part.world));
+  }
   constexpr double kFilled = 0.9;
-  const double largest = std::max({bounds->size().x, bounds->size().y, 1e-6});
+  const double largest = std::max({bounds.size().x, bounds.size().y, 1e-6});
   const double scale = kFilled * drawing.size() / largest;
-  const double middle = drawing.size() / 2.0;
+  Painter painter(drawing, view, scale, bounds.center());
   for (const PicturedPart& part : parts) {
-    const Matrix4 matrix = view * part.world;
-    std::vector<Vec3d> points;
-    points.reserve(part.mesh->vertices().size());
-    for (const Vec3f& vertex : part.mesh->vertices()) {
-      const Vec3d point = matrix.TransformPoint(ToDouble(vertex)) - bounds->center();
-      points.push_back({middle + point.x * scale, middle + point.y * scale, point.z * scale});
-    }
-    for (const Triangle& triangle : part.mesh->triangles()) {
-      const std::array<Vec3d, 3> corners = {points[triangle[0]], points[triangle[1]],
-                                            points[triangle[2]]};
-      const Vec3d normal = Cross(corners[1] - corners[0], corners[2] - corners[0]);
-      const double length = Length(normal);
-      if (length == 0) {
-        continue;
-      }
-      // Lit from above and from the viewer. The direction doesn't matter, since a mirrored part
-      // has its corners the other way around.
-      const Vec3d light = Normalized({-0.3, -0.6, 1});
-      const double facing = normal.z < 0 ? -1 : 1;
-      const double brightness = 0.35 + 0.65 * std::max(0.0, facing * Dot(normal, light) / length);
-      const auto shade = [brightness](std::uint8_t value) {
-        return static_cast<float>(value * brightness);
-      };
-      drawing.AddTriangle(corners,
-                          {shade(part.color.red), shade(part.color.green), shade(part.color.blue)});
-    }
+    painter.Add(part);
   }
   return drawing.Pixels();
 }

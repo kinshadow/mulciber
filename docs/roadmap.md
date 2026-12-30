@@ -103,12 +103,17 @@ unknown.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).
 
-### M4.5 so far
+### M4.5: done
 
 - **Done:** new groups and names for menus and tabs (U16), after the owner's review.
 - **Done:** buttons for dark or light and for the object list (U17, U18). Neither is saved.
+- **Done:** pictures and marks in the object list, and an edge that can be dragged until only pictures are
+  left (SE7 to SE9).
+- **Done:** the user's own colors for the view, sets for color blindness, and a warning for colors that can
+  hardly be seen (U19, U20).
+- **Nobody with color blindness** has tried the sets yet.
 
-### M4 so far
+### M4: done
 
 - **Done:** a clear view of where a split will cut (BO15). Finding the line takes 2 ms with a million
   triangles, so it follows the plane while that is dragged.

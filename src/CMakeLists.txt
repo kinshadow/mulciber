@@ -34,7 +34,7 @@ add_core_library(mulciber_input core/input/input_map.cc core/input/input_presets
 
 add_core_library(mulciber_view core/view/camera.cc core/view/colored_surface.cc core/view/smooth_normals.cc
                  core/view/handles.cc core/view/pick.cc core/view/picture.cc
-                 core/view/ground.cc core/view/paint_layer.cc core/view/plate_lines.cc core/view/tilted_plane.cc core/view/view_cube.cc)
+                 core/view/ground.cc core/view/paint_layer.cc core/view/plate_lines.cc core/view/tilted_plane.cc core/view/view_colors.cc core/view/view_cube.cc)
 target_link_libraries(mulciber_view PUBLIC mulciber_document)
 
 add_core_library(mulciber_io core/io/bambu_settings.cc core/io/model_outline.cc
@@ -127,7 +127,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ControlsPage.qml ui/FaceSelectBar.qml ui/GroundDialog.qml ui/IconButton.qml ui/InputDialog.qml ui/Main.qml ui/MainToolBar.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/TryOutPane.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/PresetDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/RowButton.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ColorsPage.qml ui/ControlsPage.qml ui/FaceSelectBar.qml ui/GroundDialog.qml ui/IconButton.qml ui/InputDialog.qml ui/Main.qml ui/MainToolBar.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/TryOutPane.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/PresetDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/ListEdge.qml ui/RowButton.qml ui/RowPicture.qml ui/StateMark.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/HollowBar.qml ui/LineList.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/NumberField.qml ui/OverhangBar.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/ScrewBar.qml ui/SectionBar.qml ui/SimplifyBar.qml ui/SmoothBar.qml ui/ExtrudeBar.qml ui/ChoiceButton.qml ui/HelpTip.qml ui/PushButton.qml ui/ColorBar.qml ui/ColorListDialog.qml ui/ColorSwatch.qml ui/TickBox.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
@@ -152,6 +152,10 @@ set(UI_SOURCES
     ui/mesh_checker.h
     ui/object_list_model.cc
     ui/object_list_model.h
+    ui/object_pictures.cc
+    ui/object_pictures.h
+    ui/picture_item.cc
+    ui/picture_item.h
     ui/clipboard.h
     ui/open_requests.cc
     ui/open_requests.h
@@ -208,6 +212,8 @@ set(UI_SOURCES
     ui/extrude_tool.h
     ui/color_presets.cc
     ui/color_presets.h
+    ui/view_colors.cc
+    ui/view_colors.h
     ui/color_tool.cc
     ui/face_select_tool.cc
     ui/face_select_tool.h

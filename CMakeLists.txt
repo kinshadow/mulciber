@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 # Has no effect on other systems. Must come before project().
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Oldest macOS version that the app runs on")
 
-project(mulciber_desktop VERSION 0.1.0 LANGUAGES C CXX)
+project(mulciber_desktop VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

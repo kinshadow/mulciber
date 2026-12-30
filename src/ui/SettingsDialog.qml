@@ -90,6 +90,9 @@ Dialog {
             TabButton {
                 text: qsTr("Plugins")
             }
+            TabButton {
+                text: qsTr("Colors")
+            }
         }
 
         StackLayout {
@@ -104,7 +107,7 @@ Dialog {
                     spacing: 12
 
                     Label {
-                        text: qsTr("Colors")
+                        text: qsTr("Light or dark")
                     }
                     ComboBox {
                         objectName: "appearanceBox"
@@ -113,7 +116,7 @@ Dialog {
                         model: [qsTr("Same as the system"), qsTr("Light"), qsTr("Dark")]
                         currentIndex: UserSettings.appearance
                         onActivated: index => UserSettings.appearance = index
-                        Accessible.name: qsTr("Colors")
+                        Accessible.name: qsTr("Light or dark")
                     }
                 }
                 RowLayout {
@@ -465,6 +468,10 @@ Dialog {
             PluginsPage {
                 objectName: "pluginsPage"
                 pluginDialog: dialog.pluginDialog
+            }
+
+            ColorsPage {
+                objectName: "colorsPage"
             }
         }
     }

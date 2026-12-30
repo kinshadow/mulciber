@@ -2428,25 +2428,26 @@ ApplicationWindow {
                 target.trigger();
         }
         showFaults: UserSettings.showFaults
-        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height))
-        selectionColor: systemPalette.highlight
-        cutterColor: "#c000c0"
-        edgeColor: Qt.alpha(systemPalette.windowText, 0.6)
-        holeColor: "#e00000"
-        overhangColor: "#d81b60"
-        crowdedEdgeColor: "#c000c0"
-        crossingColor: "#00a8a8"
-        repairColor: "#1e9e3a"
-        backgroundColor: systemPalette.window
-        gridColor: Qt.alpha(systemPalette.windowText, 0.35)
-        objectColor: "#e08a3c"
-        unpaintedColor: "#c8c8c8"
+        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height)).concat(objectPanel.hasCard ? [objectPanel.cardArea] : [])
+        selectionColor: ViewColors.selection
+        cutterColor: ViewColors.cut
+        negativeColor: ViewColors.hole
+        edgeColor: Qt.alpha(ViewColors.ink, 0.6)
+        holeColor: ViewColors.opening
+        overhangColor: ViewColors.overhang
+        crowdedEdgeColor: ViewColors.sharedEdge
+        crossingColor: ViewColors.crossing
+        repairColor: ViewColors.repaired
+        backgroundColor: ViewColors.background
+        gridColor: ViewColors.grid
+        objectColor: ViewColors.object
+        unpaintedColor: ViewColors.unpainted
         paintedHereColor: "#2f6fd8"
         paintedNotHereColor: "#d32f2f"
-        xAxisColor: "#d32f2f"
-        yAxisColor: "#2e8b30"
-        zAxisColor: "#2f6fd8"
-        activeHandleColor: systemPalette.windowText
+        xAxisColor: ViewColors.xAxis
+        yAxisColor: ViewColors.yAxis
+        zAxisColor: ViewColors.zAxis
+        activeHandleColor: ViewColors.ink
 
         Accessible.role: Accessible.Graphic
         Accessible.name: qsTr("3D view")
@@ -2466,6 +2467,7 @@ ApplicationWindow {
                 visible: text !== "" && spot.x >= 0 && spot.y >= 0
                 textFormat: Text.PlainText
                 opacity: 0.7
+                color: ViewColors.ink
                 text: modelData
             }
         }
@@ -2486,7 +2488,7 @@ ApplicationWindow {
                 textFormat: Text.PlainText
                 style: Text.Outline
                 styleColor: viewport.backgroundColor
-                color: axis === 0 ? viewport.xAxisColor : axis === 1 ? viewport.yAxisColor : axis === 2 ? viewport.zAxisColor : palette.windowText
+                color: axis === 0 ? viewport.xAxisColor : axis === 1 ? viewport.yAxisColor : axis === 2 ? viewport.zAxisColor : ViewColors.ink
             }
         }
 
@@ -2496,8 +2498,8 @@ ApplicationWindow {
             width: viewport.selectionBox.width
             height: viewport.selectionBox.height
             visible: width > 0 || height > 0
-            color: Qt.alpha(systemPalette.highlight, 0.2)
-            border.color: systemPalette.highlight
+            color: Qt.alpha(ViewColors.selection, 0.2)
+            border.color: ViewColors.selection
         }
 
         Label {
@@ -2886,7 +2888,8 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: isEmpty ? 0 : 280
+        room: parent.width / 2
+        cardTop: viewCube.visible ? viewCube.y + viewCube.height + 8 : (noticeBar.visible ? noticeBar.height : 0) + 12
         visible: !isEmpty
         showsList: window.showsObjectList
         document: documentModel
@@ -2922,6 +2925,7 @@ ApplicationWindow {
         Label {
             Layout.alignment: Qt.AlignHCenter
             font.pixelSize: 20
+            color: ViewColors.ink
             text: qsTr("Drop a 3D model here")
         }
         PushButton {
