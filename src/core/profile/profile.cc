@@ -65,6 +65,7 @@ void ForEachSetting(const Visit& visit) {
   visit({"view"}, "showCube", [](auto& s) -> auto& { return s.show_cube; });
   visit({"view"}, "showToolNames", [](auto& s) -> auto& { return s.show_tool_names; });
   visit({"view"}, "showTooltips", [](auto& s) -> auto& { return s.show_tooltips; });
+  visit({"view"}, "listWidth", [](auto& s) -> auto& { return s.list_width; });
   visit({"view"}, "style", [](auto& s) -> auto& { return s.view_style; });
   visit({"view"}, "shading", [](auto& s) -> auto& { return s.shading; });
   visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
@@ -157,6 +158,11 @@ bool Parse(std::string_view text, int& value) {
 bool Parse(std::string_view text, RepairMemory& memory) {
   return ParseWhole(text, 0, 0, memory.mib) ||
          ParseWhole(text, kMinimumRepairMemory, kMaximumRepairMemory, memory.mib);
+}
+
+bool Parse(std::string_view text, ListWidth& width) {
+  return ParseWhole(text, 0, 0, width.pixels) ||
+         ParseWhole(text, kMinimumListWidth, kMaximumListWidth, width.pixels);
 }
 
 bool Parse(std::string_view text, FilamentNumber& filament) {
@@ -280,6 +286,7 @@ std::string ToText(const ColorList& list) {
 std::string ToText(const FilamentNumber& filament) { return ToText(filament.number); }
 
 std::string ToText(const RepairMemory& memory) { return ToText(memory.mib); }
+std::string ToText(const ListWidth& width) { return ToText(width.pixels); }
 
 template <typename Enum>
 std::string ToText(Enum value) {

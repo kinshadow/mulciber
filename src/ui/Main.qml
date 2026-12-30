@@ -2886,7 +2886,7 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: isEmpty ? 0 : 280
+        room: parent.width / 2
         visible: !isEmpty
         showsList: window.showsObjectList
         document: documentModel

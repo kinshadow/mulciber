@@ -117,9 +117,6 @@ the side panel:
 
 **Still planned for M4.5: a clearer interface**
 
-- **The object list** (SE7 to SE9) gets a small picture of each object. Its edge can be dragged. Below a
-  certain width, only the pictures are left, with their names as tooltips. Marks on the pictures show
-  what needs repair, is hidden, locked, or outside its plate.
 - **Colors** (U19, U20): see [Accessibility](#accessibility).
 
 **Simple mode** (U13, U14, in M7.5) hides most of this for people who are new: only shapes, combining and
@@ -236,7 +233,19 @@ place of the first selected object. Its parts are listed below it.
 
 **The object list** shows plates, objects and the parts of groups.
 
-- Pictures of the objects, a width that can be dragged, and marks for more states come in M4.5, see below.
+- **Pictures** (SE7): each object and part has one, in its colors and turned as on the plate. They are drawn
+  in the background, one at a time, without the graphics card. Until a new one is there, the old one stays.
+  Holes and modifiers are only in the picture of an object that has nothing else.
+- **Width** (SE8): the edge of the list can be dragged. Below 150 pixels only the pictures are left, with
+  names and states as tooltips. With names, it is at least 240 wide, and at most half of the window. A double
+  click on the edge goes between pictures only and the usual width. With the keyboard, Tab goes to the edge,
+  and the left and right arrows move it. The width is in the profile (`listWidth`).
+- With only pictures, the properties of what is selected are beside them. The names come back while one is
+  typed.
+- **Marks** (SE9) are on the pictures, each in its own corner and with its own drawing: a crossed-out eye for
+  hidden, a lock for locked, an exclamation mark for needs repair, and a box over the end of a plate for
+  outside its plate. With names, the buttons on the right show the first two. The tooltip says all of
+  it in words.
 - F2 or a double click gives an object or a part another name. Enter keeps it, Escape doesn't.
 - Dragging moves an object up or down, as do Alt+Up and Alt+Down. In a Bambu project, this is also
   the order in the file.

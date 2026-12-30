@@ -79,6 +79,7 @@ Settings AllChanged() {
       .show_cube = false,
       .show_tool_names = false,
       .show_tooltips = false,
+      .list_width = {345},
       .view_style = ViewStyle::kWireframe,
       .shading = Shading::kSmooth,
       .projection = Projection::kOrthographic,

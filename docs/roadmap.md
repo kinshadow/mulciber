@@ -107,6 +107,8 @@ unknown.
 
 - **Done:** new groups and names for menus and tabs (U16), after the owner's review.
 - **Done:** buttons for dark or light and for the object list (U17, U18). Neither is saved.
+- **Done:** pictures and marks in the object list, and an edge that can be dragged until only pictures are
+  left (SE7 to SE9).
 
 ### M4 so far
 

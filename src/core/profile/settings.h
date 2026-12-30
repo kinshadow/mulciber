@@ -96,6 +96,16 @@ struct PluginSettings {
   friend bool operator==(const PluginSettings&, const PluginSettings&) = default;
 };
 
+// Of the object list, in pixels, from kMinimumListWidth to kMaximumListWidth. 0 means that it has
+// only pictures, and is as wide as they are (SE8).
+struct ListWidth {
+  int pixels = 280;
+
+  friend bool operator==(const ListWidth&, const ListWidth&) = default;
+};
+inline constexpr int kMinimumListWidth = 240;
+inline constexpr int kMaximumListWidth = 800;
+
 // In MiB. 0 means that there is no limit.
 struct RepairMemory {
   int mib = 0;
@@ -220,6 +230,7 @@ struct Settings {
   bool show_cube = true;
   bool show_tool_names = true;  // Below the icons of the toolbar.
   bool show_tooltips = true;
+  ListWidth list_width;
   ViewStyle view_style = ViewStyle::kShaded;
   Shading shading = Shading::kFlat;
   Projection projection = Projection::kPerspective;

@@ -27,6 +27,7 @@ TestCase {
     }
 
     function cleanup() {
+        UserSettings.listWidth = 280;
         UserSettings.designMode = false;
         UserSettings.originInMiddle = false;
         UserSettings.groundStep = 0;
@@ -733,6 +734,7 @@ TestCase {
         tryVerify(() => list.itemAtIndex(0)?.isFaulty ?? false);
         compare(list.itemAtIndex(0).detail, "Not closed: 1 hole");
         compare(list.itemAtIndex(1).isFaulty, false);
+        compare([0, 1].map(row => findChild(list.itemAtIndex(row), "repairMark").visible), [true, false]);
 
         const faults = findChild(window, "faultList");
         mouseClick(list.itemAtIndex(1));
@@ -1959,6 +1961,110 @@ TestCase {
         verify(row.Accessible.name.includes("Locked"));
         mouseClick(findChild(row, "lockButton"));
         verify(!view.document.hasLocked);
+    }
+
+    function test_the_list_has_pictures_of_the_objects() {
+        const [window, view, list] = twoBoxes();
+        view.trigger("select.clear");
+        mouseMove(view, 5, 5);
+        // The colors of some of its pixels.
+        const looksOf = row => {
+            const picture = findChild(list.itemAtIndex(row), "picture");
+            const image = grabImage(window.contentItem.parent);
+            const start = picture.mapToItem(window.contentItem.parent, 0, 0);
+            const colors = [];
+            for (let y = 2; y < picture.height; y += 4) {
+                for (let x = 2; x < picture.width; x += 4)
+                    colors.push(image.pixel(start.x + x, start.y + y));
+            }
+            return colors.join();
+        };
+        tryVerify(() => [0, 1].every(row => !findChild(list.itemAtIndex(row), "picture").isEmpty));
+        tryVerify(() => looksOf(0) !== looksOf(1));
+        const [box, cylinder] = [looksOf(0), looksOf(1)];
+
+        // It changes with the object, and only then.
+        list.model.activate(1, "select.click");
+        compare(view.document.selectedCount, 1);
+        view.document.scaleSelection(2, 4, false);
+        view.trigger("select.clear");
+        tryVerify(() => looksOf(1) !== cylinder);
+        compare(looksOf(0), box);
+        view.document.undo();
+        view.trigger("select.clear");
+        tryVerify(() => looksOf(1) === cylinder);
+    }
+
+    function test_the_list_can_be_only_pictures() {
+        const [window, view, list] = twoBoxes();
+        const edge = findChild(window, "listEdge");
+        const wide = view.width;
+        const row = list.itemAtIndex(0);
+        const markOf = name => findChild(row, name);
+        verify(!markOf("hiddenMark").visible);
+
+        // Drags the edge to the right.
+        mousePress(edge, 4, 200);
+        mouseMove(window.contentItem, window.contentItem.width - 80, 300);
+        mouseRelease(window.contentItem, window.contentItem.width - 80, 300);
+        compare(UserSettings.listWidth, 0);
+        view.trigger("select.clear");
+        tryVerify(() => view.width > wide + 150);
+        verify(waitForPolish(window));
+        verify(list.width < 80);
+        verify(row.width === list.width);
+
+        // Everything is said on the pictures, and in words.
+        list.model.setShown(0, false);
+        verify(markOf("hiddenMark").visible);
+        verify(!markOf("lockedMark").visible);
+        list.model.setLocked(0, true);
+        verify(markOf("lockedMark").visible);
+        verify(!markOf("repairMark").visible);
+        verify(!markOf("outsideMark").visible);
+        compare(findChild(row, "helpTip").name, "Box\nHidden · Locked");
+        mouseClick(list.itemAtIndex(1));
+        compare(view.document.selectedCount, 1);
+        view.document.moveSelectionTo(0, -60);
+        verify(findChild(list.itemAtIndex(1), "outsideMark").visible);
+        // The properties of the shape are beside the pictures.
+        const properties = findChild(window, "primitivePanel");
+        verify(properties.visible);
+        tryVerify(() => properties.width > 200);
+
+        // A name needs its place while it is typed.
+        mouseDoubleClickSequence(list.itemAtIndex(1));
+        verify(waitForPolish(window));
+        verify(list.width > 200);
+        keyClick(Qt.Key_Escape);
+        verify(waitForPolish(window));
+        verify(list.width < 80);
+    }
+
+    function test_the_keyboard_changes_the_width_of_the_list() {
+        const [window, view, list] = twoBoxes();
+        const edge = findChild(window, "listEdge");
+        const x = view.document.selectionPosition[0];
+        edge.forceActiveFocus();
+        compare(UserSettings.listWidth, 280);
+        keyClick(Qt.Key_Left);
+        compare(UserSettings.listWidth, 300);
+        verify(waitForPolish(window));
+        compare(list.width, 300);
+        for (let i = 0; i < 4; ++i)
+            keyClick(Qt.Key_Right);
+        compare(UserSettings.listWidth, 0);
+        keyClick(Qt.Key_Right);
+        compare(UserSettings.listWidth, 0);
+        keyClick(Qt.Key_Left);
+        compare(UserSettings.listWidth, 240);
+        // The keys belong to the edge.
+        compare(view.document.selectionPosition[0], x);
+        mouseDoubleClickSequence(edge, 4, 200);
+        compare(UserSettings.listWidth, 0);
+        verify(waitForPolish(window));
+        mouseDoubleClickSequence(edge, 4, 200);
+        compare(UserSettings.listWidth, 280);
     }
 
     function test_hiding_is_no_change_to_the_file() {

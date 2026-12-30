@@ -70,6 +70,14 @@ struct Faults {
 
 }  // namespace
 
+ObjectListModel::ObjectListModel(QObject* parent) : QAbstractListModel(parent) {
+  connect(&pictures_, &ObjectPictures::drawn, this, [this] {
+    if (!rows_.empty()) {
+      emit dataChanged(index(0), index(count() - 1), {kPicture});
+    }
+  });
+}
+
 void ObjectListModel::setDocument(DocumentModel* document) {
   if (document == document_) {
     return;
@@ -122,7 +130,7 @@ QVariant ObjectListModel::data(const QModelIndex& index, int role) const {
       }
       return row.detail;
     case kIsFaulty:
-      return row.is_faulty;
+      return row.needs_repair || row.is_outside;
     case kIsPlate:
       return row.plate.has_value();
     case kSelected:
@@ -135,6 +143,14 @@ QVariant ObjectListModel::data(const QModelIndex& index, int role) const {
       return row.is_shown;
     case kIsLocked:
       return row.is_locked;
+    case kNeedsRepair:
+      return row.needs_repair;
+    case kIsOutside:
+      return row.is_outside;
+    case kPlateNumber:
+      return row.plate ? static_cast<int>(*row.plate) + 1 : 0;
+    case kPicture:
+      return row.instance ? pictures_.Of(*row.instance, row.part) : QImage();
     default:
       return {};
   }
@@ -201,10 +217,20 @@ int ObjectListModel::firstSelected() const {
 }
 
 QHash<int, QByteArray> ObjectListModel::roleNames() const {
-  return {{kName, "name"},         {kDepth, "depth"},       {kDetail, "detail"},
-          {kIsFaulty, "isFaulty"}, {kIsPlate, "isPlate"},   {kSelected, "selected"},
-          {kOwnName, "ownName"},   {kIsObject, "isObject"}, {kIsShown, "isShown"},
-          {kIsLocked, "isLocked"}};
+  return {{kName, "name"},
+          {kDepth, "depth"},
+          {kDetail, "detail"},
+          {kIsFaulty, "isFaulty"},
+          {kIsPlate, "isPlate"},
+          {kSelected, "selected"},
+          {kOwnName, "ownName"},
+          {kIsObject, "isObject"},
+          {kIsShown, "isShown"},
+          {kIsLocked, "isLocked"},
+          {kNeedsRepair, "needsRepair"},
+          {kIsOutside, "isOutside"},
+          {kPlateNumber, "plateNumber"},
+          {kPicture, "picture"}};
 }
 
 void ObjectListModel::activate(int row, const QString& action) {
@@ -233,6 +259,7 @@ void ObjectListModel::Rebuild() {
   if (document_) {
     const Scene& scene = *document_->scene();
     hidden_ = document_->Hidden(scene);
+    pictures_.Update(scene);
     for (std::size_t plate = 0; plate < scene.plates.size(); ++plate) {
       if (scene.plates.size() > 1) {
         const QString number = tr("Plate %1").arg(plate + 1);
@@ -299,7 +326,7 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
       all.Add(*report->second);
     }
     QStringList words = faults.Words();
-    const bool is_faulty = !words.isEmpty();
+    const bool needs_repair = !words.isEmpty();
     if (part.role != PartRole::kNormal) {
       words.prepend(RoleName(part.role));
     }
@@ -307,7 +334,7 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
     parts.push_back({.name = name.isEmpty() ? tr("Unnamed") : name,
                      .depth = depth + 1,
                      .detail = words.join(QStringLiteral(" · ")),
-                     .is_faulty = is_faulty,
+                     .needs_repair = needs_repair,
                      .instance = id,
                      .part = parts.size(),
                      .own_name = name,
@@ -315,10 +342,13 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
                      .is_locked = row.is_locked});
   }
   QStringList words = all.Words();
+  row.needs_repair = !words.isEmpty();
   // Design has no plates.
-  switch (DocumentModel::IsDesign()
-              ? PlateFault::kNone
-              : FaultOf(*document_->scene(), object, object.instances[index])) {
+  const PlateFault fault = DocumentModel::IsDesign()
+                               ? PlateFault::kNone
+                               : FaultOf(*document_->scene(), object, object.instances[index]);
+  row.is_outside = fault != PlateFault::kNone;
+  switch (fault) {
     case PlateFault::kNone:
       break;
     case PlateFault::kOutside:
@@ -335,7 +365,6 @@ void ObjectListModel::AddObject(const Object& object, std::size_t index) {
       break;
   }
   row.detail = words.join(QStringLiteral(" · "));
-  row.is_faulty = !words.isEmpty();
   rows_.push_back(std::move(row));
   if (parts.size() > 1) {
     std::ranges::move(parts, std::back_inserter(rows_));

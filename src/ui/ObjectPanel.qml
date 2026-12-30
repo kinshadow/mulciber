@@ -11,7 +11,19 @@ Pane {
     required property DocumentModel document
     // Without the list, only what is about the selection is left.
     property bool showsList: true
-    readonly property bool isEmpty: !showsList && document.primitiveShape < 0 && !textPanel.hasText && !document.hasHoles && faultList.count === 0
+    // Something about the selection is shown.
+    readonly property bool hasProperties: document.primitiveShape >= 0 || textPanel.hasText || document.hasHoles || faultList.count > 0
+    readonly property bool isEmpty: !showsList && !hasProperties
+    // How wide the list can be at most.
+    property real room: 800
+
+    readonly property int listWidth: listEdge.isDragged ? listEdge.draggedWidth : UserSettings.listWidth
+    // Or else only pictures. A name that is being typed needs its place.
+    readonly property bool showsNames: listWidth > 0 || objectList.renamedRow >= 0
+    // Pictures are too narrow for anything else, so that goes beside them.
+    readonly property bool isDivided: showsList && !showsNames
+    readonly property int pictureListWidth: 68
+    readonly property int propertiesWidth: Math.max(240, listWidth)
 
     // True while a number is being typed, so that keys belong to it.
     readonly property bool hasKeyboard: primitivePanel.hasKeyboard || textPanel.hasKeyboard || objectList.renamedRow >= 0
@@ -43,29 +55,27 @@ Pane {
     }
 
     padding: 0
-
-    component Mark: Rectangle {
-        implicitWidth: 16
-        implicitHeight: 16
-        radius: 8
-        color: "#c62828"
-
-        Label {
-            anchors.centerIn: parent
-            color: "white"
-            font.bold: true
-            font.pixelSize: 12
-            text: "!"
-        }
+    width: {
+        if (isEmpty)
+            return 0;
+        if (isDivided)
+            return pictureListWidth + (hasProperties ? propertiesWidth : 0);
+        return Math.min(room, showsList && listWidth > 0 ? listWidth : UserSettings.usualListWidth());
     }
 
     ColumnLayout {
-        anchors.fill: parent
+        id: listColumn
+
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: panel.isDivided ? parent.bottom : properties.top
+        width: panel.isDivided ? panel.pictureListWidth : parent.width
+        visible: panel.showsList
         spacing: 0
 
         Label {
             Layout.margins: 8
-            visible: panel.showsList
+            visible: panel.showsNames
             font.bold: true
             text: qsTr("Objects")
         }
@@ -81,7 +91,6 @@ Pane {
             onCountChanged: renamedRow = -1
 
             objectName: "objectList"
-            visible: panel.showsList
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -114,7 +123,12 @@ Pane {
                 required property bool isObject
                 required property bool isShown
                 required property bool isLocked
+                required property bool needsRepair
+                required property bool isOutside
+                required property int plateNumber
+                required property var picture
 
+                readonly property bool isPart: !isPlate && !isObject
                 readonly property color textColor: highlighted ? palette.highlightedText : palette.text
                 // A row that is going away has the number -1.
                 readonly property bool isRenamed: index >= 0 && objectList.renamedRow === index
@@ -123,8 +137,10 @@ Pane {
 
                 objectName: "objectRow" + index
                 width: ListView.view.width
-                leftPadding: 8 + 16 * depth
+                leftPadding: panel.showsNames ? 8 + 16 * depth : 8
                 rightPadding: 4
+                topPadding: 3
+                bottomPadding: 3
                 highlighted: selected
                 Accessible.name: state === "" ? name : qsTr("%1. %2").arg(name).arg(state)
                 Accessible.selected: selected
@@ -134,6 +150,14 @@ Pane {
                     objectModel.activate(index, Controls.clickAction());
                 }
                 onDoubleClicked: objectList.renamedRow = index
+
+                HelpTip {
+                    // Without names, this is all that says which object it is.
+                    name: panel.showsNames ? "" : [row.name, row.state].filter(line => line !== "").join("\n")
+                    text: panel.showsNames ? row.state : ""
+                    // The buttons have their own.
+                    isQuiet: binButton.hovered || lockButton.hovered || eyeButton.hovered || objectList.dropRow >= 0 || row.isRenamed
+                }
 
                 DragHandler {
                     enabled: row.isObject && !row.isRenamed
@@ -178,8 +202,74 @@ Pane {
                 contentItem: RowLayout {
                     spacing: 8
 
+                    Item {
+                        id: pictures
+
+                        readonly property int size: panel.showsNames ? (row.isObject ? 32 : 24) : row.isPart ? 32 : 44
+
+                        objectName: "pictures"
+                        visible: !row.isPlate || !panel.showsNames
+                        Layout.alignment: Qt.AlignCenter
+                        implicitWidth: size
+                        implicitHeight: row.isPlate ? 24 : size
+
+                        PictureItem {
+                            objectName: "picture"
+                            anchors.fill: parent
+                            visible: !row.isPlate
+                            opacity: row.isShown ? 1 : 0.35
+                            image: row.picture
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: row.isPlate
+                            radius: 3
+                            color: "transparent"
+                            border.width: 1
+                            border.color: row.textColor
+
+                            Label {
+                                anchors.centerIn: parent
+                                font.bold: true
+                                color: row.textColor
+                                text: row.plateNumber
+                            }
+                        }
+                        // Each has its own corner, so that all of them can be there. With names, the
+                        // buttons show the upper two.
+                        StateMark {
+                            objectName: "hiddenMark"
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            visible: !panel.showsNames && row.isObject && !row.isShown
+                            picture: RowPicture.Eye
+                            isOn: false
+                        }
+                        StateMark {
+                            objectName: "lockedMark"
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            visible: !panel.showsNames && row.isObject && row.isLocked
+                            picture: RowPicture.Lock
+                        }
+                        StateMark {
+                            objectName: "outsideMark"
+                            anchors.left: parent.left
+                            anchors.bottom: parent.bottom
+                            visible: row.isOutside
+                            picture: RowPicture.Outside
+                        }
+                        StateMark {
+                            objectName: "repairMark"
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            visible: row.needsRepair
+                            picture: RowPicture.Exclamation
+                        }
+                    }
                     ColumnLayout {
                         Layout.fillWidth: true
+                        visible: panel.showsNames
                         spacing: 0
                         opacity: row.isShown ? 1 : 0.5
 
@@ -227,31 +317,34 @@ Pane {
                             text: row.detail
                         }
                     }
-                    Mark {
-                        visible: row.isFaulty
-                    }
                     RowButton {
+                        id: binButton
+
                         objectName: "deletePlateButton"
                         tip: qsTr("Delete the plate and everything on it")
-                        visible: row.isPlate && row.hovered
-                        picture: RowButton.Bin
+                        visible: panel.showsNames && row.isPlate && row.hovered
+                        picture: RowPicture.Bin
                         color: row.textColor
                         onClicked: objectModel.removePlate(row.index)
                     }
                     RowButton {
+                        id: lockButton
+
                         objectName: "lockButton"
                         tip: row.isLocked ? qsTr("Unlock") : qsTr("Lock, so that nothing changes it")
-                        visible: row.isObject && (row.isLocked || row.hovered || row.selected)
-                        picture: RowButton.Lock
+                        visible: panel.showsNames && row.isObject && (row.isLocked || row.hovered || row.selected)
+                        picture: RowPicture.Lock
                         isOn: row.isLocked
                         color: row.textColor
                         onClicked: objectModel.setLocked(row.index, !row.isLocked)
                     }
                     RowButton {
+                        id: eyeButton
+
                         objectName: "eyeButton"
                         tip: row.isShown ? qsTr("Hide") : qsTr("Show")
-                        visible: row.isObject
-                        picture: RowButton.Eye
+                        visible: panel.showsNames && row.isObject
+                        picture: RowPicture.Eye
                         isOn: row.isShown
                         color: row.textColor
                         onClicked: {
@@ -264,6 +357,18 @@ Pane {
                 }
             }
         }
+    }
+
+    ColumnLayout {
+        id: properties
+
+        anchors.left: parent.left
+        anchors.right: panel.isDivided ? listColumn.left : parent.right
+        anchors.bottom: parent.bottom
+        // Without the list above it, it begins at the top.
+        height: panel.showsList && !panel.isDivided ? implicitHeight : parent.height
+        visible: panel.hasProperties
+        spacing: 0
 
         PrimitivePanel {
             id: primitivePanel
@@ -393,10 +498,21 @@ Pane {
             }
         }
 
-        // Takes the place of the list.
+        // Keeps the others at the top.
         Item {
             Layout.fillHeight: true
-            visible: !panel.showsList
+            visible: !panel.showsList || panel.isDivided
         }
+    }
+
+    ListEdge {
+        id: listEdge
+
+        objectName: "listEdge"
+        x: listColumn.x - width / 2
+        height: parent.height
+        visible: panel.showsList
+        listWidth: panel.listWidth
+        space: panel.contentItem
     }
 }

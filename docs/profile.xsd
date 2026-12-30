@@ -34,6 +34,24 @@
             <xs:attribute name="showCube" type="YesOrNo" default="true"/>
             <xs:attribute name="showToolNames" type="YesOrNo" default="true"/>
             <xs:attribute name="showTooltips" type="YesOrNo" default="true"/>
+            <!-- Of the object list, in pixels. 0: only pictures. -->
+            <xs:attribute name="listWidth" default="280">
+              <xs:simpleType>
+                <xs:union>
+                  <xs:simpleType>
+                    <xs:restriction base="xs:integer">
+                      <xs:enumeration value="0"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                  <xs:simpleType>
+                    <xs:restriction base="xs:integer">
+                      <xs:minInclusive value="240"/>
+                      <xs:maxInclusive value="800"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                </xs:union>
+              </xs:simpleType>
+            </xs:attribute>
             <!-- Faces that look down and are flatter than this need support. Between them and the
                  ground, in degrees. -->
             <xs:attribute name="overhangAngle" default="30">

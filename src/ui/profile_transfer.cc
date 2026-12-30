@@ -68,6 +68,8 @@ constexpr std::array kSettings = {
     Word{"view/showCube", QT_TRANSLATE_NOOP("Settings", "Show the view cube")},
     Word{"view/showToolNames", QT_TRANSLATE_NOOP("Settings", "Show names in the toolbar")},
     Word{"view/showTooltips", QT_TRANSLATE_NOOP("Settings", "Show tooltips")},
+    Word{"view/listWidth",
+         QT_TRANSLATE_NOOP("Settings", "Width of the object list, or 0 for only pictures")},
     Word{"view/style", QT_TRANSLATE_NOOP("Settings", "View style")},
     Word{"view/shading", QT_TRANSLATE_NOOP("Settings", "Shading")},
     Word{"view/projection", QT_TRANSLATE_NOOP("Settings", "Projection")},
