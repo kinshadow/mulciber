@@ -77,6 +77,8 @@ TestCase {
 
         const model = createTemporaryObject(modelComponent, testCase);
         model.addBox();
+        // One of the handles is red as well.
+        model.clearSelection();
         const view = createTemporaryObject(viewComponent, testCase, {
             document: model
         });

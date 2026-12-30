@@ -3,7 +3,9 @@
 
 #include <cstddef>
 #include <optional>
+#include <string_view>
 
+#include "core/document/document.h"
 #include "core/geometry/mesh_elements.h"
 #include "core/geometry/vector.h"
 #include "core/mesh_ops/api/mesh_operation.h"
@@ -48,6 +50,42 @@ struct ExtrudeRequest {
 };
 [[nodiscard]] std::optional<OperationSettings> SettingsForExtruding(const Matrix4& world,
                                                                     const ExtrudeRequest& request);
+
+// What becomes flat or straight. The axes are those that are given with it.
+enum class LineUp { kPlane, kSameX, kSameY, kSameZ, kLine, kAlongX, kAlongY, kAlongZ };
+
+// Moves every vertex of the selection the shortest way onto a plane or a line through the middle of
+// them, for SettingsForMoving(). In the world, along `axes`, whose columns have length 1. kPlane
+// and kLine are as near as possible to where the vertices are.
+[[nodiscard]] Matrix4 LineUpChange(const MeshElements& elements, const ElementSet& set,
+                                   const Matrix4& world, const Matrix4& axes, LineUp line_up);
+
+// An operation with what it needs.
+struct MeshJob {
+  std::string_view operation;
+  MeshSelection selection;  // Empty if the selection has nothing that this can be done with.
+  OperationSettings settings;
+};
+
+// All into one, or only those that are this near to each other.
+[[nodiscard]] MeshJob ToMerge(const MeshElements& elements, const ElementSet& set,
+                              const Matrix4& world, std::optional<double> within_mm);
+// Between open edges, or three or four vertices.
+[[nodiscard]] MeshJob ToAddFaces(const MeshElements& elements, const ElementSet& set);
+// Each edge into halves, so many times.
+[[nodiscard]] MeshJob ToDivide(const MeshElements& elements, const ElementSet& set, int times);
+
+struct AreaSimplifyRequest {
+  double kept_share = 0.5;  // Of the selected triangles.
+  double most_mm = 0.1;     // The surface moves by no more than this.
+};
+// Until one of both is reached. `scale` is how large one unit of the mesh is in the world.
+[[nodiscard]] MeshJob ToSimplify(const Part& part, const MeshElements& elements,
+                                 const ElementSet& set, double scale,
+                                 const AreaSimplifyRequest& request);
+// `strength` is from 0 to 1. The outline of triangles stays. Of vertices and edges, all move.
+[[nodiscard]] MeshJob ToSmooth(const MeshElements& elements, const ElementSet& set,
+                               double strength);
 
 }  // namespace mulciber
 

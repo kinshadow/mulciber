@@ -1,6 +1,7 @@
 #version 440
 
 layout(location = 0) in float height;
+layout(location = 1) in vec3 nearness;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -10,8 +11,9 @@ layout(std140, binding = 0) uniform Block {
     vec4 color;
     vec4 view;
     vec4 cut;
-    // First 1 for stripes with gaps, or 2 for dots. Then 1 if triangles are seen from outside when
-    // they look to the front, -1 if it is the other way, and 0 if overhangs aren't shown.
+    // First 1 for stripes with gaps, 2 for dots, or 3 for what is selected. Then 1 if triangles are
+    // seen from outside when they look to the front, -1 if it is the other way, and 0 if overhangs
+    // aren't shown. Then how thick lines are, and how much nearer they are drawn.
     vec4 pattern;
     // The height of a point in the view is dot(up, point), for the overhangs.
     vec4 up;
@@ -20,16 +22,20 @@ layout(std140, binding = 0) uniform Block {
 };
 
 void main() {
+    // Reading it across the screen must come first, since pixels that end have no neighbors.
+    vec3 perPixel = max(fwidth(nearness), vec3(1e-6));
     if (height > 0.0)
         discard;
-    if (pattern.x > 1.5) {
-        // Dots with a white rim, which can be seen on every color. Between them is the surface.
-        vec2 place = gl_FragCoord.xy / (9.0 * view.w);
-        place.x += 0.5 * mod(floor(place.y), 2.0);
-        float fromDot = length(fract(place) - 0.5);
-        float alpha = 1.0 - smoothstep(0.28, 0.36, fromDot);
-        fragColor = vec4(mix(color.rgb, vec3(1.0), smoothstep(0.16, 0.22, fromDot)) * alpha, alpha);
-        return;
+    float alpha = color.a;
+    if (pattern.x > 2.5) {
+        // Lines along the sides of the triangles, and a light tint that the surface is seen through.
+        // Where triangles are too small on the screen, the lines would hide it, so they fade.
+        vec3 fromSide = nearness / (perPixel * view.w);
+        float nearest = min(min(fromSide.x, fromSide.y), fromSide.z);
+        float size = 1.0 / (max(max(perPixel.x, perPixel.y), perPixel.z) * view.w);
+        float room = smoothstep(4.0, 14.0, size);
+        float line = 0.9 * room * (1.0 - smoothstep(0.6, 1.4, nearest));
+        alpha *= max(line, mix(0.28, 0.16, room));
     }
-    fragColor = vec4(color.rgb * color.a, color.a);
+    fragColor = vec4(color.rgb * alpha, alpha);
 }

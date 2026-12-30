@@ -47,8 +47,9 @@ struct Outline {
 struct Highlight {
   std::shared_ptr<const std::vector<Facet>> facets;  // Never null.
   QColor color;
-  // Marks what is selected: dots and a border, so that it doesn't look like a color of the surface.
-  // They aren't seen through what is in front of them.
+  // Marks what is selected: a light tint, lines along the triangles, and a border with a rim, so
+  // that it doesn't look like a color of the surface. They aren't seen through what is in front of
+  // them.
   std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> border = nullptr;
   std::shared_ptr<const std::vector<Vec3d>> points = nullptr;  // The same, as small squares.
 };

@@ -55,6 +55,21 @@ class MeshChangeTool : public QObject {
   // Selected edges where a strip would be a fault.
   Q_PROPERTY(int closedEdges READ closedEdges NOTIFY changed)
 
+  // For LineUp: the best plane, the same X, Y or Z, the best line, or along X, Y or Z.
+  Q_PROPERTY(int lineUpTo READ lineUpTo WRITE setLineUpTo NOTIFY changed)
+  // For Merge: all into one, or only those that are near.
+  Q_PROPERTY(bool mergesAll READ mergesAll WRITE setMergesAll NOTIFY changed)
+  Q_PROPERTY(double mergeDistance READ mergeDistance WRITE setMergeDistance NOTIFY changed)
+  // For Divide: how often each edge is divided into halves.
+  Q_PROPERTY(int times READ times WRITE setTimes NOTIFY changed)
+  // For Simplify: how many of the triangles stay, in percent, and how far the surface may move.
+  Q_PROPERTY(double keptPercent READ keptPercent WRITE setKeptPercent NOTIFY changed)
+  Q_PROPERTY(double largestChange READ largestChange WRITE setLargestChange NOTIFY changed)
+  // For Smooth: from 1 to 100.
+  Q_PROPERTY(int strength READ strength WRITE setStrength NOTIFY changed)
+  // What the result shown is like, in words. Often empty.
+  Q_PROPERTY(QString summary READ summary NOTIFY changed)
+
   // The numbers would change something, so there is something to apply or take back.
   Q_PROPERTY(bool isPending READ isPending NOTIFY changed)
   Q_PROPERTY(bool isWorking READ isWorking NOTIFY changed)
@@ -64,7 +79,22 @@ class MeshChangeTool : public QObject {
 
  public:
   // QML needs a capital at the start. The first ones after Off are in the order of ArrangeTool.
-  enum class Mode { Off, Move, Rotate, Scale, Extrude };  // NOLINT(readability-identifier-naming)
+  // Those after Extrude have no handles, and are over when they are applied.
+  // NOLINTBEGIN(readability-identifier-naming)
+  enum class Mode {
+    Off,
+    Move,
+    Rotate,
+    Scale,
+    Extrude,
+    LineUp,
+    Merge,
+    AddFaces,
+    Divide,
+    Simplify,
+    Smooth
+  };
+  // NOLINTEND(readability-identifier-naming)
   Q_ENUM(Mode)
   // The average of the surface, that of each corner, an axis, the line of view, an edge, or any.
   // NOLINTBEGIN(readability-identifier-naming)
@@ -108,6 +138,21 @@ class MeshChangeTool : public QObject {
   bool makesSolid() const { return makes_solid_; }
   void setMakesSolid(bool makes_solid);
   int closedEdges() const { return extruded_ ? static_cast<int>(extruded_->closed_edges) : 0; }
+  int lineUpTo() const { return static_cast<int>(line_up_to_); }
+  void setLineUpTo(int line_up);
+  bool mergesAll() const { return merges_all_; }
+  void setMergesAll(bool merges_all);
+  double mergeDistance() const { return merge_distance_; }
+  void setMergeDistance(double millimeters);
+  int times() const { return times_; }
+  void setTimes(int times);
+  double keptPercent() const { return kept_percent_; }
+  void setKeptPercent(double percent);
+  double largestChange() const { return largest_change_; }
+  void setLargestChange(double millimeters);
+  int strength() const { return strength_; }
+  void setStrength(int percent);
+  QString summary() const;
   bool isPending() const;
   bool isWorking() const { return running_ != nullptr; }
   bool canApply() const { return isPending() && !isWorking() && shown_ != nullptr; }
@@ -119,6 +164,8 @@ class MeshChangeTool : public QObject {
   // Takes the numbers back.
   Q_INVOKABLE void reset();
 
+  // Something selected has handles.
+  bool HasHandles() const { return hasSelection() && mode_ <= Mode::Extrude; }
   // For the handles. The middle of the selection, where it will be, with the axes to change it
   // along. For Extrude, z is the direction. Only if there is a selection.
   Matrix4 HandleFrame() const;
@@ -135,7 +182,7 @@ class MeshChangeTool : public QObject {
   void RefuseClick();
 
   // Null if the document is shown as it is.
-  ScenePtr preview() const { return shown_ ? ScenePtr(shown_, &shown_->scene) : nullptr; }
+  ScenePtr preview() const { return shown_ ? ScenePtr(shown_, &shown_->objects.scene) : nullptr; }
   // Where the selection is shown. Null if there is nothing to show.
   const std::shared_ptr<const ElementLook>& look() const { return look_; }
   const ElementLook& hovered_edge() const { return hovered_edge_; }
@@ -145,7 +192,12 @@ class MeshChangeTool : public QObject {
   void changed();
 
  private:
-  using Result = std::variant<std::shared_ptr<const ChangedObjects>, ObjectChangeError>;
+  // What is shown, and where the selection is then.
+  struct Shown {
+    ChangedObjects objects;
+    std::shared_ptr<const ElementLook> look;
+  };
+  using Result = std::variant<std::shared_ptr<const Shown>, ObjectChangeError>;
 
   void EditChanged();
   // All to what changes nothing.
@@ -160,6 +212,12 @@ class MeshChangeTool : public QObject {
   Vec3d Middle() const;
   Matrix4 World() const;
   void Update();
+  // Sets one of the numbers, inside its limits.
+  template <typename T>
+  void Set(T& own, T value);
+  // What to do for the mode and its numbers. Nothing if the part is flat.
+  std::optional<MeshJob> MakeJob();
+  QString NothingToDo() const;
   void StopWork();
   void StartWork();
   void Receive(const std::shared_ptr<SolidProgress>& work, const Result& result);
@@ -187,6 +245,13 @@ class MeshChangeTool : public QObject {
   double tip_size_ = 1;
   bool makes_solid_ = true;
   ElementLook hovered_edge_;
+  LineUp line_up_to_ = LineUp::kPlane;
+  bool merges_all_ = true;
+  double merge_distance_ = 0.1;
+  int times_ = 1;
+  double kept_percent_ = 50;
+  double largest_change_ = 0.1;
+  int strength_ = 25;
 
   std::shared_ptr<SolidProgress> running_;  // Null if nothing is.
   Matrix4 running_change_;                  // What it does to the selection.
@@ -194,7 +259,7 @@ class MeshChangeTool : public QObject {
   bool is_outdated_ = false;                // Something has changed since that began.
   bool applies_when_ready_ = false;
   ScenePtr base_;  // What the result was made from.
-  std::shared_ptr<const ChangedObjects> shown_;
+  std::shared_ptr<const Shown> shown_;
   std::shared_ptr<const ElementLook> look_;
   QString problem_;
 };

@@ -2,6 +2,7 @@
 #define MULCIBER_CORE_DOCUMENT_SIMPLIFY_OBJECTS_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -38,6 +39,11 @@ struct SimplifiedObjects : ChangedObjects {
 [[nodiscard]] std::variant<SimplifiedObjects, ObjectChangeError> SimplifyObjects(
     const Scene& scene, const SimplifyRequest& request, SolidProgress& progress,
     MemoryBudget& memory);
+
+// Those of these triangles that can be simplified. The others have a corner on a line between two
+// colors, which would get teeth.
+[[nodiscard]] std::vector<std::uint32_t> WithoutColorBorders(const Part& part,
+                                                             std::vector<std::uint32_t> triangles);
 
 // How many triangles these objects have, counted in the same way.
 [[nodiscard]] std::size_t CountTriangles(const Scene& scene, const std::vector<ObjectId>& objects);

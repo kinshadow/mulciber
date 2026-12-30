@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -58,6 +59,9 @@ struct EditedPart {
                                       std::uint32_t triangle, const Vec3d& point,
                                       const Matrix4& world);
 
+// The edges of a box around them. For showing what is selected if it has no border.
+[[nodiscard]] std::vector<std::array<Vec3d, 2>> BoxAround(std::span<const Facet> facets);
+
 // How selected elements are shown, in the world. If there are too many vertices or edges to show
 // one by one, they are shown as the triangles between them.
 struct ElementLook {
@@ -65,7 +69,7 @@ struct ElementLook {
   static constexpr std::size_t kMostLines = 200'000;
 
   std::vector<Facet> facets;  // Of triangles and shells.
-  // Edges, or the border of the triangles. Closed shells have none, so there it is their sharp
+  // Edges, or the border of the triangles. What is closed has none, so there it is their sharp
   // edges, or a box around them.
   std::vector<std::array<Vec3d, 2>> lines;
   std::vector<Vec3d> points;  // Vertices.

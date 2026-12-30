@@ -528,8 +528,10 @@ that does it for objects, Ctrl at first. The view shows the outline before the c
 
 - **Triangle** selects one triangle, **Flat** everything around it in the same plane, and **Smooth** everything
   around it that bends by no more than an angle from one triangle to the next, at first 30°.
-- What is selected has small dots with a white rim, and a line around it. Between the dots, the surface keeps
-  its look, so that a selection isn't mistaken for a color, and a color that was given is seen at once.
+- What is selected has a line with a rim around it, thin lines along its triangles, and a light tint. Shading,
+  details and colors are seen through it. The rim has the color of the background, so the line is seen on every
+  color, and a selection isn't mistaken for a color. If everything is selected, the line follows the sharp edges
+  or a box around it.
 - Ways can be mixed, and faces can be on several objects. The bar says how many triangles are selected, and
   their area. For an object with copies, that is the area of one.
 - A click on a color gives it to all selected faces, as one undo step. They stay selected. To change the shape
@@ -691,10 +693,11 @@ tabs:
 │ Editing mesh: Bracket / body              Selected: 3 triangles  ↶ ↷ [Done] │
 │ [Vertices] [Edges] [Triangles] [Shells] │ A click takes: ◉ One ○ Flat ○ Smooth │
 │ ☐ Keep Adding  ☐ Hidden Too │ [Grow] [Shrink] [Connected] [Invert]
-│ [Move] [Rotate] [Scale] [Extrude] │ [Extract…] [Delete]
+│ [Move] [Rotate] [Scale] [Extrude] │ [Line Up] [Merge] [Add Faces] [Divide]
+│ [Simplify] [Smooth] │ [Extract…] [Delete]
 ```
 
-The edges of the part are shown, up to a million triangles. Selected triangles have dots and a border, as in
+The edges of the part are shown, up to a million triangles. Selected triangles look as in
 [Select Faces](#selecting-faces). Selected edges are thick, and selected vertices are small squares. If too
 many of these are selected to show each, the triangles between them are marked.
 
@@ -721,9 +724,12 @@ width of the object list, and hides with it. The faults are only counted so far.
   operation's own description, so all look alike.
 - Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop
   do the same for selections.
+- All handles have a rim in the color of the background, so that they are seen in front of any model.
 - **Move, Rotate, Scale and Extrude** show handles on the selection, and a bar at the bottom with the same in
   numbers. A second press of the button or key hides them. For **Extrude**, the arrow sets the distance, and its
   two rings the direction. The bar also has the other [directions](mesh-editing.md#operations).
+- **Line Up, Merge, Add Faces, Divide, Simplify and Smooth** need a selection, and show their result at once. The
+  bar at the bottom has their settings, and says how many triangles there are before and after.
 - Escape goes back one step at a time: first the numbers, then the handles, then the selection.
 
 ## View cube
@@ -777,6 +783,7 @@ Alt with a drag moves the window on some Linux desktops. Those users can choose 
 | Grow, shrink the selection | Ctrl + and Ctrl − |
 | Select all that is connected | L |
 | Move, rotate, scale; extrude | W, E, R; T |
+| Merge; add faces | M; F |
 | Extract | X |
 | Invert the selection | Ctrl+I |
 | Next, previous fault (later) | N, Shift+N |

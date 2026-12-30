@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/geometry/crossings.h"
+#include "core/geometry/joined_vertices.h"
 #include "core/geometry/parallel.h"
 #include "core/geometry/surface_finder.h"
 #include "core/mesh_ops/api/mesh_operation.h"
@@ -331,12 +332,21 @@ class Simplify : public MeshOperation {
     for (const std::uint32_t triangle : selection.triangles) {
       is_chosen.at(triangle) = 1;
     }
+    // Those in the same place too, or a gap would open there.
+    BudgetVector<std::uint32_t> joined(result.size(), 0, context.memory());
+    {
+      const MemoryClaim claim(context.memory(), EstimateJoining(result.size()));
+      std::ranges::copy(JoinVertices(mesh.vertices()), joined.begin());
+    }
     for (std::size_t i = 0; i < is_chosen.size(); ++i) {
       if (is_chosen[i] == 0) {
         for (const std::uint32_t corner : mesh.triangles()[i]) {
-          result[corner] = 0;
+          result[joined[corner]] = 0;
         }
       }
+    }
+    for (std::size_t i = 0; i < result.size(); ++i) {
+      result[i] = std::min(result[i], result[joined[i]]);
     }
     return result;
   }

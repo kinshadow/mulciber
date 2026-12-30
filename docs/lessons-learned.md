@@ -41,6 +41,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | An app sends more about the user than was meant | [What Qt adds to a request](#what-qt-adds-to-a-request) |
 | Finding the shortest distance is quick for most shapes and takes minutes for a few | [Surfaces with an even gap](#surfaces-with-an-even-gap) |
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
+| Merging what is near shrinks a whole surface to a point | [Near, and near to that](#near-and-near-to-that) |
 | A simplified mesh is refused as not solid, though the one before was fine | [Simplifying that leaves faults](#simplifying-that-leaves-faults) |
 | An object has another filament in Bambu Studio | [The filament of a lone part](#the-filament-of-a-lone-part) |
 | A reference result differs only on macOS | [Rounding on ARM](#rounding-on-arm) |
@@ -165,9 +166,16 @@ the active, inactive and disabled groups separately, or disabled buttons look en
   faces, that looked like paint, and nobody could tell what was chosen from what was done.
 - **Cause:** a tint is what a color looks like. It also hides the color below it, so the result of painting
   can't be seen until the selection is gone.
-- **Fix:** mark with a pattern that no paint has, and leave the surface visible: small dots of a fixed size
-  on the screen, with a white rim so that they are seen on every color, and a line around the region.
-- **Code:** `src/render/shaders/overlay.frag`, `FaceSelection::Border` in `src/core/document/face_selection.cc`
+- **First fix, which wasn't enough:** small dots of a fixed size on the screen, with a white rim. Nobody took
+  them for paint, but they covered over a third of the surface. Small details were lost, and handles in front
+  of them were hard to see.
+- **Fix:** let the outline carry the meaning, and leave the inside almost alone: a thick line with a rim in the
+  color of the background, thin lines along the triangles, which paint never has, and a tint of only 16%.
+  Handles get the same rim. Judge a highlight on a model with fine details, and with the tools that are used
+  on it, not on a plain box.
+- **Lines on a bent surface** were frayed, since half of their width was inside it. They are now drawn as if a
+  few points nearer. In a perspective view, that is one number to add to the depth, whatever the distance.
+- **Code:** `src/render/shaders/overlay.frag`, `NearerInClip` in `src/render/viewport_renderer.cc`, `FaceSelection::Border` in `src/core/document/face_selection.cc`
 
 ### Gray buttons in dark mode
 
@@ -746,6 +754,16 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   shapes have 2 × corners − 4 triangles for each ball, and volumes can be worked out. Test each step
   alone with input that the steps before it would have cleaned.
 - **Code:** `src/core/mesh_ops/split_shared/split_shared.cc`, `tests/core/operation_results_test.cc`
+
+### Near, and near to that
+
+- **Seen:** merging vertices up to 3 mm apart made one point of a whole side of a box, 20 mm wide.
+- **Cause:** each vertex was joined with all that were near, and these with all near to them. On a surface
+  whose edges are shorter than the distance, this reaches everything. The tests had only separate groups.
+- **Fix:** take the vertices in order. Each one that is left takes those near to itself, and these take no
+  others. The result depends on the order, so keep the order fixed. Test with an even grid that is finer
+  than the distance.
+- **Code:** `src/core/mesh_ops/merge_vertices/merge_vertices.cc`, `tests/core/shape_mesh_test.cc`
 
 ### Try the risky part first
 

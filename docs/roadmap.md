@@ -113,8 +113,9 @@ unknown.
   objects or parts (AE4, AE5, AE13). With a million triangles, both take under 0.2 s.
 - **Done:** moving, turning and scaling vertices, edges, triangles and shells, also with the surroundings
   following (AE6), and extruding them in any direction (AE14).
-- **Next:** merging and lining up vertices, adding faces and bridges, dividing, and simplifying or smoothing
-  only an area. Then advanced repair, and thickness for open surfaces.
+- **Done:** merging and lining up vertices, adding faces and bridges, dividing (AE7), and simplifying or
+  smoothing only an area (AE8, AE9).
+- **Next:** advanced repair, and thickness for open surfaces. Even triangles (AE10) come after that.
 - **Not yet:** lasso, brush, selecting by fault, selecting triangles by size, and names for selections.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026

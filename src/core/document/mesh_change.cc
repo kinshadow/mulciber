@@ -2,8 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
+
+#include "core/document/simplify_objects.h"
+#include "core/geometry/surface_fit.h"
 
 namespace mulciber {
 namespace {
@@ -223,6 +228,117 @@ std::optional<OperationSettings> SettingsForExtruding(const Matrix4& world,
       {"tip", request.tip_mm}, {"keeps_original", request.makes_solid ? 1 : 0}};
   AddSizes(result, world);
   return result;
+}
+
+Matrix4 LineUpChange(const MeshElements& elements, const ElementSet& set, const Matrix4& world,
+                     const Matrix4& axes, LineUp line_up) {
+  const ElementSet vertices = elements.Converted(set, ElementKind::kVertex);
+  std::vector<Vec3d> places;
+  places.reserve(vertices.count());
+  Vec3d middle;
+  for (const std::uint32_t vertex : vertices.Elements()) {
+    places.push_back(world.TransformPoint(ToDouble(elements.Position(vertex))));
+    middle = middle + places.back();
+  }
+  if (places.empty()) {
+    return {};
+  }
+  middle = middle * (1.0 / static_cast<double>(places.size()));
+  double reach = 0;
+  for (Vec3d& place : places) {
+    place = place - middle;
+    reach = std::max(reach, Length(place));
+  }
+  Vec3d way;
+  bool is_plane = false;
+  switch (line_up) {
+    case LineUp::kPlane:
+      way = SquareToAll(places);
+      is_plane = true;
+      break;
+    case LineUp::kLine: {
+      const Vec3d thinnest = SquareToAll(places);
+      // Counts more than all others together, so that the next one is square to it.
+      constexpr double kMuch = 1000;
+      places.push_back(thinnest * (kMuch * (reach + 1) * static_cast<double>(places.size())));
+      way = Cross(thinnest, SquareToAll(places));
+      break;
+    }
+    case LineUp::kSameX:
+    case LineUp::kAlongX:
+      way = axes.TransformVector({1, 0, 0});
+      is_plane = line_up == LineUp::kSameX;
+      break;
+    case LineUp::kSameY:
+    case LineUp::kAlongY:
+      way = axes.TransformVector({0, 1, 0});
+      is_plane = line_up == LineUp::kSameY;
+      break;
+    case LineUp::kSameZ:
+    case LineUp::kAlongZ:
+      way = axes.TransformVector({0, 0, 1});
+      is_plane = line_up == LineUp::kSameZ;
+      break;
+  }
+  const std::array<double, 3> w = {way.x, way.y, way.z};
+  Matrix4 onto;
+  for (std::size_t row = 0; row < 3; ++row) {
+    for (std::size_t column = 0; column < 3; ++column) {
+      const double along = w.at(row) * w.at(column);
+      onto.at(row, column) = is_plane ? (row == column ? 1.0 : 0.0) - along : along;
+    }
+  }
+  return Matrix4::Translation(middle) * onto * Matrix4::Translation(middle * -1);
+}
+
+MeshJob ToMerge(const MeshElements& elements, const ElementSet& set, const Matrix4& world,
+                std::optional<double> within_mm) {
+  MeshJob result{.operation = "merge_vertices",
+                 .selection = ForOperation(elements, set),
+                 .settings = {{"all", within_mm ? 0 : 1}, {"distance", within_mm.value_or(0)}}};
+  AddSizes(result.settings, world);
+  return result;
+}
+
+MeshJob ToAddFaces(const MeshElements& elements, const ElementSet& set) {
+  constexpr std::size_t kMostCorners = 4;
+  const bool is_edges = set.kind() == ElementKind::kVertex && set.count() > kMostCorners;
+  return {.operation = "add_faces",
+          .selection =
+              ForOperation(elements, is_edges ? elements.Converted(set, ElementKind::kEdge) : set),
+          .settings = {}};
+}
+
+MeshJob ToDivide(const MeshElements& elements, const ElementSet& set, int times) {
+  ElementSet used = set;
+  if (set.kind() == ElementKind::kVertex) {
+    used = elements.Converted(set, ElementKind::kTriangle);
+    if (used.empty()) {
+      used = elements.Converted(set, ElementKind::kEdge);
+    }
+  }
+  return {.operation = "subdivide",
+          .selection = ForOperation(elements, used),
+          .settings = {{"times", times}}};
+}
+
+MeshJob ToSimplify(const Part& part, const MeshElements& elements, const ElementSet& set,
+                   double scale, const AreaSimplifyRequest& request) {
+  MeshJob result{.operation = "simplify", .selection = {}, .settings = {}};
+  result.selection.triangles = elements.Converted(set, ElementKind::kTriangle).Elements();
+  const auto selected = static_cast<double>(result.selection.triangles.size());
+  const auto all = static_cast<double>(part.mesh->triangles().size());
+  result.selection.triangles = WithoutColorBorders(part, std::move(result.selection.triangles));
+  result.settings = {{"triangles", std::ceil(all - selected +
+                                             selected * std::clamp(request.kept_share, 0.0, 1.0))},
+                     {"change_mm", scale > 0 ? request.most_mm / scale : 0}};
+  return result;
+}
+
+MeshJob ToSmooth(const MeshElements& elements, const ElementSet& set, double strength) {
+  return {.operation = "smooth",
+          .selection = ForOperation(elements, set),
+          .settings = {{"strength", strength}}};
 }
 
 }  // namespace mulciber

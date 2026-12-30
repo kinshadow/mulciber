@@ -5,6 +5,7 @@
 #include <exception>
 #include <limits>
 #include <new>
+#include <span>
 #include <utility>
 
 #include "core/document/object_operation.h"
@@ -17,28 +18,6 @@ const Object* FindObject(const Scene& scene, const InstanceId& copy) {
   const auto object = std::ranges::find(scene.objects, copy.object, &Object::id);
   return object != scene.objects.end() && copy.index < object->instances.size() ? &*object
                                                                                 : nullptr;
-}
-
-// The edges of a box around all facets.
-void AddBox(const std::vector<Facet>& facets, std::vector<std::array<Vec3d, 2>>& lines) {
-  Bounds box{facets.front()[0], facets.front()[0]};
-  for (const Facet& facet : facets) {
-    for (const Vec3d& corner : facet) {
-      box = box.MergedWith({corner, corner});
-    }
-  }
-  const auto corner = [&box](unsigned number) {
-    return Vec3d{(number & 1U) != 0 ? box.maximum.x : box.minimum.x,
-                 (number & 2U) != 0 ? box.maximum.y : box.minimum.y,
-                 (number & 4U) != 0 ? box.maximum.z : box.minimum.z};
-  };
-  for (unsigned from = 0; from < 8; ++from) {
-    for (const unsigned axis : {1U, 2U, 4U}) {
-      if ((from & axis) == 0) {
-        lines.push_back({corner(from), corner(from | axis)});
-      }
-    }
-  }
 }
 
 }  // namespace
@@ -113,6 +92,19 @@ std::variant<ChangedObjects, ObjectChangeError> WithOperation(
     CarryOver(part, *before, done.sources);
     result.is_changed = true;
     result.selected = done.selected;
+    if (result.selected.empty() && !selection.triangles.empty()) {
+      // What became of the triangles is known without asking the operation.
+      std::vector<std::uint8_t> was_selected(before->mesh->triangles().size(), 0);
+      for (const std::uint32_t triangle : selection.triangles) {
+        was_selected.at(triangle) = 1;
+      }
+      for (std::uint32_t i = 0; i < done.sources.size(); ++i) {
+        const std::uint32_t source = done.sources[i].triangle;
+        if (source != TriangleSource::kNew && was_selected[source] != 0) {
+          result.selected.triangles.push_back(i);
+        }
+      }
+    }
     result.change_mm = done.largest_move_mm * LargestScale(*object, part);
     return result;
   } catch (const std::bad_alloc&) {
@@ -155,6 +147,32 @@ std::uint32_t ElementAt(const MeshElements& elements, ElementKind kind, std::uin
     }
   }
   return nearest;
+}
+
+std::vector<std::array<Vec3d, 2>> BoxAround(std::span<const Facet> facets) {
+  std::vector<std::array<Vec3d, 2>> lines;
+  if (facets.empty()) {
+    return lines;
+  }
+  Bounds box{facets.front()[0], facets.front()[0]};
+  for (const Facet& facet : facets) {
+    for (const Vec3d& corner : facet) {
+      box = box.MergedWith({corner, corner});
+    }
+  }
+  const auto corner = [&box](unsigned number) {
+    return Vec3d{(number & 1U) != 0 ? box.maximum.x : box.minimum.x,
+                 (number & 2U) != 0 ? box.maximum.y : box.minimum.y,
+                 (number & 4U) != 0 ? box.maximum.z : box.minimum.z};
+  };
+  for (unsigned from = 0; from < 8; ++from) {
+    for (const unsigned axis : {1U, 2U, 4U}) {
+      if ((from & axis) == 0) {
+        lines.push_back({corner(from), corner(from | axis)});
+      }
+    }
+  }
+  return lines;
 }
 
 ElementLook LookOf(const MeshElements& elements, const ElementSet& set, const Matrix4& world) {
@@ -211,15 +229,15 @@ ElementLook LookOf(const MeshElements& elements, const ElementSet& set, const Ma
       add_line(i);
     }
   }
-  if (set.kind() == ElementKind::kShell && result.lines.empty()) {
-    // Closed ones have no border.
+  if (result.lines.empty()) {
+    // What is closed has no border.
     for (std::uint32_t i = 0; i < counts.size(); ++i) {
       if (counts[i] > 0 && elements.IsSharp(i)) {
         add_line(i);
       }
     }
     if (result.lines.empty()) {
-      AddBox(result.facets, result.lines);
+      result.lines = BoxAround(result.facets);
     }
   }
   return result;

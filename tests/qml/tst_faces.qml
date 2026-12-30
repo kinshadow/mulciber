@@ -102,28 +102,26 @@ TestCase {
         const [model, view, tool] = make("box");
         mouseClick(view, 200, 150);
         tryCompare(tool, "count", 2);
-        // The parts of a place beside the handles that are blue, white, and as without the selection.
+        // The most blue of a place beside the handles, and how much of it is mostly the red surface.
         const look = () => {
             const image = grabImage(view);
-            let [dots, rims, plain] = [0, 0, 0];
+            let [blue, surface] = [0, 0];
             for (let x = 130; x < 145; ++x) {
                 for (let y = 130; y < 145; ++y) {
-                    const isBlue = image.blue(x, y) > 200;
-                    if (isBlue && image.red(x, y) > 200)
-                        ++rims;
-                    else if (isBlue)
-                        ++dots;
-                    else if (image.blue(x, y) < 20 && image.red(x, y) > 40)
-                        ++plain;
+                    blue = Math.max(blue, image.blue(x, y));
+                    surface += image.red(x, y) > 2 * image.blue(x, y) ? 1 / 225 : 0;
                 }
             }
-            return [dots / 225, rims / 225, plain / 225];
+            return [blue, surface];
         };
-        const isMarked = () => look()[0] > 0;
+        const isMarked = () => look()[0] > 20;
         tryVerify(isMarked);
-        // The surface can be seen between the dots, so that it doesn't look painted.
-        const [dots, rims, plain] = look();
-        verify(dots > 0.03 && rims > 0.03 && plain > 0.4, [dots, rims, plain]);
+        // The surface is seen through it, so that its details aren't lost and it doesn't look painted.
+        verify(look()[1] > 0.8, look());
+        // Around it is a line that can't be overlooked, with a rim.
+        const image = grabImage(view);
+        const line = Array.from(Array(200).keys()).filter(x => image.blue(x, 150) > 200 && image.red(x, 150) < 60);
+        verify(line.length > 1 && line.length < 6, line);
         view.trigger("view.bottom");
         waitForRendering(view);
         verify(!isMarked());
