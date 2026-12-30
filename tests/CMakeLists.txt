@@ -177,16 +177,23 @@ target_compile_definitions(mulciber_ui_tests
                                    BAD_PLUGIN_DIR="$<TARGET_FILE_DIR:bad_plugin>")
 add_dependencies(mulciber_ui_tests mulciber_worker assimp_plugin gltf_plugin obj_plugin ply_plugin
                  stl_plugin svg_plugin bad_plugin)
-# Windows shows none of its output, so it also goes to a file.
-add_test(NAME ui COMMAND mulciber_ui_tests -o -,txt -o ui_tests.txt,txt -o ui_tests.xml,junitxml)
+# Each file is a test of its own, so that a slow or hanging one is easy to see. Windows shows none of
+# its output, so it also goes to a file.
+file(GLOB ui_test_files CONFIGURE_DEPENDS qml/tst_*.qml)
+foreach(file ${ui_test_files})
+  cmake_path(GET file STEM name)
+  string(REPLACE tst_ ui_ name ${name})
+  add_test(NAME ${name} COMMAND mulciber_ui_tests -input ${file} -o -,txt -o ${name}.txt,txt
+                                -o ${name}.xml,junitxml)
+  # Only ends a run that hangs. If one that works comes near it, look for what became slow.
+  set_tests_properties(${name} PROPERTIES TIMEOUT 600)
+endforeach()
 
 add_test(NAME self_check COMMAND mulciber_desktop --self-check ${CMAKE_CURRENT_SOURCE_DIR}/data/box.stl)
 # The app prints this only after it has drawn a frame.
 set_tests_properties(
   self_check PROPERTIES PASS_REGULAR_EXPRESSION "started, (Software|OpenGL|Direct3D|Vulkan|Metal)")
 set_tests_properties(self_check PROPERTIES TIMEOUT 60)
-# Only ends a run that hangs. If one that works comes near it, look for what became slow.
-set_tests_properties(ui PROPERTIES TIMEOUT 600)
 # Not the developer's own profile.
 set_tests_properties(self_check PROPERTIES ENVIRONMENT
                                            "MULCIBER_PROFILE=${CMAKE_CURRENT_BINARY_DIR}")

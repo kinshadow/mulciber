@@ -79,7 +79,7 @@ jobs:
 
       - name: Show the output of the UI tests
         if: always() && runner.os == 'Windows'
-        run: cat build/release/tests/ui_tests.txt || true
+        run: cat build/release/tests/ui_*.txt || true
 
       - name: Package
         run: cpack --preset release

@@ -24,6 +24,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
 | Right after start, or after one toolbar replaces another, everything below is drawn or clicked in the wrong place | [Heights that come late](#heights-that-come-late) |
 | Creating a window or changing a shortcut gets slower with every new command, and UI tests run into their time limit | [Lists that every button asks for](#lists-that-every-button-asks-for) |
+| All tests pass, and the run ends at its time limit | [One time limit for all window tests](#one-time-limit-for-all-window-tests) |
 | Something that is shown while the pointer is on it disappears at once | [Entering before leaving](#entering-before-leaving) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
@@ -345,7 +346,14 @@ when one more plugin made a list longer than its page (`scrollTo` in `tests/qml/
 
 A Windows program with a window has no console, so the output of Qt Quick Test is lost. Write it to a
 file too, and print that at the end of the workflow, also after a failure:
-`-o -,txt -o ui_tests.txt,txt`.
+`-o -,txt -o ui_main.txt,txt`.
+
+### One time limit for all window tests
+
+- **Seen:** the window tests ran into their limit of 10 minutes on Windows, although none of them hung.
+- **Cause:** all files were one test with one limit. It took a little longer with each new test, and nobody saw it.
+- **Fix:** each file is a test of its own with its own limit, and the list of tests shows how long each one takes.
+- **Code:** `ui_test_files` in `tests/CMakeLists.txt`
 
 ### Proving that a test works
 
