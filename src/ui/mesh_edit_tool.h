@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -136,6 +137,14 @@ class MeshEditTool : public QObject {
   const std::shared_ptr<const std::vector<ShellFacts>>& shells() const { return shells_; }
   // Null unless a mesh is edited.
   const MeshPtr& mesh() const { return mesh_; }
+  // Null while the mesh is being looked at, or something is changing it.
+  const MeshElements* elements() const { return known_ && !running_ ? &known_->elements : nullptr; }
+  const ElementSet& selection() const { return selection_; }
+  // Another number whenever something else is selected, or the mesh is another.
+  int selectionNumber() const { return selection_number_; }
+  // Makes this the document, as one undo step. What it says about the selection stays selected.
+  void Commit(const QString& step, const ChangedObjects& changed);
+  static QString ProblemText(ObjectChangeError error);
 
   bool extractsParts() const { return extracts_parts_; }
   void setExtractsParts(bool value) { SetOption(extracts_parts_, value); }
@@ -212,8 +221,8 @@ class MeshEditTool : public QObject {
   ElementSet At(const PickHit& hit) const;
   void Use(ElementSet selection);
   void UpdateLook();
-  static QString ProblemText(ObjectChangeError error);
   void ForgetHovered();
+  void Remember(const MeshPtr& mesh, MeshSelection selection);
   // Changes the mesh in the background, as one undo step.
   void Run(std::string_view operation, const QString& step);
   void Receive(const std::shared_ptr<SolidProgress>& work, const ScenePtr& before,
@@ -245,6 +254,9 @@ class MeshEditTool : public QObject {
   ExtractOptions extract_options_;
   bool takes_touching_ = false;
   ElementSet selection_;
+  int selection_number_ = 0;
+  // What was selected in earlier meshes, so that undoing brings it back. The newest is last.
+  std::vector<std::pair<std::weak_ptr<const Mesh>, MeshSelection>> remembered_;
   std::shared_ptr<const std::vector<Facet>> facets_;
   std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> lines_;
   std::shared_ptr<const std::vector<Vec3d>> points_;

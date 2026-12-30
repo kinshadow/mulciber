@@ -120,11 +120,6 @@ class Surface {
            std::max(EstimateJoining(vertices), vertices * sizeof(std::size_t));
   }
 
-  // For the table while joining, and the result of it. JoinVertices() doesn't ask the budget.
-  static std::uint64_t EstimateJoining(std::uint64_t vertices) {
-    return vertices * 5 * sizeof(std::uint32_t);
-  }
-
   std::size_t size() const { return joined_.size(); }
   // The one that stands for all in the same place.
   std::uint32_t joined(std::size_t vertex) const { return joined_[vertex]; }
@@ -349,7 +344,7 @@ class Smooth : public MeshOperation {
            vertices * (3 * sizeof(Vec3d) + 2 * sizeof(std::uint32_t) + sizeof(float)) +
            vertices * (2 * sizeof(float) + sizeof(Vec3f) + 1) +
            std::max(
-               {EstimateCheck(mesh), Surface::EstimateJoining(vertices),
+               {EstimateCheck(mesh), EstimateJoining(vertices),
                 triangles * sizeof(TriangleSource) + EstimateResultBytes(vertices, triangles)});
   }
 
@@ -482,7 +477,7 @@ class Smooth : public MeshOperation {
   // without numbers would join them.
   static bool MarkMeeting(const Surface& surface, std::span<const Vec3f> places,
                           std::span<std::uint8_t> is_bad, OperationContext& context) {
-    const MemoryClaim claim(context.memory(), Surface::EstimateJoining(places.size()));
+    const MemoryClaim claim(context.memory(), EstimateJoining(places.size()));
     const std::vector<std::uint32_t> joined = JoinVertices(places);
     context.Check();
     bool result = false;

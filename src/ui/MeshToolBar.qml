@@ -10,6 +10,7 @@ ToolBar {
 
     required property Viewport view
     required property MeshEditTool tool
+    required property MeshChangeTool changeTool
     required property DocumentModel document
 
     readonly property bool canSelect: tool.isEditing && !tool.isWorking
@@ -270,6 +271,25 @@ ToolBar {
                 actionId: "select.invert"
                 text: qsTr("Invert")
                 usable: bar.canSelect
+            }
+            Gap {
+                height: 50
+            }
+            Repeater {
+                // In the order of MeshChangeTool.Mode, after Off.
+                model: [["arrange.move", qsTr("Move")], ["arrange.rotate", qsTr("Rotate")], ["arrange.scale", qsTr("Scale")], ["mesh.extrude", qsTr("Extrude")]]
+
+                Tool {
+                    required property var modelData
+                    required property int index
+
+                    actionId: modelData[0]
+                    text: modelData[1]
+                    isToggle: true
+                    isOn: bar.changeTool.mode === index + 1
+                    need: bar.needsPart
+                    usable: bar.tool.isEditing
+                }
             }
             Gap {
                 height: 50

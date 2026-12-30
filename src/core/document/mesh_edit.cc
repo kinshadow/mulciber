@@ -112,6 +112,7 @@ std::variant<ChangedObjects, ObjectChangeError> WithOperation(
     part.ForgetSettings();
     CarryOver(part, *before, done.sources);
     result.is_changed = true;
+    result.selected = done.selected;
     result.change_mm = done.largest_move_mm * LargestScale(*object, part);
     return result;
   } catch (const std::bad_alloc&) {

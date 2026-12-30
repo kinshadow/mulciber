@@ -11,6 +11,8 @@ set(MULCIBER_MESH_OPERATIONS
     simplify
     smooth
     delete
+    move_vertices
+    extrude
     CACHE STRING "The mesh operations to build")
 
 add_core_library(mulciber_mesh_ops_api api/mesh_operation.cc)

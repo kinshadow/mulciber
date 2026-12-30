@@ -70,6 +70,7 @@ constexpr std::array kDefaults = {
     DefaultInput{action::kMeshShrink, "Ctrl+-"},
     DefaultInput{action::kMeshConnected, "L"},
     DefaultInput{action::kMeshExtract, "X"},
+    DefaultInput{action::kMeshExtrude, "T"},
     DefaultInput{action::kMeshLeave, "Ctrl+Return"},
     DefaultInput{action::kMeshLeave, "Ctrl+Enter"},  // On the number pad.
     DefaultInput{action::kFront, "1"},
@@ -180,6 +181,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kMeshShrink, ActionKind::kOnce},
     ActionInfo{action::kMeshConnected, ActionKind::kOnce},
     ActionInfo{action::kMeshExtract, ActionKind::kOnce},
+    ActionInfo{action::kMeshExtrude, ActionKind::kOnce},
     ActionInfo{action::kMeshLeave, ActionKind::kOnce},
     ActionInfo{action::kOrbit, ActionKind::kMoveView},
     ActionInfo{action::kPan, ActionKind::kMoveView},

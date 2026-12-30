@@ -73,6 +73,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D67 | Inputs for mesh editing are a second list that wins during the mode | Default | Keys 1 to 4 and L are free there, and the user's other inputs stay as they are | One list for all: too few easy keys. A mode that ignores all other inputs: moving the view and undo would be missing |
 | D68 | Extracting isn't a mesh operation module | Default | A module makes one mesh from one mesh, and scripts depend on that. Extracting gives several, with places in the document | Three modules, as planned at first: each would need another module to delete what it took |
 | D69 | Openings made by extracting are closed with the same surface on both sides | Default | Filled one by one, a bent cut got two different surfaces, and the halves overlapped or left a gap | Filling each side by itself |
+| D70 | In mesh editing, a drag that moves, turns or scales is used at once, and extruding waits for Apply | Default | Dragging objects works at once too. Extruding adds triangles, so its distance and direction are better set before | Apply for all; or a new layer of triangles for each drag |
+| D71 | Triangles that keep their corners keep exactly their painting, however far they move | Default | Finding the nearest old surface gave moved triangles the painting of what they moved next to | The nearest surface for all |
 
 \* From memory; check before relying on it.
 

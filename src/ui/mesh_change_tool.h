@@ -1,0 +1,204 @@
+#ifndef MULCIBER_UI_MESH_CHANGE_TOOL_H_
+#define MULCIBER_UI_MESH_CHANGE_TOOL_H_
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QtQmlIntegration>
+#include <memory>
+#include <optional>
+#include <variant>
+
+#include "core/document/mesh_change.h"
+#include "core/document/mesh_edit.h"
+#include "core/view/pick.h"
+#include "mesh_edit_tool.h"
+
+namespace mulciber {
+
+// Moves, turns, scales or extrudes what is selected in a mesh (AE6, AE14), by handles or numbers.
+// Shows the result before it becomes an undo step.
+class MeshChangeTool : public QObject {
+  Q_OBJECT
+  QML_ELEMENT
+  Q_PROPERTY(mulciber::MeshEditTool* edit READ edit WRITE setEdit NOTIFY editChanged REQUIRED)
+  // A number from Mode. Goes back to Off when the mesh isn't edited anymore.
+  Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY changed)
+  // There is something selected that can be changed.
+  Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY changed)
+
+  // How far along each axis: in millimeters, degrees or percent.
+  Q_PROPERTY(double x READ x WRITE setX NOTIFY changed)
+  Q_PROPERTY(double y READ y WRITE setY NOTIFY changed)
+  Q_PROPERTY(double z READ z WRITE setZ NOTIFY changed)
+  // For Scale: one number is for all axes.
+  Q_PROPERTY(bool isProportional READ isProportional WRITE setProportional NOTIFY changed)
+  // What is around the selection follows less and less, up to this many millimeters away.
+  Q_PROPERTY(double reach READ reach WRITE setReach NOTIFY changed)
+
+  // For Extrude, in millimeters.
+  Q_PROPERTY(double distance READ distance WRITE setDistance NOTIFY changed)
+  // A number from Way.
+  Q_PROPERTY(int way READ way WRITE setWay NOTIFY changed)
+  // The next click on an edge says in which direction to go.
+  Q_PROPERTY(bool isChoosingEdge READ isChoosingEdge NOTIFY changed)
+  // Where it goes, with length 1. Setting one of them makes the way Free.
+  Q_PROPERTY(double directionX READ directionX WRITE setDirectionX NOTIFY changed)
+  Q_PROPERTY(double directionY READ directionY WRITE setDirectionY NOTIFY changed)
+  Q_PROPERTY(double directionZ READ directionZ WRITE setDirectionZ NOTIFY changed)
+  // Single vertices get a small face of this size around them.
+  Q_PROPERTY(bool makesTips READ makesTips NOTIFY changed)
+  Q_PROPERTY(double tipSize READ tipSize WRITE setTipSize NOTIFY changed)
+  // The selection is a surface with nothing beside it, and can become a solid.
+  Q_PROPERTY(bool isSheet READ isSheet NOTIFY changed)
+  Q_PROPERTY(bool makesSolid READ makesSolid WRITE setMakesSolid NOTIFY changed)
+  // Selected edges where a strip would be a fault.
+  Q_PROPERTY(int closedEdges READ closedEdges NOTIFY changed)
+
+  // The numbers would change something, so there is something to apply or take back.
+  Q_PROPERTY(bool isPending READ isPending NOTIFY changed)
+  Q_PROPERTY(bool isWorking READ isWorking NOTIFY changed)
+  Q_PROPERTY(bool canApply READ canApply NOTIFY changed)
+  // Why nothing is shown. Often empty.
+  Q_PROPERTY(QString problem READ problem NOTIFY changed)
+
+ public:
+  // QML needs a capital at the start. The first ones after Off are in the order of ArrangeTool.
+  enum class Mode { Off, Move, Rotate, Scale, Extrude };  // NOLINT(readability-identifier-naming)
+  Q_ENUM(Mode)
+  // The average of the surface, that of each corner, an axis, the line of view, an edge, or any.
+  // NOLINTBEGIN(readability-identifier-naming)
+  enum class Way { Normal, OwnNormal, X, Y, Z, View, Edge, Free };
+  // NOLINTEND(readability-identifier-naming)
+  Q_ENUM(Way)
+
+  explicit MeshChangeTool(QObject* parent = nullptr);
+  ~MeshChangeTool() override;
+
+  MeshEditTool* edit() const { return edit_; }
+  void setEdit(MeshEditTool* edit);
+  int mode() const { return static_cast<int>(mode_); }
+  void setMode(int mode);
+  bool hasSelection() const { return extruded_.has_value(); }
+  double x() const { return amounts_.x; }
+  void setX(double value);
+  double y() const { return amounts_.y; }
+  void setY(double value);
+  double z() const { return amounts_.z; }
+  void setZ(double value);
+  bool isProportional() const { return is_proportional_; }
+  void setProportional(bool is_proportional);
+  double reach() const { return reach_; }
+  void setReach(double millimeters);
+  double distance() const { return distance_; }
+  void setDistance(double millimeters);
+  int way() const { return static_cast<int>(way_); }
+  void setWay(int way);
+  bool isChoosingEdge() const { return mode_ == Mode::Extrude && way_ == Way::Edge && !edge_way_; }
+  double directionX() const { return Direction().x; }
+  void setDirectionX(double value);
+  double directionY() const { return Direction().y; }
+  void setDirectionY(double value);
+  double directionZ() const { return Direction().z; }
+  void setDirectionZ(double value);
+  bool makesTips() const { return extruded_ && extruded_->makes_tips; }
+  double tipSize() const { return tip_size_; }
+  void setTipSize(double millimeters);
+  bool isSheet() const { return extruded_ && extruded_->is_sheet; }
+  bool makesSolid() const { return makes_solid_; }
+  void setMakesSolid(bool makes_solid);
+  int closedEdges() const { return extruded_ ? static_cast<int>(extruded_->closed_edges) : 0; }
+  bool isPending() const;
+  bool isWorking() const { return running_ != nullptr; }
+  bool canApply() const { return isPending() && !isWorking() && shown_ != nullptr; }
+  QString problem() const { return problem_; }
+
+  // As one undo step. After that, the same can be done again. If the result isn't ready yet, this
+  // happens once it is.
+  Q_INVOKABLE void apply();
+  // Takes the numbers back.
+  Q_INVOKABLE void reset();
+
+  // For the handles. The middle of the selection, where it will be, with the axes to change it
+  // along. For Extrude, z is the direction. Only if there is a selection.
+  Matrix4 HandleFrame() const;
+  // While a handle is dragged: what happens in the frame that was there before. For all but
+  // Extrude.
+  void Drag(const Matrix4& frame, const Matrix4& change);
+  // For Extrude.
+  void SetDirection(const Vec3d& direction);
+  // Where the camera is from here, for the next time that View is chosen.
+  void SetViewDirection(const Vec3d& direction) { view_direction_ = direction; }
+  void HoverEdge(const std::optional<PickHit>& hit);
+  void ClickEdge(const std::optional<PickHit>& hit);
+  // Something else can only be selected when nothing is pending.
+  void RefuseClick();
+
+  // Null if the document is shown as it is.
+  ScenePtr preview() const { return shown_ ? ScenePtr(shown_, &shown_->scene) : nullptr; }
+  // Where the selection is shown. Null if there is nothing to show.
+  const std::shared_ptr<const ElementLook>& look() const { return look_; }
+  const ElementLook& hovered_edge() const { return hovered_edge_; }
+
+ signals:
+  void editChanged();
+  void changed();
+
+ private:
+  using Result = std::variant<std::shared_ptr<const ChangedObjects>, ObjectChangeError>;
+
+  void EditChanged();
+  // All to what changes nothing.
+  void ClearNumbers();
+  void SetAmount(double Vec3d::*axis, double value);
+  void SetDirectionPart(double Vec3d::*axis, double value);
+  Vec3d Direction() const;
+  // What the numbers do, in the world. For all but Extrude.
+  Matrix4 ChangeByNumbers() const;
+  // To change something along, in the world. Without a place.
+  Matrix4 Axes() const;
+  Vec3d Middle() const;
+  Matrix4 World() const;
+  void Update();
+  void StopWork();
+  void StartWork();
+  void Receive(const std::shared_ptr<SolidProgress>& work, const Result& result);
+  // Makes what is shown the document.
+  void Commit();
+  std::optional<std::uint32_t> EdgeAt(const std::optional<PickHit>& hit) const;
+
+  QPointer<MeshEditTool> edit_;
+  Mode mode_ = Mode::Off;
+  int seen_selection_ = -1;  // The number that the following are about.
+  MeshPtr seen_mesh_;
+  std::optional<ToExtrude> extruded_;  // Nothing if nothing is selected.
+  std::optional<Bounds> bounds_;       // Of the selection, in the world.
+
+  Vec3d amounts_;
+  bool is_proportional_ = true;
+  std::optional<Matrix4> drag_;  // In the world. Counts instead of the numbers.
+  double reach_ = 0;
+  double distance_ = 0;
+  Way way_ = Way::Normal;
+  std::optional<Vec3d> edge_way_;
+  Vec3d view_way_ = {0, 0, 1};
+  Vec3d view_direction_ = {0, 0, 1};
+  Vec3d free_way_ = {0, 0, 1};
+  double tip_size_ = 1;
+  bool makes_solid_ = true;
+  ElementLook hovered_edge_;
+
+  std::shared_ptr<SolidProgress> running_;  // Null if nothing is.
+  Matrix4 running_change_;                  // What it does to the selection.
+  bool running_moves_alike_ = true;         // All of it does that.
+  bool is_outdated_ = false;                // Something has changed since that began.
+  bool applies_when_ready_ = false;
+  ScenePtr base_;  // What the result was made from.
+  std::shared_ptr<const ChangedObjects> shown_;
+  std::shared_ptr<const ElementLook> look_;
+  QString problem_;
+};
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_UI_MESH_CHANGE_TOOL_H_

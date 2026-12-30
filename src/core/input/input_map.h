@@ -100,6 +100,7 @@ inline constexpr std::string_view kMeshGrow = "mesh.grow";
 inline constexpr std::string_view kMeshShrink = "mesh.shrink";
 inline constexpr std::string_view kMeshConnected = "mesh.connected";
 inline constexpr std::string_view kMeshExtract = "mesh.extract";
+inline constexpr std::string_view kMeshExtrude = "mesh.extrude";
 inline constexpr std::string_view kMeshLeave = "mesh.leave";
 
 inline constexpr std::string_view kMoveTool = "arrange.move";

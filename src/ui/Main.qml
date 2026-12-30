@@ -319,7 +319,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: window.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -794,6 +794,13 @@ ApplicationWindow {
         onExtractAsked: meshExtractDialog.open()
     }
 
+    MeshChangeTool {
+        id: meshChangeTool
+
+        objectName: "meshChangeTool"
+        edit: meshEditTool
+    }
+
     MeshExtractDialog {
         id: meshExtractDialog
 
@@ -1034,8 +1041,9 @@ ApplicationWindow {
         id: moveAction
 
         text: qsTr("&Move")
-        checkable: true
-        checked: viewport.arrangeTool === 0
+        // These start something else in the mesh of a part.
+        checkable: !meshEditTool.isActive
+        checked: checkable && viewport.arrangeTool === 0
         enabled: window.viewportAvailable
         ActionGroup.group: toolGroup
         onTriggered: viewport.trigger("arrange.move")
@@ -1045,8 +1053,8 @@ ApplicationWindow {
         id: rotateAction
 
         text: qsTr("&Rotate")
-        checkable: true
-        checked: viewport.arrangeTool === 1
+        checkable: !meshEditTool.isActive
+        checked: checkable && viewport.arrangeTool === 1
         enabled: window.viewportAvailable
         ActionGroup.group: toolGroup
         onTriggered: viewport.trigger("arrange.rotate")
@@ -1056,8 +1064,8 @@ ApplicationWindow {
         id: scaleAction
 
         text: qsTr("S&cale")
-        checkable: true
-        checked: viewport.arrangeTool === 2
+        checkable: !meshEditTool.isActive
+        checked: checkable && viewport.arrangeTool === 2
         enabled: window.viewportAvailable
         ActionGroup.group: toolGroup
         onTriggered: viewport.trigger("arrange.scale")
@@ -2089,6 +2097,10 @@ ApplicationWindow {
                 }
                 MenuSeparator {}
                 MeshItem {
+                    text: qsTr("Extr&ude")
+                    actionId: "mesh.extrude"
+                }
+                MeshItem {
                     text: qsTr("E&xtract…")
                     actionId: "mesh.extract"
                 }
@@ -2438,6 +2450,7 @@ ApplicationWindow {
             visible: meshEditTool.isActive
             view: viewport
             tool: meshEditTool
+            changeTool: meshChangeTool
             document: documentModel
             onActionChosen: id => window.start(id)
             onEscaped: viewport.forceActiveFocus()
@@ -2528,6 +2541,7 @@ ApplicationWindow {
         colorTool: colorTool
         faceSelectTool: faceSelectTool
         meshEditTool: meshEditTool
+        meshChangeTool: meshChangeTool
         hollowTool: hollowTool
         simplifyTool: simplifyTool
         smoothTool: smoothTool
@@ -2826,6 +2840,18 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && faceTool.isActive
         tool: faceTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    MeshChangeBar {
+        id: meshChangeBar
+
+        objectName: "meshChangeBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && meshChangeTool.mode !== MeshChangeTool.Off
+        tool: meshChangeTool
         onEscaped: viewport.forceActiveFocus()
     }
 

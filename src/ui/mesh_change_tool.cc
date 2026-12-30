@@ -1,0 +1,503 @@
+#include "mesh_change_tool.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+
+#include "background.h"
+#include "core/document/arrange.h"
+#include "core/document/screw_place.h"
+
+namespace mulciber {
+namespace {
+
+constexpr double kMostMm = 10'000;
+constexpr double kNothing = 1e-6;
+
+bool IsNothing(const Vec3d& v) { return Length(v) < kNothing; }
+
+}  // namespace
+
+MeshChangeTool::MeshChangeTool(QObject* parent) : QObject(parent) {}
+
+MeshChangeTool::~MeshChangeTool() { StopWork(); }
+
+void MeshChangeTool::setEdit(MeshEditTool* edit) {
+  if (edit == edit_) {
+    return;
+  }
+  if (edit_) {
+    disconnect(edit_, nullptr, this, nullptr);
+  }
+  edit_ = edit;
+  if (edit_) {
+    connect(edit_, &MeshEditTool::changed, this, &MeshChangeTool::EditChanged);
+  }
+  EditChanged();
+  emit editChanged();
+}
+
+void MeshChangeTool::EditChanged() {
+  if (!edit_ || !edit_->isEditing()) {
+    if (mode_ != Mode::Off) {
+      setMode(static_cast<int>(Mode::Off));
+    }
+    return;
+  }
+  if (mode_ == Mode::Off) {
+    return;
+  }
+  const MeshElements* const elements = edit_->elements();
+  if (elements == nullptr) {
+    if (extruded_ || running_) {
+      StopWork();
+      shown_.reset();
+      look_.reset();
+      extruded_.reset();
+      bounds_.reset();
+      hovered_edge_ = {};
+      seen_selection_ = -1;
+      emit changed();
+    }
+    return;
+  }
+  const bool is_other_scene = base_ && base_ != edit_->document()->scene();
+  if (edit_->selectionNumber() == seen_selection_ && !is_other_scene) {
+    return;
+  }
+  seen_selection_ = edit_->selectionNumber();
+  if (seen_mesh_ != elements->mesh()) {
+    seen_mesh_ = elements->mesh();
+    ClearNumbers();
+  }
+  extruded_.reset();
+  bounds_.reset();
+  if (!edit_->selection().empty()) {
+    extruded_ = FindToExtrude(*elements, edit_->selection(), World());
+    bounds_ = edit_->BoundsToShow();
+  }
+  // Even while the old one is being worked on, as that is about something else.
+  StopWork();
+  shown_.reset();
+  look_.reset();
+  Update();
+}
+
+void MeshChangeTool::setMode(int mode) {
+  const auto chosen = static_cast<Mode>(mode);
+  if (chosen == mode_ || mode < 0 || mode > static_cast<int>(Mode::Extrude) ||
+      (chosen != Mode::Off && (!edit_ || !edit_->isEditing()))) {
+    return;
+  }
+  StopWork();
+  mode_ = chosen;
+  way_ = Way::Normal;
+  edge_way_.reset();
+  hovered_edge_ = {};
+  shown_.reset();
+  look_.reset();
+  base_.reset();
+  problem_.clear();
+  extruded_.reset();
+  bounds_.reset();
+  seen_selection_ = -1;
+  seen_mesh_.reset();
+  ClearNumbers();
+  emit changed();
+  if (mode_ != Mode::Off) {
+    EditChanged();
+  }
+}
+
+void MeshChangeTool::ClearNumbers() {
+  amounts_ = mode_ == Mode::Scale ? Vec3d{100, 100, 100} : Vec3d();
+  drag_.reset();
+  distance_ = 0;
+}
+
+void MeshChangeTool::SetAmount(double Vec3d::*axis, double value) {
+  if (!std::isfinite(value) || mode_ == Mode::Off || mode_ == Mode::Extrude) {
+    return;
+  }
+  constexpr double kLeastPercent = 0.01;
+  constexpr double kMostPercent = 100'000;
+  Vec3d amounts = amounts_;
+  if (mode_ == Mode::Scale) {
+    // Zero can't be undone by scaling again, and flattens everything.
+    const double percent = std::clamp(value, kLeastPercent, kMostPercent);
+    if (is_proportional_) {
+      amounts = {percent, percent, percent};
+    } else {
+      amounts.*axis = percent;
+    }
+  } else {
+    amounts.*axis = std::clamp(value, -kMostMm, kMostMm);
+  }
+  if (amounts != amounts_) {
+    amounts_ = amounts;
+    Update();
+  }
+}
+
+void MeshChangeTool::setX(double value) { SetAmount(&Vec3d::x, value); }
+void MeshChangeTool::setY(double value) { SetAmount(&Vec3d::y, value); }
+void MeshChangeTool::setZ(double value) { SetAmount(&Vec3d::z, value); }
+
+void MeshChangeTool::setProportional(bool is_proportional) {
+  if (is_proportional != is_proportional_) {
+    is_proportional_ = is_proportional;
+    emit changed();
+  }
+}
+
+void MeshChangeTool::setReach(double millimeters) {
+  const double reach = std::isfinite(millimeters) ? std::clamp(millimeters, 0.0, kMostMm) : reach_;
+  if (reach != reach_) {
+    reach_ = reach;
+    Update();
+  }
+}
+
+void MeshChangeTool::setDistance(double millimeters) {
+  if (mode_ != Mode::Extrude || !std::isfinite(millimeters)) {
+    return;
+  }
+  const double distance = std::clamp(millimeters, -kMostMm, kMostMm);
+  if (distance != distance_) {
+    distance_ = distance;
+    Update();
+  }
+}
+
+void MeshChangeTool::setWay(int way) {
+  const auto chosen = static_cast<Way>(way);
+  if (way < 0 || way > static_cast<int>(Way::Free) ||
+      (chosen == way_ && chosen != Way::Edge && chosen != Way::View)) {
+    return;
+  }
+  const Vec3d before = Direction();
+  way_ = chosen;
+  edge_way_.reset();
+  hovered_edge_ = {};
+  if (way_ == Way::Free) {
+    free_way_ = before;
+  } else if (way_ == Way::View) {
+    view_way_ = view_direction_;
+  }
+  Update();
+}
+
+void MeshChangeTool::SetDirection(const Vec3d& direction) {
+  way_ = Way::Free;
+  free_way_ = direction;
+  Update();
+}
+
+void MeshChangeTool::SetDirectionPart(double Vec3d::*axis, double value) {
+  if (!std::isfinite(value)) {
+    return;
+  }
+  Vec3d direction = way_ == Way::Free ? free_way_ : Direction();
+  direction.*axis = std::clamp(value, -kMostMm, kMostMm);
+  SetDirection(direction);
+}
+
+void MeshChangeTool::setDirectionX(double value) { SetDirectionPart(&Vec3d::x, value); }
+void MeshChangeTool::setDirectionY(double value) { SetDirectionPart(&Vec3d::y, value); }
+void MeshChangeTool::setDirectionZ(double value) { SetDirectionPart(&Vec3d::z, value); }
+
+void MeshChangeTool::setTipSize(double millimeters) {
+  constexpr double kLeastMm = 0.001;
+  const double size =
+      std::isfinite(millimeters) ? std::clamp(millimeters, kLeastMm, kMostMm) : tip_size_;
+  if (size != tip_size_) {
+    tip_size_ = size;
+    Update();
+  }
+}
+
+void MeshChangeTool::setMakesSolid(bool makes_solid) {
+  if (makes_solid != makes_solid_) {
+    makes_solid_ = makes_solid;
+    Update();
+  }
+}
+
+Matrix4 MeshChangeTool::World() const {
+  return WorldOf(*edit_->document()->scene(), edit_->place());
+}
+
+Matrix4 MeshChangeTool::Axes() const {
+  if (!edit_ || !edit_->isEditing()) {
+    return {};
+  }
+  const DocumentModel& document = *edit_->document();
+  return document.usesObjectAxes() ? AxesOf(World())
+                                   : AxesOf(document.work_plane().value_or(Matrix4()));
+}
+
+Vec3d MeshChangeTool::Direction() const {
+  const Vec3d normal = extruded_ ? extruded_->normal : Vec3d{0, 0, 1};
+  switch (way_) {
+    case Way::X:
+      return Axes().TransformVector({1, 0, 0});
+    case Way::Y:
+      return Axes().TransformVector({0, 1, 0});
+    case Way::Z:
+      return Axes().TransformVector({0, 0, 1});
+    case Way::View:
+      return view_way_;
+    case Way::Edge:
+      return edge_way_.value_or(normal);
+    case Way::Free:
+      return IsNothing(free_way_) ? free_way_ : Normalized(free_way_);
+    default:
+      return normal;
+  }
+}
+
+bool MeshChangeTool::isPending() const {
+  if (!hasSelection()) {
+    return false;
+  }
+  switch (mode_) {
+    case Mode::Off:
+      return false;
+    case Mode::Extrude:
+      return std::abs(distance_) >= kNothing && !isChoosingEdge() && !IsNothing(Direction());
+    case Mode::Scale:
+      return drag_ || !IsNothing(amounts_ - Vec3d{100, 100, 100});
+    default:
+      return drag_ || !IsNothing(amounts_);
+  }
+}
+
+Matrix4 MeshChangeTool::ChangeByNumbers() const {
+  Matrix4 change;
+  switch (mode_) {
+    case Mode::Move:
+      change = Matrix4::Translation(amounts_);
+      break;
+    case Mode::Rotate:
+      change = RotationAround(Axis::kZ, amounts_.z, {}) * RotationAround(Axis::kY, amounts_.y, {}) *
+               RotationAround(Axis::kX, amounts_.x, {});
+      break;
+    case Mode::Scale:
+      change = ScalingAround(amounts_ * 0.01, {});
+      break;
+    default:
+      return {};
+  }
+  const Matrix4 frame = Matrix4::Translation(bounds_.value_or(Bounds()).center()) * Axes();
+  return frame * change * frame.Inverse().value_or(Matrix4());
+}
+
+Matrix4 MeshChangeTool::HandleFrame() const {
+  const Vec3d middle = bounds_.value_or(Bounds()).center();
+  if (mode_ == Mode::Extrude) {
+    const Vec3d direction = IsNothing(Direction()) ? Vec3d{0, 0, 1} : Direction();
+    return ScrewToWorld({middle + direction * distance_, direction});
+  }
+  return Matrix4::Translation(ChangeByNumbers().TransformPoint(middle)) * Axes();
+}
+
+void MeshChangeTool::Drag(const Matrix4& frame, const Matrix4& change) {
+  drag_ = frame * change * frame.Inverse().value_or(Matrix4()) * ChangeByNumbers();
+  Update();
+}
+
+void MeshChangeTool::reset() {
+  ClearNumbers();
+  if (way_ == Way::Edge) {
+    way_ = Way::Normal;
+  }
+  Update();
+}
+
+void MeshChangeTool::Update() {
+  if (!isPending()) {
+    StopWork();
+    shown_.reset();
+    look_.reset();
+    base_.reset();
+    problem_.clear();
+    if (mode_ == Mode::Extrude && way_ == Way::Free && IsNothing(free_way_)) {
+      problem_ = tr("Type another direction than 0, 0, 0.");
+    }
+  } else if (running_) {
+    // Ends first, so that something is seen while dragging.
+    is_outdated_ = true;
+  } else {
+    StartWork();
+  }
+  emit changed();
+}
+
+void MeshChangeTool::StopWork() {
+  if (running_) {
+    running_->Cancel();
+    running_.reset();
+  }
+  is_outdated_ = false;
+  applies_when_ready_ = false;
+}
+
+void MeshChangeTool::StartWork() {
+  const MeshElements* const elements = edit_->elements();
+  if (elements == nullptr) {
+    return;
+  }
+  const Matrix4 world = World();
+  std::optional<OperationSettings> settings;
+  MeshSelection selection;
+  const char* operation = "move_vertices";
+  running_moves_alike_ = true;
+  if (mode_ == Mode::Extrude) {
+    operation = "extrude";
+    const bool is_own = way_ == Way::OwnNormal;
+    const Vec3d move = is_own ? Vec3d() : Direction() * distance_;
+    settings = SettingsForExtruding(world, {.move = move,
+                                            .own_way_mm = is_own ? distance_ : 0,
+                                            .tip_mm = tip_size_,
+                                            .makes_solid = makes_solid_});
+    selection = extruded_.value_or(ToExtrude()).selection;
+    running_change_ = Matrix4::Translation(move);
+    running_moves_alike_ = !is_own;
+  } else {
+    running_change_ = drag_ ? *drag_ : ChangeByNumbers();
+    settings = SettingsForMoving(world, running_change_, reach_);
+    selection = ForOperation(*elements, edit_->selection());
+  }
+  if (!settings) {
+    problem_ = MeshEditTool::ProblemText(ObjectChangeError::kFailed);
+    return;
+  }
+  const auto work = std::make_shared<SolidProgress>();
+  running_ = work;
+  base_ = edit_->document()->scene();
+  RunInBackground<Result>(
+      this,
+      [work, scene = base_, place = edit_->place(), operation, selection = std::move(selection),
+       settings = *std::move(settings)]() -> Result {
+        MemoryBudget memory;
+        auto done = WithOperation(*scene, place, operation, selection, settings, *work, memory);
+        if (const auto* error = std::get_if<ObjectChangeError>(&done)) {
+          return *error;
+        }
+        return std::make_shared<const ChangedObjects>(std::get<ChangedObjects>(std::move(done)));
+      },
+      [this, work](const Result& result) { Receive(work, result); });
+}
+
+void MeshChangeTool::Receive(const std::shared_ptr<SolidProgress>& work, const Result& result) {
+  if (work != running_) {
+    return;
+  }
+  const bool is_outdated = is_outdated_;
+  const bool applies = applies_when_ready_;
+  StopWork();
+  problem_.clear();
+  shown_.reset();
+  look_.reset();
+  if (const auto* error = std::get_if<ObjectChangeError>(&result)) {
+    problem_ = MeshEditTool::ProblemText(*error);
+  } else if (const auto& done = std::get<std::shared_ptr<const ChangedObjects>>(result);
+             done->is_changed) {
+    shown_ = done;
+    if (const MeshElements* const elements = edit_->elements();
+        elements != nullptr && running_moves_alike_) {
+      look_ = std::make_shared<const ElementLook>(
+          LookOf(*elements, edit_->selection(), running_change_ * World()));
+    }
+  }
+  if (is_outdated) {
+    StartWork();
+    applies_when_ready_ = applies;
+  } else if (applies) {
+    if (shown_) {
+      Commit();
+    } else {
+      reset();
+    }
+  }
+  emit changed();
+}
+
+void MeshChangeTool::apply() {
+  if (!isPending()) {
+    return;
+  }
+  if (running_) {
+    applies_when_ready_ = true;
+  } else if (shown_) {
+    Commit();
+  }
+}
+
+void MeshChangeTool::Commit() {
+  const std::shared_ptr<const ChangedObjects> done = shown_;
+  const std::array names = {QString(),
+                            //: The names of undo steps. %1 is what was selected, such as "3 edges".
+                            tr("Move %1"), tr("Rotate %1"), tr("Scale %1"), tr("Extrude %1")};
+  const QString step = names.at(static_cast<std::size_t>(mode_)).arg(edit_->summary());
+  ClearNumbers();
+  shown_.reset();
+  look_.reset();
+  base_.reset();
+  edit_->Commit(step, *done);
+  emit changed();
+}
+
+std::optional<std::uint32_t> MeshChangeTool::EdgeAt(const std::optional<PickHit>& hit) const {
+  const MeshElements* const elements = edit_ ? edit_->elements() : nullptr;
+  if (!hit || hit->is_on_cut || elements == nullptr ||
+      hit->triangle >= elements->triangles().size()) {
+    return std::nullopt;
+  }
+  const std::uint32_t edge =
+      ElementAt(*elements, ElementKind::kEdge, static_cast<std::uint32_t>(hit->triangle),
+                hit->point, World());
+  return edge == MeshElements::kNone ? std::nullopt : std::optional(edge);
+}
+
+void MeshChangeTool::HoverEdge(const std::optional<PickHit>& hit) {
+  const auto edge = isChoosingEdge() ? EdgeAt(hit) : std::nullopt;
+  if (!edge) {
+    if (!hovered_edge_.lines.empty()) {
+      hovered_edge_ = {};
+      emit changed();
+    }
+    return;
+  }
+  ElementSet set = edit_->elements()->None(ElementKind::kEdge);
+  set.Set(*edge, true);
+  hovered_edge_ = LookOf(*edit_->elements(), set, World());
+  emit changed();
+}
+
+void MeshChangeTool::ClickEdge(const std::optional<PickHit>& hit) {
+  const auto edge = isChoosingEdge() ? EdgeAt(hit) : std::nullopt;
+  if (!edge) {
+    return;
+  }
+  const MeshElements& elements = *edit_->elements();
+  const auto& [a, b] = elements.edges()[*edge];
+  const Vec3d along =
+      World().TransformVector(ToDouble(elements.Position(b)) - ToDouble(elements.Position(a)));
+  if (IsNothing(along)) {
+    return;
+  }
+  // Away from the surface rather than into it.
+  const bool goes_in = extruded_ && Dot(along, extruded_->normal) < 0;
+  edge_way_ = Normalized(along) * (goes_in ? -1 : 1);
+  hovered_edge_ = {};
+  Update();
+}
+
+void MeshChangeTool::RefuseClick() {
+  problem_ = tr("Press Apply first, or Escape to take this back.");
+  emit changed();
+}
+
+}  // namespace mulciber

@@ -32,7 +32,7 @@ Requirements: AE (editing), AR (advanced repair) and MO (modules) in
   inserted.
 
 **So far** there are the mode, selecting except what is marked below, the list of shells with the faults,
-extracting, and `delete`.
+extracting, moving, turning, scaling, extruding and `delete`.
 
 ## Selecting
 
@@ -120,19 +120,28 @@ corners are selected. Another choice takes every triangle that touches the selec
 qualifies, the app says so and offers that choice. The original can lose what was extracted, or keep
 it. Separate groups can become one mesh or one each.
 
-**Extruding:** the distance and direction are set by dragging an arrow, or in numbers.
+**Moving, rotating and scaling** work as for objects, with the same keys, handles and axes, around the middle
+of the selection. A drag is one step for Undo. Typed numbers are shown at once, and used with **Apply**.
+
+- With **Pull along what is around**, the surface near the selection follows, less the further away it is,
+  up to the distance given there. Only what hangs together with the selection within that distance
+  follows, so the other side of a thin wall stays.
+- What was selected stays selected afterwards, and also after Undo.
+
+**Extruding:** the distance and direction are set by dragging an arrow, or in numbers. The result is shown
+at once, and used with **Apply**. Until then, nothing else can be selected. **Done** uses it as well.
 
 | Direction | Meaning |
 |---|---|
-| Normal | The average of the selection, or each point along its own |
+| Normal | The average of the selection, or each point along its own. All around a shell, that makes it thicker |
 | Axis | X, Y or Z, of the plate or of the object |
 | View | Straight towards or away from the camera |
 | Edge | Along an edge that is clicked |
-| Free | Any: turn the arrow, or type its X, Y and Z |
+| Free | Any: turn the arrow with its two rings, or type its X, Y and Z |
 
 | Selected | Result |
 |---|---|
-| Triangles | The area moves, and new sides join its outline to the old surface. A flat area with nothing behind it can keep its original as well, which makes a closed solid |
+| Triangles | The area moves, and new sides join its outline to the old surface. A flat area with nothing behind it can keep its original as well (**Make it solid**), which makes a closed solid |
 | Edges, or a chain of vertices | A strip of new triangles. Only open edges can join it without a fault, and the app says so |
 | Vertices with whole triangles between them | As for triangles |
 | One vertex alone | A small face of a chosen size is made around it first, then pulled out |
@@ -390,5 +399,6 @@ The contract compares results with a small tolerance across platforms, since rou
 - Meshes never change ([architecture](architecture.md#document-model)), but copying five million
   triangles for each dragged corner would fill the undo memory. So vertices and triangles are stored
   in blocks, and a new mesh shares every block that didn't change.
-- While dragging, only the moved vertices are sent to the graphics card. The step is made on
-  release.
+- While dragging, the newest place is worked on in the background, and older ones are skipped. The step
+  is made on release. With a million triangles, each new result takes about 0.1 s, or 0.25 s if many of
+  them are colored. Later, only the moved vertices are sent to the graphics card; now it is the whole part.
