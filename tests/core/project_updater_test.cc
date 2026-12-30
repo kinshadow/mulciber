@@ -29,6 +29,7 @@
 #include "core/io/package.h"
 #include "core/io/project_changes.h"
 #include "core/io/project_reader.h"
+#include "core/mesh_ops/runner/operations.h"
 
 namespace mulciber {
 namespace {
@@ -824,6 +825,8 @@ TEST_F(ProjectUpdaterTest, AGroupOfItsObjectsReadsBackAsOneObject) {
 TEST_F(ProjectUpdaterTest, WritesWhatWasExtractedFromAMesh) {
   Open(BambuParts());
   const Bounds bounds = scene().WorldBounds().value_or(Bounds{});
+  // Closing needs an operation that a build can leave out.
+  const ExtractOptions options{.closes = FindOperation("fill_holes") != nullptr};
   for (const bool as_parts : {false, true}) {
     const EditedPart place{{scene().objects[0].id, 0}, 0};
     const Part part = scene().objects[0].parts[0];
@@ -833,7 +836,7 @@ TEST_F(ProjectUpdaterTest, WritesWhatWasExtractedFromAMesh) {
     triangles.Set(1, true);
     SolidProgress progress;
     MemoryBudget memory;
-    const auto extracted = Extract(part, elements, triangles, {.closes = true}, progress, memory);
+    const auto extracted = Extract(part, elements, triangles, options, progress, memory);
     ASSERT_TRUE(std::holds_alternative<ExtractedParts>(extracted));
     const std::size_t objects = scene().objects.size();
     const std::size_t parts = scene().objects[0].parts.size();
