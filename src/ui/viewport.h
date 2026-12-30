@@ -30,6 +30,7 @@
 #include "fit_tool.h"
 #include "hollow_tool.h"
 #include "measure_tool.h"
+#include "mesh_edit_tool.h"
 #include "normal_cache.h"
 #include "overhang_tool.h"
 #include "place_tool.h"
@@ -87,6 +88,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
                  extrudeToolChanged)
   Q_PROPERTY(mulciber::FaceSelectTool* faceSelectTool READ faceSelectTool WRITE setFaceSelectTool
                  NOTIFY faceSelectToolChanged)
+  Q_PROPERTY(mulciber::MeshEditTool* meshEditTool READ meshEditTool WRITE setMeshEditTool NOTIFY
+                 meshEditToolChanged)
   Q_PROPERTY(mulciber::FaceTool* faceTool READ faceTool WRITE setFaceTool NOTIFY faceToolChanged)
   Q_PROPERTY(
       mulciber::ColorTool* colorTool READ colorTool WRITE setColorTool NOTIFY colorToolChanged)
@@ -186,6 +189,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   ColorTool* colorTool() const { return color_tool_; }
   void setColorTool(ColorTool* tool);
   FaceSelectTool* faceSelectTool() const { return face_select_tool_; }
+  MeshEditTool* meshEditTool() const { return mesh_edit_tool_; }
+  void setMeshEditTool(MeshEditTool* tool);
   void setFaceSelectTool(FaceSelectTool* tool);
   QPointF measureSpot() const;
   const QStringList& plateLabels() const { return plate_labels_; }
@@ -248,6 +253,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void faceToolChanged();
   void colorToolChanged();
   void faceSelectToolChanged();
+  void meshEditToolChanged();
   void copyToolChanged();
   void workPlaneToolChanged();
   void textToolChanged();
@@ -342,12 +348,18 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsMovingFace() const { return face_tool_ && face_tool_->isActive(); }
   bool IsColoring() const { return color_tool_ && color_tool_->isActive(); }
   bool IsSelectingFaces() const { return face_select_tool_ && face_select_tool_->isActive(); }
+  // Also while the user is still choosing the part.
+  bool IsEditingMesh() const { return mesh_edit_tool_ && mesh_edit_tool_->isActive(); }
+  // Does what an action means for the mesh. False if it means the same as otherwise.
+  bool EditMesh(std::string_view action);
+  void SelectInBox(const ViewBox& box);
   void MoveFaceHandle(HandleDrag moved, const QPointF& position, Snapping snapping);
   // Clicks choose places, and there is nothing to drag.
   bool IsPointing() const {
     return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsColoring() ||
            IsCopying() || IsChoosingPlane() || IsPlacingText() || IsHollowing() ||
-           IsSimplifying() || IsSmoothing() || IsExtruding() || IsSelectingFaces();
+           IsSimplifying() || IsSmoothing() || IsExtruding() || IsSelectingFaces() ||
+           IsEditingMesh();
   }
   // Ends all tools for which clicks choose places.
   void StopPointing();
@@ -356,6 +368,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void SwitchPointing(Tool* tool);
   bool IsRepairing() const { return repair_tool_ && repair_tool_->is_active(); }
   void AddRepair(ViewportFrame& frame) const;
+  void AddMeshEditing(ViewportFrame& frame) const;
   // Boxes around what can't be printed where it is.
   void AddPlateFaults(ViewportFrame& frame) const;
   void UpdatePlateLabels();
@@ -447,6 +460,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<FaceTool> face_tool_;
   QPointer<ColorTool> color_tool_;
   QPointer<FaceSelectTool> face_select_tool_;
+  QPointer<MeshEditTool> mesh_edit_tool_;
   QPointer<CopyTool> copy_tool_;
   QPointer<WorkPlaneTool> work_plane_tool_;
   QPointer<TextTool> text_tool_;

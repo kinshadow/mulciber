@@ -1,5 +1,19 @@
 # What each mesh operation makes of the samples in tests/core/operation_results_test.cc.
 # Operation, version, sample, fixed, vertices, triangles, holes, volume, area, largest move
+delete 1 good_ball 176 266 352 88 2713.702 825.8494 0
+delete 1 box_taken_apart 4 24 8 2 4000 1550 0
+delete 1 ball_with_gaps 176 1056 352 352 2716.158 826.597 0
+delete 1 ball_with_holes 173 266 346 84 2664.324 810.8138 0
+delete 1 open_box 4 8 6 2 3000 950 0
+delete 1 ball_facing_both_ways 176 266 352 88 1938.548 825.8494 0
+delete 1 box_inside_out 4 8 8 2 -4000 1550 0
+delete 1 box_with_doubles 5 8 10 1 4500 1700 0
+delete 1 boxes_sharing_an_edge 8 14 16 4 8000 3100 0
+delete 1 box_with_a_fin 5 8 8 2 4000 1550 0
+delete 1 ball_with_specks 184 282 368 92 2713.702 825.8694 0
+delete 1 box_with_crumbs 9 16 17 4 5505 1550.01 0
+delete 1 crossing_balls 528 798 1056 264 8141.105 2477.548 0
+delete 1 crossing_boxes 8 16 16 4 6041.667 2200 0
 stitch 1 good_ball 0 266 528 0 4070.552 1238.774 0
 stitch 1 box_taken_apart 36 8 12 0 6000 2200 0
 stitch 1 ball_with_gaps 1584 266 528 0 4070.655 1238.794 0.004000187

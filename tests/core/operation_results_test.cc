@@ -191,7 +191,7 @@ TEST_P(OperationResultsTest, AreTheSameAsBefore) {
   for (const auto& [name, mesh] : Samples()) {
     MemoryBudget memory;
     PlainContext context(memory);
-    const auto run = GetParam()->Run(*mesh, {}, {}, context);
+    const auto run = GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), {}, context);
     const auto* result = std::get_if<OperationResult>(&run);
     ASSERT_NE(result, nullptr) << name;
     const Mesh& after = result->mesh ? *result->mesh : *mesh;

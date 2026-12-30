@@ -104,6 +104,15 @@ unknown.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).
 
+### M5: started
+
+- **Done:** the mode for editing the mesh of one part, with a check when leaving (AE2, AE11, AE12). Selecting
+  vertices, edges, triangles and shells by clicking, box, region and loop, and growing, shrinking, inverting
+  and converting (AE3 in part). Deleting (AE7 in part). Selecting is within PE8.
+- **Next:** the list of shells and extracting, with the panel of faults. Then changing the mesh, advanced
+  repair, and thickness for open surfaces.
+- **Not yet:** lasso, brush, selecting by fault or size, and names for selections.
+
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
 
 - **Done:** new groups and names for menus and tabs (U16), after the owner's review.

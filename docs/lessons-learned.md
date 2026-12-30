@@ -22,6 +22,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Numbers with fractions don't compile on macOS, or are read wrongly in some languages | [Reading fractions](#reading-fractions) |
 | Deleting a row of a list moves the keyboard elsewhere, or starts something in that row | [Rows that are going away](#rows-that-are-going-away) |
 | A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
+| Right after start, or after one toolbar replaces another, everything below is drawn or clicked in the wrong place | [Heights that come late](#heights-that-come-late) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
 | A double click on a file opens it a second time, though the app checks for that | [One app for all files](#one-app-for-all-files) |
@@ -297,6 +298,16 @@ Texts are wider on macOS, so what just fits in a window elsewhere can be outside
 is lost without a message. Scroll to an item before clicking it (`clickTool` in `tests/qml/tst_main.qml`).
 A smaller window shows the same failure on any system. The same happened on Windows, whose rows are taller,
 when one more plugin made a list longer than its page (`scrollTo` in `tests/qml/tst_plugins.qml`).
+
+### Heights that come late
+
+- **Seen:** after two toolbars were put in a `Column` as the header of the window, a click on the view cube
+  right after start hit something else. By hand, all was fine.
+- **Cause:** `Column`, `Row` and the layouts arrange their children only before the next picture is drawn. Until
+  then the header has no height, and everything below is too high.
+- **Fix:** an `Item` whose `implicitHeight` is bound to that of the toolbar that is shown. A binding is
+  evaluated at once. This also avoids a first picture that jumps.
+- **Code:** `header` in `src/ui/Main.qml`
 
 ### Test output on Windows
 

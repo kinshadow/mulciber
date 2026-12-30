@@ -92,7 +92,7 @@ ApplicationWindow {
     }
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible || colorBar.hasOpenDialog
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || colorBar.hasOpenDialog
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -308,6 +308,9 @@ ApplicationWindow {
             conflictDialog.ask(false);
     }
 
+    // While a mesh is edited, some keys mean something else.
+    readonly property var shortcuts: meshEditTool.isActive ? Controls.meshShortcuts : Controls.shortcuts
+
     // Every shortcut comes from the table of actions.
     Instantiator {
         model: Controls.viewActions
@@ -315,8 +318,8 @@ ApplicationWindow {
         Shortcut {
             required property string modelData
 
-            sequences: Controls.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            sequences: window.shortcuts[modelData]
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -363,14 +366,14 @@ ApplicationWindow {
 
             readonly property Action target: window.windowActions[modelData]
 
-            sequences: Controls.shortcuts[modelData].slice(1)
+            sequences: window.shortcuts[modelData].slice(1)
             enabled: target.enabled
             onActivated: target.trigger()
         }
     }
 
     function firstShortcut(id: string): string {
-        return Controls.shortcuts[id][0] ?? "";
+        return shortcuts[id][0] ?? "";
     }
 
     FileDialog {
@@ -779,6 +782,30 @@ ApplicationWindow {
 
         objectName: "faceSelectTool"
         document: documentModel
+    }
+
+    MeshEditTool {
+        id: meshEditTool
+
+        objectName: "meshEditTool"
+        document: documentModel
+        onAsked: meshEnterDialog.open()
+        onBrokenFound: meshLeaveDialog.open()
+    }
+
+    MeshEnterDialog {
+        id: meshEnterDialog
+
+        objectName: "meshEnterDialog"
+        tool: meshEditTool
+    }
+
+    MeshLeaveDialog {
+        id: meshLeaveDialog
+
+        objectName: "meshLeaveDialog"
+        tool: meshEditTool
+        onRepairChosen: viewport.trigger("edit.repair")
     }
 
     HollowTool {
@@ -1279,9 +1306,16 @@ ApplicationWindow {
         required property Viewport view
         // How many objects must be selected.
         property int selectionNeeded: 0
+        // It also does something with what is selected in a mesh.
+        readonly property bool worksOnMesh: ["edit.delete", "view.zoom_to_selection"].includes(actionId)
 
-        enabled: view.visible && view.document.selectedCount >= selectionNeeded
+        enabled: view.visible && (view.document.selectedCount >= selectionNeeded || (worksOnMesh && (view.meshEditTool?.count ?? 0) > 0))
         onTriggered: view.trigger(actionId)
+    }
+
+    component MeshItem: ViewItem {
+        view: viewport
+        enabled: meshEditTool.isEditing
     }
 
     component HoleItem: ViewItem {
@@ -1970,7 +2004,7 @@ ApplicationWindow {
             }
             ActionItem {
                 objectName: "hollowItem"
-                text: qsTr("&Hollow…")
+                text: qsTr("Ho&llow…")
                 actionId: "edit.hollow"
                 checkable: true
                 checked: hollowTool.isActive
@@ -2001,6 +2035,55 @@ ApplicationWindow {
                 actionId: "edit.repair"
                 view: viewport
                 enabled: view.visible && documentModel.objectCount > 0
+            }
+            ActionItem {
+                objectName: "editMeshItem"
+                text: qsTr("Edi&t Mesh…")
+                actionId: "edit.mesh"
+                checkable: true
+                checked: meshEditTool.isActive
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("edit.mesh")
+            }
+            ActionMenu {
+                objectName: "meshMenu"
+                title: qsTr("While Editing a Mes&h")
+                enabled: meshEditTool.isEditing
+
+                MeshItem {
+                    text: qsTr("Select &Vertices")
+                    actionId: "mesh.vertices"
+                }
+                MeshItem {
+                    text: qsTr("Select &Edges")
+                    actionId: "mesh.edges"
+                }
+                MeshItem {
+                    text: qsTr("Select &Triangles")
+                    actionId: "mesh.triangles"
+                }
+                MeshItem {
+                    text: qsTr("Select &Shells")
+                    actionId: "mesh.shells"
+                }
+                MenuSeparator {}
+                MeshItem {
+                    text: qsTr("&Grow Selection")
+                    actionId: "mesh.grow"
+                }
+                MeshItem {
+                    text: qsTr("Sh&rink Selection")
+                    actionId: "mesh.shrink"
+                }
+                MeshItem {
+                    text: qsTr("Select All &Connected")
+                    actionId: "mesh.connected"
+                }
+                MenuSeparator {}
+                MeshItem {
+                    text: qsTr("&Done")
+                    actionId: "mesh.leave"
+                }
             }
             MenuSeparator {}
             ActionItem {
@@ -2291,36 +2374,61 @@ ApplicationWindow {
         }
     }
 
-    header: MainToolBar {
-        objectName: "mainToolBar"
-        view: viewport
-        document: documentModel
-        sectionIsOn: sectionView.isActive
-        measureIsOn: measureTool.isActive
-        placeIsOn: placeTool.isActive
-        screwIsOn: screwTool.isActive
-        faceIsOn: faceTool.isActive
-        colorIsOn: colorTool.isActive
-        faceSelectIsOn: faceSelectTool.isActive
-        hollowIsOn: hollowTool.isActive
-        simplifyIsOn: simplifyTool.isActive
-        smoothIsOn: smoothTool.isActive
-        extrudeIsOn: extrudeTool.isActive
-        copiesIsOn: copyTool.isActive
-        textIsOn: textTool.isActive
-        workPlaneIsOn: workPlaneTool.isActive || documentModel.hasWorkPlane
-        fitIsOn: fitTool.isActive
-        balanceIsOn: balanceTool.isActive
-        overhangsAreOn: overhangTool.isActive
-        canSave: saveAction.enabled
-        isDark: window.isDark
-        showsObjectList: window.showsObjectList
-        onActionChosen: id => {
-            const target = window.windowActions[id];
-            if (target)
-                target.trigger();
-            else
-                viewport.trigger(id);
+    // Starts an action that was chosen in a toolbar.
+    function start(id: string) {
+        const target = windowActions[id];
+        if (target)
+            target.trigger();
+        else
+            viewport.trigger(id);
+    }
+
+    // Not a Column, which would find its height only later.
+    header: Item {
+        implicitHeight: meshEditTool.isActive ? meshToolBar.implicitHeight : mainToolBar.implicitHeight
+
+        MainToolBar {
+            id: mainToolBar
+
+            objectName: "mainToolBar"
+            width: parent.width
+            visible: !meshEditTool.isActive
+            view: viewport
+            document: documentModel
+            sectionIsOn: sectionView.isActive
+            measureIsOn: measureTool.isActive
+            placeIsOn: placeTool.isActive
+            screwIsOn: screwTool.isActive
+            faceIsOn: faceTool.isActive
+            colorIsOn: colorTool.isActive
+            faceSelectIsOn: faceSelectTool.isActive
+            hollowIsOn: hollowTool.isActive
+            simplifyIsOn: simplifyTool.isActive
+            smoothIsOn: smoothTool.isActive
+            extrudeIsOn: extrudeTool.isActive
+            copiesIsOn: copyTool.isActive
+            textIsOn: textTool.isActive
+            workPlaneIsOn: workPlaneTool.isActive || documentModel.hasWorkPlane
+            fitIsOn: fitTool.isActive
+            balanceIsOn: balanceTool.isActive
+            overhangsAreOn: overhangTool.isActive
+            canSave: saveAction.enabled
+            isDark: window.isDark
+            showsObjectList: window.showsObjectList
+            onActionChosen: id => window.start(id)
+        }
+
+        MeshToolBar {
+            id: meshToolBar
+
+            objectName: "meshToolBar"
+            width: parent.width
+            visible: meshEditTool.isActive
+            view: viewport
+            tool: meshEditTool
+            document: documentModel
+            onActionChosen: id => window.start(id)
+            onEscaped: viewport.forceActiveFocus()
         }
     }
 
@@ -2407,6 +2515,7 @@ ApplicationWindow {
         faceTool: faceTool
         colorTool: colorTool
         faceSelectTool: faceSelectTool
+        meshEditTool: meshEditTool
         hollowTool: hollowTool
         simplifyTool: simplifyTool
         smoothTool: smoothTool
@@ -2632,7 +2741,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -2906,6 +3015,7 @@ ApplicationWindow {
             faceTool.isActive = false;
             colorTool.isActive = false;
             faceSelectTool.isActive = false;
+            meshEditTool.isActive = false;
             hollowTool.isActive = false;
             simplifyTool.isActive = false;
             smoothTool.isActive = false;

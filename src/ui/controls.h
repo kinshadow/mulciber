@@ -30,8 +30,10 @@ class Controls : public QObject {
   // Viewport::trigger, and those that the window does itself.
   Q_PROPERTY(QStringList viewActions READ viewActions CONSTANT)
   Q_PROPERTY(QStringList windowActions READ windowActions CONSTANT)
-  // The list of keyboard shortcuts for each action.
+  // The list of keyboard shortcuts for each action, except those that are only for a mesh.
   Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)
+  // The same while a mesh is edited: its actions take keys from the others.
+  Q_PROPERTY(QVariantMap meshShortcuts READ meshShortcuts NOTIFY shortcutsChanged)
   // One input of each action in words, for menus and tooltips. Empty if it has none.
   Q_PROPERTY(QVariantMap inputTexts READ inputTexts NOTIFY shortcutsChanged)
   // What the buttons of the toolbar do. See ToolTips().
@@ -44,6 +46,7 @@ class Controls : public QObject {
   static QStringList windowActions();
 
   static QVariantMap shortcuts();
+  static QVariantMap meshShortcuts();
   static QVariantMap inputTexts();
   static QVariantMap toolTips() { return ToolTips(); }
 
@@ -58,9 +61,11 @@ class Controls : public QObject {
   Q_INVOKABLE static QString clickAction();
 
   static std::optional<std::string_view> ActionForClick(Qt::MouseButton button,
-                                                        Qt::KeyboardModifiers held);
+                                                        Qt::KeyboardModifiers held,
+                                                        bool is_editing_mesh = false);
   static std::optional<std::string_view> ActionForDoubleClick(Qt::MouseButton button,
-                                                              Qt::KeyboardModifiers held);
+                                                              Qt::KeyboardModifiers held,
+                                                              bool is_editing_mesh = false);
   // True for the button that selects, which also drags handles. There always is one.
   static bool IsHandleButton(Qt::MouseButton button);
   // True while a key for turning snapping off is held.

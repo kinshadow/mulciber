@@ -17,16 +17,22 @@ Requirements: AE (editing), AR (advanced repair) and MO (modules) in
 |---|---|---|
 | Works on | Objects and parts | Shells, triangles, edges and vertices of one part |
 | Result | Always a solid (BO2) | May be broken between steps |
-| Where | Modify tab | **Edit mesh** button, or double-click a part |
+| Where | Modify tab | **Edit Mesh** on that tab |
 
-- **Entering:** other objects are dimmed. If the part has copies, the app asks whether to change all
+- **Entering:** the selected part is used, or if there is no single one, the part that is clicked next. Other
+  objects are dimmed, and clicks go through them. If the part has copies, the app asks whether to change all
   of them or make this one separate. A primitive or text becomes a plain mesh at the first change,
-  and the app says so first.
+  and the app says so first. A double click doesn't start the mode, since that happens by accident.
 - **During:** each action is one undo step. A panel counts faults and updates after each action.
   Faults are shown, but never block the next action.
-- **Leaving:** the part is checked. If it isn't a solid, the choices are **Repair**, **Keep as it
+- **Leaving:** with **Done**, Ctrl+Enter, or Escape while nothing is selected. If the mesh was changed, the
+  part is checked. If it isn't a solid, the choices are **Repair**, **Keep as it
   is** (marked as faulty, as in RE2) and **Go back to editing**. Undo still works, step by step,
-  afterwards.
+  afterwards. The mode also ends, without a question, when another tool is started or an object is selected or
+  inserted.
+
+**So far** there are the mode, selecting except what is marked below, and `delete`. The panel with the
+faults comes with the list of shells.
 
 ## Selecting
 
@@ -34,16 +40,23 @@ Four kinds, switched with the keys 1 to 4 while in the mode: vertex, edge, trian
 
 | Way | Selects |
 |---|---|
-| Click, Ctrl+click, box, lasso, brush | What is under the pointer. A switch includes hidden ones behind |
+| Click, Ctrl+click, box; later lasso and brush | What is under the pointer, or completely inside the box. **Hidden Too** includes what is behind. **Keep Adding** keeps what was selected before |
 | Flat region, smooth region | Neighbors up to a chosen angle |
 | Connected | The whole shell |
-| Edge loop | The outline of a hole, or a sharp edge |
+| Edge loop | The outline of a hole, or a sharp edge (over 30°) up to the next corner |
 | Grow, shrink, invert | From the current selection |
-| By fault | Every hole edge, flipped, double, thin or intersecting triangle |
-| By size | Shells or triangles under a chosen size |
+| By fault (later) | Every hole edge, flipped, double, thin or intersecting triangle |
+| By size (later) | Shells or triangles under a chosen size |
 | Convert | From one kind to another, such as triangles to their vertices |
 
-A selection can be saved under a name until the mode is left.
+Going to a larger kind keeps only what is completely selected, so two corners make an edge and three a
+triangle. A shell is selected if any of it is. Vertices at the same place count as one.
+
+Later, a selection can be saved under a name until the mode is left.
+
+**What a box sees** is found by drawing the part into a small picture of distances, without the graphics
+card. Something hidden by less than about a thousandth of the box may be taken as well. With a million
+triangles, no way of selecting takes more than 0.1 s (PE8), and looking at the mesh on entering takes 0.15 s.
 
 ## Operations
 

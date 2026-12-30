@@ -137,9 +137,20 @@ void AddMarker(std::vector<OverlayVertex>& vertices, const Vec3f& position) {
   }
 }
 
+// A small square.
+void AddPoint(std::vector<OverlayVertex>& vertices, const Vec3f& position) {
+  constexpr float kHalf = 3.5F;
+  AddStrip(vertices, {{{position, position, {-kHalf, -kHalf}},
+                       {position, position, {kHalf, -kHalf}},
+                       {position, position, {-kHalf, kHalf}},
+                       {position, position, {kHalf, kHalf}}}});
+}
+
 // Limits for meshes that are nothing but holes. The longest come first.
 constexpr std::size_t kMaxOverlayLines = 200'000;
 constexpr std::size_t kMaxMarkers = 5'000;
+// In triangles. With more, the edges would only be a gray surface, and slow.
+constexpr std::size_t kMostEditedEdges = 1'000'000;
 
 std::vector<OverlayVertex> HoleOverlay(const MeshReport& report) {
   std::vector<OverlayVertex> vertices;
@@ -306,6 +317,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     split_lines_ = {};
     highlights_.clear();
     borders_.clear();
+    points_.clear();
     split_lines_source_.reset();
     grid_.reset();
     box_.reset();
@@ -620,6 +632,14 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   bool ShowsEdges() const {
     return frame_.style == ViewStyle::kEdges || frame_.style == ViewStyle::kWireframe;
   }
+  bool ShowsEdgesOf(const Part& part, bool is_edited) const {
+    return ShowsEdges() || (is_edited && part.mesh->triangles().size() <= kMostEditedEdges);
+  }
+  // Some copy of the part.
+  bool IsEdited(const Object& object, const Part& part) const {
+    return frame_.edited && frame_.edited->copy.object == object.id &&
+           frame_.edited->part == static_cast<std::size_t>(&part - object.parts.data());
+  }
 
   SmoothNormalsPtr NormalsOf(const MeshPtr& mesh) const {
     if (!frame_.normals) {
@@ -677,11 +697,12 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         if (key && frame_.style != ViewStyle::kWireframe) {
           KeepOrMake(colored_, used_colored, *key, [&] { return UploadColored(updates, *key); });
         }
-        if (ShowsEdges()) {
+        const bool shows_edges = ShowsEdgesOf(part, IsEdited(object, part));
+        if (shows_edges) {
           KeepOrMake(edges_, used_edges, part.mesh,
                      [&] { return UploadEdges(updates, *part.mesh); });
         }
-        if (!key || ShowsEdges() || frame_.cut || frame_.split) {
+        if (!key || shows_edges || frame_.cut || frame_.split) {
           const MeshKey mesh = MeshKeyOf(part);
           KeepOrMake(meshes_, used, mesh, [&] { return UploadPlain(updates, mesh); });
         }
@@ -801,7 +822,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     constexpr std::size_t kMostPatches = 6;
     std::size_t slots_needed = kMostPatches + scene.plates.size() + frame_.selection.size() +
                                handle_overlays_.size() + outlines_.size() +
-                               frame_.highlights.size() * 2 + frame_.boxes.size();
+                               frame_.highlights.size() * 3 + frame_.boxes.size();
     for (const Object& object : scene.objects) {
       // The part, its edges, its three kinds of faults, and two for where it is cut.
       slots_needed += object.instances.size() * object.parts.size() * 7;
@@ -864,7 +885,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         const std::vector<Piece> pieces = PiecesOf({object.id, i});
         for (const Part& part : object.parts) {
           for (const Piece& piece : pieces) {
-            AddPart(part, piece, piece.shift * world * part.transform, view, write);
+            const bool is_edited = IsEdited(object, part) && frame_.edited->copy.index == i;
+            AddPart(part, piece, piece.shift * world * part.transform, view, is_edited, write);
           }
         }
         if (frame_.selection.contains({object.id, i})) {
@@ -902,6 +924,12 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       if (highlight.border && borders_.at(highlight.border).vertex_count > 0) {
         overlay_items_.push_back(
             {&borders_.at(highlight.border), write(Matrix4(), highlight.color), true});
+      }
+    }
+    for (const Highlight& highlight : frame_.highlights) {
+      if (highlight.points && points_.at(highlight.points).vertex_count > 0) {
+        overlay_items_.push_back(
+            {&points_.at(highlight.points), write(Matrix4(), highlight.color), true});
       }
     }
     for (std::size_t i = 0; i < outlines_.size(); ++i) {
@@ -947,17 +975,23 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   // Lists what to draw for a piece of a part. `write` writes uniforms, and returns their slot.
   template <typename Write>
   void AddPart(const Part& part, const Piece& piece, const Matrix4& transform, const Matrix4& view,
-               const Write& write) {
+               bool is_edited, const Write& write) {
     constexpr float kSeeThroughAlpha = 0.35F;
     constexpr float kXrayAlpha = 0.25F;
     constexpr float kCapAlpha = 0.6F;
     constexpr float kRemovedAlpha = 0.3F;
+    constexpr float kDimmedAlpha = 0.12F;
+    const bool is_dimmed = frame_.edited && !is_edited;
     const std::array<float, 4> cut = piece.cut ? CutInView(*piece.cut, view) : kNoCut;
     const bool is_xray = frame_.style == ViewStyle::kXray;
-    const bool is_solid = part.role == PartRole::kNormal && !is_xray && !piece.is_removed;
+    const bool is_solid = is_edited || (part.role == PartRole::kNormal && !is_xray &&
+                                        !piece.is_removed && !is_dimmed);
     QColor color = ColorOf(part);
     if (!is_solid) {
-      color.setAlphaF(is_xray ? kXrayAlpha : piece.is_removed ? kRemovedAlpha : kSeeThroughAlpha);
+      color.setAlphaF(is_dimmed          ? kDimmedAlpha
+                      : is_xray          ? kXrayAlpha
+                      : piece.is_removed ? kRemovedAlpha
+                                         : kSeeThroughAlpha);
     }
     if (frame_.style != ViewStyle::kWireframe) {
       const bool shows_painting = piece.split == nullptr || piece.split->shows_painting;
@@ -975,8 +1009,9 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     // Both sides of a split without a gap hide each other's.
     const bool is_open = piece.split == nullptr || piece.split->gap_mm > 0 ||
                          piece.split->keeps_above != piece.split->keeps_below;
-    if (const auto cap = is_open && !piece.is_removed ? CapTransform(part, piece.cut, transform)
-                                                      : std::nullopt) {
+    if (const auto cap = is_open && !piece.is_removed && !is_dimmed
+                             ? CapTransform(part, piece.cut, transform)
+                             : std::nullopt) {
       if (piece.split != nullptr && piece.split->inside_color &&
           frame_.paint_layer == PaintLayer::kColors) {
         color = *piece.split->inside_color;
@@ -985,13 +1020,16 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       cap_items_.push_back(
           {{&meshes_.at(MeshKeyOf(part)), write(transform, color, cut)}, write(*cap, color)});
     }
-    if (ShowsEdges()) {
+    if (!is_dimmed && ShowsEdgesOf(part, is_edited)) {
       QColor edge_color = frame_.edge_color;
       if (piece.is_removed) {
         edge_color.setAlphaF(edge_color.alphaF() * kRemovedAlpha);
       }
       edge_items_.push_back(
           {&meshes_.at(MeshKeyOf(part)), &edges_.at(part.mesh), write(transform, edge_color, cut)});
+    }
+    if (is_dimmed) {
+      return;
     }
     AddOverlays(part.mesh, [&](const QColor& shown) { return write(transform, shown, cut); });
   }
@@ -1068,6 +1106,19 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
       }
     }
     borders_ = std::move(used_borders);
+    std::map<std::shared_ptr<const std::vector<Vec3d>>, GpuOverlay> used_points;
+    for (const Highlight& highlight : frame_.highlights) {
+      if (highlight.points) {
+        KeepOrMake(points_, used_points, highlight.points, [&] {
+          std::vector<OverlayVertex> vertices;
+          for (const Vec3d& point : *highlight.points) {
+            AddPoint(vertices, ToFloat(point));
+          }
+          return UploadOverlay(updates, vertices);
+        });
+      }
+    }
+    points_ = std::move(used_points);
     outlines_.clear();
     for (const Outline& outline : frame_.outlines) {
       std::vector<OverlayVertex> vertices;
@@ -1202,6 +1253,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
   std::vector<GpuOverlay> outlines_;  // For frame_.outlines.
   std::map<std::shared_ptr<const std::vector<Facet>>, GpuOverlay> highlights_;
   std::map<std::shared_ptr<const std::vector<std::array<Vec3d, 2>>>, GpuOverlay> borders_;
+  std::map<std::shared_ptr<const std::vector<Vec3d>>, GpuOverlay> points_;
   GpuOverlay split_lines_;  // Made from split_lines_source_.
   std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> split_lines_source_;
   std::unique_ptr<QRhiBuffer> box_;

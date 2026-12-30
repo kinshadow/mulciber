@@ -1,12 +1,11 @@
 #include "core/document/repair_objects.h"
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <memory>
 #include <utility>
 
-#include "core/document/carried_surface.h"
+#include "core/document/object_operation.h"
 
 namespace mulciber {
 namespace {
@@ -31,19 +30,6 @@ std::vector<Target> FindTargets(const Scene& scene, const ObjectRepairRequest& r
     }
   }
   return result;
-}
-
-// Sets the colors and painting of `part`, which has its new mesh, to those of `before`.
-void CarryOver(Part& part, const Part& before, const std::vector<TriangleSource>& sources) {
-  std::vector<SolidTriangle> origins;
-  origins.reserve(sources.size());
-  for (const TriangleSource& source : sources) {
-    const bool is_new = source.triangle == TriangleSource::kNew;
-    origins.push_back(is_new ? SolidTriangle{1, 0} : SolidTriangle{0, source.triangle});
-  }
-  const std::array<SurfaceSource, 1> from = {
-      SurfaceSource{.part = &before, .transform = {}, .filament = {}, .has_attributes = true}};
-  CarrySurface(part, origins, from, FinestPaint(part.transform));
 }
 
 }  // namespace

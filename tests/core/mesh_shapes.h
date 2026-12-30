@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/geometry/mesh.h"
+#include "core/mesh_ops/api/mesh_operation.h"
 
 namespace mulciber {
 
@@ -52,6 +53,17 @@ inline Shape TakenApart(const Shape& shape) {
       result.vertices.push_back(shape.vertices[corner]);
     }
     result.triangles.push_back({first, first + 1, first + 2});
+  }
+  return result;
+}
+
+// What to try an operation on: the whole mesh, or every third triangle if it needs a selection.
+inline MeshSelection SelectionFor(const MeshOperation& operation, const Mesh& mesh) {
+  MeshSelection result;
+  if (operation.info().needs_selection) {
+    for (std::uint32_t i = 0; i < mesh.triangles().size(); i += 3) {
+      result.triangles.push_back(i);
+    }
   }
   return result;
 }

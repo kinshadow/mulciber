@@ -87,6 +87,22 @@ bool IsKey(std::string_view input) {
 
 const InputMap& Map() { return UserSettings::Instance().input_map(); }
 
+QVariantMap Shortcuts(bool is_editing_mesh) {
+  QVariantMap result;
+  for (const ActionInfo& action : AllActions()) {
+    QVariantList inputs;
+    if (action.kind == ActionKind::kOnce) {
+      for (const std::string& input : Map().InputsFor(action.id)) {
+        if (IsKey(input) && Map().ActionFor(input, is_editing_mesh) == action.id) {
+          inputs.append(QString::fromStdString(input));
+        }
+      }
+    }
+    result.insert(ToQString(action.id), inputs);
+  }
+  return result;
+}
+
 }  // namespace
 
 Controls::Controls(QObject* parent) : QObject(parent) {
@@ -112,21 +128,9 @@ QStringList Controls::windowActions() {
   return result;
 }
 
-QVariantMap Controls::shortcuts() {
-  QVariantMap result;
-  for (const ActionInfo& action : AllActions()) {
-    QVariantList inputs;
-    if (action.kind == ActionKind::kOnce) {
-      for (const std::string& input : Map().InputsFor(action.id)) {
-        if (IsKey(input)) {
-          inputs.append(QString::fromStdString(input));
-        }
-      }
-    }
-    result.insert(ToQString(action.id), inputs);
-  }
-  return result;
-}
+QVariantMap Controls::shortcuts() { return Shortcuts(false); }
+
+QVariantMap Controls::meshShortcuts() { return Shortcuts(true); }
 
 QVariantMap Controls::inputTexts() {
   QVariantMap result;
@@ -224,13 +228,15 @@ bool Controls::IsHandleButton(Qt::MouseButton button) {
 }
 
 std::optional<std::string_view> Controls::ActionForDoubleClick(Qt::MouseButton button,
-                                                               Qt::KeyboardModifiers held) {
-  return Map().ActionFor(WithHeldKeys(held, ButtonName(button) + "+DoubleClick"));
+                                                               Qt::KeyboardModifiers held,
+                                                               bool is_editing_mesh) {
+  return Map().ActionFor(WithHeldKeys(held, ButtonName(button) + "+DoubleClick"), is_editing_mesh);
 }
 
 std::optional<std::string_view> Controls::ActionForClick(Qt::MouseButton button,
-                                                         Qt::KeyboardModifiers held) {
-  return Map().ActionFor(WithHeldKeys(held, ButtonName(button) + "+Click"));
+                                                         Qt::KeyboardModifiers held,
+                                                         bool is_editing_mesh) {
+  return Map().ActionFor(WithHeldKeys(held, ButtonName(button) + "+Click"), is_editing_mesh);
 }
 
 bool Controls::IsSnappingOff(Qt::KeyboardModifiers held) {

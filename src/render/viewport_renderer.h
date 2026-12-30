@@ -50,6 +50,7 @@ struct Highlight {
   // Marks what is selected: dots and a border, so that it doesn't look like a color of the surface.
   // They aren't seen through what is in front of them.
   std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> border = nullptr;
+  std::shared_ptr<const std::vector<Vec3d>> points = nullptr;  // The same, as small squares.
 };
 
 // An endless grid, on the ground or on a work plane.
@@ -75,6 +76,12 @@ struct SplitLook {
   bool keeps_below = true;
   bool shows_painting = true;
   std::optional<QColor> inside_color;  // Otherwise that of the part.
+};
+
+// The part whose mesh is being edited. Its edges are shown, and everything else is seen through.
+struct EditedLook {
+  InstanceId copy;
+  std::size_t part = 0;
 };
 
 // Marks what looks down and needs support.
@@ -114,6 +121,7 @@ struct ViewportFrame {
   std::optional<Cut> cut;
   std::optional<SplitLook> split;
   std::optional<OverhangLook> overhangs;
+  std::optional<EditedLook> edited;
   std::vector<FrameBox> boxes;
   std::vector<Outline> outlines;
   std::vector<Highlight> highlights;

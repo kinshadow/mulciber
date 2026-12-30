@@ -39,6 +39,8 @@ struct OperationInfo {
   std::vector<SettingInfo> settings;
   // Doing it again changes nothing more, as for repairs.
   bool settles = true;
+  // It is only for a selection, and does nothing without one.
+  bool needs_selection = false;
 };
 
 // By the id of the setting. What is missing has its initial value.

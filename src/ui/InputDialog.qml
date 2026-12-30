@@ -16,7 +16,7 @@ Dialog {
 
     readonly property bool isSearch: action === ""
     readonly property bool isWhileHeld: dialog.table.isWhileHeld(action)
-    readonly property string owner: input === "" ? "" : dialog.table.ownerOf(input)
+    readonly property string owner: input === "" ? "" : dialog.table.ownerOf(input, action)
     readonly property string problem: isSearch || input === "" ? "" : dialog.table.problemWith(action, input)
     readonly property bool isConflict: !isSearch && problem === "" && owner !== "" && owner !== action
 

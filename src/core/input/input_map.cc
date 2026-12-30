@@ -61,6 +61,16 @@ constexpr std::array kDefaults = {
     DefaultInput{action::kSelectAll, "Ctrl+A"},
     DefaultInput{action::kInvertSelection, "Ctrl+I"},
     DefaultInput{action::kClearSelection, "Escape"},
+    DefaultInput{action::kMeshVertices, "1"},
+    DefaultInput{action::kMeshEdges, "2"},
+    DefaultInput{action::kMeshTriangles, "3"},
+    DefaultInput{action::kMeshShells, "4"},
+    DefaultInput{action::kMeshGrow, "Ctrl++"},
+    DefaultInput{action::kMeshGrow, "Ctrl+="},  // As for zooming.
+    DefaultInput{action::kMeshShrink, "Ctrl+-"},
+    DefaultInput{action::kMeshConnected, "L"},
+    DefaultInput{action::kMeshLeave, "Ctrl+Return"},
+    DefaultInput{action::kMeshLeave, "Ctrl+Enter"},  // On the number pad.
     DefaultInput{action::kFront, "1"},
     DefaultInput{action::kBack, "Shift+1"},
     DefaultInput{action::kRight, "2"},
@@ -160,6 +170,15 @@ constexpr std::array kActions = {
     ActionInfo{action::kInvertSelection, ActionKind::kOnce},
     ActionInfo{action::kSelectFaces, ActionKind::kOnce},
     ActionInfo{action::kClearSelection, ActionKind::kOnce},
+    ActionInfo{action::kEditMesh, ActionKind::kOnce},
+    ActionInfo{action::kMeshVertices, ActionKind::kOnce},
+    ActionInfo{action::kMeshEdges, ActionKind::kOnce},
+    ActionInfo{action::kMeshTriangles, ActionKind::kOnce},
+    ActionInfo{action::kMeshShells, ActionKind::kOnce},
+    ActionInfo{action::kMeshGrow, ActionKind::kOnce},
+    ActionInfo{action::kMeshShrink, ActionKind::kOnce},
+    ActionInfo{action::kMeshConnected, ActionKind::kOnce},
+    ActionInfo{action::kMeshLeave, ActionKind::kOnce},
     ActionInfo{action::kOrbit, ActionKind::kMoveView},
     ActionInfo{action::kPan, ActionKind::kMoveView},
     ActionInfo{action::kZoom, ActionKind::kZoom},
@@ -351,13 +370,13 @@ InputMap::InputMap(const CustomInputs& custom) {
   for (const auto& [action, inputs] : custom) {
     if (IsAction(action)) {
       for (const std::string& input : inputs) {
-        actions_by_input_.emplace(input, action);
+        ListOf(action).emplace(input, action);
       }
     }
   }
   for (const DefaultInput& entry : kDefaults) {
     if (!custom.contains(entry.action)) {
-      actions_by_input_.emplace(entry.input, entry.action);
+      ListOf(entry.action).emplace(entry.input, entry.action);
     }
   }
 }
@@ -418,6 +437,8 @@ std::optional<std::string> NormalizeInput(std::string_view text) {
 }
 
 std::span<const ActionInfo> AllActions() { return kActions; }
+
+bool IsForMesh(std::string_view action) { return action.starts_with("mesh."); }
 
 bool CanStart(std::string_view input, ActionKind kind) {
   const bool is_held_key = std::ranges::find(kHeldKeys, input) != kHeldKeys.end();
@@ -505,7 +526,7 @@ CustomInputs WithInput(const CustomInputs& custom, std::string_view action,
   CustomInputs result = custom;
   result[std::string(action)] = std::move(inputs);
   // An action that only has its defaults loses it by itself, and gets it back by itself.
-  if (const auto owner = map.ActionFor(input)) {
+  if (const auto owner = map.OwnerBeside(action, input)) {
     if (const auto found = result.find(*owner); found != result.end()) {
       std::erase(found->second, input);
       result = Simplified(result, *owner);
@@ -541,15 +562,27 @@ std::vector<std::string> DefaultInputsFor(std::string_view action) {
   return result;
 }
 
-std::optional<std::string_view> InputMap::ActionFor(std::string_view input) const {
-  const auto found = actions_by_input_.find(input);
-  return found != actions_by_input_.end() ? std::optional<std::string_view>(found->second)
-                                          : std::nullopt;
+std::optional<std::string_view> InputMap::ActionFor(std::string_view input,
+                                                    bool is_editing_mesh) const {
+  if (is_editing_mesh) {
+    if (const auto found = for_mesh_.find(input); found != for_mesh_.end()) {
+      return found->second;
+    }
+  }
+  const auto found = usual_.find(input);
+  return found != usual_.end() ? std::optional<std::string_view>(found->second) : std::nullopt;
+}
+
+std::optional<std::string_view> InputMap::OwnerBeside(std::string_view action,
+                                                      std::string_view input) const {
+  const Actions& list = ListOf(action);
+  const auto found = list.find(input);
+  return found != list.end() ? std::optional<std::string_view>(found->second) : std::nullopt;
 }
 
 std::vector<std::string> InputMap::InputsFor(std::string_view action) const {
   std::vector<std::string> result;
-  for (const auto& [input, mapped_action] : actions_by_input_) {
+  for (const auto& [input, mapped_action] : ListOf(action)) {
     if (mapped_action == action) {
       result.push_back(input);
     }

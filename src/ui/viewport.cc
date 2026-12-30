@@ -491,6 +491,25 @@ void Viewport::setFaceSelectTool(FaceSelectTool* tool) {
   emit faceSelectToolChanged();
 }
 
+void Viewport::setMeshEditTool(MeshEditTool* tool) {
+  if (tool == mesh_edit_tool_) {
+    return;
+  }
+  if (mesh_edit_tool_) {
+    disconnect(mesh_edit_tool_, nullptr, this, nullptr);
+  }
+  mesh_edit_tool_ = tool;
+  if (mesh_edit_tool_) {
+    connect(mesh_edit_tool_, &MeshEditTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit meshEditToolChanged();
+}
+
 void Viewport::setCopyTool(CopyTool* tool) {
   if (tool == copy_tool_) {
     return;
@@ -797,6 +816,9 @@ void Viewport::HoverForTool() {
   if (IsSelectingFaces() && document_ && hover_position_ && !press_) {
     face_select_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
+  if (IsEditingMesh() && document_ && hover_position_ && !press_) {
+    mesh_edit_tool_->Hover(PickFrom(RayAt(*hover_position_)));
+  }
   if (IsColoring() && document_ && hover_position_ && !press_) {
     color_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
@@ -880,6 +902,11 @@ void Viewport::SetPlaneFrame(const Matrix4& frame) {
 }
 
 std::optional<PickHit> Viewport::PickFrom(const Ray& ray) const {
+  if (IsEditingMesh() && mesh_edit_tool_->isEditing()) {
+    // Everything else is seen through.
+    return Pick(*mesh_edit_tool_->clickable_scene(), ray, {},
+                section_ ? section_->cut() : std::optional<Cut>());
+  }
   const Scene& scene = *document_->scene();
   return Pick(scene, ray, document_->Hidden(scene),
               section_ ? section_->cut() : std::optional<Cut>());
@@ -1076,6 +1103,9 @@ void Viewport::StopPointing() {
   if (face_select_tool_) {
     face_select_tool_->setActive(false);
   }
+  if (mesh_edit_tool_) {
+    mesh_edit_tool_->setActive(false);
+  }
   if (color_tool_) {
     color_tool_->setActive(false);
   }
@@ -1120,6 +1150,37 @@ void Viewport::SwitchPointing(Tool* tool) {
   tool->setActive(is_starting);
 }
 
+bool Viewport::EditMesh(std::string_view action) {
+  using Kind = MeshEditTool::Kind;
+  MeshEditTool& tool = *mesh_edit_tool_;
+  const std::array<std::pair<std::string_view, std::function<void()>>, 13> meanings = {
+      {{action::kClearSelection, [&tool] { tool.back(); }},
+       {action::kSelectAll, [&tool] { tool.selectAll(); }},
+       {action::kInvertSelection, [&tool] { tool.invert(); }},
+       {action::kDelete, [&tool] { tool.deleteSelected(); }},
+       {action::kZoomToSelection,
+        [this, &tool] {
+          if (const auto bounds = tool.BoundsToShow()) {
+            FitTo(*bounds);
+          }
+        }},
+       {action::kMeshVertices, [&tool] { tool.setKind(static_cast<int>(Kind::Vertices)); }},
+       {action::kMeshEdges, [&tool] { tool.setKind(static_cast<int>(Kind::Edges)); }},
+       {action::kMeshTriangles, [&tool] { tool.setKind(static_cast<int>(Kind::Triangles)); }},
+       {action::kMeshShells, [&tool] { tool.setKind(static_cast<int>(Kind::Shells)); }},
+       {action::kMeshGrow, [&tool] { tool.grow(); }},
+       {action::kMeshShrink, [&tool] { tool.shrink(); }},
+       {action::kMeshConnected, [&tool] { tool.selectConnected(); }},
+       {action::kMeshLeave, [&tool] { tool.leave(); }}}};
+  const auto found = std::ranges::find(meanings, action,
+                                       &std::pair<std::string_view, std::function<void()>>::first);
+  if (found == meanings.end()) {
+    return false;
+  }
+  found->second();
+  return true;
+}
+
 bool Viewport::worksOnSample(const QString& action) {
   const std::string id = action.toStdString();
   const auto info = std::ranges::find(AllActions(), std::string_view(id), &ActionInfo::id);
@@ -1155,6 +1216,9 @@ void Viewport::trigger(const QString& action) {
         break;
       }
     }
+  }
+  if (IsEditingMesh() && EditMesh(id)) {
+    return;
   }
   if (id == action::kZoomToFit) {
     zoomToFit();
@@ -1243,7 +1307,8 @@ void Viewport::trigger(const QString& action) {
       action::kCutHoles,    action::kMeasure,  action::kPlaceAgainst,    action::kScrewHole,
       action::kJoin,        action::kMoveFace, action::kMakeCopies,      action::kWorkPlane,
       action::kTextOnFace,  action::kHollow,   action::kSimplify,        action::kSmooth,
-      action::kExtrudeDown, action::kColor,    action::kSubtractFromAll, action::kSelectFaces};
+      action::kExtrudeDown, action::kColor,    action::kSubtractFromAll, action::kSelectFaces,
+      action::kEditMesh};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -1298,6 +1363,10 @@ void Viewport::trigger(const QString& action) {
     if (IsSelectingFaces()) {
       setPaintLayer(static_cast<int>(PaintLayer::kColors));  // They can be colored.
     }
+    return;
+  }
+  if (id == action::kEditMesh) {
+    SwitchPointing(mesh_edit_tool_.data());
     return;
   }
   if (id == action::kMakeCopies) {
@@ -1509,20 +1578,26 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
     FinishHandleDrag();
     SetHovered(HandleUnder(event->position()));
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
-             !IsPlacing() && !IsMakingScrewHoles() && !IsMovingFace() && !IsColoring() &&
-             !IsCopying() && !IsChoosingPlane() && !IsPlacingText() && !IsHollowing() &&
-             !IsSimplifying() && !IsSmoothing() && !IsExtruding() && !IsSelectingFaces()) {
+             (!IsPointing() || IsMeasuring() || IsEditingMesh())) {
     const double w = std::max(width(), 1.0);
     const double h = std::max(height(), 1.0);
-    document_->SetSelection(FindInside(*document_->scene(), camera_, AspectRatio(),
-                                       {.left = selection_box_.left() / w,
-                                        .top = selection_box_.top() / h,
-                                        .right = selection_box_.right() / w,
-                                        .bottom = selection_box_.bottom() / h},
-                                       document_->Hidden(*document_->scene())));
+    SelectInBox({.left = selection_box_.left() / w,
+                 .top = selection_box_.top() / h,
+                 .right = selection_box_.right() / w,
+                 .bottom = selection_box_.bottom() / h});
   }
   SetSelectionBox({});
   anchor_position_.reset();
+}
+
+void Viewport::SelectInBox(const ViewBox& box) {
+  if (IsEditingMesh()) {
+    mesh_edit_tool_->SelectInside(camera_, AspectRatio(), box,
+                                  section_ ? section_->cut() : std::optional<Cut>());
+    return;
+  }
+  const Scene& scene = *document_->scene();
+  document_->SetSelection(FindInside(scene, camera_, AspectRatio(), box, document_->Hidden(scene)));
 }
 
 void Viewport::mouseDoubleClickEvent(QMouseEvent* event) {
@@ -1571,6 +1646,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsSelectingFaces()) {
     face_select_tool_->Hover(std::nullopt);
+  }
+  if (IsEditingMesh()) {
+    mesh_edit_tool_->Hover(std::nullopt);
   }
   if (IsColoring()) {
     color_tool_->Hover(std::nullopt);
@@ -2115,10 +2193,10 @@ bool Viewport::IsHelper(const PickHit& hit) const {
 void Viewport::Click(const Press& press) {
   // A second click that means nothing special is like any other.
   auto action = press.is_double_click
-                    ? Controls::ActionForDoubleClick(press.button, press.held_keys)
+                    ? Controls::ActionForDoubleClick(press.button, press.held_keys, IsEditingMesh())
                     : std::nullopt;
   if (!action) {
-    action = Controls::ActionForClick(press.button, press.held_keys);
+    action = Controls::ActionForClick(press.button, press.held_keys, IsEditingMesh());
   }
   if (document_ && picking_ != Picking::kNone && Controls::IsHandleButton(press.button)) {
     PickAt(press.start);
@@ -2169,6 +2247,11 @@ void Viewport::Click(const Press& press) {
   if (document_ && IsSelectingFaces() &&
       (action == action::kToggleSelected || Controls::IsHandleButton(press.button))) {
     face_select_tool_->Click(PickFrom(RayAt(press.start)), action == action::kToggleSelected);
+    return;
+  }
+  if (document_ && IsEditingMesh() &&
+      (action == action::kToggleSelected || action == action::kSelect)) {
+    mesh_edit_tool_->Click(PickFrom(RayAt(press.start)), action == action::kToggleSelected);
     return;
   }
   if (document_ && IsColoring() && Controls::IsHandleButton(press.button)) {
@@ -2384,6 +2467,30 @@ void Viewport::CameraChanged() {
   emit measureSpotChanged();
 }
 
+void Viewport::AddMeshEditing(ViewportFrame& frame) const {
+  if (!mesh_edit_tool_->isEditing()) {
+    return;
+  }
+  const EditedPart& place = mesh_edit_tool_->place();
+  frame.edited = {{.copy = place.copy, .part = place.part}};
+  if (mesh_edit_tool_->facets()) {
+    frame.highlights.push_back({mesh_edit_tool_->facets(), selection_color_,
+                                mesh_edit_tool_->lines(), mesh_edit_tool_->points()});
+  }
+  const ElementLook& hovered = mesh_edit_tool_->hovered_look();
+  frame.outlines.push_back({hovered.lines, active_handle_color_, hovered.points});
+  if (hovered.lines.empty() && !hovered.facets.empty()) {
+    // A closed shell has no border.
+    Bounds bounds{hovered.facets[0][0], hovered.facets[0][0]};
+    for (const Facet& facet : hovered.facets) {
+      for (const Vec3d& corner : facet) {
+        bounds = bounds.MergedWith({corner, corner});
+      }
+    }
+    frame.boxes.push_back({bounds, active_handle_color_});
+  }
+}
+
 ViewportFrame Viewport::frame() const {
   ViewportFrame result;
   result.scene = ShownScene();
@@ -2497,6 +2604,9 @@ ViewportFrame Viewport::frame() const {
     if (const auto& area = face_select_tool_->hovered_area()) {
       result.outlines.push_back({area->outline, active_handle_color_});
     }
+  }
+  if (IsEditingMesh()) {
+    AddMeshEditing(result);
   }
   if (IsColoring()) {
     if (const auto& area = color_tool_->hovered_area()) {

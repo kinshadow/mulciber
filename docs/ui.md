@@ -33,7 +33,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Insert** | Add files; the ten shapes; text, text on a face; screw hole, hole; copies. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Arrange** | Move, rotate, scale, mirror; settle, lay face, place against, push together, align; snapping, work plane; auto-arrange |
 | **Combine** | Merge, join touching; subtract, subtract from all, intersect, cut holes; group, ungroup, separate pieces |
-| **Modify** | Split, move face, extrude down, hollow; simplify, smooth surface, repair; select faces, color. Later **edit mesh** |
+| **Modify** | Split, move face, extrude down, hollow; simplify, smooth surface, repair, edit mesh; select faces, color |
 | **Check** | Measure, section; overhangs, check fit, center of mass, faults |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; only the selection; view cube |
 | **Paint** (from M6) | Brush, textures and more. Until then, **Color** and **Select Faces** are on the Modify tab |
@@ -532,8 +532,8 @@ that does it for objects, Ctrl at first. The view shows the outline before the c
   its look, so that a selection isn't mistaken for a color, and a color that was given is seen at once.
 - Ways can be mixed, and faces can be on several objects. The bar says how many triangles are selected, and
   their area. For an object with copies, that is the area of one.
-- A click on a color gives it to all selected faces, as one undo step. They stay selected. More to do with them
-  comes with mesh editing (M5).
+- A click on a color gives it to all selected faces, as one undo step. They stay selected. To change the shape
+  there, use [Edit Mesh](#mesh-editing-mode).
 - Faces stay selected while objects are moved. When a surface changes, those on it are unselected.
 - Escape unselects all faces, and once more ends it. Copies of an object always have the same faces selected.
 
@@ -684,15 +684,26 @@ The drawing is a copy: it doesn't change with the object, and isn't saved in the
 ## Mesh editing mode
 
 What the mode does is in [`mesh-editing.md`](mesh-editing.md). Its tabs replace the normal ones, and
-a colored bar with **Done** shows that the mode is on:
+a colored bar with **Done** shows that the mode is on. So far there is only one row of tools, so it has no
+tabs:
 
 ```
-│ Editing mesh: Bracket / body                                      [Done] │
-│ Select │ Edit │ Repair │ View                               Undo  Redo   │
-│ [Vertex] [Edge] [Triangle] [Shell]   [Region] [Loop] [Grow] [By fault ▾] │
+│ Editing mesh: Bracket / body              Selected: 3 triangles  ↶ ↷ [Done] │
+│ [Vertices] [Edges] [Triangles] [Shells] │ A click takes: ◉ One ○ Flat ○ Smooth │
+│ ☐ Keep Adding  ☐ Hidden Too │ [Grow] [Shrink] [Connected] [Invert] │ [Delete] │
 ```
 
-The side panel shows **Shells** (size, volume, faults) in place of objects, and **Faults** below it:
+The edges of the part are shown, up to a million triangles. Selected triangles have dots and a border, as in
+[Select Faces](#selecting-faces). Selected edges are thick, and selected vertices are small squares. If too
+many of these are selected to show each, the triangles between them are marked.
+
+Later, with more tools:
+
+```
+│ Select │ Edit │ Repair │ View                                                 │
+```
+
+The side panel will show **Shells** (size, volume, faults) in place of objects, and **Faults** below it:
 
 ```
 │ Faults                     │
@@ -708,7 +719,7 @@ The side panel shows **Shells** (size, volume, faults) in place of objects, and 
   operation's own description, so all look alike.
 - Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop
   do the same for selections.
-- **Extract** and **Extrude** are on the Modify tab. Extrude shows an arrow on the selection: its end sets
+- **Extract** and **Extrude** will be among these tools. Extrude shows an arrow on the selection: its end sets
   the distance, and turning it sets the direction. The panel has the same in numbers.
 
 ## View cube
@@ -760,9 +771,10 @@ Alt with a drag moves the window on some Linux desktops. Those users can choose 
 |---|---|
 | Vertex, edge, triangle, shell (in place of the standard views) | 1, 2, 3, 4 |
 | Grow, shrink the selection | Ctrl + and Ctrl − |
+| Select all that is connected | L |
 | Invert the selection | Ctrl+I |
-| Next, previous fault | N, Shift+N |
-| Leave the mode | Ctrl+Enter |
+| Next, previous fault (later) | N, Shift+N |
+| Leave the mode | Ctrl+Enter; Escape while nothing is selected |
 
 | Viewport | Mouse | Trackpad | Keyboard |
 |---|---|---|---|
@@ -830,9 +842,9 @@ With the defaults, no action needs a right click, a hover or a middle button.
 The whole lists are in `src/core/input/input_presets.cc`. That of 3D Builder follows Microsoft's guide,
 which names only the mouse. That of Bambu Studio follows the list of OrcaSlicer, which is made from it.
 
-Mesh editing mode (M5) gets
-its own list, so that 1 to 4 can mean different things there. An input for both is marked
-"everywhere", and conflicts with either.
+Mesh editing mode has its own list, so that 1 to 4 can mean different things there. While a mesh is edited,
+its inputs win over the others, and all others still work. Giving an input to an action takes it only from
+actions in the same list.
 
 What can be used:
 

@@ -517,6 +517,64 @@ void Repair(Sketch& s) {
   s.Shape(path, Fill::kLight);
 }
 
+// Two triangles, which the pictures for editing a mesh have in common.
+constexpr QPointF kMeshLeft(4, 12);
+constexpr QPointF kMeshTop(12, 4);
+constexpr QPointF kMeshRight(20, 12);
+constexpr QPointF kMeshLow(12, 20);
+void MeshLines(Sketch& s) {
+  s.Polygon({kMeshLeft, kMeshTop, kMeshRight, kMeshLow});
+  s.Line({kMeshTop, kMeshLow});
+}
+void MeshVertices(Sketch& s) {
+  MeshLines(s);
+  for (const QPointF& corner : {kMeshLeft, kMeshTop, kMeshRight, kMeshLow}) {
+    s.Dot(corner, 2.8);
+  }
+}
+void MeshEdges(Sketch& s) {
+  MeshLines(s);
+  s.Polygon({{10.6, 4}, {13.4, 4}, {13.4, 20}, {10.6, 20}}, Fill::kFull);
+}
+void MeshTriangles(Sketch& s) {
+  s.Polygon({kMeshLeft, kMeshTop, kMeshLow}, Fill::kFull);
+  s.Polygon({kMeshRight, kMeshTop, kMeshLow});
+}
+void MeshShells(Sketch& s) {
+  // One of two pieces.
+  s.Polygon({{9, 2.5}, {16, 9.5}, {9, 16.5}, {2, 9.5}}, Fill::kFull);
+  s.Polygon({{18, 13}, {22, 17}, {18, 21}, {14, 17}});
+}
+void EditMesh(Sketch& s) {
+  s.Polygon({kMeshLeft, kMeshTop, kMeshRight, kMeshLow}, Fill::kLight);
+  s.Line({kMeshTop, kMeshLow});
+  s.Dot(kMeshTop, 2.8);
+  s.Dot(kMeshLow, 2.8);
+}
+void MeshGrow(Sketch& s) {
+  s.Polygon({{12, 8}, {16, 12}, {12, 16}, {8, 12}}, Fill::kFull);
+  s.Arrow({12, 7}, {12, 1.5});
+  s.Arrow({12, 17}, {12, 22.5});
+  s.Arrow({7, 12}, {1.5, 12});
+  s.Arrow({17, 12}, {22.5, 12});
+}
+void MeshShrink(Sketch& s) {
+  s.Polygon({{12, 9}, {15, 12}, {12, 15}, {9, 12}}, Fill::kFull);
+  s.Arrow({12, 1.5}, {12, 8});
+  s.Arrow({12, 22.5}, {12, 16});
+  s.Arrow({1.5, 12}, {8, 12});
+  s.Arrow({22.5, 12}, {16, 12});
+}
+void MeshConnected(Sketch& s) {
+  s.Polygon({kMeshLeft, kMeshTop, kMeshRight, kMeshLow}, Fill::kFull);
+  s.Line({kMeshTop, kMeshLow});
+  s.Line({kMeshLeft, kMeshRight});
+}
+void InvertSelection(Sketch& s) {
+  // What was empty is full.
+  s.Polygon({{3, 3}, {21, 3}, {21, 21}, {3, 21}}, Fill::kFull);
+  s.Polygon({{8, 8}, {16, 8}, {16, 16}, {8, 16}});
+}
 void Delete(Sketch& s) {
   s.Line({{3.5, 6}, {20.5, 6}});
   s.Line({{9, 6}, {9, 3}, {15, 3}, {15, 6}});
@@ -728,6 +786,15 @@ constexpr std::array kPictures = {
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
     Picture{action::kDelete, Delete},
+    Picture{action::kEditMesh, EditMesh},
+    Picture{action::kMeshVertices, MeshVertices},
+    Picture{action::kMeshEdges, MeshEdges},
+    Picture{action::kMeshTriangles, MeshTriangles},
+    Picture{action::kMeshShells, MeshShells},
+    Picture{action::kMeshGrow, MeshGrow},
+    Picture{action::kMeshShrink, MeshShrink},
+    Picture{action::kMeshConnected, MeshConnected},
+    Picture{action::kInvertSelection, InvertSelection},
     Picture{action::kZoomToFit, ZoomToFit},
     Picture{action::kZoomToSelection, ZoomToSelection},
     Picture{action::kShaded, Shaded},

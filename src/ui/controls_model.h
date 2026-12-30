@@ -59,7 +59,7 @@ class ControlsModel : public QAbstractListModel {
   // An input in words.
   Q_INVOKABLE static QString textOf(const QString& input);
   // The ID of the action that has an input, or empty.
-  Q_INVOKABLE static QString ownerOf(const QString& input);
+  Q_INVOKABLE static QString ownerOf(const QString& input, const QString& beside = {});
   // Why an action can't have an input, or empty.
   Q_INVOKABLE static QString problemWith(const QString& action, const QString& input);
   // What can start an action, without held keys: a list of {input, text}.
