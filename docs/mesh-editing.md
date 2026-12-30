@@ -42,7 +42,8 @@ Four kinds, switched with the keys 1 to 4 while in the mode: vertex, edge, trian
 
 | Way | Selects |
 |---|---|
-| Click, Ctrl+click, box; later lasso and brush | What is under the pointer, or completely inside the box. **Hidden Too** includes what is behind. **Keep Adding** keeps what was selected before |
+| Click, Ctrl+click, box; later lasso | What is under the pointer, or completely inside the box. **Hidden Too** includes what is behind. **Keep Adding** keeps what was selected before |
+| Brush | Everything that a circle touches on its way over the surface, also if only partly. It adds to the selection, or takes away from it. **Hidden Too** works as with a box |
 | Flat region, smooth region | Neighbors up to a chosen angle |
 | Connected | The whole shell |
 | Edge loop | The outline of a hole, or a sharp edge (over 30°) up to the next corner |
@@ -59,6 +60,15 @@ Later, a selection can be saved under a name until the mode is left.
 **What a box sees** is found by drawing the part into a small picture of distances, without the graphics
 card. Something hidden by less than about a thousandth of the box may be taken as well. With a million
 triangles, no way of selecting takes more than 0.1 s (PE8), and looking at the mesh on entering takes 0.15 s.
+
+**The brush** draws the same small picture once for each view, at the start of a sweep, and keeps it for the
+next ones from there. With a million triangles that takes about 0.1 s, and each movement afterwards less than
+0.01 s. So the pointer is followed at once, and a quick sweep leaves no gaps. What is selected is
+drawn less often if there is much of it.
+
+**Undo** takes back selecting too: a click, a box, a sweep or a command is one step each. These steps come
+before those of the document, and end when the mesh changes, as its triangles are others then. The selection
+that belonged to the mesh before still comes back when the change is undone.
 
 ## Operations
 

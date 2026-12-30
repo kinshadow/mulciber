@@ -33,6 +33,8 @@ struct ViewSize {
   double height = 1;
 
   double aspect_ratio() const { return width / height; }
+
+  friend bool operator==(const ViewSize&, const ViewSize&) = default;
 };
 
 // How long handles are, in millimeters, so that they have the usual size on the screen.

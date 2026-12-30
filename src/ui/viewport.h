@@ -148,6 +148,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(bool showFaults MEMBER show_faults_ NOTIFY showFaultsChanged)
   // The box that is being dragged to select what is in it. Empty if there is none.
   Q_PROPERTY(QRectF selectionBox READ selectionBox NOTIFY selectionBoxChanged)
+  // Around the brush for selecting in a mesh. Empty if there is none.
+  Q_PROPERTY(QRectF brushCircle READ brushCircle NOTIFY brushCircleChanged)
 
  public:
   explicit Viewport(QQuickItem* parent = nullptr);
@@ -239,6 +241,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_INVOKABLE QPointF handlePosition(int handle) const;
 
   QRectF selectionBox() const { return selection_box_; }
+  QRectF brushCircle() const { return brush_circle_; }
 
   // Does an action from Controls::viewActions.
   Q_INVOKABLE void trigger(const QString& action);
@@ -281,6 +284,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void colorsChanged();
   void showFaultsChanged();
   void selectionBoxChanged();
+  void brushCircleChanged();
   void arrangeToolChanged();
   void proportionalChanged();
   void dragTextChanged();
@@ -313,12 +317,16 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
     std::string_view drag_action;  // Empty if there is none.
     std::optional<Handle> handle;  // That was pressed.
     bool is_drag = false;
+    bool is_sweep = false;  // Of the brush for selecting in a mesh.
     bool is_double_click = false;
   };
 
   // The numbers are used in QML.
   enum class Picking { kNone, kFace, kPivot, kOrigin };
   void SetPicking(Picking picking);
+  // A drag selects with the brush.
+  bool IsBrushing() const;
+  void MoveBrush(const std::optional<QPointF>& position);
   // Uses a click for what picking_ says. Nothing happens if there is nothing at that place.
   void PickAt(const QPointF& position);
 
@@ -496,6 +504,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Camera camera_;
   std::optional<Press> press_;
   QRectF selection_box_;
+  QRectF brush_circle_;
+  std::optional<QPointF> brush_position_;  // Of the pointer, if it is over the view.
   QMetaObject::Connection shown_connection_;
   Vec3d anchor_;
   std::optional<QPointF> anchor_position_;  // Nothing if anchor_ is out of date.

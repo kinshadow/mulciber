@@ -249,22 +249,24 @@ bool Controls::IsSnappingOff(Qt::KeyboardModifiers held) {
 }
 
 std::optional<std::string_view> Controls::ActionForDrag(Qt::MouseButton button,
-                                                        Qt::KeyboardModifiers held) {
-  return Map().ActionFor(WithHeldKeys(held, ButtonName(button) + "+Drag"));
+                                                        Qt::KeyboardModifiers held,
+                                                        bool is_brushing) {
+  return Map().ActionFor(WithHeldKeys(held, ButtonName(button) + "+Drag"), is_brushing);
 }
 
 std::optional<std::string_view> Controls::ActionForScrolling(ScrollKind kind,
-                                                             Qt::KeyboardModifiers held) {
+                                                             Qt::KeyboardModifiers held,
+                                                             bool is_brushing) {
   switch (kind) {
     case ScrollKind::kPinch:
       // Some systems pretend that this key is held.
       return ActionForPinch(held & ~Qt::KeyboardModifiers(Qt::ControlModifier));
     case ScrollKind::kTwoFingers:
-      return Map().ActionFor(WithHeldKeys(held, "TwoFingers"));
+      return Map().ActionFor(WithHeldKeys(held, "TwoFingers"), is_brushing);
     case ScrollKind::kWheel:
       break;
   }
-  return Map().ActionFor(WithHeldKeys(held, "Wheel"));
+  return Map().ActionFor(WithHeldKeys(held, "Wheel"), is_brushing);
 }
 
 std::optional<std::string_view> Controls::ActionForPinch(Qt::KeyboardModifiers held) {

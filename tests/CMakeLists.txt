@@ -62,6 +62,7 @@ add_executable(
   core/face_selection_test.cc
   core/mesh_elements_test.cc
   core/element_box_test.cc
+  core/element_brush_test.cc
   core/mesh_edit_test.cc
   core/mesh_extract_test.cc
   core/mesh_change_test.cc

@@ -488,6 +488,64 @@ TestCase {
         verify(!bar.visible);
     }
 
+    function test_the_brush_has_a_size_and_steps_for_undo() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const tool = findChild(window, "meshEditTool") as MeshEditTool;
+        const bar = findChild(window, "meshToolBar") as MeshToolBar;
+        const size = findChild(bar, "meshReachAngle") as NumberField;
+        const circle = findChild(window, "brushCircle") as Item;
+        view.trigger("insert.sphere");
+        const step = view.document.undoName;
+        view.trigger("edit.mesh");
+        tryCompare(findChild(window, "meshEnterDialog"), "opened", true);
+        findChild(window, "meshEnterDialog").accept();
+        tool.enter(false);
+        tryVerify(() => !tool.isWorking);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        tryCompare(window, "hasOpenDialog", false);
+        view.trigger("view.zoom_to_selection");
+        verify(!size.visible);
+        verify(!circle.visible);
+        keyClick(Qt.Key_B);
+        compare(tool.reach, MeshEditTool.Brush);
+        verify(size.visible);
+        keyClick(Qt.Key_BracketRight);
+        compare(tool.brushSize, 48);
+        keyClick(Qt.Key_BracketLeft);
+        compare(tool.brushSize, 40);
+        compare(size.text, "40");
+        verify(waitForPolish(window));
+        mouseClick(size);
+        verify(bar.hasKeyboard);
+        size.selectAll();
+        keyClick(Qt.Key_6);
+        keyClick(Qt.Key_0);
+        keyClick(Qt.Key_Return);
+        compare(tool.brushSize, 60);
+        const x = view.width / 2;
+        const y = view.height / 2;
+        mousePress(view, x - 30, y);
+        mouseMove(view, x + 30, y, -1, Qt.LeftButton);
+        verify(circle.visible);
+        compare(circle.width, 60);
+        mouseRelease(view, x + 30, y);
+        const count = tool.count;
+        verify(count > 0);
+        keySequence("Ctrl+Z");
+        compare(tool.count, 0);
+        compare(view.document.undoName, step);
+        keySequence("Ctrl+Y");
+        compare(tool.count, count);
+        // With no steps of selecting left, it is the turn of the document.
+        keySequence("Ctrl+Z");
+        keySequence("Ctrl+Z");
+        compare(view.document.objectCount, 0);
+        verify(!tool.isActive);
+    }
+
     function test_shells_take_the_place_of_the_objects_and_can_be_extracted() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;

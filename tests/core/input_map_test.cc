@@ -71,6 +71,8 @@ TEST(InputMapTest, KnowsWhatCanStartAnAction) {
   EXPECT_TRUE(CanStart("Pinch", ActionKind::kZoom));
   EXPECT_FALSE(CanStart("A", ActionKind::kZoom));
   EXPECT_FALSE(CanStart("Wheel", ActionKind::kBox));
+  EXPECT_TRUE(CanStart("Shift+Wheel", ActionKind::kScroll));
+  EXPECT_FALSE(CanStart("Left+Drag", ActionKind::kScroll));
   EXPECT_TRUE(CanStart("Alt+Left+Click", ActionKind::kPoint));
   EXPECT_FALSE(CanStart("Left+DoubleClick", ActionKind::kPoint));
   EXPECT_TRUE(CanStart("Shift", ActionKind::kWhileHeld));

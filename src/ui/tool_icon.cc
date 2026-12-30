@@ -558,6 +558,22 @@ void MeshGrow(Sketch& s) {
   s.Arrow({7, 12}, {1.5, 12});
   s.Arrow({17, 12}, {22.5, 12});
 }
+void MeshBrush(Sketch& s) {
+  s.Polygon({{2, 21}, {5, 15}, {9, 14}, {10, 18}, {7, 21}}, Fill::kFull);
+  s.Line({{10, 14.5}, {20, 3}});
+  s.Line({{11.5, 16}, {21.5, 4.5}});
+}
+void MeshBrushBigger(Sketch& s) {
+  s.Polygon({{12, 2}, {19, 5}, {22, 12}, {19, 19}, {12, 22}, {5, 19}, {2, 12}, {5, 5}},
+            Fill::kLight);
+  s.Line({{7, 12}, {17, 12}});
+  s.Line({{12, 7}, {12, 17}});
+}
+void MeshBrushSmaller(Sketch& s) {
+  s.Polygon({{12, 5}, {17, 7}, {19, 12}, {17, 17}, {12, 19}, {7, 17}, {5, 12}, {7, 7}},
+            Fill::kLight);
+  s.Line({{9, 12}, {15, 12}});
+}
 void MeshShrink(Sketch& s) {
   s.Polygon({{12, 9}, {15, 12}, {12, 15}, {9, 12}}, Fill::kFull);
   s.Arrow({12, 1.5}, {12, 8});
@@ -827,6 +843,9 @@ constexpr std::array kPictures = {
     Picture{action::kMeshShells, MeshShells},
     Picture{action::kMeshGrow, MeshGrow},
     Picture{action::kMeshShrink, MeshShrink},
+    Picture{action::kMeshBrush, MeshBrush},
+    Picture{action::kMeshBrushBigger, MeshBrushBigger},
+    Picture{action::kMeshBrushSmaller, MeshBrushSmaller},
     Picture{action::kMeshConnected, MeshConnected},
     Picture{action::kMeshExtract, MeshExtract},
     Picture{action::kMeshExtrude, MeshExtrude},

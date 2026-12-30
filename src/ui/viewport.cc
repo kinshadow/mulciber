@@ -36,6 +36,7 @@ constexpr double kDegreesPerHeight = 240;
 constexpr double kPanStep = 0.05;
 constexpr double kOrbitStep = 15;
 constexpr double kZoomStep = 1.2;
+constexpr double kBrushStep = 1.2;
 
 constexpr double kUsualAspectRatio = 1.5;
 
@@ -502,6 +503,7 @@ void Viewport::setMeshEditTool(MeshEditTool* tool) {
   if (mesh_edit_tool_) {
     connect(mesh_edit_tool_, &MeshEditTool::changed, this, [this] {
       UpdateCursor();
+      MoveBrush(brush_position_);
       update();
     });
   }
@@ -866,9 +868,29 @@ void Viewport::HoverMesh(const QPointF& position) {
   const bool is_pending = mesh_change_tool_ && mesh_change_tool_->isPending();
   const auto hit = is_handle || is_pending ? std::nullopt : PickFrom(RayAt(position));
   const bool is_for_way = mesh_change_tool_ && mesh_change_tool_->isChoosingEdge();
-  mesh_edit_tool_->Hover(is_for_way ? std::nullopt : hit);
+  mesh_edit_tool_->Hover(is_for_way || IsBrushing() ? std::nullopt : hit);
   if (is_for_way) {
     mesh_change_tool_->HoverEdge(hit);
+  }
+}
+
+bool Viewport::IsBrushing() const {
+  return IsEditingMesh() && mesh_edit_tool_->CanBrush() &&
+         !(mesh_change_tool_ &&
+           (mesh_change_tool_->isPending() || mesh_change_tool_->isChoosingEdge()));
+}
+
+void Viewport::MoveBrush(const std::optional<QPointF>& position) {
+  brush_position_ = position;
+  QRectF circle;
+  if (position && IsBrushing() && !handle_drag_ &&
+      ((press_ && press_->is_sweep) || (!press_ && !HandleUnder(*position)))) {
+    const double size = mesh_edit_tool_->brushSize();
+    circle = QRectF(position->x() - (size / 2), position->y() - (size / 2), size, size);
+  }
+  if (circle != brush_circle_) {
+    brush_circle_ = circle;
+    emit brushCircleChanged();
   }
 }
 
@@ -1203,11 +1225,13 @@ bool Viewport::EditMesh(std::string_view action) {
       change->setMode(change->mode() == static_cast<int>(mode) ? 0 : static_cast<int>(mode));
     }
   };
-  const std::array<std::pair<std::string_view, std::function<void()>>, 24> meanings = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 27> meanings = {
       {{action::kClearSelection,
         [this, &tool, change] {
           if (handle_drag_) {
             CancelHandleDrag();
+          } else if (tool.CancelSweep()) {
+            return;
           } else if (change == nullptr || change->mode() == 0 || tool.isWorking()) {
             tool.back();
           } else if (change->isPending() || change->isChoosingEdge()) {
@@ -1239,6 +1263,9 @@ bool Viewport::EditMesh(std::string_view action) {
        {action::kMeshEdges, [&tool] { tool.setKind(static_cast<int>(Kind::Edges)); }},
        {action::kMeshTriangles, [&tool] { tool.setKind(static_cast<int>(Kind::Triangles)); }},
        {action::kMeshShells, [&tool] { tool.setKind(static_cast<int>(Kind::Shells)); }},
+       {action::kMeshBrush, [&tool] { tool.ToggleBrush(); }},
+       {action::kMeshBrushBigger, [&tool] { tool.setBrushSize(tool.brushSize() * kBrushStep); }},
+       {action::kMeshBrushSmaller, [&tool] { tool.setBrushSize(tool.brushSize() / kBrushStep); }},
        {action::kMeshGrow, [&tool] { tool.grow(); }},
        {action::kMeshShrink, [&tool] { tool.shrink(); }},
        {action::kMeshConnected, [&tool] { tool.selectConnected(); }},
@@ -1612,9 +1639,24 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
   if (Controls::IsHandleButton(event->button())) {
     press_->handle = HandleUnder(event->position());
   }
+  if (!press_->handle && IsBrushing()) {
+    const auto action = Controls::ActionForDrag(event->button(), event->modifiers(), true);
+    if (action == action::kMeshBrushAdd || action == action::kMeshBrushRemove) {
+      // Beside the mesh, the drag means the same as without the brush.
+      press_->is_sweep = mesh_edit_tool_->StartSweep(
+          camera_, Size(), section_ ? section_->cut() : std::optional<Cut>(),
+          {event->position().x(), event->position().y()}, action == action::kMeshBrushRemove);
+    }
+  }
+  MoveBrush(event->position());
 }
 
 void Viewport::mouseMoveEvent(QMouseEvent* event) {
+  if (press_ && press_->is_sweep) {
+    mesh_edit_tool_->SweepTo({event->position().x(), event->position().y()});
+    MoveBrush(event->position());
+    return;
+  }
   if (!press_ || (press_->drag_action.empty() && !press_->handle)) {
     return;
   }
@@ -1650,7 +1692,11 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   }
   const Press press = *press_;
   press_.reset();
-  if (!press.is_drag) {
+  if (press.is_sweep) {
+    if (mesh_edit_tool_) {
+      mesh_edit_tool_->FinishSweep();
+    }
+  } else if (!press.is_drag) {
     Click(press);
   } else if (press.handle) {
     FinishHandleDrag();
@@ -1666,6 +1712,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   }
   SetSelectionBox({});
   anchor_position_.reset();
+  MoveBrush(event->position());
 }
 
 void Viewport::SelectInBox(const ViewBox& box) {
@@ -1690,6 +1737,9 @@ void Viewport::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void Viewport::mouseUngrabEvent() {
+  if (press_ && press_->is_sweep && mesh_edit_tool_) {
+    mesh_edit_tool_->FinishSweep();
+  }
   press_.reset();
   CancelHandleDrag();
   SetSelectionBox({});
@@ -1708,12 +1758,14 @@ void Viewport::hoverMoveEvent(QHoverEvent* event) {
   if (!press_) {
     SetHovered(HandleUnder(event->position()));
   }
+  MoveBrush(event->position());
   // The item behind this one may need it too.
   QQuickRhiItem::hoverMoveEvent(event);
 }
 
 void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   hover_position_.reset();
+  MoveBrush(std::nullopt);
   if (IsMeasuring()) {
     measure_tool_->Hover(std::nullopt, 0);
   }
@@ -2474,13 +2526,20 @@ void Viewport::SetSelectionBox(const QRectF& box) {
 
 void Viewport::wheelEvent(QWheelEvent* event) {
   const ScrollKind kind = ScrollInput::Instance().KindOf(*event);
-  const auto action = Controls::ActionForScrolling(kind, event->modifiers());
+  const auto action = Controls::ActionForScrolling(kind, event->modifiers(), IsBrushing());
   if (press_ || !action) {
     event->ignore();
     return;
   }
   // One notch of a usual wheel is 120.
   const double notches = event->angleDelta().y() / 120.0;
+  if (*action == action::kMeshBrushSize) {
+    // With some held keys, some systems turn the wheel sideways.
+    const double turned = notches != 0 ? notches : event->angleDelta().x() / 120.0;
+    mesh_edit_tool_->setBrushSize(mesh_edit_tool_->brushSize() *
+                                  std::pow(kBrushStep, std::clamp(turned, -10.0, 10.0)));
+    return;
+  }
   if (*action == action::kZoom) {
     const double factor = std::pow(kZoomStep, std::clamp(notches, -10.0, 10.0));
     Zoom(Reversed(ControlOptions().reverse_zoom, factor), AnchorAt(event->position()));
