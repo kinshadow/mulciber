@@ -27,6 +27,7 @@ constexpr const char* kSelection = QT_TRANSLATE_NOOP("Actions", "Selection");
 constexpr const char* kCamera = QT_TRANSLATE_NOOP("Actions", "Camera");
 constexpr const char* kViews = QT_TRANSLATE_NOOP("Actions", "Views");
 constexpr const char* kArranging = QT_TRANSLATE_NOOP("Actions", "Move, rotate, scale");
+constexpr const char* kMesh = QT_TRANSLATE_NOOP("Actions", "Mesh editing");
 constexpr const char* kSolids = QT_TRANSLATE_NOOP("Actions", "Shapes and solids");
 
 // A test checks that none is missing.
@@ -81,6 +82,17 @@ constexpr std::array kTexts = {
                QT_TRANSLATE_NOOP("Actions", "Invert the selection")},
     ActionText{action::kClearSelection, kSelection,
                QT_TRANSLATE_NOOP("Actions", "Clear the selection or cancel")},
+    ActionText{action::kEditMesh, kMesh, QT_TRANSLATE_NOOP("Actions", "Edit the mesh")},
+    ActionText{action::kMeshVertices, kMesh, QT_TRANSLATE_NOOP("Actions", "Select vertices")},
+    ActionText{action::kMeshEdges, kMesh, QT_TRANSLATE_NOOP("Actions", "Select edges")},
+    ActionText{action::kMeshTriangles, kMesh, QT_TRANSLATE_NOOP("Actions", "Select triangles")},
+    ActionText{action::kMeshShells, kMesh, QT_TRANSLATE_NOOP("Actions", "Select shells")},
+    ActionText{action::kMeshGrow, kMesh, QT_TRANSLATE_NOOP("Actions", "Grow the selection")},
+    ActionText{action::kMeshShrink, kMesh, QT_TRANSLATE_NOOP("Actions", "Shrink the selection")},
+    ActionText{action::kMeshConnected, kMesh,
+               QT_TRANSLATE_NOOP("Actions", "Select all that is connected")},
+    ActionText{action::kMeshExtract, kMesh, QT_TRANSLATE_NOOP("Actions", "Extract the selection")},
+    ActionText{action::kMeshLeave, kMesh, QT_TRANSLATE_NOOP("Actions", "Leave mesh editing")},
     ActionText{action::kOrbit, kCamera, QT_TRANSLATE_NOOP("Actions", "Orbit")},
     ActionText{action::kPan, kCamera, QT_TRANSLATE_NOOP("Actions", "Pan")},
     ActionText{action::kZoom, kCamera, QT_TRANSLATE_NOOP("Actions", "Zoom")},
@@ -374,11 +386,10 @@ QHash<int, QByteArray> ControlsModel::roleNames() const {
 std::vector<std::size_t> ControlsModel::FindRows() const {
   const QStringList words = search_.split(' ', Qt::SkipEmptyParts);
   const std::string input = searched_input_.toStdString();
-  const auto owner = Map().ActionFor(input);
   std::vector<std::size_t> result;
   for (std::size_t i = 0; i < kTexts.size(); ++i) {
     const ActionText& row = kTexts[i];
-    if (!input.empty() && owner != row.id) {
+    if (!input.empty() && Map().OwnerBeside(row.id, input) != row.id) {
       continue;
     }
     QString text = Translated(row.name) + '\n' + Translated(row.group);
@@ -418,8 +429,8 @@ QString ControlsModel::textOf(const QString& input) {
   return Controls::Describe(input.toStdString());
 }
 
-QString ControlsModel::ownerOf(const QString& input) {
-  const auto owner = Map().ActionFor(input.toStdString());
+QString ControlsModel::ownerOf(const QString& input, const QString& beside) {
+  const auto owner = Map().OwnerBeside(beside.toStdString(), input.toStdString());
   return owner ? QString::fromUtf8(owner->data(), static_cast<qsizetype>(owner->size()))
                : QString();
 }
@@ -496,7 +507,7 @@ QString ControlsModel::Reset(std::span<const std::string_view> actions) {
   QStringList kept;
   for (const std::string_view action : actions) {
     for (const std::string& input : DefaultInputsFor(action)) {
-      if (const auto owner = Map().ActionFor(input); owner && *owner != action) {
+      if (const auto owner = Map().OwnerBeside(action, input); owner && *owner != action) {
         kept.append(tr("%1 stays with “%2”.").arg(Controls::Describe(input), NameOfAction(*owner)));
       }
     }

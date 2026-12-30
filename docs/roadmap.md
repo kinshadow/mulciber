@@ -89,7 +89,8 @@ unknown.
   plates, and the same after one was deleted.
 - **Done:** design mode (PV1, PV7 to PV12).
 - **Nobody has tried** a real update from one release to the next. 0.1.0 has no updater, so the first
-  can be from 0.2.0 to the version after it.
+  can be from 0.2.0 to the version after it. The files and the signature of 0.2.0 were checked after it was
+  published.
 - **Done:** keeping colors and painting when objects are cut, merged or repaired, with a choice for the
   surfaces inside a cut (BO6, BO14). Bambu Studio's slicer took a painted cube with a hole that was cut
   in Mulciber, and used every filament.
@@ -103,7 +104,17 @@ unknown.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).
 
-### M4.5: done
+### M5: started
+
+- **Done:** the mode for editing the mesh of one part, with a check when leaving (AE2, AE11, AE12). Selecting
+  vertices, edges, triangles and shells by clicking, box, region and loop, and growing, shrinking, inverting
+  and converting (AE3 in part). Deleting (AE7 in part). Selecting is within PE8.
+- **Done:** the list of shells with size and faults, and extracting shells, triangles, edges and vertices to
+  objects or parts (AE4, AE5, AE13). With a million triangles, both take under 0.2 s.
+- **Next:** changing the mesh, then advanced repair, and thickness for open surfaces.
+- **Not yet:** lasso, brush, selecting by fault, selecting triangles by size, and names for selections.
+
+### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
 
 - **Done:** new groups and names for menus and tabs (U16), after the owner's review.
 - **Done:** buttons for dark or light and for the object list (U17, U18). Neither is saved.

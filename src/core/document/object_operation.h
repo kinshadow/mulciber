@@ -44,6 +44,9 @@ class ObjectOperationContext : public OperationContext {
 // lowest corner may be somewhere else now, and they would float a little above it, or be in it.
 void KeepOnGround(const Scene& before, double ground_mm, Object& object);
 
+// Sets the colors and painting of `part`, which has its new mesh, to those of `before`.
+void CarryOver(Part& part, const Part& before, std::span<const TriangleSource> sources);
+
 }  // namespace mulciber
 
 #endif  // MULCIBER_CORE_DOCUMENT_OBJECT_OPERATION_H_

@@ -10,6 +10,7 @@ set(MULCIBER_MESH_OPERATIONS
     resolve_intersections
     simplify
     smooth
+    delete
     CACHE STRING "The mesh operations to build")
 
 add_core_library(mulciber_mesh_ops_api api/mesh_operation.cc)

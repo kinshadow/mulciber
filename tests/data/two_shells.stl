@@ -1,0 +1,163 @@
+solid shells
+facet normal 0 0 0
+outer loop
+vertex 0 0 0
+vertex 0 2 0
+vertex 2 2 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 0 0 0
+vertex 2 2 0
+vertex 2 0 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 0 0 2
+vertex 2 0 2
+vertex 2 2 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 0 0 2
+vertex 2 2 2
+vertex 0 2 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 0 0 0
+vertex 2 0 0
+vertex 2 0 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 0 0 0
+vertex 2 0 2
+vertex 0 0 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 2 0 0
+vertex 2 2 0
+vertex 2 2 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 2 0 0
+vertex 2 2 2
+vertex 2 0 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 2 2 0
+vertex 0 2 0
+vertex 0 2 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 2 2 0
+vertex 0 2 2
+vertex 2 2 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 0 2 0
+vertex 0 0 0
+vertex 0 0 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 10 0 0
+vertex 10 20 0
+vertex 30 20 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 10 0 0
+vertex 30 20 0
+vertex 30 0 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 10 0 20
+vertex 30 0 20
+vertex 30 20 20
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 10 0 20
+vertex 30 20 20
+vertex 10 20 20
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 10 0 0
+vertex 30 0 0
+vertex 30 0 20
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 10 0 0
+vertex 30 0 20
+vertex 10 0 20
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 30 0 0
+vertex 30 20 0
+vertex 30 20 20
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 30 0 0
+vertex 30 20 20
+vertex 30 0 20
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 30 20 0
+vertex 10 20 0
+vertex 10 20 20
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 30 20 0
+vertex 10 20 20
+vertex 30 20 20
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 10 20 0
+vertex 10 0 0
+vertex 10 0 20
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 10 20 0
+vertex 10 0 20
+vertex 10 20 20
+endloop
+endfacet
+endsolid shells

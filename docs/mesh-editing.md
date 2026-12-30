@@ -17,16 +17,22 @@ Requirements: AE (editing), AR (advanced repair) and MO (modules) in
 |---|---|---|
 | Works on | Objects and parts | Shells, triangles, edges and vertices of one part |
 | Result | Always a solid (BO2) | May be broken between steps |
-| Where | Modify tab | **Edit mesh** button, or double-click a part |
+| Where | Modify tab | **Edit Mesh** on that tab |
 
-- **Entering:** other objects are dimmed. If the part has copies, the app asks whether to change all
+- **Entering:** the selected part is used, or if there is no single one, the part that is clicked next. Other
+  objects are dimmed, and clicks go through them. If the part has copies, the app asks whether to change all
   of them or make this one separate. A primitive or text becomes a plain mesh at the first change,
-  and the app says so first.
+  and the app says so first. A double click doesn't start the mode, since that happens by accident.
 - **During:** each action is one undo step. A panel counts faults and updates after each action.
   Faults are shown, but never block the next action.
-- **Leaving:** the part is checked. If it isn't a solid, the choices are **Repair**, **Keep as it
+- **Leaving:** with **Done**, Ctrl+Enter, or Escape while nothing is selected. If the mesh was changed, the
+  part is checked. If it isn't a solid, the choices are **Repair**, **Keep as it
   is** (marked as faulty, as in RE2) and **Go back to editing**. Undo still works, step by step,
-  afterwards.
+  afterwards. The mode also ends, without a question, when another tool is started or an object is selected or
+  inserted.
+
+**So far** there are the mode, selecting except what is marked below, the list of shells with the faults,
+extracting, and `delete`.
 
 ## Selecting
 
@@ -34,16 +40,23 @@ Four kinds, switched with the keys 1 to 4 while in the mode: vertex, edge, trian
 
 | Way | Selects |
 |---|---|
-| Click, Ctrl+click, box, lasso, brush | What is under the pointer. A switch includes hidden ones behind |
+| Click, Ctrl+click, box; later lasso and brush | What is under the pointer, or completely inside the box. **Hidden Too** includes what is behind. **Keep Adding** keeps what was selected before |
 | Flat region, smooth region | Neighbors up to a chosen angle |
 | Connected | The whole shell |
-| Edge loop | The outline of a hole, or a sharp edge |
+| Edge loop | The outline of a hole, or a sharp edge (over 30°) up to the next corner |
 | Grow, shrink, invert | From the current selection |
-| By fault | Every hole edge, flipped, double, thin or intersecting triangle |
-| By size | Shells or triangles under a chosen size |
+| By fault (later) | Every hole edge, flipped, double, thin or intersecting triangle |
+| By size | Shells whose width, depth and height are all under a chosen size. Later triangles too |
 | Convert | From one kind to another, such as triangles to their vertices |
 
-A selection can be saved under a name until the mode is left.
+Going to a larger kind keeps only what is completely selected, so two corners make an edge and three a
+triangle. A shell is selected if any of it is. Vertices at the same place count as one.
+
+Later, a selection can be saved under a name until the mode is left.
+
+**What a box sees** is found by drawing the part into a small picture of distances, without the graphics
+card. Something hidden by less than about a thousandth of the box may be taken as well. With a million
+triangles, no way of selecting takes more than 0.1 s (PE8), and looking at the mesh on entering takes 0.15 s.
 
 ## Operations
 
@@ -51,9 +64,6 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 
 | Module | Does | On | Needs |
 |---|---|---|---|
-| `extract_shells` | Moves shells to a new object, or a new part of the same object | Shells | AE4 |
-| `extract_faces` | Same for any triangles, with a choice to close both sides | Triangles | AE5 |
-| `extract_vertices` | Same for vertices, with the triangles between them | Vertices | AE13 |
 | `extrude` | Pulls out or pushes in, in any direction, with new sides | Triangles, edges, vertices | AE14 |
 | `move_vertices` | Moves, rotates or scales vertices by handles or numbers, with optional soft falloff | Any | AE6 |
 | `align_vertices` | Flattens to a plane, or lines up on an axis | Any | AE7 |
@@ -78,11 +88,37 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 selection where it is, so the changed area still joins the rest. Smooth can fade its strength near
 the outline.
 
+## The list of shells
+
+It takes the place of the object list, with the largest shell first. Each row has the size, the volume if the
+shell is closed, and what is special or wrong: a cavity, inside another shell, holes, edges shared by too many
+triangles, faces that face opposite ways, double faces, or inside out. Below are the faults of the whole mesh.
+
+- A click selects a shell, and pointing at one shows it in the view. A double click moves the view there.
+- **Smaller than** selects all small ones at once, such as the fragments of a scan.
+- A shell ends where an edge is shared by more than two triangles. Solids that only touch at an edge are
+  separate shells without a fault.
+
+## Extracting
+
+**Extract** (X) makes an object of what is selected, or a part of the same object, in the same place. Colors,
+painting and settings go along. It isn't a module, since a module gives one mesh and this gives several, some of
+them in other objects. It only uses `fill_holes`.
+
+| Choice | Meaning |
+|---|---|
+| New object or new part | An object can be moved by itself. If the old one has copies, so does the new one |
+| One for each separate piece | Up to 1,000 |
+| Leave the original in place | Makes a copy. Needed if everything is selected |
+| Close the openings that this makes | On both sides, with the same surface, so that both fit together. Holes from before stay open |
+
+A new object that still touches the rest can't be printed beside it: Bambu Studio then reports a conflict. Move
+one of them, or make a part.
+
 **Extracting vertices:** a mesh is made of triangles, so a triangle goes along if all three of its
 corners are selected. Another choice takes every triangle that touches the selection. If no triangle
 qualifies, the app says so and offers that choice. The original can lose what was extracted, or keep
-it. Separate groups can become one mesh or one each. All three extracting modules use one shared piece
-in `geometry`, since modules can't call each other.
+it. Separate groups can become one mesh or one each.
 
 **Extruding:** the distance and direction are set by dragging an arrow, or in numbers.
 

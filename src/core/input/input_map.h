@@ -90,6 +90,18 @@ inline constexpr std::string_view kSelectAll = "select.all";
 inline constexpr std::string_view kInvertSelection = "select.invert";
 inline constexpr std::string_view kClearSelection = "select.clear";
 
+// Only while a mesh is edited, except the first.
+inline constexpr std::string_view kEditMesh = "edit.mesh";
+inline constexpr std::string_view kMeshVertices = "mesh.vertices";
+inline constexpr std::string_view kMeshEdges = "mesh.edges";
+inline constexpr std::string_view kMeshTriangles = "mesh.triangles";
+inline constexpr std::string_view kMeshShells = "mesh.shells";
+inline constexpr std::string_view kMeshGrow = "mesh.grow";
+inline constexpr std::string_view kMeshShrink = "mesh.shrink";
+inline constexpr std::string_view kMeshConnected = "mesh.connected";
+inline constexpr std::string_view kMeshExtract = "mesh.extract";
+inline constexpr std::string_view kMeshLeave = "mesh.leave";
+
 inline constexpr std::string_view kMoveTool = "arrange.move";
 inline constexpr std::string_view kRotateTool = "arrange.rotate";
 inline constexpr std::string_view kScaleTool = "arrange.scale";
@@ -215,6 +227,10 @@ struct ActionInfo {
 // Every action there is, those that belong together beside each other.
 [[nodiscard]] std::span<const ActionInfo> AllActions();
 
+// True if its inputs count only while a mesh is edited. They have a list of their own, so an input
+// can also belong to one of the other actions, which has to wait until then.
+[[nodiscard]] bool IsForMesh(std::string_view action);
+
 // The inputs that the user chose, by action. An action with an empty list has no input.
 using CustomInputs = std::map<std::string, std::vector<std::string>, std::less<>>;
 
@@ -242,12 +258,17 @@ enum class Reserved {
 class InputMap {
  public:
   // The defaults in docs/ui.md, except for the actions in `custom`, which have only the inputs
-  // given there. If those are the default of another action, they are taken from it. If two actions
-  // in `custom` have the same input, the first by ID gets it. Unknown actions are ignored.
+  // given there. If those are the default of another action in the same list, they are taken from
+  // it. If two actions in `custom` have the same input, the first by ID gets it. Unknown actions
+  // are ignored.
   explicit InputMap(const CustomInputs& custom = {});
 
   // The action for an input, or nothing.
-  std::optional<std::string_view> ActionFor(std::string_view input) const;
+  std::optional<std::string_view> ActionFor(std::string_view input,
+                                            bool is_editing_mesh = false) const;
+  // The action in the same list as `action` that has an input, which may be `action` itself.
+  std::optional<std::string_view> OwnerBeside(std::string_view action,
+                                              std::string_view input) const;
 
   // All inputs of an action. Empty if it has none, or doesn't exist.
   std::vector<std::string> InputsFor(std::string_view action) const;
@@ -256,13 +277,22 @@ class InputMap {
   friend bool operator==(const InputMap&, const InputMap&) = default;
 
  private:
-  std::map<std::string, std::string, std::less<>> actions_by_input_;
+  using Actions = std::map<std::string, std::string, std::less<>>;  // By input.
+
+  Actions& ListOf(std::string_view action) { return IsForMesh(action) ? for_mesh_ : usual_; }
+  const Actions& ListOf(std::string_view action) const {
+    return IsForMesh(action) ? for_mesh_ : usual_;
+  }
+
+  Actions usual_;
+  Actions for_mesh_;
 };
 
 // Changes for the user. Each returns the new inputs. Those that are the same as the defaults are
 // left out, so that the profile only has what was changed.
 
-// Gives an action one more input, and takes it from the action that has it, if any.
+// Gives an action one more input, and takes it from the action in the same list that has it, if
+// any.
 [[nodiscard]] CustomInputs WithInput(const CustomInputs& custom, std::string_view action,
                                      const std::string& input);
 [[nodiscard]] CustomInputs WithoutInput(const CustomInputs& custom, std::string_view action,

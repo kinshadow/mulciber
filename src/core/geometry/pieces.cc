@@ -143,47 +143,57 @@ std::vector<MeshPiece> SeparatePieces(const MeshPtr& mesh) {
     }
   }
   for (std::size_t i = 0; i < shells.size(); ++i) {
-    if (around[i]) {
-      std::vector<std::uint32_t>& target = shells[*around[i]].triangles;
+    if (const std::optional<std::size_t> outer = around[i]) {
+      std::vector<std::uint32_t>& target = shells[*outer].triangles;
       const std::vector<std::uint32_t> added = std::exchange(shells[i].triangles, {});
       target.insert(target.end(), added.begin(), added.end());
     }
   }
   std::erase_if(shells, [](const Shell& shell) { return shell.triangles.empty(); });
 
-  std::vector<MeshPiece> result;
   if (shells.size() == 1) {
     std::ranges::sort(shells.front().triangles);
-    result.push_back({mesh, std::move(shells.front().triangles)});
-    return result;
+    return {{mesh, std::move(shells.front().triangles)}};
   }
-  std::vector<std::uint32_t> new_numbers(mesh->vertices().size(), kNone);
-  result.reserve(shells.size());
+  std::vector<std::vector<std::uint32_t>> triangles;
+  triangles.reserve(shells.size());
   for (Shell& shell : shells) {
     std::ranges::sort(shell.triangles);
+    triangles.push_back(std::move(shell.triangles));
+  }
+  return MakePieces(*mesh, std::move(triangles));
+}
+
+std::vector<MeshPiece> MakePieces(const Mesh& mesh,
+                                  std::vector<std::vector<std::uint32_t>> triangles) {
+  std::vector<MeshPiece> result;
+  std::vector<std::uint32_t> new_numbers(mesh.vertices().size(), kNone);
+  result.reserve(triangles.size());
+  for (std::vector<std::uint32_t>& chosen : triangles) {
     std::vector<Vec3f> vertices;
-    std::vector<Triangle> triangles;
+    std::vector<Triangle> own_triangles;
     std::vector<std::uint32_t> used;
-    triangles.reserve(shell.triangles.size());
-    for (const std::uint32_t number : shell.triangles) {
-      Triangle triangle = mesh->triangles()[number];
+    own_triangles.reserve(chosen.size());
+    for (const std::uint32_t number : chosen) {
+      Triangle triangle = mesh.triangles()[number];
       for (std::uint32_t& corner : triangle) {
         std::uint32_t& new_number = new_numbers[corner];
         if (new_number == kNone) {
           new_number = static_cast<std::uint32_t>(vertices.size());
-          vertices.push_back(mesh->vertices()[corner]);
+          vertices.push_back(mesh.vertices()[corner]);
           used.push_back(corner);
         }
         corner = new_number;
       }
-      triangles.push_back(triangle);
+      own_triangles.push_back(triangle);
     }
     for (const std::uint32_t corner : used) {
       new_numbers[corner] = kNone;
     }
     // Can't fail, since it is a part of a mesh.
-    result.push_back({std::get<MeshPtr>(Mesh::Create(std::move(vertices), std::move(triangles))),
-                      std::move(shell.triangles)});
+    result.push_back(
+        {std::get<MeshPtr>(Mesh::Create(std::move(vertices), std::move(own_triangles))),
+         std::move(chosen)});
   }
   return result;
 }

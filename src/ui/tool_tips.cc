@@ -132,6 +132,22 @@ constexpr std::array kTexts = {
                  "Tips",
                  "Finds and mends faults, such as gaps in the surface. With nothing selected, in "
                  "all objects.")},
+    ToolText{"edit.mesh",
+             QT_TRANSLATE_NOOP(
+                 "Tips", "Selects and changes vertices, edges, triangles and shells of one part.")},
+    ToolText{"mesh.vertices", QT_TRANSLATE_NOOP("Tips", "Selects the corners of triangles.")},
+    ToolText{"mesh.edges", QT_TRANSLATE_NOOP("Tips", "Selects the sides of triangles.")},
+    ToolText{"mesh.triangles", QT_TRANSLATE_NOOP("Tips", "Selects triangles.")},
+    ToolText{"mesh.shells", QT_TRANSLATE_NOOP("Tips", "Selects whole pieces that hang together.")},
+    ToolText{"mesh.grow", QT_TRANSLATE_NOOP("Tips", "Adds what is right beside the selection.")},
+    ToolText{"mesh.shrink", QT_TRANSLATE_NOOP("Tips", "Takes the rim of the selection away.")},
+    ToolText{"mesh.connected",
+             QT_TRANSLATE_NOOP("Tips", "Selects everything that hangs together with it.")},
+    ToolText{"mesh.extract",
+             QT_TRANSLATE_NOOP(
+                 "Tips", "Makes an object or a part of what is selected, in the same place.")},
+    ToolText{"select.invert",
+             QT_TRANSLATE_NOOP("Tips", "Selects what isn't selected, and nothing else.")},
     ToolText{"edit.delete", QT_TRANSLATE_NOOP("Tips", "Deletes what is selected.")},
     ToolText{"view.zoom_to_fit", QT_TRANSLATE_NOOP("Tips", "Shows everything.")},
     ToolText{"view.zoom_to_selection",

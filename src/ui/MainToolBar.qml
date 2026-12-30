@@ -571,6 +571,12 @@ ToolBar {
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }
+                        Tool {
+                            actionId: "edit.mesh"
+                            text: qsTr("Edit Mesh")
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
                         Gap {}
                         Tool {
                             actionId: "select.faces"

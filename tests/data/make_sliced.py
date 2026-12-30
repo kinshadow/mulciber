@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes Bambu-like projects that the UI tests change, beside this file.
 
-sliced.3mf has G-code, and two_plates.3mf a second plate with nothing on it.
+sliced.3mf has G-code, two_plates.3mf a second plate with nothing on it, and two_copies.3mf the same
+object twice.
 """
 
 import pathlib
@@ -60,6 +61,18 @@ SETTINGS = "Metadata/model_settings.config"
 TWO_PLATES = PARTS | {SETTINGS: PARTS[SETTINGS].replace(
     "</config>", '<plate><metadata key="plater_id" value="2"/></plate></config>')}
 
+MODEL = "3D/3dmodel.model"
+ITEM = '<item objectid="2" transform="1 0 0 0 1 0 0 0 1 {x} 100 0" printable="1"/>'
+TWO_COPIES = PARTS | {
+    MODEL: PARTS[MODEL].replace("</build>", ITEM.format(x=160) + "</build>"),
+    SETTINGS: PARTS[SETTINGS].replace(
+        "</model_instance>",
+        '</model_instance><model_instance><metadata key="object_id" value="2"/>'
+        '<metadata key="instance_id" value="1"/><metadata key="identify_id" value="8"/>'
+        "</model_instance>").replace(
+            '<metadata key="gcode_file" value="Metadata/plate_1.gcode"/>', "")}
+del TWO_COPIES["Metadata/plate_1.gcode"]
+
 
 def write(file_name, parts):
     with zipfile.ZipFile(pathlib.Path(__file__).with_name(file_name), "w",
@@ -71,3 +84,4 @@ def write(file_name, parts):
 
 write("sliced.3mf", PARTS)
 write("two_plates.3mf", TWO_PLATES)
+write("two_copies.3mf", TWO_COPIES)

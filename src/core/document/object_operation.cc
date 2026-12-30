@@ -1,9 +1,11 @@
 #include "core/document/object_operation.h"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 
 #include "core/document/arrange.h"
+#include "core/document/carried_surface.h"
 
 namespace mulciber {
 
@@ -55,6 +57,18 @@ void KeepOnGround(const Scene& before, double ground_mm, Object& object) {
       copy.transform = Matrix4::Translation({0, 0, -raised}) * copy.transform;
     }
   }
+}
+
+void CarryOver(Part& part, const Part& before, std::span<const TriangleSource> sources) {
+  std::vector<SolidTriangle> origins;
+  origins.reserve(sources.size());
+  for (const TriangleSource& source : sources) {
+    const bool is_new = source.triangle == TriangleSource::kNew;
+    origins.push_back(is_new ? SolidTriangle{1, 0} : SolidTriangle{0, source.triangle});
+  }
+  const std::array<SurfaceSource, 1> from = {
+      SurfaceSource{.part = &before, .transform = {}, .filament = {}, .has_attributes = true}};
+  CarrySurface(part, origins, from, FinestPaint(part.transform));
 }
 
 }  // namespace mulciber

@@ -1,0 +1,259 @@
+#ifndef MULCIBER_UI_MESH_EDIT_TOOL_H_
+#define MULCIBER_UI_MESH_EDIT_TOOL_H_
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QtQmlIntegration>
+#include <array>
+#include <memory>
+#include <optional>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "core/document/mesh_edit.h"
+#include "core/document/mesh_extract.h"
+#include "core/geometry/mesh_elements.h"
+#include "core/geometry/mesh_features.h"
+#include "core/geometry/shell_facts.h"
+#include "core/view/element_box.h"
+#include "core/view/pick.h"
+#include "document_model.h"
+
+namespace mulciber {
+
+// The mode for editing the mesh of one part (AE1). Knows what is selected in it, and changes it.
+// Meanwhile nothing is selected in the document. The mode ends as soon as something is.
+class MeshEditTool : public QObject {
+  Q_OBJECT
+  QML_ELEMENT
+  Q_PROPERTY(mulciber::DocumentModel* document READ document WRITE setDocument NOTIFY
+                 documentChanged REQUIRED)
+  // Starts with the selected part, or lets the user click one.
+  Q_PROPERTY(bool isActive READ isActive WRITE setActive NOTIFY changed)
+  // The part is known, and nothing has to be asked before it can be changed.
+  Q_PROPERTY(bool isEditing READ isEditing NOTIFY changed)
+  // The mesh isn't known yet, or is being changed.
+  Q_PROPERTY(bool isWorking READ isWorking NOTIFY changed)
+  // Of the part, together with that of its object.
+  Q_PROPERTY(QString name READ name NOTIFY changed)
+  // What must be said before entering: how many copies would change, and whether the part has sizes
+  // or text that can't be changed afterwards.
+  Q_PROPERTY(int copyCount READ copyCount NOTIFY changed)
+  Q_PROPERTY(bool losesSettings READ losesSettings NOTIFY changed)
+
+  // What is selected, a number from Kind.
+  Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed)
+  // How much a click takes, a number from Reach. Not every kind has all of them.
+  Q_PROPERTY(int reach READ reach WRITE setReach NOTIFY changed)
+  // For Smooth: how much the surface may bend from one triangle to the next, in degrees.
+  Q_PROPERTY(double angle READ angle WRITE setAngle NOTIFY changed)
+  // A click or a box leaves the rest selected.
+  Q_PROPERTY(bool isAdding READ isAdding WRITE setAdding NOTIFY changed)
+  // A box also takes what is hidden behind the surface.
+  Q_PROPERTY(bool takesHidden READ takesHidden WRITE setTakesHidden NOTIFY changed)
+  Q_PROPERTY(int count READ count NOTIFY changed)
+  // What is selected, in words. Empty if that is nothing.
+  Q_PROPERTY(QString summary READ summary NOTIFY changed)
+  // Why nothing was done. Often empty.
+  Q_PROPERTY(QString problem READ problem NOTIFY changed)
+
+  // How to extract what is selected. Kept until the window closes.
+  Q_PROPERTY(bool extractsParts READ extractsParts WRITE setExtractsParts NOTIFY changed)
+  Q_PROPERTY(bool keepsOriginal READ keepsOriginal WRITE setKeepsOriginal NOTIFY changed)
+  Q_PROPERTY(bool dividesGroups READ dividesGroups WRITE setDividesGroups NOTIFY changed)
+  Q_PROPERTY(bool closesCuts READ closesCuts WRITE setClosesCuts NOTIFY changed)
+  // Of vertices and edges: also triangles that have only some of them.
+  Q_PROPERTY(bool takesTouching READ takesTouching WRITE setTakesTouching NOTIFY changed)
+  // How many triangles that would be, and whether it would leave none.
+  Q_PROPERTY(int extractCount READ extractCount NOTIFY changed)
+  Q_PROPERTY(bool extractsAll READ extractsAll NOTIFY changed)
+
+ public:
+  // QML needs a capital at the start. The order is that of ElementKind.
+  enum class Kind { Vertices, Edges, Triangles, Shells };  // NOLINT(readability-identifier-naming)
+  Q_ENUM(Kind)
+  enum class Reach { One, Flat, Smooth, Loop };  // NOLINT(readability-identifier-naming)
+  Q_ENUM(Reach)
+
+  explicit MeshEditTool(QObject* parent = nullptr);
+  ~MeshEditTool() override;
+
+  DocumentModel* document() const { return document_; }
+  void setDocument(DocumentModel* document);
+  bool isActive() const { return state_ != State::kOff; }
+  void setActive(bool active);
+  bool isEditing() const { return state_ == State::kEditing; }
+  bool isWorking() const { return isEditing() && (!known_ || running_ || is_checking_); }
+  QString name() const;
+  int copyCount() const;
+  bool losesSettings() const;
+  int kind() const { return static_cast<int>(kind_); }
+  void setKind(int kind);
+  int reach() const;
+  void setReach(int reach);
+  double angle() const { return angle_; }
+  void setAngle(double degrees);
+  bool isAdding() const { return is_adding_; }
+  void setAdding(bool is_adding);
+  bool takesHidden() const { return takes_hidden_; }
+  void setTakesHidden(bool takes_hidden);
+  int count() const { return static_cast<int>(selection_.count()); }
+  QString summary() const;
+  QString problem() const { return problem_; }
+
+  // The answer to asked(). If the copy is to be changed `alone`, it becomes an object of its own.
+  // For no answer, there is setActive(false).
+  Q_INVOKABLE void enter(bool alone);
+  // Ends if the part is a solid, or wasn't changed. Otherwise comes brokenFound().
+  Q_INVOKABLE void leave();
+  // Ends, whatever the part is, and selects it.
+  Q_INVOKABLE void leaveAsItIs();
+  // One step: stops working, or unselects all, or leaves.
+  Q_INVOKABLE void back();
+
+  Q_INVOKABLE void selectAll();
+  Q_INVOKABLE void unselectAll();
+  Q_INVOKABLE void invert();
+  Q_INVOKABLE void grow();
+  Q_INVOKABLE void shrink();
+  Q_INVOKABLE void selectConnected();
+  Q_INVOKABLE void deleteSelected();
+  // Lets the user choose how, with extractAsked().
+  Q_INVOKABLE void askToExtract();
+  Q_INVOKABLE void extract();
+  // Shells whose width, depth and height are all less than this.
+  Q_INVOKABLE void selectSmallShells(double millimeters);
+
+  // For the list of shells. `toggles` is as for Click().
+  void ClickShell(std::uint32_t shell, bool toggles);
+  void HoverShell(std::optional<std::uint32_t> shell);
+  bool IsShellSelected(std::uint32_t shell) const;
+  // How many lines show what a click would take.
+  Q_INVOKABLE int hoveredLineCount() const { return static_cast<int>(hovered_look_.lines.size()); }
+  // By the number of the shell. Null while they are being looked at.
+  const std::shared_ptr<const std::vector<ShellFacts>>& shells() const { return shells_; }
+  // Null unless a mesh is edited.
+  const MeshPtr& mesh() const { return mesh_; }
+
+  bool extractsParts() const { return extracts_parts_; }
+  void setExtractsParts(bool value) { SetOption(extracts_parts_, value); }
+  bool keepsOriginal() const { return extract_options_.keeps_original; }
+  void setKeepsOriginal(bool value) { SetOption(extract_options_.keeps_original, value); }
+  bool dividesGroups() const { return extract_options_.divides; }
+  void setDividesGroups(bool value) { SetOption(extract_options_.divides, value); }
+  bool closesCuts() const { return extract_options_.closes; }
+  void setClosesCuts(bool value) { SetOption(extract_options_.closes, value); }
+  bool takesTouching() const { return takes_touching_; }
+  void setTakesTouching(bool value) { SetOption(takes_touching_, value); }
+  int extractCount() const { return static_cast<int>(ToExtract().count()); }
+  bool extractsAll() const;
+
+  void Hover(const std::optional<PickHit>& hit);
+  // With `toggles`, the rest stays, and what was selected already is taken away.
+  void Click(const std::optional<PickHit>& hit, bool toggles);
+  void SelectInside(const Camera& camera, double aspect_ratio, const ViewBox& box,
+                    const std::optional<Cut>& cut);
+
+  // What can be clicked now.
+  ScenePtr clickable_scene() const;
+  // Only while the mode is on, and not while a part is still to be clicked.
+  const EditedPart& place() const { return place_; }
+  // For the view, in the world. Null if there is nothing of it.
+  const std::shared_ptr<const std::vector<Facet>>& facets() const { return facets_; }
+  const std::shared_ptr<const std::vector<std::array<Vec3d, 2>>>& lines() const { return lines_; }
+  const std::shared_ptr<const std::vector<Vec3d>>& points() const { return points_; }
+  // What a click would take. Shells and other large areas have only their border, if any.
+  const ElementLook& hovered_look() const { return hovered_look_; }
+  // Of what is selected, or else of the part.
+  std::optional<Bounds> BoundsToShow() const;
+
+ signals:
+  void documentChanged();
+  void changed();
+  // The user must choose how to enter. See copyCount and losesSettings.
+  void asked();
+  void extractAsked();
+  // shells() is another list, or null.
+  void shellsChanged();
+  // The part isn't a solid, so the user must choose how to leave.
+  void brokenFound();
+
+ private:
+  enum class State { kOff, kChoosing, kAsking, kEditing };
+  // What is found out about a mesh, in the background.
+  struct Known {
+    explicit Known(const MeshPtr& mesh) : elements(mesh), features(mesh) {}
+    MeshElements elements;
+    MeshFeatures features;
+  };
+  using Result = std::variant<std::shared_ptr<const ChangedObjects>, ObjectChangeError>;
+  using ExtractResult = std::variant<std::shared_ptr<const ExtractedParts>, ObjectChangeError>;
+
+  bool has_place() const {
+    return document_ && (state_ == State::kAsking || state_ == State::kEditing);
+  }
+  void Choose(const EditedPart& place);
+  void DocumentChanged();
+  // Looks at the mesh, if it is another one than before.
+  void Learn();
+  // Looks at the shells, if the mesh or its size is another than before.
+  void LearnShells();
+  void SetOption(bool& option, bool value) {
+    if (option != value) {
+      option = value;
+      emit changed();
+    }
+  }
+  ElementSet ToExtract() const;
+  void End();
+  // What the click takes. Empty if it is still unknown.
+  ElementSet At(const PickHit& hit) const;
+  void Use(ElementSet selection);
+  void UpdateLook();
+  static QString ProblemText(ObjectChangeError error);
+  void ForgetHovered();
+  // Changes the mesh in the background, as one undo step.
+  void Run(std::string_view operation, const QString& step);
+  void Receive(const std::shared_ptr<SolidProgress>& work, const ScenePtr& before,
+               const QString& step, const Result& result);
+  void ReceiveExtracted(const std::shared_ptr<SolidProgress>& work, const ScenePtr& before,
+                        const QString& step, const ExtractResult& result);
+
+  QPointer<DocumentModel> document_;
+  State state_ = State::kOff;
+  EditedPart place_;    // Counts only if has_place().
+  MeshPtr first_mesh_;  // When the mode was entered.
+  MeshPtr mesh_;        // The one that `known_` is about, or will be.
+  std::shared_ptr<const Known> known_;
+  // Null if they aren't known yet. They are about `shells_mesh_`, in `shells_world_`, or will be.
+  std::shared_ptr<const std::vector<ShellFacts>> shells_;
+  MeshPtr shells_mesh_;
+  Matrix4 shells_world_;
+  std::shared_ptr<SolidProgress> running_;  // Null if nothing is.
+  bool is_checking_ = false;
+  QString problem_;
+
+  ElementKind kind_ = ElementKind::kTriangle;
+  Reach triangle_reach_ = Reach::One;
+  Reach edge_reach_ = Reach::One;
+  double angle_ = 30;
+  bool is_adding_ = false;
+  bool takes_hidden_ = false;
+  bool extracts_parts_ = false;
+  ExtractOptions extract_options_;
+  bool takes_touching_ = false;
+  ElementSet selection_;
+  std::shared_ptr<const std::vector<Facet>> facets_;
+  std::shared_ptr<const std::vector<std::array<Vec3d, 2>>> lines_;
+  std::shared_ptr<const std::vector<Vec3d>> points_;
+  ElementSet hovered_;
+  ElementLook hovered_look_;
+  // The pointer is in the list of shells. The view may say later that it has left that.
+  bool is_in_list_ = false;
+};
+
+}  // namespace mulciber
+
+#endif  // MULCIBER_UI_MESH_EDIT_TOOL_H_

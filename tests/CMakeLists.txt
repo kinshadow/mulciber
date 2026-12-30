@@ -60,6 +60,11 @@ add_executable(
   core/extrude_down_test.cc
   core/coloring_test.cc
   core/face_selection_test.cc
+  core/mesh_elements_test.cc
+  core/element_box_test.cc
+  core/mesh_edit_test.cc
+  core/mesh_extract_test.cc
+  core/shell_facts_test.cc
   core/simplify_objects_test.cc
   core/simplify_test.cc
   core/smooth_objects_test.cc

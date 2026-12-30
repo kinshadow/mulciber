@@ -9,6 +9,9 @@ Pane {
     id: panel
 
     required property DocumentModel document
+    // While it edits a mesh, the shells of that take the place of the objects.
+    required property MeshEditTool meshTool
+    readonly property bool showsShells: showsList && meshTool.isEditing
     // Without the list, only what is about the selection is left.
     property bool showsList: true
     // Something about the selection is shown.
@@ -34,7 +37,7 @@ Pane {
     readonly property bool isFolded: hasCard && (hasOnlyFaults ? foldsFaults : foldsOthers)
 
     // True while a number is being typed, so that keys belong to it.
-    readonly property bool hasKeyboard: primitivePanel.hasKeyboard || textPanel.hasKeyboard || objectList.renamedRow >= 0
+    readonly property bool hasKeyboard: primitivePanel.hasKeyboard || textPanel.hasKeyboard || objectList.renamedRow >= 0 || meshPanel.hasKeyboard
 
     // The user is done with the keyboard here.
     signal escaped
@@ -46,6 +49,10 @@ Pane {
     signal repairChosen
     signal holeChosen(int row)
     property bool canRepair: true
+
+    // The user wants to see the selected shell, or to extract what is selected.
+    signal shellZoomed
+    signal extractChosen
 
     // The user wants to cut the holes of what is selected.
     signal cutHolesChosen
@@ -86,7 +93,7 @@ Pane {
 
         width: parent.width
         height: panel.hasCard ? parent.height : properties.y
-        visible: panel.showsList
+        visible: panel.showsList && !panel.showsShells
         spacing: 0
 
         Label {
@@ -373,6 +380,20 @@ Pane {
                 }
             }
         }
+    }
+
+    MeshPanel {
+        id: meshPanel
+
+        objectName: "meshPanel"
+        anchors.fill: parent
+        visible: panel.showsShells
+        tool: panel.meshTool
+        document: panel.document
+        isWide: panel.showsNames
+        onEscaped: panel.escaped()
+        onShellZoomed: panel.shellZoomed()
+        onExtractChosen: panel.extractChosen()
     }
 
     Pane {

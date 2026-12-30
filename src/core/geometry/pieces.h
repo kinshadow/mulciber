@@ -18,6 +18,10 @@ struct MeshPiece {
 // is.
 [[nodiscard]] std::vector<MeshPiece> SeparatePieces(const MeshPtr& mesh);
 
+// A mesh of some of the triangles, for each of the lists, which must not be empty.
+[[nodiscard]] std::vector<MeshPiece> MakePieces(const Mesh& mesh,
+                                                std::vector<std::vector<std::uint32_t>> triangles);
+
 }  // namespace mulciber
 
 #endif  // MULCIBER_CORE_GEOMETRY_PIECES_H_

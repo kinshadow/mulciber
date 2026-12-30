@@ -451,6 +451,120 @@ TestCase {
         compare(all.filter(id => !found.includes(id)), []);
     }
 
+    function test_shells_take_the_place_of_the_objects_and_can_be_extracted() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const view = findChild(window, "viewport") as Viewport;
+        const tool = findChild(window, "meshEditTool") as MeshEditTool;
+        const panel = findChild(window, "meshPanel") as Item;
+        const shells = findChild(window, "shellList") as ListView;
+        const dialog = findChild(window, "meshExtractDialog");
+        const button = findChild(dialog, "extractButton") as Item;
+        model.open(Qt.resolvedUrl("../data/two_shells.stl"));
+        tryCompare(model, "objectCount", 1);
+        const width = view.width;
+        view.trigger("select.all");
+        verify(!panel.visible);
+        view.trigger("edit.mesh");
+        verify(panel.visible);
+        compare(view.width, width);
+        tryCompare(shells, "count", 2);
+        waitForItemPolished(shells);
+        mouseClick(shells.itemAtIndex(1));
+        compare(tool.summary, "1 shell");
+        compare(shells.currentIndex, 1);
+        // The view shows which one the pointer is on, also when it comes from there.
+        mouseMove(view, 20, view.height - 20);
+        compare(tool.hoveredLineCount(), 0);
+        mouseMove(shells.itemAtIndex(0));
+        wait(50);
+        compare(tool.hoveredLineCount(), 12);
+        clickTool(window, findChild(window, "meshTool:mesh.extract"));
+        tryCompare(dialog, "opened", true);
+        verify(button.enabled);
+        mouseClick(button);
+        tryCompare(model, "objectCount", 2);
+        tryCompare(shells, "count", 1);
+
+        // Nothing would be left of the other one.
+        waitForItemPolished(shells);
+        mouseClick(shells.itemAtIndex(0));
+        mouseClick(findChild(window, "extractShellsButton"));
+        tryCompare(dialog, "opened", true);
+        verify(!button.enabled && (findChild(dialog, "extractObstacle") as Item).visible);
+        findChild(dialog, "extractKeeps").toggle();
+        findChild(dialog, "extractKeeps").toggled();
+        verify(tool.keepsOriginal && button.enabled);
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+        tool.isActive = false;
+        verify(!panel.visible);
+    }
+
+    function test_editing_a_mesh_has_its_own_toolbar_and_keys() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        const view = findChild(window, "viewport") as Viewport;
+        const tool = findChild(window, "meshEditTool") as MeshEditTool;
+        const bar = findChild(window, "meshToolBar") as Item;
+        const usual = findChild(window, "mainToolBar") as Item;
+        view.document.addBox();
+        verify(!bar.visible && usual.visible);
+        showTab(window, "Modify");
+        clickTool(window, toolOf(window, "edit.mesh"));
+        const enter = findChild(window, "meshEnterDialog");
+        tryCompare(enter, "opened", true);
+        verify(!findChild(window, "meshEnterAlone").visible);
+        mouseClick(findChild(window, "meshEnterAll"));
+        tryCompare(enter, "visible", false);
+        verify(bar.visible && !usual.visible);
+        tryVerify(() => tool.isEditing && !tool.isWorking);
+        // Whatever is chosen, it stays in one row, so that the view doesn't move.
+        const height = bar.height;
+        window.width = window.minimumWidth;
+        tool.reach = MeshEditTool.Smooth;
+        waitForItemPolished(bar);
+        compare(bar.height, height);
+        tool.reach = MeshEditTool.One;
+        // The number keys mean something else now, and so do those for deleting and selecting all.
+        const azimuth = view.azimuth;
+        keyClick("1");
+        compare(tool.kind, MeshEditTool.Vertices);
+        compare(view.azimuth, azimuth);
+        keyClick("4");
+        compare(tool.kind, MeshEditTool.Shells);
+        keyClick("3");
+        keyClick("A", Qt.ControlModifier);
+        compare(tool.count, 12);
+        keyClick(Qt.Key_Escape);
+        compare(tool.count, 0);
+        waitForItemPolished(bar);
+        mouseClick(view, view.width / 2, view.height / 2);
+        compare(tool.count, 1);
+        compare(findChild(window, "meshModeText").text, "Selected: 1 triangle");
+        mouseClick(findChild(bar, "meshTool:mesh.grow"));
+        verify(tool.count > 1);
+        keyClick(Qt.Key_Delete);
+        tryVerify(() => view.document.triangleCount < 12);
+        tryVerify(() => !tool.isWorking);
+        keyClick(Qt.Key_Return, Qt.ControlModifier);
+        const leave = findChild(window, "meshLeaveDialog");
+        tryCompare(leave, "opened", true);
+        mouseClick(findChild(window, "meshLeaveBack"));
+        tryCompare(leave, "visible", false);
+        verify(tool.isEditing);
+        mouseClick(findChild(window, "meshModeDone"));
+        tryCompare(leave, "opened", true);
+        mouseClick(findChild(window, "meshLeaveKeep"));
+        tryCompare(tool, "isActive", false);
+        tryCompare(leave, "visible", false);
+        verify(!bar.visible && usual.visible);
+        compare(view.document.selectedCount, 1);
+        keyClick("1");
+        verify(view.azimuth !== azimuth);
+    }
+
     function test_dark_for_now_does_not_change_the_setting() {
         const window = createTemporaryObject(mainComponent, testCase);
         const tool = toolOf(window, "view.dark_for_now");

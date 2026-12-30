@@ -123,6 +123,25 @@ TEST(InputMapTest, ResettingLeavesOtherActionsAsTheyAre) {
   EXPECT_EQ(InputMap(custom).ActionFor("1"), action::kPan);
 }
 
+TEST(InputMapTest, MeshEditingHasInputsOfItsOwn) {
+  const InputMap map;
+  EXPECT_EQ(map.ActionFor("1"), action::kFront);
+  EXPECT_EQ(map.ActionFor("1", true), action::kMeshVertices);
+  EXPECT_FALSE(map.ActionFor("Ctrl+Return").has_value());
+  EXPECT_EQ(map.ActionFor("Ctrl+Z", true), action::kUndo);  // The others still work.
+  EXPECT_EQ(map.OwnerBeside(action::kMeshGrow, "1"), action::kMeshVertices);
+  EXPECT_EQ(map.OwnerBeside(action::kPan, "1"), action::kFront);
+
+  // Giving an input to one of them takes nothing from the others, and the other way round.
+  const CustomInputs grow = WithInput({}, action::kMeshGrow, "2");
+  EXPECT_EQ(InputMap(grow).ActionFor("2"), action::kRight);
+  EXPECT_EQ(InputMap(grow).ActionFor("2", true), action::kMeshGrow);
+  EXPECT_TRUE(InputMap(grow).InputsFor(action::kMeshEdges).empty());
+  const CustomInputs pan = WithInput({}, action::kXray, "3");
+  EXPECT_EQ(InputMap(pan).ActionFor("3"), action::kXray);
+  EXPECT_EQ(InputMap(pan).ActionFor("3", true), action::kMeshTriangles);
+}
+
 TEST(InputMapTest, UnderstandsInputsThatPeopleWrite) {
   EXPECT_EQ(NormalizeInput(" shift + CTRL+left+drag\n"), "Ctrl+Shift+Left+Drag");
   EXPECT_EQ(NormalizeInput("ctrl++"), "Ctrl++");

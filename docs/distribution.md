@@ -127,7 +127,9 @@ portable `.zip` and `SHA256SUMS.txt` are separate downloads.
 2. Try both packages from the build of that pull request by hand, once on a computer without developer
    tools. Then merge.
 3. In the Actions tab, run the workflow `desktop` on `main` with **Make a draft release** ticked. It builds
-   again, and makes a draft with the three files, `update.json` and the notes, marked as a preview.
+   again, and makes a draft with the three files, `update.json` and the notes, marked as a preview. If
+   GitHub has no free Mac, that build ends without a step, and there is no draft. **Re-run failed jobs**
+   then goes on from there.
 4. Sign it, as below, and add `update.json.sig` to the draft. Without that, nobody is offered it.
 5. Install from the draft, compare the checksum, and publish it. Only that makes the tag `v<version>`.
 
