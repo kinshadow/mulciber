@@ -64,8 +64,8 @@ to the model decides where it is:
 - **Dark for Now** switches between light and dark in all windows until the app closes, for example to see colors
   on another background while painting. Which one the app starts with is chosen in the settings. Choosing there
   ends it.
-- **Object List** hides the list in this window, and shows it again. The properties of what is selected
-  stay (Q12), and without any, the view takes the whole width. Renaming shows the list.
+- **Object List** hides the list in this window, and shows it again. The view then takes the
+  whole width, and what is about the selection is on a card (SE10). Renaming shows the list.
 
 - Every command is in a menu as well, with its shortcut.
 - A command that can't be used now is dimmed, and its tooltip says why: "Select two or more objects."
@@ -237,8 +237,12 @@ place of the first selected object. Its parts are listed below it.
   names and states as tooltips. With names, it is at least 240 wide, and at most half of the window. A double
   click on the edge goes between pictures only and the usual width. With the keyboard, Tab goes to the edge,
   and the left and right arrows move it. The width is in the profile (`listWidth`).
-- With only pictures, the properties of what is selected are beside them. The names come back while one is
-  typed.
+- With only pictures, the names come back while one is typed.
+- **Card** (SE10): faults, and the properties of a shape, a text or a hole, are below a list with names.
+  With only pictures or no list, they are on a card over the view, below the view cube, so that selecting
+  something never changes the size of the view. If there are only faults, the card is one line at first:
+  how many there are, and **Repair**. A click on the line shows them all, and another folds it again. Each
+  window remembers that until it closes.
 - **Marks** (SE9) are on the pictures, each in its own corner and with its own drawing: a crossed-out eye for
   hidden, a lock for locked, an exclamation mark for needs repair, and a box over the end of a plate for
   outside its plate. With names, the buttons on the right show the first two. The tooltip says all of

@@ -2428,7 +2428,7 @@ ApplicationWindow {
                 target.trigger();
         }
         showFaults: UserSettings.showFaults
-        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height))
+        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height)).concat(objectPanel.hasCard ? [objectPanel.cardArea] : [])
         selectionColor: ViewColors.selection
         cutterColor: ViewColors.cut
         negativeColor: ViewColors.hole
@@ -2889,6 +2889,7 @@ ApplicationWindow {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         room: parent.width / 2
+        cardTop: viewCube.visible ? viewCube.y + viewCube.height + 8 : (noticeBar.visible ? noticeBar.height : 0) + 12
         visible: !isEmpty
         showsList: window.showsObjectList
         document: documentModel

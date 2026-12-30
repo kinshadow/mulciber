@@ -480,9 +480,12 @@ TestCase {
         mouseClick(tool);
         // The sizes of the box stay.
         verify(!list.visible && !tool.isOn && findChild(window, "primitivePanel").visible);
-        compare(view.width, width);
+        // They are on a card, and the view has the whole width.
+        tryCompare(view, "width", window.width);
+        verify(view.width > width);
         view.document.clearSelection();
-        tryVerify(() => view.width > width);
+        verify(!findChild(window, "propertiesPane").visible);
+        compare(view.width, window.width);
         // A name is typed in the list.
         view.document.selectAll();
         view.trigger("edit.rename");
@@ -2027,10 +2030,18 @@ TestCase {
         compare(view.document.selectedCount, 1);
         view.document.moveSelectionTo(0, -60);
         verify(findChild(list.itemAtIndex(1), "outsideMark").visible);
-        // The properties of the shape are beside the pictures.
+        // The properties of the shape are on a card that doesn't change the view.
         const properties = findChild(window, "primitivePanel");
+        compare(view.width, window.width - list.width);
         verify(properties.visible);
         tryVerify(() => properties.width > 200);
+        const fold = findChild(window, "foldButton");
+        verify(waitForPolish(window));
+        mouseClick(fold);
+        verify(!properties.visible);
+        verify(fold.text.endsWith("Shape"));
+        mouseClick(fold);
+        verify(properties.visible);
 
         // A name needs its place while it is typed.
         mouseDoubleClickSequence(list.itemAtIndex(1));
@@ -2039,6 +2050,57 @@ TestCase {
         keyClick(Qt.Key_Escape);
         verify(waitForPolish(window));
         verify(list.width < 80);
+    }
+
+    function test_faults_are_on_a_small_card_beside_a_narrow_list() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        UserSettings.listWidth = 0;
+        model.open(Qt.resolvedUrl("../data/painted_and_open.3mf"));
+        const list = findChild(window, "objectList");
+        tryCompare(list, "count", 2);
+        const width = view.width;
+        const card = findChild(window, "propertiesPane");
+        verify(!card.visible);
+        tryVerify(() => list.itemAtIndex(0)?.isFaulty ?? false);
+        list.model.activate(0, "select.click");
+        tryVerify(() => card.visible);
+        verify(waitForPolish(window));
+
+        // One line, and the view stays as it was.
+        const faults = findChild(window, "faultList");
+        const repair = findChild(window, "cardRepairButton");
+        compare(view.width, width);
+        verify(card.height < 50, card.height);
+        verify(!faults.visible && repair.visible);
+        const place = card.mapToItem(view, 0, 0);
+        verify(place.x > view.width / 2 && place.x + card.width <= view.width);
+        const fold = findChild(window, "foldButton");
+        verify(fold.text.endsWith("1 fault"), fold.text);
+        mouseClick(fold);
+        verify(faults.visible);
+        compare(view.width, width);
+        verify(waitForPolish(window));
+        verify(card.height > 50);
+
+        // A click on it doesn't go to the view.
+        compare(model.selectedCount, 1);
+        mouseClick(card, 6, card.height - 3);
+        compare(model.selectedCount, 1);
+        // With names, they are below the list as before.
+        UserSettings.listWidth = 280;
+        verify(waitForPolish(window));
+        compare(card.mapToItem(list, 0, 0).x, 0);
+        verify(!repair.visible);
+
+        // Without the list, the button repairs as well, and the card goes with the last fault.
+        mouseClick(toolOf(window, "view.show_object_list"));
+        tryVerify(() => repair.visible);
+        verify(waitForPolish(window));
+        mouseClick(repair);
+        tryVerify(() => findChild(window, "repairBar").visible);
+        tryVerify(() => !card.visible);
     }
 
     function test_the_keyboard_changes_the_width_of_the_list() {
