@@ -344,7 +344,11 @@ void UserSettings::setSnapAngle(double value) {
 }
 
 void UserSettings::setAppearance(int value) {
-  if (value != appearance() && value >= 0 && value <= static_cast<int>(Appearance::kDark)) {
+  if (scheme_for_now_ || value != appearance()) {
+    if (value < 0 || value > static_cast<int>(Appearance::kDark)) {
+      return;
+    }
+    scheme_for_now_.reset();
     settings_.appearance = static_cast<Appearance>(value);
     ShowAppearance();
     save_timer_.start();
@@ -459,9 +463,17 @@ void UserSettings::setScrollMeans(int means) {
 
 void UserSettings::setReverseZoom(bool value) { Set(settings_.controls.reverse_zoom, value); }
 
+void UserSettings::showForNow(bool dark) {
+  scheme_for_now_ = dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light;
+  ShowAppearance();
+  emit changed();
+}
+
 void UserSettings::ShowAppearance() {
   Qt::ColorScheme scheme = Qt::ColorScheme::Unknown;  // Follows the system.
-  if (settings_.appearance == Appearance::kLight) {
+  if (scheme_for_now_) {
+    scheme = *scheme_for_now_;
+  } else if (settings_.appearance == Appearance::kLight) {
     scheme = Qt::ColorScheme::Light;
   } else if (settings_.appearance == Appearance::kDark) {
     scheme = Qt::ColorScheme::Dark;

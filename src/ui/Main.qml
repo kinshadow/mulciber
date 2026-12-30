@@ -20,6 +20,9 @@ ApplicationWindow {
 
     // Read by Windows to find the window of a file.
     readonly property DocumentModel document: documentModel
+    // Not a setting, so it begins anew in each window.
+    property bool showsObjectList: true
+    readonly property bool isDark: systemPalette.window.hslLightness < 0.5
     readonly property bool isCurrent: Windows.current === window
 
     // Read by --self-check.
@@ -343,6 +346,8 @@ ApplicationWindow {
             "help.show_log": showLogAction,
             "help.about": aboutAction,
             "view.show_cube": showCubeAction,
+            "view.dark_for_now": darkForNowAction,
+            "view.show_object_list": showObjectListAction,
             "view.show_faults": showFaultsAction,
             "view.show_tool_names": showToolNamesAction,
             "view.show_tooltips": showTooltipsAction,
@@ -1053,7 +1058,7 @@ ApplicationWindow {
     Action {
         id: wireframeAction
 
-        text: qsTr("&Wireframe")
+        text: qsTr("W&ireframe")
         checkable: true
         checked: UserSettings.viewStyle === 2
         enabled: window.viewportAvailable
@@ -1075,7 +1080,7 @@ ApplicationWindow {
     Action {
         id: sectionAction
 
-        text: qsTr("Sec&tion View")
+        text: qsTr("Sec&tion")
         checkable: true
         checked: sectionView.isActive
         enabled: window.viewportAvailable && documentModel.objectCount > 0
@@ -1095,7 +1100,7 @@ ApplicationWindow {
     Action {
         id: orthographicAction
 
-        text: qsTr("Orthogra&phic")
+        text: qsTr("O&rthographic")
         checkable: true
         checked: UserSettings.orthographic
         enabled: window.viewportAvailable
@@ -1132,7 +1137,7 @@ ApplicationWindow {
     Action {
         id: snapToObjectsAction
 
-        text: qsTr("Snap to Other Ob&jects")
+        text: qsTr("Snap to &Objects")
         checkable: true
         checked: UserSettings.snapsToObjects
         enabled: window.viewportAvailable
@@ -1142,7 +1147,7 @@ ApplicationWindow {
     Action {
         id: snapToGridAction
 
-        text: qsTr("Snap to the Grid")
+        text: qsTr("Snap to &Grid")
         checkable: true
         checked: UserSettings.snapsToGrid
         enabled: window.viewportAvailable
@@ -1161,7 +1166,7 @@ ApplicationWindow {
     Action {
         id: showCubeAction
 
-        text: qsTr("Show View &Cube")
+        text: qsTr("View &Cube")
         shortcut: window.firstShortcut("view.show_cube")
         checkable: true
         checked: UserSettings.showCube
@@ -1170,9 +1175,35 @@ ApplicationWindow {
     }
 
     Action {
+        id: darkForNowAction
+
+        text: qsTr("&Dark for Now")
+        shortcut: window.firstShortcut("view.dark_for_now")
+        checkable: true
+        checked: window.isDark
+        onTriggered: {
+            UserSettings.showForNow(checked);
+            checked = Qt.binding(() => window.isDark);
+        }
+    }
+
+    Action {
+        id: showObjectListAction
+
+        text: qsTr("&Object List")
+        shortcut: window.firstShortcut("view.show_object_list")
+        checkable: true
+        checked: window.showsObjectList
+        onTriggered: {
+            window.showsObjectList = checked;
+            checked = Qt.binding(() => window.showsObjectList);
+        }
+    }
+
+    Action {
         id: showToolNamesAction
 
-        text: qsTr("Show Names in the Tool&bar")
+        text: qsTr("Names in the Tool&bar")
         shortcut: window.firstShortcut("view.show_tool_names")
         checkable: true
         checked: UserSettings.showToolNames
@@ -1182,7 +1213,7 @@ ApplicationWindow {
     Action {
         id: showTooltipsAction
 
-        text: qsTr("Show T&ooltips")
+        text: qsTr("&Tooltips")
         shortcut: window.firstShortcut("view.show_tooltips")
         checkable: true
         checked: UserSettings.showTooltips
@@ -1192,7 +1223,7 @@ ApplicationWindow {
     Action {
         id: showFaultsAction
 
-        text: qsTr("Show F&aults")
+        text: qsTr("&Faults")
         shortcut: window.firstShortcut("view.show_faults")
         checkable: true
         checked: UserSettings.showFaults
@@ -1253,257 +1284,15 @@ ApplicationWindow {
         onTriggered: view.trigger(actionId)
     }
 
-    component CombineMenu: ActionMenu {
-        title: qsTr("&Combine")
-
-        ViewItem {
-            text: qsTr("&Merge")
-            actionId: "edit.merge"
-            view: viewport
-            selectionNeeded: 2
-        }
-        ViewItem {
-            text: qsTr("&Subtract")
-            actionId: "edit.subtract"
-            view: viewport
-            selectionNeeded: 2
-        }
-        ViewItem {
-            text: qsTr("Subtract from &All")
-            actionId: "edit.subtract_from_all"
-            view: viewport
-            selectionNeeded: 1
-        }
-        ViewItem {
-            text: qsTr("&Intersect")
-            actionId: "edit.intersect"
-            view: viewport
-            selectionNeeded: 2
-        }
-        ViewItem {
-            text: qsTr("&Join…")
-            actionId: "edit.join"
-            view: viewport
-            selectionNeeded: 2
-        }
-        MenuSeparator {}
-        ViewItem {
-            text: qsTr("S&plit…")
-            actionId: "edit.split"
-            view: viewport
-            selectionNeeded: 1
-        }
-        ActionItem {
-            objectName: "moveFaceItem"
-            text: qsTr("Move &Face…")
-            actionId: "edit.move_face"
-            checkable: true
-            checked: faceTool.isActive
-            enabled: window.viewportAvailable && documentModel.objectCount > 0
-            onTriggered: viewport.trigger("edit.move_face")
-        }
-        ActionItem {
-            objectName: "hollowItem"
-            text: qsTr("&Hollow…")
-            actionId: "edit.hollow"
-            checkable: true
-            checked: hollowTool.isActive
-            enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || hollowTool.isActive)
-            onTriggered: viewport.trigger("edit.hollow")
-        }
-        ActionItem {
-            objectName: "simplifyItem"
-            text: qsTr("Si&mplify…")
-            actionId: "edit.simplify"
-            checkable: true
-            checked: simplifyTool.isActive
-            enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || simplifyTool.isActive)
-            onTriggered: viewport.trigger("edit.simplify")
-        }
-        ActionItem {
-            objectName: "smoothItem"
-            text: qsTr("S&mooth…")
-            actionId: "edit.smooth"
-            checkable: true
-            checked: smoothTool.isActive
-            enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || smoothTool.isActive)
-            onTriggered: viewport.trigger("edit.smooth")
-        }
-        ActionItem {
-            objectName: "extrudeItem"
-            text: qsTr("E&xtrude Down…")
-            actionId: "edit.extrude_down"
-            checkable: true
-            checked: extrudeTool.isActive
-            enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || extrudeTool.isActive)
-            onTriggered: viewport.trigger("edit.extrude_down")
-        }
-        ActionItem {
-            objectName: "selectFacesItem"
-            text: qsTr("Sel&ect Faces…")
-            actionId: "select.faces"
-            checkable: true
-            checked: faceSelectTool.isActive
-            enabled: window.viewportAvailable && documentModel.objectCount > 0
-            onTriggered: viewport.trigger("select.faces")
-        }
-        ActionItem {
-            objectName: "colorItem"
-            text: qsTr("C&olor…")
-            actionId: "edit.color"
-            checkable: true
-            checked: colorTool.isActive
-            enabled: window.viewportAvailable && documentModel.objectCount > 0
-            onTriggered: viewport.trigger("edit.color")
-        }
-        ViewItem {
-            text: qsTr("&Cut Holes")
-            actionId: "edit.cut_holes"
-            view: viewport
-            enabled: view.visible && documentModel.hasHoles
-        }
-        MenuSeparator {}
-        ViewItem {
-            text: documentModel.selectedCount > 0 ? qsTr("&Repair") : qsTr("&Repair Everything")
-            actionId: "edit.repair"
-            view: viewport
-            enabled: view.visible && documentModel.objectCount > 0
-        }
-    }
-
     component HoleItem: ViewItem {
         view: viewport
         enabled: view.visible && documentModel.canInsertHole
     }
 
-    component InsertMenu: ActionMenu {
-        title: qsTr("&Insert")
-
-        ViewItem {
-            text: qsTr("&Box")
-            actionId: "insert.box"
-            view: viewport
-        }
-        ViewItem {
-            text: qsTr("&Cylinder")
-            actionId: "insert.cylinder"
-            view: viewport
-        }
-        ViewItem {
-            text: qsTr("C&one")
-            actionId: "insert.cone"
-            view: viewport
-        }
-        ViewItem {
-            text: qsTr("&Pyramid")
-            actionId: "insert.pyramid"
-            view: viewport
-        }
-        ViewItem {
-            text: qsTr("&Sphere")
-            actionId: "insert.sphere"
-            view: viewport
-        }
-        ViewItem {
-            text: qsTr("&Wedge")
-            actionId: "insert.wedge"
-            view: viewport
-        }
-        ViewItem {
-            text: qsTr("&Hexagonal Prism")
-            actionId: "insert.hexagonal_prism"
-            view: viewport
-        }
-        ViewItem {
-            text: qsTr("T&etrahedron")
-            actionId: "insert.tetrahedron"
-            view: viewport
-        }
-        ViewItem {
-            text: qsTr("&Torus")
-            actionId: "insert.torus"
-            view: viewport
-        }
-        ViewItem {
-            text: qsTr("T&ube")
-            actionId: "insert.tube"
-            view: viewport
-        }
-        MenuSeparator {}
-        ViewItem {
-            text: qsTr("Te&xt")
-            actionId: "insert.text"
-            view: viewport
-        }
-        ActionItem {
-            objectName: "textOnFaceItem"
-            text: qsTr("Text on a &Face…")
-            actionId: "insert.text_on_face"
-            checkable: true
-            checked: textTool.isActive
-            enabled: window.viewportAvailable && documentModel.objectCount > 0
-            onTriggered: viewport.trigger("insert.text_on_face")
-        }
-        MenuSeparator {}
-        ActionItem {
-            objectName: "screwHoleItem"
-            text: qsTr("Sc&rew Hole…")
-            actionId: "insert.screw_hole"
-            checkable: true
-            checked: screwTool.isActive
-            enabled: window.viewportAvailable && documentModel.objectCount > 0
-            onTriggered: viewport.trigger("insert.screw_hole")
-        }
-        ActionMenu {
-            objectName: "holeMenu"
-            title: qsTr("As a Ho&le")
-            enabled: viewport.visible && documentModel.canInsertHole
-
-            HoleItem {
-                text: qsTr("&Box")
-                actionId: "insert.hole_box"
-            }
-            HoleItem {
-                text: qsTr("&Cylinder")
-                actionId: "insert.hole_cylinder"
-            }
-            HoleItem {
-                text: qsTr("C&one")
-                actionId: "insert.hole_cone"
-            }
-            HoleItem {
-                text: qsTr("&Pyramid")
-                actionId: "insert.hole_pyramid"
-            }
-            HoleItem {
-                text: qsTr("&Sphere")
-                actionId: "insert.hole_sphere"
-            }
-            HoleItem {
-                text: qsTr("&Wedge")
-                actionId: "insert.hole_wedge"
-            }
-            HoleItem {
-                text: qsTr("&Hexagonal Prism")
-                actionId: "insert.hole_hexagonal_prism"
-            }
-            HoleItem {
-                text: qsTr("T&etrahedron")
-                actionId: "insert.hole_tetrahedron"
-            }
-            HoleItem {
-                text: qsTr("&Torus")
-                actionId: "insert.hole_torus"
-            }
-            HoleItem {
-                text: qsTr("T&ube")
-                actionId: "insert.hole_tube"
-            }
-        }
-    }
 
     menuBar: MenuBar {
         ActionMenu {
+            objectName: "fileMenu"
             title: qsTr("&File")
 
             ActionItem {
@@ -1526,10 +1315,6 @@ ApplicationWindow {
             ActionItem {
                 action: openAgainAction
                 actionId: "file.open_again"
-            }
-            ActionItem {
-                action: addFilesAction
-                actionId: "file.add"
             }
             MenuSeparator {}
             ActionItem {
@@ -1565,6 +1350,7 @@ ApplicationWindow {
         }
 
         ActionMenu {
+            objectName: "editMenu"
             title: qsTr("&Edit")
 
             ActionItem {
@@ -1599,15 +1385,6 @@ ApplicationWindow {
                 actionId: "edit.duplicate"
                 view: viewport
                 selectionNeeded: 1
-            }
-            ActionItem {
-                objectName: "copiesItem"
-                text: qsTr("&Make Copies…")
-                actionId: "edit.copies"
-                checkable: true
-                checked: copyTool.isActive
-                enabled: viewport.visible && documentModel.selectedCount > 0
-                onTriggered: viewport.trigger("edit.copies")
             }
             ViewItem {
                 text: qsTr("D&elete")
@@ -1646,142 +1423,152 @@ ApplicationWindow {
             }
         }
 
-        InsertMenu {}
-        CombineMenu {
-            objectName: "combineMenu"
+        ActionMenu {
+            objectName: "insertMenu"
+            title: qsTr("&Insert")
+
+            ActionItem {
+                action: addFilesAction
+                actionId: "file.add"
+            }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("&Box")
+                actionId: "insert.box"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Cylinder")
+                actionId: "insert.cylinder"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("C&one")
+                actionId: "insert.cone"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Pyramid")
+                actionId: "insert.pyramid"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Sphere")
+                actionId: "insert.sphere"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Wedge")
+                actionId: "insert.wedge"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Hexagonal Prism")
+                actionId: "insert.hexagonal_prism"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("T&etrahedron")
+                actionId: "insert.tetrahedron"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("&Torus")
+                actionId: "insert.torus"
+                view: viewport
+            }
+            ViewItem {
+                text: qsTr("T&ube")
+                actionId: "insert.tube"
+                view: viewport
+            }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("Te&xt")
+                actionId: "insert.text"
+                view: viewport
+            }
+            ActionItem {
+                objectName: "textOnFaceItem"
+                text: qsTr("Text on a &Face…")
+                actionId: "insert.text_on_face"
+                checkable: true
+                checked: textTool.isActive
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("insert.text_on_face")
+            }
+            MenuSeparator {}
+            ActionItem {
+                objectName: "screwHoleItem"
+                text: qsTr("Sc&rew Hole…")
+                actionId: "insert.screw_hole"
+                checkable: true
+                checked: screwTool.isActive
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("insert.screw_hole")
+            }
+            ActionMenu {
+                objectName: "holeMenu"
+                title: qsTr("Ho&le")
+                enabled: viewport.visible && documentModel.canInsertHole
+
+                HoleItem {
+                    text: qsTr("&Box")
+                    actionId: "insert.hole_box"
+                }
+                HoleItem {
+                    text: qsTr("&Cylinder")
+                    actionId: "insert.hole_cylinder"
+                }
+                HoleItem {
+                    text: qsTr("C&one")
+                    actionId: "insert.hole_cone"
+                }
+                HoleItem {
+                    text: qsTr("&Pyramid")
+                    actionId: "insert.hole_pyramid"
+                }
+                HoleItem {
+                    text: qsTr("&Sphere")
+                    actionId: "insert.hole_sphere"
+                }
+                HoleItem {
+                    text: qsTr("&Wedge")
+                    actionId: "insert.hole_wedge"
+                }
+                HoleItem {
+                    text: qsTr("&Hexagonal Prism")
+                    actionId: "insert.hole_hexagonal_prism"
+                }
+                HoleItem {
+                    text: qsTr("T&etrahedron")
+                    actionId: "insert.hole_tetrahedron"
+                }
+                HoleItem {
+                    text: qsTr("&Torus")
+                    actionId: "insert.hole_torus"
+                }
+                HoleItem {
+                    text: qsTr("T&ube")
+                    actionId: "insert.hole_tube"
+                }
+            }
+            MenuSeparator {}
+            ActionItem {
+                objectName: "copiesItem"
+                text: qsTr("&Make Copies…")
+                actionId: "edit.copies"
+                checkable: true
+                checked: copyTool.isActive
+                enabled: viewport.visible && documentModel.selectedCount > 0
+                onTriggered: viewport.trigger("edit.copies")
+            }
         }
 
         ActionMenu {
+            objectName: "objectMenu"
             title: qsTr("&Object")
 
-            ActionItem {
-                action: moveAction
-                actionId: "arrange.move"
-            }
-            ActionItem {
-                action: rotateAction
-                actionId: "arrange.rotate"
-            }
-            ActionItem {
-                action: scaleAction
-                actionId: "arrange.scale"
-            }
-            MenuSeparator {}
-            ViewItem {
-                text: qsTr("&Settle on the Plate")
-                actionId: "arrange.settle"
-                view: viewport
-                selectionNeeded: 1
-            }
-            ViewItem {
-                text: qsTr("&Lay Face on the Plate")
-                actionId: "arrange.lay_face"
-                view: viewport
-                enabled: view.visible && documentModel.objectCount > 0
-            }
-            ActionItem {
-                objectName: "placeAgainstItem"
-                text: qsTr("Place Agai&nst…")
-                actionId: "arrange.place_against"
-                checkable: true
-                checked: placeTool.isActive
-                enabled: window.viewportAvailable && documentModel.objectCount > 0
-                onTriggered: viewport.trigger("arrange.place_against")
-            }
-            PushMenu {
-                objectName: "pushMenu"
-                view: viewport
-                enabled: viewport.visible && documentModel.selectedCount > 0
-            }
-            AlignMenu {
-                objectName: "alignMenu"
-                view: viewport
-                enabled: viewport.visible && documentModel.selectedCount > 1
-            }
-            MenuSeparator {}
-            ViewItem {
-                text: documentModel.selectedCount > 0 ? qsTr("&Arrange Selection on Plates") : qsTr("&Arrange All on Plates")
-                actionId: "arrange.on_plates"
-                view: viewport
-                enabled: view.visible && !UserSettings.designMode && documentModel.objectCount > 0
-            }
-            ViewItem {
-                text: qsTr("A&dd Plate")
-                actionId: "arrange.add_plate"
-                view: viewport
-                enabled: view.visible && !UserSettings.designMode && documentModel.canAddPlate
-            }
-            ActionMenu {
-                id: plateMenu
-
-                objectName: "plateMenu"
-                title: qsTr("Move &to Plate")
-                enabled: viewport.visible && !UserSettings.designMode && documentModel.selectedCount > 0 && documentModel.plateCount > 1
-
-                Instantiator {
-                    model: documentModel.plateCount
-                    onObjectAdded: (index, object) => plateMenu.insertItem(index, object as MenuItem)
-                    onObjectRemoved: (index, object) => plateMenu.removeItem(object as MenuItem)
-
-                    delegate: MenuItem {
-                        required property int index
-
-                        text: qsTr("Plate %1").arg(index + 1)
-                        onTriggered: documentModel.moveSelectionToPlate(index)
-                    }
-                }
-            }
-            ActionMenu {
-                id: deletePlateMenu
-
-                objectName: "deletePlateMenu"
-                title: qsTr("De&lete Plate")
-                enabled: viewport.visible && !UserSettings.designMode && documentModel.plateCount > 1
-
-                Instantiator {
-                    model: documentModel.plateCount
-                    onObjectAdded: (index, object) => deletePlateMenu.insertItem(index, object as MenuItem)
-                    onObjectRemoved: (index, object) => deletePlateMenu.removeItem(object as MenuItem)
-
-                    delegate: MenuItem {
-                        required property int index
-
-                        text: qsTr("Plate %1").arg(index + 1)
-                        onTriggered: documentModel.removePlate(index)
-                    }
-                }
-            }
-            ActionItem {
-                action: plateSettingsAction
-                actionId: "arrange.plate_settings"
-            }
-            ActionItem {
-                action: snapToObjectsAction
-                actionId: "arrange.snap_to_objects"
-            }
-            ActionItem {
-                action: snapToGridAction
-                actionId: "arrange.snap_to_grid"
-            }
-            MenuSeparator {}
-            ViewItem {
-                text: qsTr("&Group")
-                actionId: "edit.group"
-                view: viewport
-                selectionNeeded: 2
-            }
-            ViewItem {
-                text: qsTr("&Ungroup")
-                actionId: "edit.ungroup"
-                view: viewport
-                enabled: view.visible && documentModel.canUngroup
-            }
-            ViewItem {
-                text: qsTr("Se&parate the Pieces")
-                actionId: "edit.separate"
-                view: viewport
-                selectionNeeded: 1
-            }
             ViewItem {
                 text: qsTr("Re&name…")
                 actionId: "edit.rename"
@@ -1789,17 +1576,18 @@ ApplicationWindow {
                 selectionNeeded: 1
             }
             ViewItem {
-                text: qsTr("Move Up in the List")
+                text: qsTr("Move &Up in the List")
                 actionId: "edit.move_up"
                 view: viewport
                 selectionNeeded: 1
             }
             ViewItem {
-                text: qsTr("Move Down in the List")
+                text: qsTr("Move &Down in the List")
                 actionId: "edit.move_down"
                 view: viewport
                 selectionNeeded: 1
             }
+            MenuSeparator {}
             ViewItem {
                 text: qsTr("Loc&k")
                 actionId: "edit.lock"
@@ -1813,8 +1601,70 @@ ApplicationWindow {
                 enabled: view.visible && documentModel.hasLocked
             }
             MenuSeparator {}
+            ViewItem {
+                text: qsTr("&Hide")
+                actionId: "view.hide"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ActionItem {
+                objectName: "isolateItem"
+                actionId: "view.isolate"
+                text: qsTr("Show Only &Selection")
+                checkable: true
+                checked: documentModel.isIsolated
+                enabled: window.viewportAvailable && (documentModel.isIsolated || documentModel.selectedCount > 0)
+                onTriggered: viewport.trigger("view.isolate")
+            }
+            ViewItem {
+                text: qsTr("Show &Everything")
+                actionId: "view.show_all"
+                view: viewport
+                enabled: view.visible && (documentModel.hasHidden || documentModel.isIsolated)
+            }
+        }
+
+        ActionMenu {
+            objectName: "arrangeMenu"
+            title: qsTr("&Arrange")
+
+            ActionItem {
+                action: moveAction
+                actionId: "arrange.move"
+            }
+            ActionItem {
+                action: rotateAction
+                actionId: "arrange.rotate"
+            }
+            ActionItem {
+                action: scaleAction
+                actionId: "arrange.scale"
+            }
             ActionMenu {
-                title: qsTr("Nudg&e")
+                objectName: "mirrorMenu"
+                title: qsTr("Mirr&or")
+
+                ViewItem {
+                    text: qsTr("Left to Right (&X)")
+                    actionId: "arrange.mirror_x"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("Front to Back (&Y)")
+                    actionId: "arrange.mirror_y"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ViewItem {
+                    text: qsTr("Top to Bottom (&Z)")
+                    actionId: "arrange.mirror_z"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+            }
+            ActionMenu {
+                title: qsTr("Nu&dge")
 
                 ViewItem {
                     text: qsTr("&Left")
@@ -1890,38 +1740,332 @@ ApplicationWindow {
                     selectionNeeded: 1
                 }
             }
+            ActionMenu {
+                objectName: "pivotMenu"
+                title: qsTr("Rotation Cen&ter")
+
+                ViewItem {
+                    text: qsTr("&Place Rotation Center")
+                    actionId: "arrange.place_pivot"
+                    view: viewport
+                    selectionNeeded: 1
+                }
+                ActionItem {
+                    objectName: "objectAxesItem"
+                    actionId: "arrange.switch_axes"
+                    text: qsTr("Use the Object's &Axes")
+                    checkable: true
+                    checked: documentModel.usesObjectAxes
+                    onTriggered: documentModel.usesObjectAxes = checked
+                }
+            }
+            MenuSeparator {}
             ViewItem {
-                text: qsTr("Place the P&oint to Turn Around")
-                actionId: "arrange.place_pivot"
+                text: qsTr("&Settle on the Plate")
+                actionId: "arrange.settle"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ViewItem {
+                text: qsTr("&Lay Face on the Plate")
+                actionId: "arrange.lay_face"
+                view: viewport
+                enabled: view.visible && documentModel.objectCount > 0
+            }
+            ActionItem {
+                objectName: "placeAgainstItem"
+                text: qsTr("Place Agai&nst…")
+                actionId: "arrange.place_against"
+                checkable: true
+                checked: placeTool.isActive
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("arrange.place_against")
+            }
+            PushMenu {
+                objectName: "pushMenu"
+                view: viewport
+                enabled: viewport.visible && documentModel.selectedCount > 0
+            }
+            AlignMenu {
+                objectName: "alignMenu"
+                view: viewport
+                enabled: viewport.visible && documentModel.selectedCount > 1
+            }
+            MenuSeparator {}
+            ActionMenu {
+                objectName: "snapMenu"
+                title: qsTr("Sna&p")
+
+                ActionItem {
+                    action: snapToObjectsAction
+                    actionId: "arrange.snap_to_objects"
+                }
+                ActionItem {
+                    action: snapToGridAction
+                    actionId: "arrange.snap_to_grid"
+                }
+            }
+            ActionItem {
+                objectName: "workPlaneItem"
+                text: qsTr("&Work Plane…")
+                actionId: "view.work_plane"
+                checkable: true
+                checked: workPlaneTool.isActive
+                enabled: viewport.visible
+                onTriggered: viewport.trigger("view.work_plane")
+            }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("&Auto-Arrange")
+                actionId: "arrange.on_plates"
+                view: viewport
+                enabled: view.visible && !UserSettings.designMode && documentModel.objectCount > 0
+            }
+            ActionMenu {
+                objectName: "platesMenu"
+                title: qsTr("Plat&es")
+
+                ViewItem {
+                    text: qsTr("&Add Plate")
+                    actionId: "arrange.add_plate"
+                    view: viewport
+                    enabled: view.visible && !UserSettings.designMode && documentModel.canAddPlate
+                }
+                ActionMenu {
+                    id: plateMenu
+
+                    objectName: "plateMenu"
+                    title: qsTr("&Move to Plate")
+                    enabled: viewport.visible && !UserSettings.designMode && documentModel.selectedCount > 0 && documentModel.plateCount > 1
+
+                    Instantiator {
+                        model: documentModel.plateCount
+                        onObjectAdded: (index, object) => plateMenu.insertItem(index, object as MenuItem)
+                        onObjectRemoved: (index, object) => plateMenu.removeItem(object as MenuItem)
+
+                        delegate: MenuItem {
+                            required property int index
+
+                            text: qsTr("Plate %1").arg(index + 1)
+                            onTriggered: documentModel.moveSelectionToPlate(index)
+                        }
+                    }
+                }
+                ActionMenu {
+                    id: deletePlateMenu
+
+                    objectName: "deletePlateMenu"
+                    title: qsTr("&Delete Plate")
+                    enabled: viewport.visible && !UserSettings.designMode && documentModel.plateCount > 1
+
+                    Instantiator {
+                        model: documentModel.plateCount
+                        onObjectAdded: (index, object) => deletePlateMenu.insertItem(index, object as MenuItem)
+                        onObjectRemoved: (index, object) => deletePlateMenu.removeItem(object as MenuItem)
+
+                        delegate: MenuItem {
+                            required property int index
+
+                            text: qsTr("Plate %1").arg(index + 1)
+                            onTriggered: documentModel.removePlate(index)
+                        }
+                    }
+                }
+                ActionItem {
+                    action: plateSettingsAction
+                    actionId: "arrange.plate_settings"
+                }
+            }
+        }
+
+        ActionMenu {
+            objectName: "combineMenu"
+            title: qsTr("&Combine")
+
+            ViewItem {
+                text: qsTr("&Merge")
+                actionId: "edit.merge"
+                view: viewport
+                selectionNeeded: 2
+            }
+            ViewItem {
+                text: qsTr("&Join Touching…")
+                actionId: "edit.join"
+                view: viewport
+                selectionNeeded: 2
+            }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("&Subtract")
+                actionId: "edit.subtract"
+                view: viewport
+                selectionNeeded: 2
+            }
+            ViewItem {
+                text: qsTr("Subtract from &All")
+                actionId: "edit.subtract_from_all"
+                view: viewport
+                selectionNeeded: 1
+            }
+            ViewItem {
+                text: qsTr("&Intersect")
+                actionId: "edit.intersect"
+                view: viewport
+                selectionNeeded: 2
+            }
+            ViewItem {
+                text: qsTr("&Cut Holes")
+                actionId: "edit.cut_holes"
+                view: viewport
+                enabled: view.visible && documentModel.hasHoles
+            }
+            MenuSeparator {}
+            ViewItem {
+                text: qsTr("&Group")
+                actionId: "edit.group"
+                view: viewport
+                selectionNeeded: 2
+            }
+            ViewItem {
+                text: qsTr("&Ungroup")
+                actionId: "edit.ungroup"
+                view: viewport
+                enabled: view.visible && documentModel.canUngroup
+            }
+            ViewItem {
+                text: qsTr("Se&parate Pieces")
+                actionId: "edit.separate"
+                view: viewport
+                selectionNeeded: 1
+            }
+        }
+
+        ActionMenu {
+            objectName: "modifyMenu"
+            title: qsTr("&Modify")
+
+            ViewItem {
+                text: qsTr("S&plit…")
+                actionId: "edit.split"
                 view: viewport
                 selectionNeeded: 1
             }
             ActionItem {
-                objectName: "objectAxesItem"
-                actionId: "arrange.switch_axes"
-                text: qsTr("Use the Object's &Axes")
+                objectName: "moveFaceItem"
+                text: qsTr("Move &Face…")
+                actionId: "edit.move_face"
                 checkable: true
-                checked: documentModel.usesObjectAxes
-                onTriggered: documentModel.usesObjectAxes = checked
+                checked: faceTool.isActive
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("edit.move_face")
+            }
+            ActionItem {
+                objectName: "extrudeItem"
+                text: qsTr("E&xtrude Down…")
+                actionId: "edit.extrude_down"
+                checkable: true
+                checked: extrudeTool.isActive
+                enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || extrudeTool.isActive)
+                onTriggered: viewport.trigger("edit.extrude_down")
+            }
+            ActionItem {
+                objectName: "hollowItem"
+                text: qsTr("&Hollow…")
+                actionId: "edit.hollow"
+                checkable: true
+                checked: hollowTool.isActive
+                enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || hollowTool.isActive)
+                onTriggered: viewport.trigger("edit.hollow")
             }
             MenuSeparator {}
-            ViewItem {
-                text: qsTr("Mirror Left to Right (&X)")
-                actionId: "arrange.mirror_x"
-                view: viewport
-                selectionNeeded: 1
+            ActionItem {
+                objectName: "simplifyItem"
+                text: qsTr("Si&mplify…")
+                actionId: "edit.simplify"
+                checkable: true
+                checked: simplifyTool.isActive
+                enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || simplifyTool.isActive)
+                onTriggered: viewport.trigger("edit.simplify")
+            }
+            ActionItem {
+                objectName: "smoothItem"
+                text: qsTr("&Smooth Surface…")
+                actionId: "edit.smooth"
+                checkable: true
+                checked: smoothTool.isActive
+                enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || smoothTool.isActive)
+                onTriggered: viewport.trigger("edit.smooth")
             }
             ViewItem {
-                text: qsTr("Mirror Front to Back (&Y)")
-                actionId: "arrange.mirror_y"
+                text: documentModel.selectedCount > 0 ? qsTr("&Repair") : qsTr("&Repair Everything")
+                actionId: "edit.repair"
                 view: viewport
-                selectionNeeded: 1
+                enabled: view.visible && documentModel.objectCount > 0
             }
-            ViewItem {
-                text: qsTr("Mirror Top to Bottom (&Z)")
-                actionId: "arrange.mirror_z"
-                view: viewport
-                selectionNeeded: 1
+            MenuSeparator {}
+            ActionItem {
+                objectName: "selectFacesItem"
+                text: qsTr("Sel&ect Faces…")
+                actionId: "select.faces"
+                checkable: true
+                checked: faceSelectTool.isActive
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("select.faces")
+            }
+            ActionItem {
+                objectName: "colorItem"
+                text: qsTr("C&olor…")
+                actionId: "edit.color"
+                checkable: true
+                checked: colorTool.isActive
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("edit.color")
+            }
+        }
+
+        ActionMenu {
+            objectName: "checkMenu"
+            title: qsTr("Chec&k")
+
+            ActionItem {
+                action: measureAction
+                actionId: "view.measure"
+            }
+            ActionItem {
+                action: sectionAction
+                actionId: "view.section"
+            }
+            MenuSeparator {}
+            ActionItem {
+                objectName: "overhangItem"
+                text: qsTr("Over&hangs")
+                actionId: "view.overhangs"
+                checkable: true
+                checked: overhangTool.isActive
+                enabled: viewport.visible && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("view.overhangs")
+            }
+            ActionItem {
+                objectName: "checkFitItem"
+                text: qsTr("Check F&it")
+                actionId: "view.check_fit"
+                checkable: true
+                checked: fitTool.isActive
+                enabled: viewport.visible && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("view.check_fit")
+            }
+            ActionItem {
+                objectName: "balanceItem"
+                text: qsTr("&Center of Mass")
+                actionId: "view.balance"
+                checkable: true
+                checked: balanceTool.isActive
+                enabled: viewport.visible && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("view.balance")
+            }
+            ActionItem {
+                action: showFaultsAction
+                actionId: "view.show_faults"
             }
         }
 
@@ -1937,6 +2081,46 @@ ApplicationWindow {
                 text: qsTr("Zoom to &Selection")
                 actionId: "view.zoom_to_selection"
                 view: viewport
+            }
+            ActionMenu {
+                objectName: "viewpointMenu"
+                title: qsTr("&Viewpoint")
+
+                ViewItem {
+                    text: qsTr("&Front")
+                    actionId: "view.front"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("&Back")
+                    actionId: "view.back"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("&Left")
+                    actionId: "view.left"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("&Right")
+                    actionId: "view.right"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("&Top")
+                    actionId: "view.top"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("B&ottom")
+                    actionId: "view.bottom"
+                    view: viewport
+                }
+                ViewItem {
+                    text: qsTr("&Isometric")
+                    actionId: "view.isometric"
+                    view: viewport
+                }
             }
             ActionMenu {
                 title: qsTr("&Move the View")
@@ -1994,6 +2178,7 @@ ApplicationWindow {
                     view: viewport
                 }
             }
+            MenuSeparator {}
             ActionItem {
                 objectName: "previewItem"
                 action: previewAction
@@ -2004,63 +2189,21 @@ ApplicationWindow {
                 action: designAction
                 actionId: UserSettings.designMode ? "" : "view.switch_mode"
             }
-            ViewItem {
-                objectName: "placeOriginItem"
-                text: qsTr("Place Orig&in")
-                actionId: "view.place_origin"
-                view: viewport
-                enabled: view.visible && UserSettings.designMode
-            }
-            ActionItem {
-                action: groundSettingsAction
-                actionId: "view.ground_settings"
-            }
-            MenuSeparator {}
-            ViewItem {
-                objectName: "nextPaintingItem"
-                text: qsTr("Ne&xt Kind of Painting")
-                actionId: "view.next_painting"
-                view: viewport
-                enabled: view.visible && viewport.paintLayers.length > 1
-            }
-            ActionItem {
-                action: showCubeAction
-                actionId: "view.show_cube"
-            }
-            ActionItem {
-                action: showToolNamesAction
-                actionId: "view.show_tool_names"
-            }
-            ActionItem {
-                objectName: "showTooltipsItem"
-                action: showTooltipsAction
-                actionId: "view.show_tooltips"
-            }
-            ActionItem {
-                action: showFaultsAction
-                actionId: "view.show_faults"
-            }
-            MenuSeparator {}
-            ActionItem {
-                objectName: "isolateItem"
-                actionId: "view.isolate"
-                text: qsTr("Show Only the Selectio&n")
-                checkable: true
-                checked: documentModel.isIsolated
-                enabled: window.viewportAvailable && (documentModel.isIsolated || documentModel.selectedCount > 0)
-                onTriggered: viewport.trigger("view.isolate")
-            }
-            ViewItem {
-                text: qsTr("Hi&de")
-                actionId: "view.hide"
-                view: viewport
-                selectionNeeded: 1
-            }
-            ViewItem {
-                text: qsTr("Show &Everything")
-                actionId: "view.show_all"
-                view: viewport
-                enabled: view.visible && (documentModel.hasHidden || documentModel.isIsolated)
+            ActionMenu {
+                objectName: "groundMenu"
+                title: qsTr("&Ground")
+
+                ViewItem {
+                    objectName: "placeOriginItem"
+                    text: qsTr("Place Orig&in")
+                    actionId: "view.place_origin"
+                    view: viewport
+                    enabled: view.visible && UserSettings.designMode
+                }
+                ActionItem {
+                    action: groundSettingsAction
+                    actionId: "view.ground_settings"
+                }
             }
             MenuSeparator {}
             ActionItem {
@@ -2081,102 +2224,56 @@ ApplicationWindow {
             }
             ActionItem {
                 objectName: "smoothShadingItem"
-                text: qsTr("Smooth Shadin&g")
+                text: qsTr("Sm&ooth Shading")
                 actionId: "view.smooth_shading"
                 checkable: true
                 checked: UserSettings.smoothShading
                 enabled: window.viewportAvailable
                 onTriggered: viewport.trigger("view.smooth_shading")
             }
-            MenuSeparator {}
-            ActionItem {
-                action: sectionAction
-                actionId: "view.section"
-            }
-            ActionItem {
-                action: measureAction
-                actionId: "view.measure"
-            }
-            ActionItem {
-                objectName: "overhangItem"
-                text: qsTr("Over&hangs")
-                actionId: "view.overhangs"
-                checkable: true
-                checked: overhangTool.isActive
-                enabled: viewport.visible && documentModel.objectCount > 0
-                onTriggered: viewport.trigger("view.overhangs")
-            }
-            ActionItem {
-                objectName: "checkFitItem"
-                text: qsTr("Check F&it")
-                actionId: "view.check_fit"
-                checkable: true
-                checked: fitTool.isActive
-                enabled: viewport.visible && documentModel.objectCount > 0
-                onTriggered: viewport.trigger("view.check_fit")
-            }
-            ActionItem {
-                objectName: "balanceItem"
-                text: qsTr("Center of Mass (&K)")
-                actionId: "view.balance"
-                checkable: true
-                checked: balanceTool.isActive
-                enabled: viewport.visible && documentModel.objectCount > 0
-                onTriggered: viewport.trigger("view.balance")
-            }
-            ActionItem {
-                objectName: "workPlaneItem"
-                text: qsTr("&Work Plane…")
-                actionId: "view.work_plane"
-                checkable: true
-                checked: workPlaneTool.isActive
-                enabled: viewport.visible
-                onTriggered: viewport.trigger("view.work_plane")
-            }
-            MenuSeparator {}
             ActionItem {
                 action: orthographicAction
                 actionId: "view.switch_projection"
             }
+            ViewItem {
+                objectName: "nextPaintingItem"
+                text: qsTr("&Next Kind of Painting")
+                actionId: "view.next_painting"
+                view: viewport
+                enabled: view.visible && viewport.paintLayers.length > 1
+            }
             MenuSeparator {}
-            ViewItem {
-                text: qsTr("&Front")
-                actionId: "view.front"
-                view: viewport
-            }
-            ViewItem {
-                text: qsTr("&Back")
-                actionId: "view.back"
-                view: viewport
-            }
-            ViewItem {
-                text: qsTr("&Left")
-                actionId: "view.left"
-                view: viewport
-            }
-            ViewItem {
-                text: qsTr("&Right")
-                actionId: "view.right"
-                view: viewport
-            }
-            ViewItem {
-                text: qsTr("&Top")
-                actionId: "view.top"
-                view: viewport
-            }
-            ViewItem {
-                text: qsTr("B&ottom")
-                actionId: "view.bottom"
-                view: viewport
-            }
-            ViewItem {
-                text: qsTr("&Isometric")
-                actionId: "view.isometric"
-                view: viewport
+            ActionMenu {
+                objectName: "showMenu"
+                title: qsTr("Sho&w")
+
+                ActionItem {
+                    action: showCubeAction
+                    actionId: "view.show_cube"
+                }
+                ActionItem {
+                    action: showObjectListAction
+                    actionId: "view.show_object_list"
+                }
+                ActionItem {
+                    action: showToolNamesAction
+                    actionId: "view.show_tool_names"
+                }
+                ActionItem {
+                    objectName: "showTooltipsItem"
+                    action: showTooltipsAction
+                    actionId: "view.show_tooltips"
+                }
+                MenuSeparator {}
+                ActionItem {
+                    action: darkForNowAction
+                    actionId: "view.dark_for_now"
+                }
             }
         }
 
         ActionMenu {
+            objectName: "helpMenu"
             title: qsTr("&Help")
 
             ActionItem {
@@ -2216,6 +2313,8 @@ ApplicationWindow {
         balanceIsOn: balanceTool.isActive
         overhangsAreOn: overhangTool.isActive
         canSave: saveAction.enabled
+        isDark: window.isDark
+        showsObjectList: window.showsObjectList
         onActionChosen: id => {
             const target = window.windowActions[id];
             if (target)
@@ -2319,7 +2418,10 @@ ApplicationWindow {
         balanceTool: balanceTool
         overhangTool: overhangTool
         repairTool: repairTool
-        onRenameRequested: objectPanel.rename()
+        onRenameRequested: {
+            window.showsObjectList = true;
+            objectPanel.rename();
+        }
         onWindowActionRequested: action => {
             const target = window.windowActions[action];
             if (target.enabled)
@@ -2784,7 +2886,9 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        width: 280
+        width: isEmpty ? 0 : 280
+        visible: !isEmpty
+        showsList: window.showsObjectList
         document: documentModel
         onEscaped: viewport.forceActiveFocus()
         onFaultChosen: row => viewport.zoomToFault(faults, row)

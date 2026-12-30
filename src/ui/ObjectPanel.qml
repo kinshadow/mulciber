@@ -9,6 +9,9 @@ Pane {
     id: panel
 
     required property DocumentModel document
+    // Without the list, only what is about the selection is left.
+    property bool showsList: true
+    readonly property bool isEmpty: !showsList && document.primitiveShape < 0 && !textPanel.hasText && !document.hasHoles && faultList.count === 0
 
     // True while a number is being typed, so that keys belong to it.
     readonly property bool hasKeyboard: primitivePanel.hasKeyboard || textPanel.hasKeyboard || objectList.renamedRow >= 0
@@ -62,6 +65,7 @@ Pane {
 
         Label {
             Layout.margins: 8
+            visible: panel.showsList
             font.bold: true
             text: qsTr("Objects")
         }
@@ -77,6 +81,7 @@ Pane {
             onCountChanged: renamedRow = -1
 
             objectName: "objectList"
+            visible: panel.showsList
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -386,6 +391,12 @@ Pane {
                     }
                 }
             }
+        }
+
+        // Takes the place of the list.
+        Item {
+            Layout.fillHeight: true
+            visible: !panel.showsList
         }
     }
 }

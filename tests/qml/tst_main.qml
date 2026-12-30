@@ -413,16 +413,98 @@ TestCase {
     }
 
     // Opens a tab of the toolbar.
-    function showTab(window: var, index: int) {
-        findChild(window, "mainToolBar").currentTab = index;
+    function showTab(window: var, name: string) {
+        const names = ["Insert", "Arrange", "Combine", "Modify", "Check", "View"];
+        findChild(window, "mainToolBar").currentTab = names.indexOf(name);
         verify(waitForPolish(window));
+    }
+
+    function test_every_command_is_in_one_menu() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const found = [];
+        const look = menu => {
+            const letters = [];
+            let entries = 0;
+            for (let i = 0; i < menu.count; ++i) {
+                const item = menu.itemAt(i);
+                if (item.text === undefined)
+                    continue;
+                ++entries;
+                const letter = item.text.match(/&(.)/);
+                if (letter)
+                    letters.push(letter[1].toLowerCase());
+                if (item.subMenu)
+                    look(item.subMenu);
+                else if (item.actionId)
+                    found.push(item.actionId);
+            }
+            verify(entries <= 17, menu.title);
+            compare(letters.length, new Set(letters).size, menu.title + " " + letters);
+        };
+        const menus = window.menuBar.menus;
+        compare(menus.map(menu => menu.title.replace("&", "")), ["File", "Edit", "Insert", "Object", "Arrange", "Combine", "Modify", "Check", "View", "Help"]);
+        compare(new Set(menus.map(menu => menu.title.match(/&(.)/)[1].toLowerCase())).size, menus.length);
+        menus.forEach(look);
+        compare(found.length, new Set(found).size);
+        const all = [...Controls.viewActions, ...Controls.windowActions];
+        compare(all.filter(id => !found.includes(id)), []);
+    }
+
+    function test_dark_for_now_does_not_change_the_setting() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const tool = toolOf(window, "view.dark_for_now");
+        UserSettings.appearance = 1;
+        tryVerify(() => !window.isDark && !tool.isOn);
+        mouseClick(tool);
+        tryVerify(() => window.isDark && tool.isOn);
+        compare(UserSettings.appearance, 1);
+        mouseClick(tool);
+        tryVerify(() => !window.isDark && !tool.isOn);
+        // Choosing in the settings ends it, also if that is what was chosen before.
+        mouseClick(tool);
+        tryVerify(() => window.isDark);
+        UserSettings.appearance = 1;
+        tryVerify(() => !window.isDark);
+        UserSettings.appearance = 0;
+    }
+
+    function test_the_object_list_can_be_hidden() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const list = findChild(window, "objectList");
+        const tool = toolOf(window, "view.show_object_list");
+        view.document.addBox();
+        verify(list.visible && tool.isOn);
+        const width = view.width;
+        mouseClick(tool);
+        // The sizes of the box stay.
+        verify(!list.visible && !tool.isOn && findChild(window, "primitivePanel").visible);
+        compare(view.width, width);
+        view.document.clearSelection();
+        tryVerify(() => view.width > width);
+        // A name is typed in the list.
+        view.document.selectAll();
+        view.trigger("edit.rename");
+        verify(list.visible && tool.isOn);
+        compare(list.renamedRow >= 0, true);
+    }
+
+    function test_a_narrow_window_has_all_tools_beside_the_tabs() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const bar = findChild(window, "mainToolBar");
+        window.width = 1600;
+        tryVerify(() => toolOf(window, "edit.undo").showsName);
+        window.width = window.minimumWidth;
+        tryVerify(() => !toolOf(window, "edit.undo").showsName);
+        const last = toolOf(window, "view.show_object_list");
+        tryVerify(() => last.mapToItem(bar, last.width, 0).x <= bar.width);
     }
 
     function test_the_toolbar_changes_the_view_style() {
         const window = createTemporaryObject(mainComponent, testCase);
         if (!window.viewportAvailable)
             skip("no graphics driver");
-        showTab(window, 3);
+        showTab(window, "View");
         const [shaded, wireframe] = ["shaded", "wireframe"].map(name => toolOf(window, "view." + name));
         verify(shaded.isOn && !wireframe.isOn);
         clickTool(window, wireframe);
@@ -449,12 +531,13 @@ TestCase {
         if (!window.viewportAvailable)
             skip("no graphics driver");
         const view = findChild(window, "viewport") as Viewport;
-        showTab(window, 3);
+        showTab(window, "Check");
         const measure = toolOf(window, "view.measure");
         clickTool(window, measure);
         verify(findChild(window, "measureTool").isActive && measure.isOn);
         view.trigger("view.measure");
         verify(!measure.isOn && !findChild(measure, "onMark").visible);
+        showTab(window, "View");
         const cube = toolOf(window, "view.show_cube");
         const before = UserSettings.showCube;
         clickTool(window, cube);
@@ -469,7 +552,7 @@ TestCase {
         if (!window.viewportAvailable)
             skip("no graphics driver");
         const view = findChild(window, "viewport") as Viewport;
-        showTab(window, 2);
+        showTab(window, "Combine");
         const merge = toolOf(window, "edit.merge");
         verify(!merge.usable);
         clickTool(window, merge);
@@ -548,9 +631,10 @@ TestCase {
         verify(buttons.length > 40, buttons.length);
         for (const button of buttons) {
             verify(button.tip.endsWith("."), button.actionId);
-            verify(button.hint.startsWith(button.tip), button.actionId);
-            // Says what is needed when it is dimmed. This one never is.
-            verify(button.actionId === "file.open" || button.need.endsWith("."), button.actionId);
+            verify(button.hint.startsWith(button.showsName ? button.tip : button.text + "\n" + button.tip), button.actionId);
+            // Says what is needed when it is dimmed. These never are.
+            const isAlwaysUsable = ["file.open", "view.dark_for_now", "view.show_object_list"].includes(button.actionId);
+            verify(isAlwaysUsable || button.need.endsWith("."), button.actionId);
         }
     }
 
@@ -573,7 +657,7 @@ TestCase {
         if (!window.viewportAvailable)
             skip("no graphics driver");
         const view = findChild(window, "viewport") as Viewport;
-        showTab(window, 0);
+        showTab(window, "Insert");
         const box = toolOf(window, "insert.box");
         mouseMove(box, 10, 10);
         tryVerify(() => box.showsHint);
@@ -613,28 +697,31 @@ TestCase {
         const window = createTemporaryObject(mainComponent, testCase);
         if (!window.viewportAvailable)
             skip("no graphics driver");
-        window.minimumWidth = 700;
-        window.width = 700;
-        showTab(window, 1);
+        showTab(window, "Arrange");
         const bar = findChild(window, "mainToolBar");
         const [left, right] = ["scrollToolsLeft", "scrollToolsRight"].map(name => findChild(window, name));
-        const last = toolOf(window, "arrange.snap_to_grid");
+        const last = toolOf(window, "arrange.on_plates");
         const isInside = item => {
             const x = item.mapToItem(bar, 0, 0).x;
             return x >= 0 && x + item.width <= bar.width;
         };
+        // How wide the tools are depends on the font.
+        window.width = 1400;
+        tryVerify(() => !right.visible);
+        window.minimumWidth = 600;
+        window.width = last.mapToItem(bar, last.width / 2, 0).x;
         tryVerify(() => right.visible && !left.enabled);
         verify(!isInside(last));
         for (let i = 0; i < 10 && right.enabled; ++i)
             mouseClick(right);
         verify(isInside(last) && left.enabled);
         // Another tab begins at its left end, and what the keyboard reaches comes into view.
-        showTab(window, 3);
+        showTab(window, "Insert");
         verify(!left.enabled);
-        const cube = toolOf(window, "view.show_cube");
-        verify(!isInside(cube));
-        bar.show(cube);
-        verify(isInside(cube));
+        const copies = toolOf(window, "edit.copies");
+        verify(!isInside(copies));
+        bar.show(copies);
+        verify(isInside(copies));
     }
 
     function test_the_object_list_marks_faults_and_selects() {
@@ -1182,7 +1269,7 @@ TestCase {
         fuzzyCompare(model.selectionSize[0], 20 * Math.SQRT2, 1e-3);
         model.undo();
 
-        showTab(window, 1);
+        showTab(window, "Arrange");
         clickTool(window, toolOf(window, "arrange.scale"));
         compare(view.arrangeTool, 2);
         type("Z", "10");
@@ -1356,7 +1443,7 @@ TestCase {
         tryVerify(() => tool.canApply);
         tool.apply();
         compare(model.objectCount, 1);
-        compare(model.undoName, "Join");
+        compare(model.undoName, "Join Touching");
         // Those of both, and two for each side between them.
         compare(model.triangleCount, 28);
     }
@@ -1371,10 +1458,13 @@ TestCase {
         const bar = findChild(window, "solidToolBar");
         const menu = findChild(window, "combineMenu");
         view.trigger("insert.box");
-        verify(!menu.itemAt(1).enabled && menu.itemAt(2).enabled && menu.itemAt(6).enabled);
+        const itemOf = id => Array.from({
+                length: menu.count
+            }, (unused, i) => menu.itemAt(i)).find(item => item.actionId === id);
+        verify(!itemOf("edit.subtract").enabled && itemOf("edit.subtract_from_all").enabled);
         view.trigger("insert.tube");
         view.trigger("select.all");
-        verify(menu.itemAt(1).enabled);
+        verify(itemOf("edit.subtract").enabled);
         verify(!bar.visible);
         view.trigger("edit.subtract");
         verify(bar.visible && !findChild(window, "transformBar").visible);
@@ -1523,7 +1613,7 @@ TestCase {
         // Each is 200 mm wide, so one below the other.
         keyClick(Qt.Key_A);
         compare(model.plateCount, 1);
-        compare(model.undoName, "Arrange");
+        compare(model.undoName, "Auto-Arrange");
         view.trigger("select.all");
         model.scaleSelection(1, 10, false);
         view.trigger("arrange.on_plates");
@@ -1989,7 +2079,7 @@ TestCase {
         view.trigger("insert.box");
         verify(item.enabled);
         view.trigger("edit.move_face");
-        showTab(window, 2);
+        showTab(window, "Modify");
         clickTool(window, toolOf(window, "edit.color"));
         verify(tool.isActive && item.checked);
         verify(!findChild(window, "faceTool").isActive);
@@ -2014,7 +2104,7 @@ TestCase {
         const tool = findChild(window, "faceSelectTool");
         view.trigger("insert.box");
         view.trigger("edit.color");
-        showTab(window, 2);
+        showTab(window, "Modify");
         clickTool(window, toolOf(window, "select.faces"));
         verify(tool.isActive && findChild(window, "selectFacesItem").checked);
         verify(!findChild(window, "colorTool").isActive);
@@ -2054,7 +2144,7 @@ TestCase {
         model.moveSelectionTo(0, 110);
         model.moveSelectionTo(1, 110);
         model.moveSelectionTo(2, 0);
-        showTab(window, 2);
+        showTab(window, "Combine");
         clickTool(window, toolOf(window, "edit.subtract_from_all"));
         verify(bar.visible && findChild(bar, "keepsOthersBox").visible);
         verify(!findChild(bar, "swapButton").visible && !findChild(bar, "makesHolesBox").visible);
@@ -2111,7 +2201,7 @@ TestCase {
         view.trigger("insert.box");
         verify(item.enabled);
         view.trigger("edit.move_face");
-        showTab(window, 2);
+        showTab(window, "Modify");
         clickTool(window, toolOf(window, "edit.hollow"));
         verify(tool.isActive && item.checked);
         verify(!findChild(window, "faceTool").isActive);
@@ -2143,7 +2233,7 @@ TestCase {
         view.document.selectAll();
         verify(item.enabled);
         view.trigger("edit.hollow");
-        showTab(window, 2);
+        showTab(window, "Modify");
         clickTool(window, toolOf(window, "edit.simplify"));
         verify(tool.isActive && item.checked);
         verify(!findChild(window, "hollowTool").isActive);
@@ -2176,7 +2266,7 @@ TestCase {
         view.document.selectAll();
         verify(item.enabled);
         view.trigger("edit.hollow");
-        showTab(window, 2);
+        showTab(window, "Modify");
         clickTool(window, toolOf(window, "edit.smooth"));
         verify(tool.isActive && item.checked);
         verify(!findChild(window, "hollowTool").isActive);
@@ -2185,7 +2275,7 @@ TestCase {
         waitForItemPolished(bar);
         verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
         mouseClick(findChild(bar, "smoothApply"));
-        compare(view.document.undoName, "Smooth");
+        compare(view.document.undoName, "Smooth Surface");
         verify(!bar.visible);
         view.trigger("edit.smooth");
         window.requestActivate();
@@ -2208,7 +2298,7 @@ TestCase {
         view.document.selectAll();
         verify(item.enabled);
         view.trigger("edit.hollow");
-        showTab(window, 2);
+        showTab(window, "Modify");
         clickTool(window, toolOf(window, "edit.extrude_down"));
         verify(tool.isActive && item.checked);
         verify(!findChild(window, "hollowTool").isActive);

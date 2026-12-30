@@ -29,6 +29,8 @@ ToolBar {
     required property bool overhangsAreOn
     // For those of the window.
     required property bool canSave
+    required property bool isDark
+    required property bool showsObjectList
 
     property alias currentTab: tabs.currentIndex
 
@@ -88,13 +90,22 @@ ToolBar {
         spacing: 2
 
         RowLayout {
+            id: upper
+
+            // Then the tools at the right have no names. The rest is what doesn't change.
+            readonly property bool isTooNarrow: openTool.fullWidth + saveTool.fullWidth + tabs.implicitWidth + undoTool.fullWidth + redoTool.fullWidth + duplicateTool.fullWidth + deleteTool.fullWidth + 120 > bar.width
+
             spacing: 2
 
             LowTool {
+                id: openTool
+
                 actionId: "file.open"
                 text: qsTr("Open")
             }
             LowTool {
+                id: saveTool
+
                 actionId: "file.save"
                 text: qsTr("Save")
                 usable: bar.canSave
@@ -107,7 +118,8 @@ ToolBar {
                 objectName: "toolTabs"
 
                 Repeater {
-                    model: [qsTr("Insert"), qsTr("Object"), qsTr("Edit"), qsTr("View")]
+                    // Each has the name of a menu, and some of what is in it.
+                    model: [qsTr("Insert"), qsTr("Arrange"), qsTr("Combine"), qsTr("Modify"), qsTr("Check"), qsTr("View")]
 
                     TabButton {
                         required property string modelData
@@ -121,16 +133,55 @@ ToolBar {
                 Layout.fillWidth: true
             }
             LowTool {
+                id: undoTool
+
                 actionId: "edit.undo"
                 text: qsTr("Undo")
+                isBare: upper.isTooNarrow
                 usable: bar.document.undoName !== ""
                 need: qsTr("Nothing was changed yet.")
             }
             LowTool {
+                id: redoTool
+
                 actionId: "edit.redo"
                 text: qsTr("Redo")
+                isBare: upper.isTooNarrow
                 usable: bar.document.redoName !== ""
                 need: qsTr("Nothing was taken back.")
+            }
+            LowTool {
+                id: duplicateTool
+
+                actionId: "edit.duplicate"
+                text: qsTr("Duplicate")
+                isBare: upper.isTooNarrow
+                usable: bar.hasSelection
+                need: bar.needsSelection
+            }
+            LowTool {
+                id: deleteTool
+
+                actionId: "edit.delete"
+                text: qsTr("Delete")
+                isBare: upper.isTooNarrow
+                usable: bar.hasSelection
+                need: bar.needsSelection
+            }
+            Gap {}
+            LowTool {
+                actionId: "view.dark_for_now"
+                text: qsTr("Dark for Now")
+                isBare: true
+                isToggle: true
+                isOn: bar.isDark
+            }
+            LowTool {
+                actionId: "view.show_object_list"
+                text: qsTr("Object List")
+                isBare: true
+                isToggle: true
+                isOn: bar.showsObjectList
             }
         }
 
@@ -171,7 +222,7 @@ ToolBar {
                     id: pages
 
                     // The same on all tabs.
-                    height: objectPage.implicitHeight
+                    height: arrangePage.implicitHeight
 
                     RowLayout {
                         id: insertPage
@@ -180,6 +231,11 @@ ToolBar {
                         visible: tabs.currentIndex === 0
                         spacing: 1
 
+                        Tool {
+                            actionId: "file.add"
+                            text: qsTr("Add Files")
+                        }
+                        Gap {}
                         Repeater {
                             model: bar.shapes
 
@@ -190,11 +246,6 @@ ToolBar {
                                 text: modelData[1]
                                 usable: bar.view.visible
                             }
-                        }
-                        Gap {}
-                        Tool {
-                            actionId: "file.add"
-                            text: qsTr("Add Files")
                         }
                         Gap {}
                         Tool {
@@ -212,13 +263,6 @@ ToolBar {
                         }
                         Gap {}
                         Tool {
-                            actionId: "view.work_plane"
-                            text: qsTr("Work Plane")
-                            isToggle: true
-                            isOn: bar.workPlaneIsOn
-                            usable: bar.view.visible
-                        }
-                        Tool {
                             actionId: "insert.screw_hole"
                             text: qsTr("Screw Hole")
                             isToggle: true
@@ -228,7 +272,7 @@ ToolBar {
                         }
                         Tool {
                             actionId: "holes"
-                            text: qsTr("As a Hole")
+                            text: qsTr("Hole")
                             usable: bar.view.visible && bar.document.canInsertHole
                             need: qsTr("Select one object first.")
                             menu: holeMenu
@@ -253,10 +297,19 @@ ToolBar {
                                 }
                             }
                         }
+                        Gap {}
+                        Tool {
+                            actionId: "edit.copies"
+                            text: qsTr("Copies")
+                            isToggle: true
+                            isOn: bar.copiesIsOn
+                            usable: bar.hasSelection
+                            need: bar.needsSelection
+                        }
                     }
 
                     RowLayout {
-                        id: objectPage
+                        id: arrangePage
 
                         visible: tabs.currentIndex === 1
                         spacing: 1
@@ -281,21 +334,6 @@ ToolBar {
                                     }
                                 }
                             }
-                        }
-                        Gap {}
-                        Tool {
-                            actionId: "edit.duplicate"
-                            text: qsTr("Duplicate")
-                            usable: bar.hasSelection
-                            need: bar.needsSelection
-                        }
-                        Tool {
-                            actionId: "edit.copies"
-                            text: qsTr("Copies")
-                            isToggle: true
-                            isOn: bar.copiesIsOn
-                            usable: bar.hasSelection
-                            need: bar.needsSelection
                         }
                         Tool {
                             actionId: "mirror"
@@ -328,6 +366,20 @@ ToolBar {
                         }
                         Gap {}
                         Tool {
+                            actionId: "arrange.settle"
+                            text: qsTr("Settle")
+                            usable: bar.hasSelection
+                            need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "arrange.lay_face"
+                            text: qsTr("Lay Face")
+                            isToggle: true
+                            isOn: bar.view.picking === 1
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
                             actionId: "arrange.place_against"
                             text: qsTr("Place Against")
                             isToggle: true
@@ -337,7 +389,7 @@ ToolBar {
                         }
                         Tool {
                             actionId: "push"
-                            text: qsTr("Push")
+                            text: qsTr("Push Together")
                             usable: bar.hasSelection
                             need: bar.needsSelection
                             menu: pushMenu
@@ -363,39 +415,6 @@ ToolBar {
                                 view: bar.view
                             }
                         }
-                        Tool {
-                            actionId: "arrange.settle"
-                            text: qsTr("Settle")
-                            usable: bar.hasSelection
-                            need: bar.needsSelection
-                        }
-                        Tool {
-                            actionId: "arrange.lay_face"
-                            text: qsTr("Lay Face")
-                            isToggle: true
-                            isOn: bar.view.picking === 1
-                            usable: bar.hasObjects
-                            need: bar.needsObject
-                        }
-                        Tool {
-                            actionId: "arrange.on_plates"
-                            text: qsTr("Arrange")
-                            usable: bar.hasObjects && !UserSettings.designMode
-                            need: UserSettings.designMode ? bar.needsPlates : bar.needsObject
-                        }
-                        Gap {}
-                        Tool {
-                            actionId: "edit.group"
-                            text: qsTr("Group")
-                            usable: bar.hasSeveral
-                            need: bar.needsSeveral
-                        }
-                        Tool {
-                            actionId: "edit.ungroup"
-                            text: qsTr("Ungroup")
-                            usable: bar.view.visible && bar.document.canUngroup
-                            need: qsTr("Select a group first.")
-                        }
                         Gap {}
                         Tool {
                             actionId: "arrange.snap_to_objects"
@@ -411,28 +430,94 @@ ToolBar {
                             isOn: UserSettings.snapsToGrid
                             usable: bar.view.visible
                         }
+                        Tool {
+                            actionId: "view.work_plane"
+                            text: qsTr("Work Plane")
+                            isToggle: true
+                            isOn: bar.workPlaneIsOn
+                            usable: bar.view.visible
+                        }
+                        Gap {}
+                        Tool {
+                            actionId: "arrange.on_plates"
+                            text: qsTr("Auto-Arrange")
+                            usable: bar.hasObjects && !UserSettings.designMode
+                            need: UserSettings.designMode ? bar.needsPlates : bar.needsObject
+                        }
                     }
 
                     RowLayout {
-                        id: editPage
+                        id: combinePage
 
                         height: pages.height
                         visible: tabs.currentIndex === 2
                         spacing: 1
 
-                        Repeater {
-                            model: [["edit.merge", qsTr("Merge")], ["edit.subtract", qsTr("Subtract")], ["edit.subtract_from_all", qsTr("Subtract from All")], ["edit.intersect", qsTr("Intersect")], ["edit.join", qsTr("Join")]]
-
-                            Tool {
-                                required property var modelData
-                                readonly property bool isForOne: modelData[0] === "edit.subtract_from_all"
-
-                                actionId: modelData[0]
-                                text: modelData[1]
-                                usable: isForOne ? bar.hasSelection : bar.hasSeveral
-                                need: isForOne ? bar.needsSelection : bar.needsSeveral
-                            }
+                        Tool {
+                            actionId: "edit.merge"
+                            text: qsTr("Merge")
+                            usable: bar.hasSeveral
+                            need: bar.needsSeveral
                         }
+                        Tool {
+                            actionId: "edit.join"
+                            text: qsTr("Join Touching")
+                            usable: bar.hasSeveral
+                            need: bar.needsSeveral
+                        }
+                        Gap {}
+                        Tool {
+                            actionId: "edit.subtract"
+                            text: qsTr("Subtract")
+                            usable: bar.hasSeveral
+                            need: bar.needsSeveral
+                        }
+                        Tool {
+                            actionId: "edit.subtract_from_all"
+                            text: qsTr("Subtract from All")
+                            usable: bar.hasSelection
+                            need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.intersect"
+                            text: qsTr("Intersect")
+                            usable: bar.hasSeveral
+                            need: bar.needsSeveral
+                        }
+                        Tool {
+                            actionId: "edit.cut_holes"
+                            text: qsTr("Cut Holes")
+                            usable: bar.view.visible && bar.document.hasHoles
+                            need: qsTr("Select an object that has holes as parts.")
+                        }
+                        Gap {}
+                        Tool {
+                            actionId: "edit.group"
+                            text: qsTr("Group")
+                            usable: bar.hasSeveral
+                            need: bar.needsSeveral
+                        }
+                        Tool {
+                            actionId: "edit.ungroup"
+                            text: qsTr("Ungroup")
+                            usable: bar.view.visible && bar.document.canUngroup
+                            need: qsTr("Select a group first.")
+                        }
+                        Tool {
+                            actionId: "edit.separate"
+                            text: qsTr("Separate Pieces")
+                            usable: bar.hasSelection
+                            need: bar.needsSelection
+                        }
+                    }
+
+                    RowLayout {
+                        id: modifyPage
+
+                        height: pages.height
+                        visible: tabs.currentIndex === 3
+                        spacing: 1
+
                         Tool {
                             actionId: "edit.split"
                             text: qsTr("Split")
@@ -448,6 +533,14 @@ ToolBar {
                             need: bar.needsObject
                         }
                         Tool {
+                            actionId: "edit.extrude_down"
+                            text: qsTr("Extrude Down")
+                            isToggle: true
+                            isOn: bar.extrudeIsOn
+                            usable: bar.hasSelection || bar.extrudeIsOn
+                            need: bar.needsSelection
+                        }
+                        Tool {
                             actionId: "edit.hollow"
                             text: qsTr("Hollow")
                             isToggle: true
@@ -455,6 +548,7 @@ ToolBar {
                             usable: bar.hasSelection || bar.hollowIsOn
                             need: bar.needsSelection
                         }
+                        Gap {}
                         Tool {
                             actionId: "edit.simplify"
                             text: qsTr("Simplify")
@@ -465,20 +559,19 @@ ToolBar {
                         }
                         Tool {
                             actionId: "edit.smooth"
-                            text: qsTr("Smooth")
+                            text: qsTr("Smooth Surface")
                             isToggle: true
                             isOn: bar.smoothIsOn
                             usable: bar.hasSelection || bar.smoothIsOn
                             need: bar.needsSelection
                         }
                         Tool {
-                            actionId: "edit.extrude_down"
-                            text: qsTr("Extrude Down")
-                            isToggle: true
-                            isOn: bar.extrudeIsOn
-                            usable: bar.hasSelection || bar.extrudeIsOn
-                            need: bar.needsSelection
+                            actionId: "edit.repair"
+                            text: qsTr("Repair")
+                            usable: bar.hasObjects
+                            need: bar.needsObject
                         }
+                        Gap {}
                         Tool {
                             actionId: "select.faces"
                             text: qsTr("Select Faces")
@@ -495,32 +588,60 @@ ToolBar {
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }
-                        Gap {}
+                    }
+
+                    RowLayout {
+                        id: checkPage
+
+                        height: pages.height
+                        visible: tabs.currentIndex === 4
+                        spacing: 1
+
                         Tool {
-                            actionId: "edit.cut_holes"
-                            text: qsTr("Cut Holes")
-                            usable: bar.view.visible && bar.document.hasHoles
-                            need: qsTr("Select an object that has holes as parts.")
+                            actionId: "view.measure"
+                            text: qsTr("Measure")
+                            isToggle: true
+                            isOn: bar.measureIsOn
+                            usable: bar.view.visible
                         }
                         Tool {
-                            actionId: "edit.separate"
-                            text: qsTr("Separate")
-                            usable: bar.hasSelection
-                            need: bar.needsSelection
+                            actionId: "view.section"
+                            text: qsTr("Section")
+                            isToggle: true
+                            isOn: bar.sectionIsOn
+                            usable: bar.view.visible
                         }
                         Gap {}
                         Tool {
-                            actionId: "edit.repair"
-                            text: qsTr("Repair")
+                            actionId: "view.overhangs"
+                            text: qsTr("Overhangs")
+                            isToggle: true
+                            isOn: bar.overhangsAreOn
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }
-                        Gap {}
                         Tool {
-                            actionId: "edit.delete"
-                            text: qsTr("Delete")
-                            usable: bar.hasSelection
-                            need: bar.needsSelection
+                            actionId: "view.check_fit"
+                            text: qsTr("Check Fit")
+                            isToggle: true
+                            isOn: bar.fitIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "view.balance"
+                            text: qsTr("Center of Mass")
+                            isToggle: true
+                            isOn: bar.balanceIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "view.show_faults"
+                            text: qsTr("Faults")
+                            isToggle: true
+                            isOn: UserSettings.showFaults
+                            usable: bar.view.visible
                         }
                     }
 
@@ -528,7 +649,7 @@ ToolBar {
                         id: viewPage
 
                         height: pages.height
-                        visible: tabs.currentIndex === 3
+                        visible: tabs.currentIndex === 5
                         spacing: 1
 
                         Tool {
@@ -600,58 +721,12 @@ ToolBar {
                         }
                         Gap {}
                         Tool {
-                            actionId: "view.section"
-                            text: qsTr("Section")
-                            isToggle: true
-                            isOn: bar.sectionIsOn
-                            usable: bar.view.visible
-                        }
-                        Tool {
-                            actionId: "view.measure"
-                            text: qsTr("Measure")
-                            isToggle: true
-                            isOn: bar.measureIsOn
-                            usable: bar.view.visible
-                        }
-                        Tool {
-                            actionId: "view.overhangs"
-                            text: qsTr("Overhangs")
-                            isToggle: true
-                            isOn: bar.overhangsAreOn
-                            usable: bar.hasObjects
-                            need: bar.needsObject
-                        }
-                        Tool {
-                            actionId: "view.check_fit"
-                            text: qsTr("Check Fit")
-                            isToggle: true
-                            isOn: bar.fitIsOn
-                            usable: bar.hasObjects
-                            need: bar.needsObject
-                        }
-                        Tool {
-                            actionId: "view.balance"
-                            text: qsTr("Center of Mass")
-                            isToggle: true
-                            isOn: bar.balanceIsOn
-                            usable: bar.hasObjects
-                            need: bar.needsObject
-                        }
-                        Gap {}
-                        Tool {
                             actionId: "view.isolate"
                             text: qsTr("Only Selection")
                             isToggle: true
                             isOn: bar.document.isIsolated
                             usable: bar.view.visible && (bar.document.isIsolated || bar.hasSelection)
                             need: bar.needsSelection
-                        }
-                        Tool {
-                            actionId: "view.show_faults"
-                            text: qsTr("Faults")
-                            isToggle: true
-                            isOn: UserSettings.showFaults
-                            usable: bar.view.visible
                         }
                         Tool {
                             actionId: "view.show_cube"

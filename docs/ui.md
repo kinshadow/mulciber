@@ -7,10 +7,10 @@ above a big viewport, a list on the side, and numbers at the bottom.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ File  Edit  View  Tools  Help                         (macOS: at the top)│
+│ File  Edit  Insert  Object  Arrange  Combine  …       (macOS: at the top)│
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Open  Save  │ Insert │ Object │ Edit │ View │             Undo  Redo     │
-│ [Box] [Cylinder] [Cone] [Sphere] …  [Add Files]  [Screw Hole] [As a Hole]│
+│ Open Save │Insert│Arrange│Combine│Modify│Check│View│ Undo Redo …   ◐ ▤ │
+│ [Add Files] [Box] [Cylinder] [Cone] [Sphere] …  [Screw Hole] [Hole]      │
 ├───────────────────────────────────────────────────────────┬──────────────┤
 │                                                           │ Objects      │
 │                                                   ┌─────┐ │ ▾ Plate 1    │
@@ -30,17 +30,48 @@ above a big viewport, a list on the side, and numbers at the bottom.
 
 | Tab | Commands |
 |---|---|
-| **Insert** | The ten shapes, add files, text, text on a face, work plane, screw hole, shape as a hole. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
-| **Object** | Move, rotate, scale; duplicate, copies, mirror; place against, push, align; settle, lay face, arrange; group, ungroup; snapping |
-| **Edit** | Merge, subtract, intersect, join, split; move face, hollow, simplify, smooth, extrude down; cut holes, separate; repair; delete. Later **edit mesh** |
-| **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; section, measure, overhangs, check fit, center of mass; only the selection; faults, view cube |
-| **Paint** (later) | Brush and more. Until then, **Color** is on the Edit tab |
+| **Insert** | Add files; the ten shapes; text, text on a face; screw hole, hole; copies. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
+| **Arrange** | Move, rotate, scale, mirror; settle, lay face, place against, push together, align; snapping, work plane; auto-arrange |
+| **Combine** | Merge, join touching; subtract, subtract from all, intersect, cut holes; group, ungroup, separate pieces |
+| **Modify** | Split, move face, extrude down, hollow; simplify, smooth surface, repair; select faces, color. Later **edit mesh** |
+| **Check** | Measure, section; overhangs, check fit, center of mass, faults |
+| **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; only the selection; view cube |
+| **Paint** (from M6) | Brush, textures and more. Until then, **Color** and **Select Faces** are on the Modify tab |
+
+**Groups and names** (U16, D64). Each tab has the name of a menu, and some of what is in it. What a command does
+to the model decides where it is:
+
+| Menu | What belongs in it |
+|---|---|
+| **File** | Documents and windows |
+| **Edit** | Undoing, the clipboard, selecting, and settings |
+| **Insert** | Adds something to the document |
+| **Object** | How objects are listed, locked and shown |
+| **Arrange** | Where objects are, and how they are turned |
+| **Combine** | Several objects become one, or the reverse |
+| **Modify** | Changes the shape or color of an object |
+| **Check** | Shows whether it will print and fit. Never changes the model |
+| **View** | How the model is seen |
+| **Help** | Mulciber itself |
+
+- No menu has more than 17 entries, where a submenu counts as one, and no letter is underlined twice in one.
+  Every command is in exactly one menu. A UI test checks all three.
+- A command has the same name in its menu and on its tab, which may leave out words such as "on the Plate".
+- Only Selection is in the Object menu, but on the View tab, as it is switched on and off like the others there.
+
+**Buttons at the upper right** (U17, U18), also in **View → Show**. Neither is saved:
+
+- **Dark for Now** switches between light and dark in all windows until the app closes, for example to see colors
+  on another background while painting. Which one the app starts with is chosen in the settings. Choosing there
+  ends it.
+- **Object List** hides the list in this window, and shows it again. The properties of what is selected
+  stay (Q12), and without any, the view takes the whole width. Renaming shows the list.
 
 - Every command is in a menu as well, with its shortcut.
 - A command that can't be used now is dimmed, and its tooltip says why: "Select two or more objects."
-- Open, Save, Undo and Redo are always there, beside the tabs.
+- Open, Save, Undo, Redo, Duplicate and Delete are always there, beside the tabs. In a narrow window, those on
+  the right have no names.
 - If the window is too narrow for a tab, arrows at both ends scroll it. The smallest size is 960 × 600.
-- The side panel can be hidden.
 
 **Several windows** (DO7). Each document has a window of its own:
 
@@ -70,7 +101,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 - What is on has a frame and a bar below it, so that the color isn't the only sign (U8).
 - Every icon is our own drawing (`src/ui/tool_icon.cc`). It is made of lines in the colors of the
   window, so it fits light and dark, and is sharp at every scaling.
-- **View → Show Names in the Toolbar** turns the names off, which makes the toolbar lower. The
+- **View → Show → Names in the Toolbar** turns the names off, which makes the toolbar lower. The
   tooltips have them then.
 
 **Tooltips** (U11, U12) say in a sentence what a button does, in the toolbar as well as in bars, dialogs and
@@ -79,19 +110,13 @@ the side panel:
 - The shortcut that is set now is on a line of its own: "Shortcut: S".
 - A dimmed button also says what is needed first. In the bars of tools, that is what the bar says.
 - Buttons whose text says it all, such as Close and Cancel, have none.
-- **View → Show Tooltips** turns them off. The names of buttons that show only a picture stay, such as in the
+- **View → Show → Tooltips** turns them off. The names of buttons that show only a picture stay, such as in the
   toolbar without names, the list of objects and the colors.
 - Screen readers get the same text as a description, also when tooltips are off.
 - `tests/tooltips_test.py` finds buttons without one.
 
-**Planned for M4.5: a clearer interface**
+**Still planned for M4.5: a clearer interface**
 
-- **New groups and names** (U16). Some menus are crowded, and some names no longer fit: **Combine** also has
-  moving a face, hollowing, smoothing and selecting faces. This starts with a document that lists every
-  command with its place and name now, and the proposed ones. Nothing is changed before the owner agreed.
-- **Buttons at the upper right** (U17, U18). One switches between light and dark, for example to see colors on
-  another background while painting. It lasts until the app is closed. Which one the app starts with is still
-  chosen in the settings, and the button doesn't change that. The other hides the object list.
 - **The object list** (SE7 to SE9) gets a small picture of each object. Its edge can be dragged. Below a
   certain width, only the pictures are left, with their names as tooltips. Marks on the pictures show
   what needs repair, is hidden, locked, or outside its plate.
@@ -140,7 +165,7 @@ is selected, the side panel shows its size, wall and smoothness, which can be ch
 The size is the real one, also after scaling. A number that would give no solid is replaced with the
 nearest one that does.
 
-**Booleans** are in the Combine menu, and on the Edit tab. The first object selected is the one that is
+**Booleans** are in the Combine menu and tab. The first object selected is the one that is
 kept and cut. The others are the cutters, outlined differently and listed by name in the bar, with a
 Swap button (BO3). A choice of "keep the cutters" leaves them in place. The view shows the result.
 Apply makes it one undo step; Cancel, Escape, or any other change to the document or the selection
@@ -165,7 +190,7 @@ bolt from all plates of a stack. Select one or more objects, or a group, then **
   it out, or repair it.
 - It is one undo step, and has the same choices for painting as Subtract.
 
-**Holes** (PR5): with one object selected, Insert > As a Hole adds a shape that will be taken away from it.
+**Holes** (PR5): with one object selected, Insert → Hole adds a shape that will be taken away from it.
 The hole is a part of the object, listed below it, and seen through in the color of the cutters.
 
 - It starts in the middle, at most half as wide as the object. A box, cylinder or prism goes through
@@ -217,12 +242,12 @@ place of the first selected object. Its parts are listed below it.
   the order in the file.
 - The eye hides an object, and the lock keeps it from being selected, so that nothing changes it.
   Both can be undone. They aren't saved in the file, and don't count as unsaved changes.
-- **Show Only the Selection** hides everything else until it is chosen again. This isn't an undo
+- **Show Only Selection** hides everything else until it is chosen again. This isn't an undo
   step. What was hidden before stays hidden after it. New objects are shown.
 
 ## Print preview and design
 
-What the Object menu has works now: **Arrange on Plates** (A), **Add Plate**, **Move to Plate**,
+What the Arrange menu has for plates: **Auto-Arrange** (A), **Add Plate**, **Move to Plate**,
 **Delete Plate** and **Plate Settings**. A switch at the top of the viewport, the View menu and the key
 G choose how the same document is shown.
 
@@ -263,24 +288,24 @@ G choose how the same document is shown.
   have nothing above the plate. Of others, a slicer prints what is above it.
 - **The bar for moving** says what positions are measured from: "from the plate's corner" or "from the
   origin". Measuring, cutting and splitting use the same.
-- **View → Ground Settings** turns the grid, the upright grids, the axes, their labels and the mark at
+- **View → Ground → Ground Settings** turns the grid, the upright grids, the axes, their labels and the mark at
   the origin on or off, and sets a fixed step. The origin is the corner or the middle of the first plate,
-  or a point that the user clicks, also with **View → Place Origin**. On an object, a corner near
+  or a point that the user clicks, also with **View → Ground → Place Origin**. On an object, a corner near
   the pointer is taken exactly. Such a point lasts until another document is opened.
 - **Settle** and **Lay Face** use the ground, which goes through the origin.
-- **Object → Snap to the Grid** makes dragging go to the lines of the grid: whichever of the two edges and
+- **Arrange → Snap → Snap to Grid** makes dragging go to the lines of the grid: whichever of the two edges and
   the middle is nearest. It works on plates too. The keys go on moving in steps.
 
 ## Section and measuring
 
 Both change nothing in the document.
 
-- **Section** (View menu, C) hides what is on one side of a plane, and fills the cut with stripes. The
+- **Section** (Check menu, C) hides what is on one side of a plane, and fills the cut with stripes. The
   bar has **Front**, **Right**, **Top** and **Other side**, a slider, and numbers for the position and
   how far the plane leans. While nothing is selected, the plane has handles as well.
 - What is cut away can't be clicked, but what is behind it can. So a hole inside a part can be measured.
 - A mesh that isn't closed has no inside, so its cut stays empty.
-- **Measure** (View menu and tab, M) shows what is under the pointer before it is clicked. The bar
+- **Measure** (Check menu and tab, M) shows what is under the pointer before it is clicked. The bar
   says what was clicked, with the diameter of a hole, and then the distance: the shortest one, along each
   axis, and between the planes and the angle where there are such.
 - For round holes, distances count from the middle of the hole.
@@ -290,7 +315,7 @@ Both change nothing in the document.
 
 ## Repairing
 
-- **Repair** (Combine menu, Ctrl+Shift+R, or the button above the list of faults) repairs what is
+- **Repair** (Modify menu, Ctrl+Shift+R, or the button above the list of faults) repairs what is
   selected. If nothing is, it repairs everything that has a fault.
 - **Fill** beside a hole in that list closes only that one.
 - If an object can't be combined since it isn't a solid, the bar offers to repair it.
@@ -326,7 +351,7 @@ see the preview, apply.
 
 ### Making copies
 
-**Edit → Make Copies**, also on the Object tab. The view shows the copies at once, and **Apply** adds them as
+**Insert → Make Copies**, also on the Insert tab. The view shows the copies at once, and **Apply** adds them as
 one undo step. After that, the original and all copies are selected.
 
 - **In rows:** how many along X, Y and Z, and the gaps between them. A negative gap lets them overlap.
@@ -342,7 +367,7 @@ one undo step. After that, the original and all copies are selected.
 
 ### Work plane
 
-**View → Work Plane**, also on the Insert tab. Click a flat face to work on it, in either mode. The bar has
+**Arrange → Work Plane**, also on the Arrange tab. Click a flat face to work on it, in either mode. The bar has
 numbers for the height above the face, for turning, and for leaning around X and Y. **Start on the Ground**
 gives a plane to raise and lean freely.
 
@@ -358,7 +383,7 @@ gives a plane to raise and lean freely.
 
 ### Overhangs
 
-**View → Overhangs** (VI7), also on the View tab. Marks everything that looks down and is flatter than an angle,
+**Check → Overhangs** (VI7), also on the Check tab. Marks everything that looks down and is flatter than an angle,
 since it can't be printed without supports. The marked places have a color of their own and stripes.
 
 - The angle is between the face and the plate, as in the support settings of Bambu Studio: 0° is a flat
@@ -372,7 +397,7 @@ since it can't be printed without supports. The marked places have a color of th
 
 ### Checking fit
 
-**View → Check Fit**. Marks in red where objects overlap, and in another color where they are nearer to each
+**Check → Check Fit**. Marks in red where objects overlap, and in another color where they are nearer to each
 other than the smallest gap, which is 0.2 mm at first. A list says by how much. Nothing is changed.
 
 - It stays open and follows while objects are moved.
@@ -383,7 +408,7 @@ other than the smallest gap, which is 0.2 mm at first. A list says by how much. 
 
 ### Center of mass
 
-**View → Center of Mass**. Shows the center of what is selected, or of all objects, with a line down to the
+**Check → Center of Mass**. Shows the center of what is selected, or of all objects, with a line down to the
 ground and the outline of what it stands on. The outline is red if the object would fall over.
 
 - The list says how far an object can lean before it falls. Below 10°, it "stands badly".
@@ -392,7 +417,7 @@ ground and the outline of what it stands on. The outline is red if the object wo
 
 ### Placing objects against each other
 
-**Object → Place Against** (T). Click a flat face of what should move, then the face that it should touch.
+**Arrange → Place Against** (T). Click a flat face of what should move, then the face that it should touch.
 The view shows the result at once, and **Apply** makes it one undo step.
 
 - If several objects are selected and the first click is on one of them, all of them move together.
@@ -410,7 +435,7 @@ The view shows the result at once, and **Apply** makes it one undo step.
 
 ### Moving a face
 
-**Combine → Move Face**, also on the Edit tab. Click a flat face, then drag its arrow or type how far.
+**Modify → Move Face**, also on the Modify tab. Click a flat face, then drag its arrow or type how far.
 Negative numbers push it in. **Apply** makes it one undo step, and the next face can be clicked.
 
 - The sides follow in their own directions: a slanted side keeps its slope, and a hole its shape. Colors
@@ -426,14 +451,14 @@ Negative numbers push it in. **Apply** makes it one undo step, and the next face
 
 ### Hollowing
 
-**Combine → Hollow**, also on the Edit tab, with one object selected. The space inside is found first, which
+**Modify → Hollow**, also on the Modify tab, with one object selected. The space inside is found first, which
 takes from less than a second to about half a minute. **Apply** makes it one undo step.
 
 - **Wall** is the least thickness everywhere, so also around holes and spaces that are already there. Places
   that are thinner than two walls stay solid. Spaces smaller than a cube as wide as the wall aren't made.
 - Click the object to add a **drain hole**, straight into the face. **Drain at Bottom** puts one below the
   lowest place inside. A hole that wouldn't reach the inside isn't added.
-- The bar says how much material goes. X-Ray and Section View show the inside before it is applied.
+- The bar says how much material goes. X-Ray and Section show the inside before it is applied.
 - Walls may be thinner by up to 4 % (0.08 mm for 2 mm), and more only for thin walls in large objects: 0.2 mm
   for walls of 1 mm in a box of 250 mm. In sharp corners they are thicker.
 - Parts that touch count as one, so there is no wall between them. Colors and painting outside stay.
@@ -442,7 +467,7 @@ takes from less than a second to about half a minute. **Apply** makes it one und
 
 ### Simplifying
 
-**Combine → Simplify**, also on the Edit tab, with one or more objects selected. The view shows the result
+**Modify → Simplify**, also on the Modify tab, with one or more objects selected. The view shows the result
 before **Apply** makes it one undo step.
 
 - **Largest change** is how far the surface may move, either way, 0.05 mm at first. The result has as few
@@ -458,7 +483,7 @@ before **Apply** makes it one undo step.
 
 ### Smoothing
 
-**Combine → Smooth**, also on the Edit tab, with one or more objects selected. The view shows the result
+**Modify → Smooth Surface**, also on the Modify tab, with one or more objects selected. The view shows the result
 before **Apply** makes it one undo step.
 
 - **Strength** goes from 1 to 100 %, at first 25 %. A higher one also takes away wider bumps: those of up to
@@ -472,7 +497,7 @@ before **Apply** makes it one undo step.
 
 ### Extruding down
 
-**Combine → Extrude Down**, also on the Edit tab, with one or more objects selected. It removes what is below a
+**Modify → Extrude Down**, also on the Modify tab, with one or more objects selected. It removes what is below a
 height, and goes straight down from the outline there to the plate. So a figure gets a base, and what is
 narrow at the bottom gets sides that need no supports. The view shows the result before **Apply** makes it
 one undo step.
@@ -488,7 +513,7 @@ one undo step.
 
 ### Selecting faces
 
-**Combine → Select Faces**, also on the Edit tab. Click a face to select it, and add or remove others with the key
+**Modify → Select Faces**, also on the Modify tab. Click a face to select it, and add or remove others with the key
 that does it for objects, Ctrl at first. The view shows the outline before the click.
 
 - **Triangle** selects one triangle, **Flat** everything around it in the same plane, and **Smooth** everything
@@ -504,7 +529,7 @@ that does it for objects, Ctrl at first. The view shows the outline before the c
 
 ### Coloring
 
-**Combine → Color**, also on the Edit tab. Choose a color, then what a click gives it to. Each click is one undo
+**Modify → Color**, also on the Modify tab. Choose a color, then what a click gives it to. Each click is one undo
 step, and the tool stays on until **Close** or the Escape key.
 
 - **Object** colors everything of it that is printed, and **Part** only that part. All copies change.
@@ -550,13 +575,13 @@ step, and the tool stays on until **Close** or the Escape key.
 - **Middle of the face** moves the hole there. Then it can be shifted by numbers. A click on the edge of a
   round face, or of a round hole, puts it in the middle of that.
 - On round walls, the hole points to the axis.
-- The hole is a part of the object, as from Insert → As a Hole. So it can be moved and deleted, the slicer cuts
+- The hole is a part of the object, as from Insert → Hole. So it can be moved and deleted, the slicer cuts
   it, and **Cut Holes** makes it final. All copies of the object get it.
 - Another click moves the hole. Escape forgets the place, and at last closes the tool.
 
 ### Aligning
 
-**Object → Align**, or **Align** in the bar while several objects are selected.
+**Arrange → Align**, or **Align** in the bar while several objects are selected.
 
 - Left, right, front and back sides, bottoms, tops, or the middles along one of the three axes. The object
   that was selected first stays, and the others move to it, along that axis only.
@@ -570,15 +595,15 @@ step, and the tool stays on until **Close** or the Escape key.
   middle to their middles, when they are near on the screen. The largest flat steps of the others count as
   sides too. A frame around both objects shows where they are in line.
 - Other objects come first, then the grid if that is on, and then the usual steps. The key that turns
-  snapping off (Alt) works for all of them. **Object → Snap to Other Objects** turns this one off.
+  snapping off (Alt) works for all of them. **Arrange → Snap → Snap to Objects** turns this one off.
 - Along the object's own axes, nothing snaps to others.
-- **Object → Push Together** moves the selection left, right, to the front, to the back, down or up, until it
+- **Arrange → Push Together** moves the selection left, right, to the front, to the back, down or up, until it
   touches something. It goes by the real shape, not by the box around it. Down also stops at the ground.
 - If nothing is in the way, or it touches already, nothing moves and a message says so. It passes what it is
   already inside of.
 - Only what will be printed counts, and hidden objects don't.
 
-**Join** is in the Combine menu and on the Edit tab, beside Merge (BO9 to BO13). It is for objects that
+**Join Touching** is in the Combine menu and tab, beside Merge (BO9 to BO13). It is for objects that
 lie directly against each other. Select them and choose it. The result is shown before it is applied.
 
 - **Closed objects** are joined at flat faces that look at each other. The gap is filled where both faces
@@ -673,7 +698,7 @@ The side panel shows **Shells** (size, volume, faults) in place of objects, and 
   operation's own description, so all look alike.
 - Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop
   do the same for selections.
-- **Extract** and **Extrude** are in the Edit tab. Extrude shows an arrow on the selection: its end sets
+- **Extract** and **Extrude** are on the Modify tab. Extrude shows an arrow on the selection: its end sets
   the distance, and turning it sets the direction. The panel has the same in numbers.
 
 ## View cube
@@ -683,7 +708,7 @@ The side panel shows **Shells** (size, volume, faults) in place of objects, and 
   size, unlike with the views in the menu, which also zoom to fit. From above and below, the side that
   is nearest to the bottom goes there.
 - What a click would use is highlighted. Dragging the cube orbits.
-- **View → Show View Cube** hides it. The View menu has the same views for the keyboard.
+- **View → Show → View Cube** hides it. **View → Viewpoint** has the same views for the keyboard.
 
 ## Shortcuts
 

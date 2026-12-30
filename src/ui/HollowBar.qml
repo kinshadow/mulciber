@@ -107,7 +107,7 @@ Pane {
                         return bar.tool.problem;
                     if (!bar.tool.canDrain)
                         return qsTr("Finding the space inside…");
-                    return qsTr("%1 Click the object to add drain holes. X-Ray and Section View show the inside.").arg(bar.tool.summary);
+                    return qsTr("%1 Click the object to add drain holes. X-Ray and Section show the inside.").arg(bar.tool.summary);
                 }
             }
             PushButton {

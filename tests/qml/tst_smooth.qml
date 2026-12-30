@@ -79,7 +79,7 @@ TestCase {
         compare(model.undoName, "Add Sphere");
         tool.apply();
         verify(!tool.isActive);
-        compare(model.undoName, "Smooth");
+        compare(model.undoName, "Smooth Surface");
         compare(model.selectedCount, 1);
         // For the next objects too.
         view.trigger("edit.smooth");

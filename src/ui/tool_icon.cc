@@ -658,6 +658,23 @@ void Isolate(Sketch& s) {
   s.Shape(Sketch::Ellipse(12, 12, 3.5, 3.5), Fill::kFull);
 }
 
+// Half of a disk is dark.
+void DarkOrLight(Sketch& s) {
+  s.Shape(Sketch::Ellipse(12, 12, 8.5, 8.5));
+  QPainterPath half = Sketch::Arc(12, 12, 8.5, 8.5, 90, 180);
+  half.closeSubpath();
+  s.Shape(half, Fill::kFull);
+}
+
+// A window with a list at its right.
+void ObjectList(Sketch& s) {
+  s.Shape(Sketch::Rectangle(2.5, 4, 19, 16));
+  s.Shape(Sketch::Rectangle(13, 4, 8.5, 16), Fill::kLight);
+  for (const double y : {8.0, 12.0, 16.0}) {
+    s.Line({{15.5, y}, {19, y}});
+  }
+}
+
 struct Picture {
   std::string_view name;
   void (*draw)(Sketch&);
@@ -726,6 +743,8 @@ constexpr std::array kPictures = {
     Picture{action::kOverhangs, Overhangs},
     Picture{action::kShowFaults, Faults},
     Picture{action::kShowCube, ViewCube},
+    Picture{action::kDarkForNow, DarkOrLight},
+    Picture{action::kShowObjectList, ObjectList},
     Picture{action::kIsolate, Isolate},
     // Not actions, but menus or one side of a switch.
     Picture{"holes", AsHole},

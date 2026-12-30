@@ -25,7 +25,7 @@ class SmoothTool : public ObjectChangeTool {
 
  protected:
   Job MakeJob() const override;
-  QString name() const override { return tr("Smooth"); }
+  QString name() const override { return tr("Smooth Surface"); }
   QString TextOf(ObjectChangeError error) const override;
   void ObjectsChanged() override;
 

@@ -134,6 +134,8 @@ class UserSettings : public QObject {
   int appearance() const { return static_cast<int>(settings_.appearance); }
   void setAppearance(int value);
   bool usesOwnPalette() const { return uses_own_palette_; }
+  // Dark or light until the app closes, whatever `appearance` says. Setting that ends it.
+  Q_INVOKABLE void showForNow(bool dark);
   int units() const { return static_cast<int>(settings_.units); }
   void setUnits(int value);
   QString unitName() const;
@@ -277,6 +279,7 @@ class UserSettings : public QObject {
   std::optional<FileStamp> stamp_;           // Of the file, when it was last read or written.
   bool saves_ = false;
   bool uses_own_palette_ = false;
+  std::optional<Qt::ColorScheme> scheme_for_now_;
   std::vector<ProfileNote> notes_;
   QString notice_;
   QTimer save_timer_;

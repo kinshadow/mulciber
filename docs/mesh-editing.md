@@ -17,7 +17,7 @@ Requirements: AE (editing), AR (advanced repair) and MO (modules) in
 |---|---|---|
 | Works on | Objects and parts | Shells, triangles, edges and vertices of one part |
 | Result | Always a solid (BO2) | May be broken between steps |
-| Where | Edit tab | **Edit mesh** button, or double-click a part |
+| Where | Modify tab | **Edit mesh** button, or double-click a part |
 
 - **Entering:** other objects are dimmed. If the part has copies, the app asks whether to change all
   of them or make this one separate. A primitive or text becomes a plain mesh at the first change,
@@ -169,7 +169,7 @@ many**. That is a different fault with a different repair (RE8).
 
 Shape and pattern carry the meaning as well as color (U8). With over 1,000 holes, only the largest
 are marked one by one, and the list says how many more there are. Highlights can be turned off in
-the View tab; the mark in the list stays.
+the Check tab; the mark in the list stays.
 
 ## While a repair runs
 
