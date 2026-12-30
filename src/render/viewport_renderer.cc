@@ -38,7 +38,7 @@ struct Uniforms {
   // For a point p in the view, the height above the cut is dot(cut, p).
   std::array<float, 4> cut;
   // The first is a number from Pattern. The second is 1 or -1 if overhangs are marked: whether
-  // triangles that look to the front are seen from outside.
+  // triangles that look to the front are seen from outside. The third is how thick lines are.
   std::array<float, 4> pattern;
   std::array<float, 4> up;        // Like `cut`, for the height above the ground.
   std::array<float, 4> overhang;  // A color, and the cosine of the angle to the ground.
@@ -46,7 +46,7 @@ struct Uniforms {
 static_assert(sizeof(Uniforms) == 224);
 
 // Matches mesh.frag and colored.frag.
-enum class Pattern { kNone, kStripes, kDots };
+enum class Pattern { kNone, kStripes, kDots, kSelected };
 
 // A corner of a strip with a fixed width on the screen, whatever the distance.
 struct OverlayVertex {
@@ -89,11 +89,20 @@ QMatrix4x4 ToQt(const Matrix4& matrix) {
   return result;
 }
 
+// What to add to the depth of a place so that it is nearer by the size of a few points there. In a
+// perspective view that is the same number for all distances.
+float NearerInClip(const QMatrix4x4& clip_from_view, const std::array<float, 4>& view_info) {
+  constexpr float kPoints = 4;
+  const float per_point = 2 / (std::abs(clip_from_view(1, 1)) * std::max(view_info[1], 1.0F));
+  const bool is_orthographic = view_info[2] > 0;
+  return kPoints * per_point * clip_from_view(2, is_orthographic ? 2 : 3);
+}
+
 // `shared` has what is the same for everything.
 Uniforms MakeUniforms(const Uniforms& shared, const QMatrix4x4& clip_from_view,
                       const Matrix4& view_from_model, const QColor& color,
                       const std::array<float, 4>& view_info, const std::array<float, 4>& cut,
-                      Pattern pattern, float outside) {
+                      Pattern pattern, float outside, float thickness) {
   Uniforms result = shared;
   const QMatrix4x4 view = ToQt(view_from_model);
   std::ranges::copy(std::span(view.constData(), 16), result.view_from_model.begin());
@@ -102,7 +111,8 @@ Uniforms MakeUniforms(const Uniforms& shared, const QMatrix4x4& clip_from_view,
   result.color = {color.redF(), color.greenF(), color.blueF(), color.alphaF()};
   result.view = view_info;
   result.cut = cut;
-  result.pattern = {static_cast<float>(pattern), outside, 0, 0};
+  result.pattern = {static_cast<float>(pattern), outside, thickness,
+                    NearerInClip(clip_from_view, view_info)};
   return result;
 }
 
@@ -821,8 +831,8 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
 
     constexpr std::size_t kMostPatches = 6;
     std::size_t slots_needed = kMostPatches + scene.plates.size() + frame_.selection.size() +
-                               handle_overlays_.size() + outlines_.size() +
-                               frame_.highlights.size() * 3 + frame_.boxes.size();
+                               handle_overlays_.size() * 2 + outlines_.size() +
+                               frame_.highlights.size() * 5 + frame_.boxes.size();
     for (const Object& object : scene.objects) {
       // The part, its edges, its three kinds of faults, and two for where it is cut.
       slots_needed += object.instances.size() * object.parts.size() * 7;
@@ -857,16 +867,31 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         static_cast<float>(size.width()), static_cast<float>(size.height()),
         frame_.camera.projection == Projection::kOrthographic ? 1.0F : 0.0F,
         frame_.pixels_per_point};
+    constexpr float kRim = 2;
+    constexpr float kHandleThickness = 1.4F;
     const Uniforms overhangs = OverhangUniforms(frame_.overhangs, view);
     quint32 slot = 0;
-    const auto write = [&](const Matrix4& world, const QColor& color,
-                           const std::array<float, 4>& cut = kNoCut,
-                           Pattern pattern = Pattern::kNone, float outside = 0) {
-      const Uniforms uniforms = MakeUniforms(overhangs, projection, view * world, color, view_info,
-                                             cut, pattern, outside);
-      updates.updateDynamicBuffer(uniforms_.get(), slot * uniform_stride_, sizeof(Uniforms),
-                                  &uniforms);
-      return slot++;
+    const auto write =
+        [&](const Matrix4& world, const QColor& color, const std::array<float, 4>& cut = kNoCut,
+            Pattern pattern = Pattern::kNone, float outside = 0, float thickness = 1) {
+          const Uniforms uniforms = MakeUniforms(overhangs, projection, view * world, color,
+                                                 view_info, cut, pattern, outside, thickness);
+          updates.updateDynamicBuffer(uniforms_.get(), slot * uniform_stride_, sizeof(Uniforms),
+                                      &uniforms);
+          return slot++;
+        };
+
+    // Lines with a rim in the color of the background, so that they are seen on every color.
+    const auto add_with_rim = [&](const GpuOverlay& lines, const QColor& color, float thickness,
+                                  bool is_hidden_behind) {
+      if (lines.vertex_count > 0) {
+        for (const auto& [shown, scale] :
+             {std::pair(frame_.background_color, thickness * kRim), std::pair(color, thickness)}) {
+          overlay_items_.push_back({&lines,
+                                    write(Matrix4(), shown, kNoCut, Pattern::kNone, 0, scale),
+                                    is_hidden_behind});
+        }
+      }
     };
 
     for (const GroundItem& item : patches) {
@@ -918,18 +943,16 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         const bool is_selection = highlight.border != nullptr;
         overlay_items_.push_back({&overlay,
                                   write(Matrix4(), highlight.color, kNoCut,
-                                        is_selection ? Pattern::kDots : Pattern::kNone),
+                                        is_selection ? Pattern::kSelected : Pattern::kNone),
                                   is_selection});
       }
-      if (highlight.border && borders_.at(highlight.border).vertex_count > 0) {
-        overlay_items_.push_back(
-            {&borders_.at(highlight.border), write(Matrix4(), highlight.color), true});
+      if (highlight.border) {
+        add_with_rim(borders_.at(highlight.border), highlight.color, 1, true);
       }
     }
     for (const Highlight& highlight : frame_.highlights) {
-      if (highlight.points && points_.at(highlight.points).vertex_count > 0) {
-        overlay_items_.push_back(
-            {&points_.at(highlight.points), write(Matrix4(), highlight.color), true});
+      if (highlight.points) {
+        add_with_rim(points_.at(highlight.points), highlight.color, 1, true);
       }
     }
     for (std::size_t i = 0; i < outlines_.size(); ++i) {
@@ -939,9 +962,7 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
     }
     // Last, so that they are on top.
     for (const HandleOverlay& entry : handle_overlays_) {
-      if (entry.lines.vertex_count > 0) {
-        overlay_items_.push_back({&entry.lines, write(Matrix4(), HandleColor(entry.handle))});
-      }
+      add_with_rim(entry.lines, HandleColor(entry.handle), kHandleThickness, false);
     }
   }
 
@@ -1084,9 +1105,11 @@ class ViewportRenderer : public QQuickRhiItemRenderer {
         std::vector<OverlayVertex> vertices;
         vertices.reserve(highlight.facets->size() * 3);
         for (const Facet& facet : *highlight.facets) {
-          for (const Vec3d& corner : facet) {
-            const Vec3f place = ToFloat(corner);
-            vertices.push_back({place, place, {0, 0}});
+          // Which corner it is, for lines along the sides.
+          constexpr std::array<std::array<float, 2>, 3> kCorners = {{{1, 0}, {0, 1}, {0, 0}}};
+          for (std::size_t i = 0; i < 3; ++i) {
+            const Vec3f place = ToFloat(facet.at(i));
+            vertices.push_back({place, place, highlight.border ? kCorners.at(i) : kCorners[2]});
           }
         }
         return UploadOverlay(updates, vertices);

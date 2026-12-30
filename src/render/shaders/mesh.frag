@@ -14,8 +14,9 @@ layout(std140, binding = 0) uniform Block {
     vec4 view;
     // The plane of the section, seen from the camera. What is above it isn't drawn.
     vec4 cut;
-    // First 1 for stripes with gaps, or 2 for dots. Then 1 if triangles are seen from outside when
-    // they look to the front, -1 if it is the other way, and 0 if overhangs aren't shown.
+    // First 1 for stripes with gaps, 2 for dots, or 3 for what is selected. Then 1 if triangles are
+    // seen from outside when they look to the front, -1 if it is the other way, and 0 if overhangs
+    // aren't shown. Then how thick lines are, and how much nearer they are drawn.
     vec4 pattern;
     // The height of a point in the view is dot(up, point), for the overhangs.
     vec4 up;

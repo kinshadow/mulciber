@@ -166,9 +166,16 @@ the active, inactive and disabled groups separately, or disabled buttons look en
   faces, that looked like paint, and nobody could tell what was chosen from what was done.
 - **Cause:** a tint is what a color looks like. It also hides the color below it, so the result of painting
   can't be seen until the selection is gone.
-- **Fix:** mark with a pattern that no paint has, and leave the surface visible: small dots of a fixed size
-  on the screen, with a white rim so that they are seen on every color, and a line around the region.
-- **Code:** `src/render/shaders/overlay.frag`, `FaceSelection::Border` in `src/core/document/face_selection.cc`
+- **First fix, which wasn't enough:** small dots of a fixed size on the screen, with a white rim. Nobody took
+  them for paint, but they covered over a third of the surface. Small details were lost, and handles in front
+  of them were hard to see.
+- **Fix:** let the outline carry the meaning, and leave the inside almost alone: a thick line with a rim in the
+  color of the background, thin lines along the triangles, which paint never has, and a tint of only 16%.
+  Handles get the same rim. Judge a highlight on a model with fine details, and with the tools that are used
+  on it, not on a plain box.
+- **Lines on a bent surface** were frayed, since half of their width was inside it. They are now drawn as if a
+  few points nearer. In a perspective view, that is one number to add to the depth, whatever the distance.
+- **Code:** `src/render/shaders/overlay.frag`, `NearerInClip` in `src/render/viewport_renderer.cc`, `FaceSelection::Border` in `src/core/document/face_selection.cc`
 
 ### Gray buttons in dark mode
 

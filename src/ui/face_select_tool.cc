@@ -4,6 +4,7 @@
 #include <cmath>
 #include <utility>
 
+#include "core/document/mesh_edit.h"
 #include "core/document/part_edit.h"
 #include "user_settings.h"
 
@@ -204,8 +205,9 @@ void FaceSelectTool::UpdateSurface() {
     const ScenePtr scene = document_->scene();
     const Selection hidden = document_->Hidden(*scene);
     surface_ = std::make_shared<const std::vector<Facet>>(selection_.Facets(*scene, hidden));
+    auto border = selection_.Border(*scene, hidden);
     border_ = std::make_shared<const std::vector<std::array<Vec3d, 2>>>(
-        selection_.Border(*scene, hidden));
+        border.empty() ? BoxAround(*surface_) : std::move(border));
   }
   emit selectionChanged();
 }

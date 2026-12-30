@@ -251,7 +251,8 @@ TestCase {
             waitForRendering(view);
             // Beside the stripes, it is only red.
             const image = grabImage(view);
-            const marked = [0, 1, 2, 3, 4, 5, 6, 7].filter(i => image.red(196 + i, 150) > image.blue(196 + i, 150));
+            // Not in the middle, where the handles are.
+            const marked = [0, 1, 2, 3, 4, 5, 6, 7].filter(i => image.red(130 + i, 130) > image.blue(130 + i, 130));
             return marked.length > 2;
         };
         verify(!isMarked());

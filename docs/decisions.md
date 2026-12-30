@@ -77,6 +77,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D71 | Triangles that keep their corners keep exactly their painting, however far they move | Default | Finding the nearest old surface gave moved triangles the painting of what they moved next to | The nearest surface for all |
 | D72 | Lining up is a way of moving, without a module of its own | Default | Going the shortest way onto a plane or a line is a matrix, like turning or scaling, and `move_vertices` takes any matrix | A module `align_vertices`, as planned at first, which would have done the same again |
 | D73 | Merging within a distance counts from one vertex, not from neighbor to neighbor | Default | From neighbor to neighbor, all of a surface with short edges became one point | Neighbor to neighbor, whose result doesn't depend on the order |
+| D74 | What is selected on a surface gets an outline with a rim, thin lines along the triangles and a light tint | Owner reported the need; the way is proposed | Details, colors and handles stay visible, and it still doesn't look like paint | Dots, as before, which hid details and handles; thin stripes, which were one more thing to look past |
 
 \* From memory; check before relying on it.
 
