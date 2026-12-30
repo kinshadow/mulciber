@@ -32,7 +32,9 @@ Requirements: AE (editing), AR (advanced repair) and MO (modules) in
   inserted.
 
 **So far** there are the mode, selecting except what is marked below, the list of shells with the faults,
-extracting, moving, turning, scaling, extruding and `delete`.
+extracting, and changing the mesh: moving, turning, scaling, extruding, lining up, merging, adding faces,
+dividing, simplifying, smoothing and `delete`. Of the [operations](#operations), `remesh`, `wrap` and `thicken`
+are still missing, and those for repairs can't be used by themselves yet.
 
 ## Selecting
 
@@ -65,12 +67,11 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 | Module | Does | On | Needs |
 |---|---|---|---|
 | `extrude` | Pulls out or pushes in, in any direction, with new sides | Triangles, edges, vertices | AE14 |
-| `move_vertices` | Moves, rotates or scales vertices by handles or numbers, with optional soft falloff | Any | AE6 |
-| `align_vertices` | Flattens to a plane, or lines up on an axis | Any | AE7 |
-| `merge_vertices` | Joins vertices, at their middle or within a distance | Vertices | AE7 |
+| `move_vertices` | Moves, rotates or scales vertices by handles or numbers, with optional soft falloff. Also flattens them, or lines them up | Any | AE6, AE7 |
+| `merge_vertices` | Joins vertices in their middle: all, or those within a distance | Any | AE7 |
 | `delete` | Removes triangles, or vertices with their triangles | Any | AE7 |
-| `add_faces` | Makes a triangle, or a bridge between two edge loops | Vertices, edges | AE7 |
-| `subdivide` | Splits triangles or edges | Triangles, edges, part | AE7 |
+| `add_faces` | Fills an outline, or builds a bridge between two | Vertices, edges, triangles | AE7 |
+| `subdivide` | Divides triangles or edges, without moving the surface | Triangles, edges, part | AE7 |
 | `simplify` | Fewer triangles, to a count or a largest change in shape | Triangles, part | AE8, ME1 |
 | `smooth` | Moves vertices to even out the surface | Any, part | AE9, ME2 |
 | `remesh` | Even triangles of a chosen size, close to the old surface | Triangles, part | AE10 |
@@ -148,6 +149,24 @@ at once, and used with **Apply**. Until then, nothing else can be selected. **Do
 
 Pulling can push a surface through another. That counts as a fault as usual, and
 `resolve_intersections` fixes it.
+
+**Without handles:** the other tools show their result at once, with their settings in a bar, and use it with
+**Apply**. After that they are off again, and what was changed or added is selected. Until then, nothing else
+can be selected. **Cancel** or Escape drops the result, and **Done** uses it.
+
+| Tool | Settings | Notes |
+|---|---|---|
+| **Line Up** | Flat or in a line, each as the vertices are now or along X, Y or Z of the plate or the object | Each vertex goes the shortest way. The plane or line goes through their middle |
+| **Merge** (M) | All into one, or those that are near, up to a distance | Triangles that lose a side go. What was closed stays closed |
+| **Add Faces** (F) | None | Open edges that follow each other are filled with the smallest surface, up to 1,000 of them. Two outlines, or two rows of edges, get a bridge. Three or four vertices get one or two triangles |
+| **Divide** | How often each edge is halved, up to 6 times | Neighbors are divided to match, so no gap opens. Of vertices, the triangles between them are divided, or else the edges |
+| **Simplify** | How many percent of the triangles stay, and how far the surface may move | It ends when one of the two is reached. The outline stays, and so do lines between colors |
+| **Smooth** | Strength | The outline of selected triangles stays. Of vertices or edges, just these move. For more, use it again |
+
+With **Those that are near**, each vertex takes those within the distance from itself, not from one to the next.
+Otherwise a fine mesh would shrink to a point.
+
+With half of a million triangles selected, simplifying takes about 3 s, and the others less than 1 s.
 
 **Hollow shells:** a shell inside another may be a cavity made on purpose. `remove_shells` tells
 cavities (facing inwards) from leftover fragments, lists what it will remove, and keeps cavities

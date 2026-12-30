@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The numbers for moving, turning, scaling or extruding what is selected in a mesh.
+// The numbers for what is done with the selection in a mesh.
 Pane {
     id: bar
 
@@ -20,6 +20,8 @@ Pane {
     readonly property bool isRotate: tool.mode === MeshChangeTool.Rotate
     readonly property bool isScale: tool.mode === MeshChangeTool.Scale
     readonly property bool isExtrude: tool.mode === MeshChangeTool.Extrude
+    readonly property bool hasHandles: tool.mode <= MeshChangeTool.Extrude
+    readonly property bool isMoving: hasHandles && !isExtrude
     readonly property bool showsDirection: isExtrude && tool.way === MeshChangeTool.Free
 
     readonly property real millimeters: UserSettings.unitMillimeters
@@ -45,12 +47,29 @@ Pane {
 
         signal amountEntered(double number)
 
-        visible: !bar.isExtrude
+        visible: bar.isMoving
         value: amount / perUnit
         decimals: bar.isMove ? UserSettings.unitDecimals : 1
         unit: ""
         onEntered: number => amountEntered(number * perUnit)
         onEscaped: bar.escaped()
+    }
+
+    // Of one mode only.
+    component Number: PlaneField {
+        required property int mode
+
+        visible: bar.tool.mode === mode
+        decimals: 0
+        onEscaped: bar.escaped()
+    }
+
+    component Choice: ComboBox {
+        required property int mode
+
+        visible: bar.tool.mode === mode
+        focusPolicy: Qt.TabFocus
+        implicitWidth: 210
     }
 
     component Part: PlaneField {
@@ -81,7 +100,8 @@ Pane {
                     Label {
                         objectName: "meshChangeName"
                         font.bold: true
-                        text: bar.isMove ? qsTr("Move by") : bar.isRotate ? qsTr("Turn by") : bar.isScale ? qsTr("Scale to") : qsTr("Extrude")
+                        // In the order of MeshChangeTool.Mode.
+                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Simplify"), qsTr("Smooth")][bar.tool.mode]
                     }
                     Amount {
                         text: "X"
@@ -102,7 +122,7 @@ Pane {
                         onAmountEntered: number => bar.tool.z = number
                     }
                     Label {
-                        visible: !bar.isExtrude
+                        visible: bar.isMoving
                         text: bar.isMove ? UserSettings.unitName : bar.isRotate ? "°" : "%"
                     }
                     TickBox {
@@ -113,6 +133,61 @@ Pane {
                         tip: qsTr("All sides grow or shrink alike.")
                         checked: bar.tool.isProportional
                         onToggled: bar.tool.isProportional = checked
+                    }
+                    Choice {
+                        objectName: "meshLineUpTo"
+                        mode: MeshChangeTool.LineUp
+                        // In the order of LineUp in core/document/mesh_change.h.
+                        model: [qsTr("Flat, as they are now"), qsTr("Flat, all at the same X"), qsTr("Flat, all at the same Y"), qsTr("Flat, all at the same Z"), qsTr("In a line, as they are now"), qsTr("In a line along X"), qsTr("In a line along Y"), qsTr("In a line along Z")]
+                        currentIndex: bar.tool.lineUpTo
+                        onActivated: index => bar.tool.lineUpTo = index
+                        Accessible.name: qsTr("Line up")
+                    }
+                    Choice {
+                        objectName: "meshMergesAll"
+                        mode: MeshChangeTool.Merge
+                        model: [qsTr("All into one"), qsTr("Those that are near")]
+                        currentIndex: bar.tool.mergesAll ? 0 : 1
+                        onActivated: index => bar.tool.mergesAll = index === 0
+                        Accessible.name: qsTr("Merge")
+                    }
+                    Length {
+                        visible: bar.tool.mode === MeshChangeTool.Merge && !bar.tool.mergesAll
+                        text: qsTr("Up to")
+                        fieldName: "meshMergeDistance"
+                        value: bar.tool.mergeDistance / bar.millimeters
+                        onEntered: number => bar.tool.mergeDistance = number * bar.millimeters
+                    }
+                    Number {
+                        mode: MeshChangeTool.Divide
+                        text: qsTr("Each edge into halves")
+                        fieldName: "meshTimes"
+                        value: bar.tool.times
+                        unit: qsTr("times")
+                        onEntered: number => bar.tool.times = Math.round(number)
+                    }
+                    Number {
+                        mode: MeshChangeTool.Simplify
+                        text: qsTr("Keep")
+                        fieldName: "meshKeptPercent"
+                        value: bar.tool.keptPercent
+                        unit: qsTr("% of the triangles")
+                        onEntered: number => bar.tool.keptPercent = number
+                    }
+                    Length {
+                        visible: bar.tool.mode === MeshChangeTool.Simplify
+                        text: qsTr("Largest change")
+                        fieldName: "meshLargestChange"
+                        value: bar.tool.largestChange / bar.millimeters
+                        onEntered: number => bar.tool.largestChange = number * bar.millimeters
+                    }
+                    Number {
+                        mode: MeshChangeTool.Smooth
+                        text: qsTr("Strength")
+                        fieldName: "meshStrength"
+                        value: bar.tool.strength
+                        unit: "%"
+                        onEntered: number => bar.tool.strength = Math.round(number)
                     }
                     Length {
                         visible: bar.isExtrude
@@ -153,11 +228,11 @@ Pane {
                 }
 
                 RowLayout {
-                    visible: !bar.isExtrude || bar.tool.makesTips || bar.tool.isSheet
+                    visible: bar.isMoving || (bar.isExtrude && (bar.tool.makesTips || bar.tool.isSheet))
                     spacing: 8
 
                     Length {
-                        visible: !bar.isExtrude
+                        visible: bar.isMoving
                         text: qsTr("Pull along what is around, up to")
                         fieldName: "meshChangeReach"
                         value: bar.tool.reach / bar.millimeters
@@ -203,6 +278,8 @@ Pane {
                         return qsTr("Click an edge that goes in the direction you want.");
                     if (bar.isExtrude && bar.tool.closedEdges > 0)
                         return qsTr("%L1 of these edges aren't open. A strip there is a fault that needs repair.").arg(bar.tool.closedEdges);
+                    if (!bar.hasHandles)
+                        return bar.tool.isWorking ? qsTr("Working…") : bar.tool.summary;
                     if (bar.isExtrude)
                         return qsTr("Drag the arrow, or type how far. The rings turn it.");
                     return qsTr("Drag a handle, or type numbers and press Apply.");
@@ -211,7 +288,7 @@ Pane {
             PushButton {
                 objectName: "meshChangeCancel"
                 focusPolicy: Qt.TabFocus
-                text: bar.tool.isPending ? qsTr("Cancel") : qsTr("Close")
+                text: bar.tool.isPending || !bar.hasHandles ? qsTr("Cancel") : qsTr("Close")
                 onClicked: bar.tool.isPending ? bar.tool.reset() : bar.tool.mode = MeshChangeTool.Off
             }
             PushButton {

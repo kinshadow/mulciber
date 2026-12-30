@@ -223,6 +223,18 @@ void Replace(Part& part, const Simplified& simplified, const std::function<bool(
 
 }  // namespace
 
+std::vector<std::uint32_t> WithoutColorBorders(const Part& part,
+                                               std::vector<std::uint32_t> triangles) {
+  const ColorBorders borders(part);
+  if (borders.has_borders()) {
+    const std::vector<std::uint32_t> inside = borders.Inside();
+    std::erase_if(triangles, [&inside](std::uint32_t triangle) {
+      return !std::ranges::binary_search(inside, triangle);
+    });
+  }
+  return triangles;
+}
+
 std::size_t CountTriangles(const Scene& scene, const std::vector<ObjectId>& objects) {
   std::size_t result = 0;
   for (const Object& object : scene.objects) {

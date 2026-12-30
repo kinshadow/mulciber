@@ -1,5 +1,6 @@
 #include "mesh_change_tool.h"
 
+#include <QLocale>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -7,7 +8,9 @@
 
 #include "background.h"
 #include "core/document/arrange.h"
+#include "core/document/object_operation.h"
 #include "core/document/screw_place.h"
+#include "user_settings.h"
 
 namespace mulciber {
 namespace {
@@ -74,7 +77,8 @@ void MeshChangeTool::EditChanged() {
   extruded_.reset();
   bounds_.reset();
   if (!edit_->selection().empty()) {
-    extruded_ = FindToExtrude(*elements, edit_->selection(), World());
+    extruded_ = mode_ == Mode::Extrude ? FindToExtrude(*elements, edit_->selection(), World())
+                                       : ToExtrude();
     bounds_ = edit_->BoundsToShow();
   }
   // Even while the old one is being worked on, as that is about something else.
@@ -86,7 +90,7 @@ void MeshChangeTool::EditChanged() {
 
 void MeshChangeTool::setMode(int mode) {
   const auto chosen = static_cast<Mode>(mode);
-  if (chosen == mode_ || mode < 0 || mode > static_cast<int>(Mode::Extrude) ||
+  if (chosen == mode_ || mode < 0 || mode > static_cast<int>(Mode::Smooth) ||
       (chosen != Mode::Off && (!edit_ || !edit_->isEditing()))) {
     return;
   }
@@ -117,7 +121,7 @@ void MeshChangeTool::ClearNumbers() {
 }
 
 void MeshChangeTool::SetAmount(double Vec3d::*axis, double value) {
-  if (!std::isfinite(value) || mode_ == Mode::Off || mode_ == Mode::Extrude) {
+  if (!std::isfinite(value) || mode_ == Mode::Off || mode_ >= Mode::Extrude) {
     return;
   }
   constexpr double kLeastPercent = 0.01;
@@ -224,6 +228,90 @@ void MeshChangeTool::setMakesSolid(bool makes_solid) {
   }
 }
 
+template <typename T>
+void MeshChangeTool::Set(T& own, T value) {
+  if (value != own) {
+    own = value;
+    Update();
+  }
+}
+
+void MeshChangeTool::setLineUpTo(int line_up) {
+  if (line_up >= 0 && line_up <= static_cast<int>(LineUp::kAlongZ)) {
+    Set(line_up_to_, static_cast<LineUp>(line_up));
+  }
+}
+
+void MeshChangeTool::setMergesAll(bool merges_all) { Set(merges_all_, merges_all); }
+
+void MeshChangeTool::setMergeDistance(double millimeters) {
+  if (std::isfinite(millimeters)) {
+    Set(merge_distance_, std::clamp(millimeters, 0.0, kMostMm));
+  }
+}
+
+void MeshChangeTool::setTimes(int times) {
+  constexpr int kMostTimes = 6;
+  Set(times_, std::clamp(times, 1, kMostTimes));
+}
+
+void MeshChangeTool::setKeptPercent(double percent) {
+  if (std::isfinite(percent)) {
+    Set(kept_percent_, std::clamp(percent, 0.0, 100.0));
+  }
+}
+
+void MeshChangeTool::setLargestChange(double millimeters) {
+  if (std::isfinite(millimeters)) {
+    Set(largest_change_, std::clamp(millimeters, 0.0, kMostMm));
+  }
+}
+
+void MeshChangeTool::setStrength(int percent) { Set(strength_, std::clamp(percent, 1, 100)); }
+
+QString MeshChangeTool::summary() const {
+  if (!shown_ || !base_) {
+    return {};
+  }
+  if (mode_ == Mode::Smooth) {
+    return tr("The surface moves by up to %1.")
+        .arg(UserSettings::Instance().SmallLengthText(shown_->objects.change_mm));
+  }
+  const Part* const before = FindPart(*base_, edit_->place());
+  const Part* const after = FindPart(shown_->objects.scene, edit_->place());
+  if (mode_ <= Mode::LineUp || before == nullptr || after == nullptr) {
+    return {};
+  }
+  const auto count = [](const Part& part) {
+    return QLocale().toString(static_cast<qulonglong>(part.mesh->triangles().size()));
+  };
+  return tr("Triangles of the part: %1, and %2 before.").arg(count(*after), count(*before));
+}
+
+QString MeshChangeTool::NothingToDo() const {
+  switch (mode_) {
+    case Mode::LineUp:
+      return tr("These are lined up already.");
+    case Mode::Merge:
+      return merges_all_ ? tr("Select at least two vertices.")
+                         : tr("None of these are that near to each other.");
+    case Mode::AddFaces:
+      return tr(
+          "Select open edges that follow each other, two rows of them, or three or four "
+          "vertices.");
+    case Mode::Divide:
+      return tr("Select edges, triangles or shells.");
+    case Mode::Simplify:
+      return tr(
+          "No triangle can be taken out with these limits. The outline and lines between "
+          "colors stay.");
+    case Mode::Smooth:
+      return tr("There is nothing to smooth here. The outline of selected triangles stays.");
+    default:
+      return {};
+  }
+}
+
 Matrix4 MeshChangeTool::World() const {
   return WorldOf(*edit_->document()->scene(), edit_->place());
 }
@@ -268,8 +356,11 @@ bool MeshChangeTool::isPending() const {
       return std::abs(distance_) >= kNothing && !isChoosingEdge() && !IsNothing(Direction());
     case Mode::Scale:
       return drag_ || !IsNothing(amounts_ - Vec3d{100, 100, 100});
-    default:
+    case Mode::Move:
+    case Mode::Rotate:
       return drag_ || !IsNothing(amounts_);
+    default:
+      return true;
   }
 }
 
@@ -308,6 +399,10 @@ void MeshChangeTool::Drag(const Matrix4& frame, const Matrix4& change) {
 }
 
 void MeshChangeTool::reset() {
+  if (mode_ > Mode::Extrude) {
+    setMode(static_cast<int>(Mode::Off));
+    return;
+  }
   ClearNumbers();
   if (way_ == Way::Edge) {
     way_ = Way::Normal;
@@ -343,34 +438,78 @@ void MeshChangeTool::StopWork() {
   applies_when_ready_ = false;
 }
 
+std::optional<MeshJob> MeshChangeTool::MakeJob() {
+  const MeshElements& elements = *edit_->elements();
+  const ElementSet& selection = edit_->selection();
+  const Matrix4 world = World();
+  const auto by_moving = [&](const Matrix4& change, double reach_mm) -> std::optional<MeshJob> {
+    running_change_ = change;
+    running_moves_alike_ = true;
+    auto settings = SettingsForMoving(world, change, reach_mm);
+    if (!settings) {
+      return std::nullopt;
+    }
+    return MeshJob{.operation = "move_vertices",
+                   .selection = ForOperation(elements, selection),
+                   .settings = *std::move(settings)};
+  };
+  running_moves_alike_ = false;
+  switch (mode_) {
+    case Mode::Extrude: {
+      const bool is_own = way_ == Way::OwnNormal;
+      const Vec3d move = is_own ? Vec3d() : Direction() * distance_;
+      auto settings = SettingsForExtruding(world, {.move = move,
+                                                   .own_way_mm = is_own ? distance_ : 0,
+                                                   .tip_mm = tip_size_,
+                                                   .makes_solid = makes_solid_});
+      if (!settings) {
+        return std::nullopt;
+      }
+      running_change_ = Matrix4::Translation(move);
+      running_moves_alike_ = !is_own;
+      return MeshJob{.operation = "extrude",
+                     .selection = extruded_.value_or(ToExtrude()).selection,
+                     .settings = *std::move(settings)};
+    }
+    case Mode::LineUp:
+      return by_moving(LineUpChange(elements, selection, world, Axes(), line_up_to_), 0);
+    case Mode::Merge:
+      return ToMerge(elements, selection, world,
+                     merges_all_ ? std::nullopt : std::optional(merge_distance_));
+    case Mode::AddFaces:
+      return ToAddFaces(elements, selection);
+    case Mode::Divide:
+      return ToDivide(elements, selection, times_);
+    case Mode::Simplify: {
+      const Scene& scene = *edit_->document()->scene();
+      const auto object = std::ranges::find(scene.objects, edit_->place().copy.object, &Object::id);
+      const Part& part = object->parts.at(edit_->place().part);
+      constexpr double kPercent = 100;
+      return ToSimplify(part, elements, selection, LargestScale(*object, part),
+                        {.kept_share = kept_percent_ / kPercent, .most_mm = largest_change_});
+    }
+    case Mode::Smooth: {
+      constexpr double kPercent = 100;
+      return ToSmooth(elements, selection, strength_ / kPercent);
+    }
+    default:
+      return by_moving(drag_ ? *drag_ : ChangeByNumbers(), reach_);
+  }
+}
+
 void MeshChangeTool::StartWork() {
-  const MeshElements* const elements = edit_->elements();
-  if (elements == nullptr) {
+  if (edit_->elements() == nullptr) {
     return;
   }
-  const Matrix4 world = World();
-  std::optional<OperationSettings> settings;
-  MeshSelection selection;
-  const char* operation = "move_vertices";
-  running_moves_alike_ = true;
-  if (mode_ == Mode::Extrude) {
-    operation = "extrude";
-    const bool is_own = way_ == Way::OwnNormal;
-    const Vec3d move = is_own ? Vec3d() : Direction() * distance_;
-    settings = SettingsForExtruding(world, {.move = move,
-                                            .own_way_mm = is_own ? distance_ : 0,
-                                            .tip_mm = tip_size_,
-                                            .makes_solid = makes_solid_});
-    selection = extruded_.value_or(ToExtrude()).selection;
-    running_change_ = Matrix4::Translation(move);
-    running_moves_alike_ = !is_own;
-  } else {
-    running_change_ = drag_ ? *drag_ : ChangeByNumbers();
-    settings = SettingsForMoving(world, running_change_, reach_);
-    selection = ForOperation(*elements, edit_->selection());
-  }
-  if (!settings) {
+  std::optional<MeshJob> job = MakeJob();
+  if (!job) {
     problem_ = MeshEditTool::ProblemText(ObjectChangeError::kFailed);
+    return;
+  }
+  if (job->selection.empty()) {
+    shown_.reset();
+    look_.reset();
+    problem_ = NothingToDo();
     return;
   }
   const auto work = std::make_shared<SolidProgress>();
@@ -378,14 +517,22 @@ void MeshChangeTool::StartWork() {
   base_ = edit_->document()->scene();
   RunInBackground<Result>(
       this,
-      [work, scene = base_, place = edit_->place(), operation, selection = std::move(selection),
-       settings = *std::move(settings)]() -> Result {
+      [work, scene = base_, place = edit_->place(), job = *std::move(job),
+       kind = edit_->selection().kind(), finds_look = !running_moves_alike_]() -> Result {
         MemoryBudget memory;
-        auto done = WithOperation(*scene, place, operation, selection, settings, *work, memory);
+        auto done =
+            WithOperation(*scene, place, job.operation, job.selection, job.settings, *work, memory);
         if (const auto* error = std::get_if<ObjectChangeError>(&done)) {
           return *error;
         }
-        return std::make_shared<const ChangedObjects>(std::get<ChangedObjects>(std::move(done)));
+        Shown result{.objects = std::get<ChangedObjects>(std::move(done)), .look = nullptr};
+        if (finds_look && result.objects.is_changed) {
+          const MeshElements elements(FindPart(result.objects.scene, place)->mesh);
+          result.look = std::make_shared<const ElementLook>(
+              LookOf(elements, FromOperation(elements, result.objects.selected, kind),
+                     WorldOf(result.objects.scene, place)));
+        }
+        return std::make_shared<const Shown>(std::move(result));
       },
       [this, work](const Result& result) { Receive(work, result); });
 }
@@ -402,14 +549,17 @@ void MeshChangeTool::Receive(const std::shared_ptr<SolidProgress>& work, const R
   look_.reset();
   if (const auto* error = std::get_if<ObjectChangeError>(&result)) {
     problem_ = MeshEditTool::ProblemText(*error);
-  } else if (const auto& done = std::get<std::shared_ptr<const ChangedObjects>>(result);
-             done->is_changed) {
+  } else if (const auto& done = std::get<std::shared_ptr<const Shown>>(result);
+             done->objects.is_changed) {
     shown_ = done;
+    look_ = done->look;
     if (const MeshElements* const elements = edit_->elements();
         elements != nullptr && running_moves_alike_) {
       look_ = std::make_shared<const ElementLook>(
           LookOf(*elements, edit_->selection(), running_change_ * World()));
     }
+  } else {
+    problem_ = NothingToDo();
   }
   if (is_outdated) {
     StartWork();
@@ -417,7 +567,7 @@ void MeshChangeTool::Receive(const std::shared_ptr<SolidProgress>& work, const R
   } else if (applies) {
     if (shown_) {
       Commit();
-    } else {
+    } else if (mode_ <= Mode::Extrude) {
       reset();
     }
   }
@@ -436,16 +586,21 @@ void MeshChangeTool::apply() {
 }
 
 void MeshChangeTool::Commit() {
-  const std::shared_ptr<const ChangedObjects> done = shown_;
+  const std::shared_ptr<const Shown> done = shown_;
   const std::array names = {QString(),
                             //: The names of undo steps. %1 is what was selected, such as "3 edges".
-                            tr("Move %1"), tr("Rotate %1"), tr("Scale %1"), tr("Extrude %1")};
+                            tr("Move %1"), tr("Rotate %1"), tr("Scale %1"), tr("Extrude %1"),
+                            tr("Line Up %1"), tr("Merge %1"), tr("Add Faces at %1"),
+                            tr("Divide %1"), tr("Simplify %1"), tr("Smooth %1")};
   const QString step = names.at(static_cast<std::size_t>(mode_)).arg(edit_->summary());
   ClearNumbers();
   shown_.reset();
   look_.reset();
   base_.reset();
-  edit_->Commit(step, *done);
+  if (mode_ > Mode::Extrude) {
+    setMode(static_cast<int>(Mode::Off));
+  }
+  edit_->Commit(step, done->objects);
   emit changed();
 }
 

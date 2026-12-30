@@ -582,6 +582,28 @@ void MeshExtrude(Sketch& s) {
   s.Polygon({{6, 13}, {18, 13}, {18, 20}, {6, 20}}, Fill::kFull);
   s.Arrow({12, 10}, {12, 2.5});
 }
+void MeshLineUp(Sketch& s) {
+  s.Line({{2, 12}, {22, 12}});
+  s.Polygon({{10, 10}, {14, 10}, {14, 14}, {10, 14}}, Fill::kFull);
+  s.Arrow({5, 3}, {5, 9.5});
+  s.Arrow({19, 21}, {19, 14.5});
+}
+void MeshMerge(Sketch& s) {
+  s.Polygon({{10, 10}, {14, 10}, {14, 14}, {10, 14}}, Fill::kFull);
+  s.Arrow({3, 3}, {8.5, 8.5});
+  s.Arrow({21, 3}, {15.5, 8.5});
+  s.Arrow({12, 22}, {12, 16});
+}
+void MeshAddFaces(Sketch& s) {
+  s.Line({{3, 4}, {3, 20}});
+  s.Line({{21, 4}, {21, 20}});
+  s.Polygon({{7, 5}, {17, 5}, {7, 19}}, Fill::kFull);
+  s.Polygon({{17, 5}, {17, 19}, {7, 19}}, Fill::kLight);
+}
+void MeshDivide(Sketch& s) {
+  s.Polygon({{12, 3}, {22, 20}, {2, 20}});
+  s.Polygon({{7, 11.5}, {17, 11.5}, {12, 20}}, Fill::kFull);
+}
 void InvertSelection(Sketch& s) {
   // What was empty is full.
   s.Polygon({{3, 3}, {21, 3}, {21, 21}, {3, 21}}, Fill::kFull);
@@ -808,6 +830,12 @@ constexpr std::array kPictures = {
     Picture{action::kMeshConnected, MeshConnected},
     Picture{action::kMeshExtract, MeshExtract},
     Picture{action::kMeshExtrude, MeshExtrude},
+    Picture{action::kMeshLineUp, MeshLineUp},
+    Picture{action::kMeshMerge, MeshMerge},
+    Picture{action::kMeshAddFaces, MeshAddFaces},
+    Picture{action::kMeshDivide, MeshDivide},
+    Picture{action::kMeshSimplify, Simplify},
+    Picture{action::kMeshSmooth, Smooth},
     Picture{action::kInvertSelection, InvertSelection},
     Picture{action::kZoomToFit, ZoomToFit},
     Picture{action::kZoomToSelection, ZoomToSelection},

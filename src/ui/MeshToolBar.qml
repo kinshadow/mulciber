@@ -294,6 +294,24 @@ ToolBar {
             Gap {
                 height: 50
             }
+            Repeater {
+                // In the order of MeshChangeTool.Mode, after Extrude.
+                model: [["mesh.line_up", qsTr("Line Up")], ["mesh.merge", qsTr("Merge")], ["mesh.add_faces", qsTr("Add Faces")], ["mesh.divide", qsTr("Divide")], ["mesh.simplify", qsTr("Simplify")], ["mesh.smooth", qsTr("Smooth")]]
+
+                Tool {
+                    required property var modelData
+                    required property int index
+
+                    actionId: modelData[0]
+                    text: modelData[1]
+                    isToggle: true
+                    isOn: bar.changeTool.mode === MeshChangeTool.LineUp + index
+                    usable: bar.hasSelection || isOn
+                }
+            }
+            Gap {
+                height: 50
+            }
             Tool {
                 actionId: "mesh.extract"
                 text: qsTr("Extract…")

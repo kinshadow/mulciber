@@ -113,6 +113,19 @@ std::variant<ChangedObjects, ObjectChangeError> WithOperation(
     CarryOver(part, *before, done.sources);
     result.is_changed = true;
     result.selected = done.selected;
+    if (result.selected.empty() && !selection.triangles.empty()) {
+      // What became of the triangles is known without asking the operation.
+      std::vector<std::uint8_t> was_selected(before->mesh->triangles().size(), 0);
+      for (const std::uint32_t triangle : selection.triangles) {
+        was_selected.at(triangle) = 1;
+      }
+      for (std::uint32_t i = 0; i < done.sources.size(); ++i) {
+        const std::uint32_t source = done.sources[i].triangle;
+        if (source != TriangleSource::kNew && was_selected[source] != 0) {
+          result.selected.triangles.push_back(i);
+        }
+      }
+    }
     result.change_mm = done.largest_move_mm * LargestScale(*object, part);
     return result;
   } catch (const std::bad_alloc&) {

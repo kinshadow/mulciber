@@ -111,6 +111,8 @@ class Surface {
     Merge(mesh, context);
     if (!selection.triangles.empty()) {
       FixOthers(mesh, selection, context);
+    } else if (!selection.empty()) {
+      FixAllBut(selection);
     }
   }
 
@@ -237,6 +239,16 @@ class Surface {
         }
       }
     }
+  }
+
+  // For corners and edges, only what is selected moves.
+  void FixAllBut(const MeshSelection& selection) {
+    std::ranges::fill(is_fixed_, std::uint8_t{1});
+    const auto release = [this](std::uint32_t vertex) { is_fixed_[joined_.at(vertex)] = 0; };
+    for (const auto& edge : selection.edges) {
+      std::ranges::for_each(edge, release);
+    }
+    std::ranges::for_each(selection.vertices, release);
   }
 
   BudgetVector<std::uint32_t> joined_;
@@ -379,7 +391,7 @@ class Smooth : public MeshOperation {
       }
       if (!GoLess(mesh, surface, places, i, had_crossings, shares, context)) {
         context.ReportProgress(1);
-        return MakeResult(mesh, places, moved, context);
+        return MakeResult(mesh, places, selection, moved, context);
       }
       context.ReportProgress(1 - (1 - kFiltered) / (i + 2));
     }
@@ -568,7 +580,8 @@ class Smooth : public MeshOperation {
     }
   }
 
-  static OperationResult MakeResult(const Mesh& mesh, std::span<const Vec3f> places, double moved,
+  static OperationResult MakeResult(const Mesh& mesh, std::span<const Vec3f> places,
+                                    const MeshSelection& selection, double moved,
                                     OperationContext& context) {
     BudgetVector<TriangleSource> sources(context.memory());
     sources.reserve(mesh.triangles().size());
@@ -579,7 +592,8 @@ class Smooth : public MeshOperation {
     for (std::size_t i = 0; i < places.size(); ++i) {
       count += places[i] != mesh.vertices()[i] ? 1U : 0U;
     }
-    OperationResult result = MakeOperationResult(places, mesh.triangles(), sources, count, context);
+    OperationResult result =
+        MakeOperationResult(places, mesh.triangles(), sources, count, context, selection);
     result.largest_move_mm = moved;
     return result;
   }

@@ -167,5 +167,66 @@ TEST(MeshChangeTest, AFlatPartCannotBeChanged) {
   EXPECT_FALSE(SettingsForExtruding(flat, {.move = {0, 0, 1}}));
 }
 
+Vec3d Moved(const Matrix4& change, const Vec3d& place) { return change.TransformPoint(place); }
+
+TEST(MeshChangeTest, LinesUpOnAPlaneOrALine) {
+  const MeshElements box(Box());
+  const ElementSet all = SetOf(box, ElementKind::kShell, {0});
+  const auto change = [&](LineUp line_up, const Matrix4& axes = {}) {
+    return LineUpChange(box, all, {}, axes, line_up);
+  };
+  const auto expect_near = [](const Vec3d& a, const Vec3d& b) {
+    EXPECT_LT(Length(a - b), 1e-6) << a.x << " " << a.y << " " << a.z;
+  };
+  expect_near(Moved(change(LineUp::kSameZ), {1, 2, 3}), {1, 2, 15});
+  expect_near(Moved(change(LineUp::kAlongZ), {1, 2, 3}), {5, 10, 3});
+  // The box is thinnest along x, and longest along z.
+  expect_near(Moved(change(LineUp::kPlane), {1, 2, 3}), {5, 2, 3});
+  expect_near(Moved(change(LineUp::kLine), {1, 2, 3}), {5, 10, 3});
+  // Along other axes.
+  const Matrix4 turned = RotationAround(Axis::kY, 90, {});
+  expect_near(Moved(change(LineUp::kSameZ, turned), {1, 2, 3}), {5, 2, 3});
+  // Two vertices have no best plane, but still get a result.
+  const ElementSet two = SetOf(box, ElementKind::kVertex, {0, 5});
+  const Matrix4 line = LineUpChange(box, two, {}, {}, LineUp::kLine);
+  expect_near(Moved(line, ToDouble(box.Position(5))), ToDouble(box.Position(5)));
+}
+
+TEST(MeshChangeTest, UsesWhatFitsOfASelection) {
+  const MeshElements box(Box());
+  // Vertices become the triangles or edges between them.
+  const ElementSet top = SetOf(box, ElementKind::kVertex, {4, 5, 6, 7});
+  EXPECT_EQ(ToDivide(box, top, 2).selection.triangles, (std::vector<std::uint32_t>{2, 3}));
+  EXPECT_EQ(ToAddFaces(box, top).selection.vertices.size(), 4U);
+  const ElementSet five = SetOf(box, ElementKind::kVertex, {0, 4, 5, 6, 7});
+  EXPECT_FALSE(ToAddFaces(box, five).selection.edges.empty());
+  EXPECT_TRUE(ToDivide(box, SetOf(box, ElementKind::kVertex, {4}), 1).selection.empty());
+  // Of 12 triangles, 2 are selected, and one of them may stay.
+  Part part;
+  part.mesh = Box();
+  const MeshJob simplify =
+      ToSimplify(part, box, SetOf(box, ElementKind::kTriangle, {2, 3}), 2, {0.5, 0.1});
+  EXPECT_EQ(simplify.settings.at("triangles"), 11);
+  EXPECT_DOUBLE_EQ(simplify.settings.at("change_mm"), 0.05);
+}
+
+TEST(MeshChangeTest, SimplifyingLeavesLinesBetweenColors) {
+  Part part;
+  part.mesh = Box();
+  const MeshElements box(part.mesh);
+  const ElementSet all = SetOf(box, ElementKind::kShell, {0});
+  EXPECT_EQ(ToSimplify(part, box, all, 1, {}).selection.triangles.size(), 12U);
+  auto colors = std::make_shared<SurfaceColors>();
+  colors->paint_text = "4";
+  colors->painted = {{2, 1, 0}, {3, 1, 0}};
+  part.surface = colors;
+  // Only what has no corner at the top.
+  for (const std::uint32_t triangle : ToSimplify(part, box, all, 1, {}).selection.triangles) {
+    for (const std::uint32_t corner : part.mesh->triangles()[triangle]) {
+      EXPECT_LT(corner, 4U);
+    }
+  }
+}
+
 }  // namespace
 }  // namespace mulciber

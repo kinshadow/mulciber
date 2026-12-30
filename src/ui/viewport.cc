@@ -520,7 +520,7 @@ void Viewport::setMeshChangeTool(MeshChangeTool* tool) {
   mesh_change_tool_ = tool;
   if (mesh_change_tool_) {
     connect(mesh_change_tool_, &MeshChangeTool::changed, this, [this] {
-      if (IsEditingMesh() && !mesh_change_tool_->hasSelection()) {
+      if (IsEditingMesh() && !mesh_change_tool_->HasHandles()) {
         hovered_.reset();
       }
       update();
@@ -1203,7 +1203,7 @@ bool Viewport::EditMesh(std::string_view action) {
       change->setMode(change->mode() == static_cast<int>(mode) ? 0 : static_cast<int>(mode));
     }
   };
-  const std::array<std::pair<std::string_view, std::function<void()>>, 18> meanings = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 24> meanings = {
       {{action::kClearSelection,
         [this, &tool, change] {
           if (handle_drag_) {
@@ -1220,6 +1220,12 @@ bool Viewport::EditMesh(std::string_view action) {
        {action::kRotateTool, [&switch_to] { switch_to(Mode::Rotate); }},
        {action::kScaleTool, [&switch_to] { switch_to(Mode::Scale); }},
        {action::kMeshExtrude, [&switch_to] { switch_to(Mode::Extrude); }},
+       {action::kMeshLineUp, [&switch_to] { switch_to(Mode::LineUp); }},
+       {action::kMeshMerge, [&switch_to] { switch_to(Mode::Merge); }},
+       {action::kMeshAddFaces, [&switch_to] { switch_to(Mode::AddFaces); }},
+       {action::kMeshDivide, [&switch_to] { switch_to(Mode::Divide); }},
+       {action::kMeshSimplify, [&switch_to] { switch_to(Mode::Simplify); }},
+       {action::kMeshSmooth, [&switch_to] { switch_to(Mode::Smooth); }},
        {action::kSelectAll, [&tool] { tool.selectAll(); }},
        {action::kInvertSelection, [&tool] { tool.invert(); }},
        {action::kDelete, [&tool] { tool.deleteSelected(); }},

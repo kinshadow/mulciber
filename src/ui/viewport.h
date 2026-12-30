@@ -357,7 +357,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // Also while the user is still choosing the part.
   // Something selected in a mesh has handles.
   bool IsChangingMesh() const {
-    return IsEditingMesh() && mesh_change_tool_ && mesh_change_tool_->hasSelection();
+    return IsEditingMesh() && mesh_change_tool_ && mesh_change_tool_->HasHandles();
   }
   bool IsEditingMesh() const { return mesh_edit_tool_ && mesh_edit_tool_->isActive(); }
   // Does what an action means for the mesh. False if it means the same as otherwise.

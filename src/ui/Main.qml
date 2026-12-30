@@ -2101,6 +2101,30 @@ ApplicationWindow {
                     actionId: "mesh.extrude"
                 }
                 MeshItem {
+                    text: qsTr("&Line Up")
+                    actionId: "mesh.line_up"
+                }
+                MeshItem {
+                    text: qsTr("&Merge")
+                    actionId: "mesh.merge"
+                }
+                MeshItem {
+                    text: qsTr("&Add Faces")
+                    actionId: "mesh.add_faces"
+                }
+                MeshItem {
+                    text: qsTr("D&ivide")
+                    actionId: "mesh.divide"
+                }
+                MeshItem {
+                    text: qsTr("Sim&plify")
+                    actionId: "mesh.simplify"
+                }
+                MeshItem {
+                    text: qsTr("Sm&ooth")
+                    actionId: "mesh.smooth"
+                }
+                MeshItem {
                     text: qsTr("E&xtract…")
                     actionId: "mesh.extract"
                 }

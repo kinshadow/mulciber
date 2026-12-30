@@ -329,5 +329,94 @@ TestCase {
         verify(!(findChild(bar, "meshChangeSolid") as Item).visible);
         mouseClick(findChild(bar, "meshChangeCancel"));
         compare(change.mode, MeshChangeTool.Off);
+        // Before its tool.
+        bar.destroy();
+        wait(0);
+    }
+
+    // Starts one of those without handles.
+    function start(view: var, change: var, action: string) {
+        view.trigger(action);
+        tryVerify(() => change.canApply);
+    }
+
+    function test_merges_what_is_selected() {
+        const [model, view, edit, change] = make();
+        start(view, change, "mesh.merge");
+        verify(change.summary.includes("6"));
+        // They are 20 mm from each other.
+        change.mergesAll = false;
+        change.mergeDistance = 1;
+        tryVerify(() => !change.isWorking);
+        verify(!change.canApply && change.problem !== "");
+        change.mergesAll = true;
+        tryVerify(() => change.canApply);
+        change.apply();
+        compare(model.undoName, "Merge 2 triangles");
+        // Unlike moving, it isn't done again right away.
+        compare(change.mode, MeshChangeTool.Off);
+        model.undo();
+        tryCompare(edit, "count", 2);
+    }
+
+    function test_lines_up_vertices() {
+        const [model, view, edit, change] = make("sphere");
+        view.trigger("select.all");
+        view.trigger("mesh.line_up");
+        change.lineUpTo = 3;
+        tryVerify(() => change.canApply);
+        change.apply();
+        compare(model.undoName.split(" ")[0], "Line");
+        compare(sizeOf(model, edit)[2], 0);
+    }
+
+    function test_adds_faces_where_some_were_deleted() {
+        const [model, view, edit, change] = make();
+        view.trigger("edit.delete");
+        tryCompare(model, "undoName", "Delete 2 triangles");
+        tryVerify(() => edit.isEditing && !edit.isWorking);
+        view.trigger("mesh.edges");
+        view.trigger("select.all");
+        // Only four of all these edges are open.
+        start(view, change, "mesh.add_faces");
+        change.apply();
+        compare(sizeOf(model, edit), [20, 20, 20]);
+    }
+
+    function test_divides_simplifies_and_smooths_an_area() {
+        const [model, view, edit, change] = make();
+        start(view, change, "mesh.divide");
+        change.times = 3;
+        tryVerify(() => change.canApply);
+        change.apply();
+        compare(model.undoName, "Divide 2 triangles");
+        tryCompare(edit, "count", 128);
+        // Flat, so most of it isn't needed.
+        view.trigger("mesh.simplify");
+        change.keptPercent = 25;
+        tryVerify(() => change.canApply);
+        change.apply();
+        compare(model.undoName, "Simplify 128 triangles");
+        tryVerify(() => edit.count > 0 && edit.count <= 64);
+        // Also for flat things there is an answer.
+        view.trigger("mesh.smooth");
+        tryVerify(() => !change.isWorking);
+        verify(change.canApply || change.problem !== "");
+        view.trigger("select.clear");
+        compare(change.mode, MeshChangeTool.Off);
+        verify(edit.count > 0);
+        compare(sizeOf(model, edit), [20, 20, 20]);
+    }
+
+    function test_clicks_wait_while_something_is_shown() {
+        const [model, view, edit, change] = make();
+        start(view, change, "mesh.divide");
+        mouseClick(view, 200, 200);
+        compare(edit.count, 2);
+        verify(change.problem !== "");
+        view.trigger("select.clear");
+        compare(change.mode, MeshChangeTool.Off);
+        compare(edit.count, 2);
+        compare(model.undoName, "Add Box");
     }
 }
