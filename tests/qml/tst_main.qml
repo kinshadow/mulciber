@@ -451,6 +451,43 @@ TestCase {
         compare(all.filter(id => !found.includes(id)), []);
     }
 
+    function test_keys_show_the_handles_and_numbers_for_a_mesh() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const tool = findChild(window, "meshEditTool") as MeshEditTool;
+        const change = findChild(window, "meshChangeTool") as MeshChangeTool;
+        const bar = findChild(window, "meshChangeBar") as MeshChangeBar;
+        const distance = findChild(bar, "meshChangeDistance") as NumberField;
+        view.trigger("insert.box");
+        view.trigger("edit.mesh");
+        tryCompare(findChild(window, "meshEnterDialog"), "opened", true);
+        findChild(window, "meshEnterDialog").accept();
+        tool.enter(false);
+        tryVerify(() => !tool.isWorking);
+        view.trigger("select.all");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        tryCompare(window, "hasOpenDialog", false);
+        verify(!bar.visible);
+        keyClick(Qt.Key_W);
+        verify(bar.visible);
+        compare(change.mode, MeshChangeTool.Move);
+        keyClick(Qt.Key_T);
+        compare(change.mode, MeshChangeTool.Extrude);
+        verify(waitForPolish(window));
+        // While a number is typed, the keys belong to it.
+        mouseClick(distance);
+        verify(bar.hasKeyboard);
+        keyClick(Qt.Key_W);
+        compare(change.mode, MeshChangeTool.Extrude);
+        keyClick(Qt.Key_Escape);
+        verify(!bar.hasKeyboard);
+        keyClick(Qt.Key_T);
+        compare(change.mode, MeshChangeTool.Off);
+        verify(!bar.visible);
+    }
+
     function test_shells_take_the_place_of_the_objects_and_can_be_extracted() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;

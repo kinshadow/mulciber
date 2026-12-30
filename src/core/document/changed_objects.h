@@ -2,6 +2,7 @@
 #define MULCIBER_CORE_DOCUMENT_CHANGED_OBJECTS_H_
 
 #include "core/document/document.h"
+#include "core/mesh_ops/api/mesh_operation.h"
 
 namespace mulciber {
 
@@ -10,6 +11,8 @@ struct ChangedObjects {
   Scene scene;
   bool is_changed = false;  // Otherwise the scene is the same.
   double change_mm = 0;     // The farthest that the surface moved, in the world.
+  // For a single part: what has become of the selection, if the operation says so.
+  MeshSelection selected = {};
 };
 
 enum class ObjectChangeError {

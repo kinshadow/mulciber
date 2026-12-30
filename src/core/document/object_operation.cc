@@ -62,13 +62,16 @@ void KeepOnGround(const Scene& before, double ground_mm, Object& object) {
 void CarryOver(Part& part, const Part& before, std::span<const TriangleSource> sources) {
   std::vector<SolidTriangle> origins;
   origins.reserve(sources.size());
+  std::vector<std::uint8_t> keeps_corners;
+  keeps_corners.reserve(sources.size());
   for (const TriangleSource& source : sources) {
     const bool is_new = source.triangle == TriangleSource::kNew;
     origins.push_back(is_new ? SolidTriangle{1, 0} : SolidTriangle{0, source.triangle});
+    keeps_corners.push_back(!is_new && !source.is_changed ? 1 : 0);
   }
   const std::array<SurfaceSource, 1> from = {
       SurfaceSource{.part = &before, .transform = {}, .filament = {}, .has_attributes = true}};
-  CarrySurface(part, origins, from, FinestPaint(part.transform));
+  CarrySurface(part, origins, from, FinestPaint(part.transform), {}, keeps_corners);
 }
 
 }  // namespace mulciber

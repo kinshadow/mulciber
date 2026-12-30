@@ -146,6 +146,9 @@ constexpr std::array kTexts = {
     ToolText{"mesh.extract",
              QT_TRANSLATE_NOOP(
                  "Tips", "Makes an object or a part of what is selected, in the same place.")},
+    ToolText{
+        "mesh.extrude",
+        QT_TRANSLATE_NOOP("Tips", "Pulls what is selected out of the surface, or pushes it in.")},
     ToolText{"select.invert",
              QT_TRANSLATE_NOOP("Tips", "Selects what isn't selected, and nothing else.")},
     ToolText{"edit.delete", QT_TRANSLATE_NOOP("Tips", "Deletes what is selected.")},

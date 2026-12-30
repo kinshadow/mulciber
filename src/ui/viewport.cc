@@ -510,6 +510,26 @@ void Viewport::setMeshEditTool(MeshEditTool* tool) {
   emit meshEditToolChanged();
 }
 
+void Viewport::setMeshChangeTool(MeshChangeTool* tool) {
+  if (tool == mesh_change_tool_) {
+    return;
+  }
+  if (mesh_change_tool_) {
+    disconnect(mesh_change_tool_, nullptr, this, nullptr);
+  }
+  mesh_change_tool_ = tool;
+  if (mesh_change_tool_) {
+    connect(mesh_change_tool_, &MeshChangeTool::changed, this, [this] {
+      if (IsEditingMesh() && !mesh_change_tool_->hasSelection()) {
+        hovered_.reset();
+      }
+      update();
+    });
+  }
+  CameraChanged();
+  emit meshChangeToolChanged();
+}
+
 void Viewport::setCopyTool(CopyTool* tool) {
   if (tool == copy_tool_) {
     return;
@@ -817,7 +837,7 @@ void Viewport::HoverForTool() {
     face_select_tool_->Hover(PickFrom(RayAt(*hover_position_)));
   }
   if (IsEditingMesh() && document_ && hover_position_ && !press_) {
-    mesh_edit_tool_->Hover(PickFrom(RayAt(*hover_position_)));
+    HoverMesh(*hover_position_);
   }
   if (IsColoring() && document_ && hover_position_ && !press_) {
     color_tool_->Hover(PickFrom(RayAt(*hover_position_)));
@@ -838,6 +858,27 @@ void Viewport::HoverForTool() {
     // The arrow is in front of all faces.
     face_tool_->Hover(HandleUnder(*hover_position_) ? std::nullopt
                                                     : PickFrom(RayAt(*hover_position_)));
+  }
+}
+
+void Viewport::HoverMesh(const QPointF& position) {
+  const bool is_handle = HandleUnder(position).has_value();
+  const bool is_pending = mesh_change_tool_ && mesh_change_tool_->isPending();
+  const auto hit = is_handle || is_pending ? std::nullopt : PickFrom(RayAt(position));
+  const bool is_for_way = mesh_change_tool_ && mesh_change_tool_->isChoosingEdge();
+  mesh_edit_tool_->Hover(is_for_way ? std::nullopt : hit);
+  if (is_for_way) {
+    mesh_change_tool_->HoverEdge(hit);
+  }
+}
+
+void Viewport::ClickMesh(const std::optional<PickHit>& hit, bool toggles) {
+  if (mesh_change_tool_ && mesh_change_tool_->isChoosingEdge()) {
+    mesh_change_tool_->ClickEdge(hit);
+  } else if (mesh_change_tool_ && mesh_change_tool_->isPending()) {
+    mesh_change_tool_->RefuseClick();
+  } else {
+    mesh_edit_tool_->Click(hit, toggles);
   }
 }
 
@@ -1152,9 +1193,33 @@ void Viewport::SwitchPointing(Tool* tool) {
 
 bool Viewport::EditMesh(std::string_view action) {
   using Kind = MeshEditTool::Kind;
+  using Mode = MeshChangeTool::Mode;
   MeshEditTool& tool = *mesh_edit_tool_;
-  const std::array<std::pair<std::string_view, std::function<void()>>, 14> meanings = {
-      {{action::kClearSelection, [&tool] { tool.back(); }},
+  MeshChangeTool* const change = mesh_change_tool_;
+  const auto switch_to = [this, change](Mode mode) {
+    if (change != nullptr) {
+      CancelHandleDrag();
+      hovered_.reset();
+      change->setMode(change->mode() == static_cast<int>(mode) ? 0 : static_cast<int>(mode));
+    }
+  };
+  const std::array<std::pair<std::string_view, std::function<void()>>, 18> meanings = {
+      {{action::kClearSelection,
+        [this, &tool, change] {
+          if (handle_drag_) {
+            CancelHandleDrag();
+          } else if (change == nullptr || change->mode() == 0 || tool.isWorking()) {
+            tool.back();
+          } else if (change->isPending() || change->isChoosingEdge()) {
+            change->reset();
+          } else {
+            change->setMode(0);
+          }
+        }},
+       {action::kMoveTool, [&switch_to] { switch_to(Mode::Move); }},
+       {action::kRotateTool, [&switch_to] { switch_to(Mode::Rotate); }},
+       {action::kScaleTool, [&switch_to] { switch_to(Mode::Scale); }},
+       {action::kMeshExtrude, [&switch_to] { switch_to(Mode::Extrude); }},
        {action::kSelectAll, [&tool] { tool.selectAll(); }},
        {action::kInvertSelection, [&tool] { tool.invert(); }},
        {action::kDelete, [&tool] { tool.deleteSelected(); }},
@@ -1172,7 +1237,13 @@ bool Viewport::EditMesh(std::string_view action) {
        {action::kMeshShrink, [&tool] { tool.shrink(); }},
        {action::kMeshConnected, [&tool] { tool.selectConnected(); }},
        {action::kMeshExtract, [&tool] { tool.askToExtract(); }},
-       {action::kMeshLeave, [&tool] { tool.leave(); }}}};
+       {action::kMeshLeave, [&tool, change] {
+          // What is seen is what stays.
+          if (change != nullptr && change->canApply()) {
+            change->apply();
+          }
+          tool.leave();
+        }}}};
   const auto found = std::ranges::find(meanings, action,
                                        &std::pair<std::string_view, std::function<void()>>::first);
   if (found == meanings.end()) {
@@ -1592,6 +1663,10 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void Viewport::SelectInBox(const ViewBox& box) {
+  if (IsEditingMesh() && mesh_change_tool_ && mesh_change_tool_->isPending()) {
+    mesh_change_tool_->RefuseClick();
+    return;
+  }
   if (IsEditingMesh()) {
     mesh_edit_tool_->SelectInside(camera_, AspectRatio(), box,
                                   section_ ? section_->cut() : std::optional<Cut>());
@@ -1715,6 +1790,9 @@ std::vector<HandleLine> Viewport::Handles() const {
     std::erase_if(lines, [](const HandleLine& line) { return line.handle != Handle::kZ; });
     return lines;
   }
+  if (IsChangingMesh()) {
+    return MeshHandles();
+  }
   if (IsCombining() || IsPointing() || IsRepairing()) {
     return {};
   }
@@ -1729,6 +1807,36 @@ std::vector<HandleLine> Viewport::Handles() const {
   std::vector<HandleLine> lines = MakeHandles(tool_, camera_, frame, length);
   if (handle_drag_) {
     // Only the one that is used.
+    std::erase_if(lines,
+                  [this](const HandleLine& line) { return line.handle != handle_drag_->handle(); });
+  }
+  return lines;
+}
+
+std::vector<HandleLine> Viewport::MeshHandles() const {
+  using Mode = MeshChangeTool::Mode;
+  const auto mode = static_cast<Mode>(mesh_change_tool_->mode());
+  Matrix4 frame = mesh_change_tool_->HandleFrame();
+  std::vector<HandleLine> lines;
+  if (mode == Mode::Extrude) {
+    // An arrow that says how far, and two rings to turn it.
+    const double length = HandleLength(camera_, frame.TransformPoint({}), Size());
+    lines = MakeHandles(ArrangeTool::kMove, camera_, frame, length);
+    std::erase_if(lines, [](const HandleLine& line) { return line.handle != Handle::kZ; });
+    for (const HandleLine& line : MakeHandles(ArrangeTool::kRotate, camera_, frame, length)) {
+      if (line.handle != Handle::kZ) {
+        lines.push_back(line);
+      }
+    }
+  } else {
+    const auto tool = static_cast<ArrangeTool>(static_cast<int>(mode) - 1);
+    if (handle_drag_) {
+      frame = frame * Matrix4::Translation(handle_drag_->movement());
+    }
+    lines =
+        MakeHandles(tool, camera_, frame, HandleLength(camera_, frame.TransformPoint({}), Size()));
+  }
+  if (handle_drag_) {
     std::erase_if(lines,
                   [this](const HandleLine& line) { return line.handle != handle_drag_->handle(); });
   }
@@ -1788,6 +1896,21 @@ void Viewport::StartHandleDrag(Handle handle, const QPointF& position) {
     hovered_ = handle;
     return;
   }
+  if (IsChangingMesh()) {
+    using Mode = MeshChangeTool::Mode;
+    const auto mode = static_cast<Mode>(mesh_change_tool_->mode());
+    mesh_drag_start_ = mesh_change_tool_->HandleFrame();
+    mesh_distance_start_ = mesh_change_tool_->distance();
+    const ArrangeTool tool = mode != Mode::Extrude
+                                 ? static_cast<ArrangeTool>(static_cast<int>(mode) - 1)
+                             : handle == Handle::kZ ? ArrangeTool::kMove
+                                                    : ArrangeTool::kRotate;
+    handle_drag_.emplace(tool, handle, mesh_drag_start_,
+                         HandleLength(camera_, mesh_drag_start_.TransformPoint({}), Size()),
+                         RayAt(position));
+    hovered_ = handle;
+    return;
+  }
   if (document_ && handle_frame_) {
     const Matrix4 frame = *handle_frame_;
     drag_frames_ = ToolFrames();
@@ -1812,6 +1935,10 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
                 .others = ObjectsToSnapTo()};
   }
   HandleDrag moved = *handle_drag_;
+  if (IsChangingMesh()) {
+    MoveMeshHandle(moved, position, snapping);
+    return;
+  }
   if (IsMovingFace()) {
     MoveFaceHandle(moved, position, snapping);
     return;
@@ -1831,9 +1958,14 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
   }
   handle_drag_ = moved;
   preview_ = std::make_shared<const Scene>(*std::move(scene));
+  ShowDragText(moved);
+  update();
+}
+
+void Viewport::ShowDragText(const HandleDrag& moved) {
   const UserSettings& user = UserSettings::Instance();
   const Vec3d& movement = moved.movement();
-  switch (tool_) {
+  switch (moved.tool()) {
     case ArrangeTool::kMove:
       SetDragText((moved.handle() == Handle::kPlate
                        ? tr("%1, %2 %3")
@@ -1848,7 +1980,24 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
       SetDragText(tr("%1%").arg(UserSettings::FormatNumber(moved.factor() * 100, 1)));
       break;
   }
-  update();
+}
+
+void Viewport::MoveMeshHandle(HandleDrag moved, const QPointF& position, Snapping snapping) {
+  MeshChangeTool& tool = *mesh_change_tool_;
+  // Those are for whole objects.
+  snapping.grid.reset();
+  snapping.others.reset();
+  moved.MoveTo(RayAt(position), snapping);
+  handle_drag_ = moved;
+  ShowDragText(moved);
+  if (static_cast<MeshChangeTool::Mode>(tool.mode()) != MeshChangeTool::Mode::Extrude) {
+    tool.Drag(mesh_drag_start_, moved.Change(tool.isProportional()));
+  } else if (moved.tool() == ArrangeTool::kMove) {
+    tool.setDistance(mesh_distance_start_ + moved.movement().z);
+    SetDragText(UserSettings::Instance().LengthText(tool.distance()));
+  } else {
+    tool.SetDirection((mesh_drag_start_ * moved.Change(false)).TransformVector({0, 0, 1}));
+  }
 }
 
 void Viewport::MoveFaceHandle(HandleDrag moved, const QPointF& position, Snapping snapping) {
@@ -1987,8 +2136,13 @@ void Viewport::FinishHandleDrag() {
   if (!handle_drag_) {
     return;
   }
-  if (HasPlane() || IsMovingFace()) {
+  if (HasPlane() || IsMovingFace() || IsEditingMesh()) {
     handle_drag_.reset();
+    // Extruding goes on until it is applied, as its numbers are often changed afterwards.
+    if (IsChangingMesh() && static_cast<MeshChangeTool::Mode>(mesh_change_tool_->mode()) !=
+                                MeshChangeTool::Mode::Extrude) {
+      mesh_change_tool_->apply();
+    }
     SetDragText({});
     update();
     return;
@@ -2010,6 +2164,8 @@ void Viewport::CancelHandleDrag() {
       SetPlaneFrame(drag_plane_);
     } else if (IsMovingFace()) {
       face_tool_->setDistance(face_drag_start_);
+    } else if (IsChangingMesh()) {
+      mesh_change_tool_->reset();
     }
     preview_.reset();
     SetDragText({});
@@ -2252,7 +2408,7 @@ void Viewport::Click(const Press& press) {
   }
   if (document_ && IsEditingMesh() &&
       (action == action::kToggleSelected || action == action::kSelect)) {
-    mesh_edit_tool_->Click(PickFrom(RayAt(press.start)), action == action::kToggleSelected);
+    ClickMesh(PickFrom(RayAt(press.start)), action == action::kToggleSelected);
     return;
   }
   if (document_ && IsColoring() && Controls::IsHandleButton(press.button)) {
@@ -2462,6 +2618,10 @@ void Viewport::Move(std::string_view action, const QPointF& distance, const Vec3
 }
 
 void Viewport::CameraChanged() {
+  if (mesh_change_tool_) {
+    mesh_change_tool_->SetViewDirection(Normalized(RayAt({width() / 2, height() / 2}).direction) *
+                                        -1);
+  }
   update();
   emit azimuthChanged();
   emit cameraChanged();
@@ -2474,6 +2634,17 @@ void Viewport::AddMeshEditing(ViewportFrame& frame) const {
   }
   const EditedPart& place = mesh_edit_tool_->place();
   frame.edited = {{.copy = place.copy, .part = place.part}};
+  if (const ScenePtr changed = mesh_change_tool_ ? mesh_change_tool_->preview() : nullptr) {
+    frame.scene = changed;
+    if (const auto& look = mesh_change_tool_->look()) {
+      frame.highlights.push_back(
+          {{look, &look->facets}, selection_color_, {look, &look->lines}, {look, &look->points}});
+    }
+    return;
+  }
+  if (mesh_change_tool_ && mesh_change_tool_->isChoosingEdge()) {
+    frame.outlines.push_back({mesh_change_tool_->hovered_edge().lines, active_handle_color_});
+  }
   if (mesh_edit_tool_->facets()) {
     frame.highlights.push_back({mesh_edit_tool_->facets(), selection_color_,
                                 mesh_edit_tool_->lines(), mesh_edit_tool_->points()});

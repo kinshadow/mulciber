@@ -2,6 +2,7 @@
 #define MULCIBER_CORE_DOCUMENT_CARRIED_SURFACE_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <span>
@@ -26,10 +27,13 @@ struct SurfaceSource {
 
 // Sets the colors and the painting of `result`, which already has its new mesh, filament and color.
 // `origins` has one entry for each triangle, with a number of `sources`. Lines between colors move
-// by less than `finest`. Stops early if `is_canceled` returns true, and `result` is useless then.
+// by less than `finest`. Triangles in `keeps_corners` may have moved, but have the same corners in
+// the same order as their origin, and so exactly the same painting. It is empty, or has an entry
+// for each triangle. Stops early if `is_canceled` returns true, and `result` is useless then.
 void CarrySurface(Part& result, std::span<const SolidTriangle> origins,
                   std::span<const SurfaceSource> sources, double finest,
-                  const std::function<bool()>& is_canceled = {});
+                  const std::function<bool()>& is_canceled = {},
+                  std::span<const std::uint8_t> keeps_corners = {});
 
 // The size of the smallest pieces that painting is divided into, for something that is drawn with
 // this transform.

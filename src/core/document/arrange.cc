@@ -54,15 +54,6 @@ Matrix4 FromAxes(const Vec3d& x, const Vec3d& y, const Vec3d& z) {
   return result;
 }
 
-// The directions of an object's axes, without its scale. A sheared object has no axes that are
-// square to each other, so then only x is exact. Mirrored objects get a z that points the other
-// way.
-Matrix4 AxesOf(const Matrix4& world) {
-  const Vec3d x = Normalized(world.TransformVector({1, 0, 0}));
-  const Vec3d z = Normalized(Cross(x, world.TransformVector({0, 1, 0})));
-  return FromAxes(x, Cross(z, x), z);
-}
-
 // The shortest turn from one direction to another. Both have length 1. Exact for quarter turns.
 Matrix4 TurnBetween(const Vec3d& from, const Vec3d& to) {
   // Turning half around from `from` to the direction in the middle, and then half around to `to`.
@@ -160,6 +151,12 @@ Matrix4 ScalingAround(const Vec3d& factors, const Vec3d& pivot) {
 
 std::optional<Bounds> ExactBounds(const Scene& scene, const Selection& selection) {
   return ExactBoundsAfter(Matrix4(), scene, selection);
+}
+
+Matrix4 AxesOf(const Matrix4& world) {
+  const Vec3d x = Normalized(world.TransformVector({1, 0, 0}));
+  const Vec3d z = Normalized(Cross(x, world.TransformVector({0, 1, 0})));
+  return FromAxes(x, Cross(z, x), z);
 }
 
 Frames MakeFrames(const Scene& scene, const Selection& selection, const ArrangeOptions& options) {

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "background.h"
+#include "core/document/mesh_change.h"
 #include "core/document/part_edit.h"
 #include "core/geometry/mesh_check.h"
 
@@ -125,7 +126,9 @@ void MeshEditTool::End() {
   known_.reset();
   LearnShells();
   problem_.clear();
+  remembered_.clear();
   selection_ = {};
+  ++selection_number_;
   UpdateLook();
   ForgetHovered();
   emit changed();
@@ -203,19 +206,48 @@ void MeshEditTool::Learn() {
   if (part == nullptr || part->mesh == mesh_) {
     return;
   }
+  if (known_ && !selection_.empty()) {
+    Remember(mesh_, ForOperation(known_->elements, selection_));
+  }
   mesh_ = part->mesh;
   known_.reset();
   selection_ = {};
+  ++selection_number_;
   RunInBackground<std::shared_ptr<const Known>>(
       this, [mesh = mesh_] { return std::make_shared<const Known>(mesh); },
       [this, mesh = mesh_](const std::shared_ptr<const Known>& known) {
         if (mesh == mesh_) {
           known_ = known;
-          selection_ = known_->elements.None(kind_);
+          const auto found = std::ranges::find_if(
+              remembered_, [&mesh](const auto& entry) { return entry.first.lock() == mesh; });
           LearnShells();
-          emit changed();
+          Use(found == remembered_.end() ? known_->elements.None(kind_)
+                                         : FromOperation(known_->elements, found->second, kind_));
         }
       });
+}
+
+void MeshEditTool::Remember(const MeshPtr& mesh, MeshSelection selection) {
+  constexpr std::size_t kMost = 30;
+  std::erase_if(remembered_, [&mesh](const auto& entry) {
+    const MeshPtr other = entry.first.lock();
+    return !other || other == mesh;
+  });
+  if (remembered_.size() == kMost) {
+    remembered_.erase(remembered_.begin());
+  }
+  remembered_.emplace_back(mesh, std::move(selection));
+}
+
+void MeshEditTool::Commit(const QString& step, const ChangedObjects& changed) {
+  if (!isEditing()) {
+    return;
+  }
+  if (const Part* const part = FindPart(changed.scene, place_);
+      part != nullptr && !changed.selected.empty()) {
+    Remember(part->mesh, changed.selected);
+  }
+  document_->CommitPreview(step, changed.scene);
 }
 
 void MeshEditTool::LearnShells() {
@@ -467,6 +499,7 @@ void MeshEditTool::SelectInside(const Camera& camera, double aspect_ratio, const
 
 void MeshEditTool::Use(ElementSet selection) {
   selection_ = std::move(selection);
+  ++selection_number_;
   UpdateLook();
   emit changed();
 }
@@ -713,7 +746,7 @@ void MeshEditTool::Receive(const std::shared_ptr<SolidProgress>& work, const Sce
   if (const auto* error = std::get_if<ObjectChangeError>(&result)) {
     problem_ = ProblemText(*error);
   } else if (document_->scene() == before) {
-    document_->CommitPreview(step, std::get<std::shared_ptr<const ChangedObjects>>(result)->scene);
+    Commit(step, *std::get<std::shared_ptr<const ChangedObjects>>(result));
   }
   emit changed();
 }

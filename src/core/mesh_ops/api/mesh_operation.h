@@ -48,8 +48,11 @@ using OperationSettings = std::map<std::string, double, std::less<>>;
 
 // What an operation works on. Empty for the whole mesh. An operation says which of these it knows.
 struct MeshSelection {
-  std::vector<std::uint32_t> triangles;
-  std::vector<std::array<std::uint32_t, 2>> edges;  // By their vertices, in any order.
+  std::vector<std::uint32_t> triangles = {};
+  std::vector<std::array<std::uint32_t, 2>> edges = {};  // By their vertices, in any order.
+  std::vector<std::uint32_t> vertices = {};
+
+  bool empty() const { return triangles.empty() && edges.empty() && vertices.empty(); }
 };
 
 // Where a triangle of a result comes from.
@@ -68,6 +71,8 @@ struct OperationResult {
   std::vector<TriangleSource> sources;  // One for each triangle of `mesh`.
   std::size_t fixed = 0;                // How many faults, or whatever this operation counts.
   double largest_move_mm = 0;           // Of any vertex, or of the surface between them.
+  // What has become of the selection, for operations that move it. Otherwise empty.
+  MeshSelection selected = {};
 };
 
 struct OperationError {
@@ -146,11 +151,12 @@ class OperationFailure : public std::exception {
   OperationError::Kind kind_;
 };
 
-// Puts a result together. Leaves out vertices that no triangle uses.
+// Puts a result together. Leaves out vertices that no triangle uses, also from `selected`.
 [[nodiscard]] OperationResult MakeOperationResult(std::span<const Vec3f> vertices,
                                                   std::span<const Triangle> triangles,
                                                   std::span<const TriangleSource> sources,
-                                                  std::size_t fixed, OperationContext& context);
+                                                  std::size_t fixed, OperationContext& context,
+                                                  const MeshSelection& selected = {});
 // What MakeOperationResult() needs, with the result.
 [[nodiscard]] std::uint64_t EstimateResultBytes(std::size_t vertex_count,
                                                 std::size_t triangle_count);

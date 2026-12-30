@@ -34,6 +34,11 @@ struct ArrangeOptions {
   std::optional<Matrix4> plane = std::nullopt;
 };
 
+// The directions of an object's axes, without its scale. A sheared object has no axes that are
+// square to each other, so then only x is exact. Mirrored objects get a z that points the other
+// way.
+[[nodiscard]] Matrix4 AxesOf(const Matrix4& world);
+
 // For each selected copy, what it is changed around and along: the axes and the origin of the
 // frame, in the world. Looks at every vertex if it has to.
 using Frames = std::map<InstanceId, Matrix4>;

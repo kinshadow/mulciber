@@ -46,7 +46,7 @@ double MeshOperation::Setting(const OperationSettings& settings, std::string_vie
 OperationResult MakeOperationResult(std::span<const Vec3f> vertices,
                                     std::span<const Triangle> triangles,
                                     std::span<const TriangleSource> sources, std::size_t fixed,
-                                    OperationContext& context) {
+                                    OperationContext& context, const MeshSelection& selected) {
   constexpr std::uint32_t kUnused = std::numeric_limits<std::uint32_t>::max();
   if (triangles.empty()) {
     throw OperationFailure(OperationError::Kind::kNothingLeft);
@@ -83,9 +83,21 @@ OperationResult MakeOperationResult(std::span<const Vec3f> vertices,
   if (!std::holds_alternative<MeshPtr>(mesh)) {
     throw OperationFailure(OperationError::Kind::kFailed);
   }
+  MeshSelection new_selected{.triangles = selected.triangles, .edges = {}, .vertices = {}};
+  for (const auto& [a, b] : selected.edges) {
+    if (numbers[a] != kUnused && numbers[b] != kUnused) {
+      new_selected.edges.push_back({numbers[a], numbers[b]});
+    }
+  }
+  for (const std::uint32_t vertex : selected.vertices) {
+    if (numbers[vertex] != kUnused) {
+      new_selected.vertices.push_back(numbers[vertex]);
+    }
+  }
   return {.mesh = std::get<MeshPtr>(std::move(mesh)),
           .sources = {sources.begin(), sources.end()},
-          .fixed = fixed};
+          .fixed = fixed,
+          .selected = std::move(new_selected)};
 }
 
 std::uint64_t EstimateResultBytes(std::size_t vertex_count, std::size_t triangle_count) {

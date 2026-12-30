@@ -208,8 +208,9 @@ class Carrier {
     return whole_.empty() && !color_ && !colors_ && attributes_.empty() && !HasCorners();
   }
 
-  void Carry(std::uint32_t triangle, std::uint32_t old_triangle, double finest, NewLayer& painted,
-             std::vector<SurfaceColors::Corners>& corners,
+  // With `keeps_corners`, it is the same triangle, wherever it is now.
+  void Carry(std::uint32_t triangle, std::uint32_t old_triangle, bool keeps_corners, double finest,
+             NewLayer& painted, std::vector<SurfaceColors::Corners>& corners,
              std::map<std::string, NewLayer>& attributes) {
     if (color_) {
       corners.push_back({triangle, {*color_, *color_, *color_}});
@@ -219,8 +220,12 @@ class Carrier {
       return;
     }
     Placed placed{old_triangle, CornersOf(*result_.mesh, triangle), {}};
-    for (std::size_t i = 0; i < 3; ++i) {
-      placed.before.at(i) = to_old_.TransformPoint(placed.corners.at(i));
+    if (keeps_corners && source_.part != nullptr) {
+      placed.before = CornersOf(*source_.part->mesh, old_triangle);
+    } else {
+      for (std::size_t i = 0; i < 3; ++i) {
+        placed.before.at(i) = to_old_.TransformPoint(placed.corners.at(i));
+      }
     }
     if (HasCorners()) {
       CarryCorners(triangle, placed, corners);
@@ -270,7 +275,8 @@ class Carrier {
 
 void CarrySurface(Part& result, std::span<const SolidTriangle> origins,
                   std::span<const SurfaceSource> sources, double finest,
-                  const std::function<bool()>& is_canceled) {
+                  const std::function<bool()>& is_canceled,
+                  std::span<const std::uint8_t> keeps_corners) {
   std::vector<Carrier> carriers;
   carriers.reserve(sources.size());
   for (const SurfaceSource& source : sources) {
@@ -297,7 +303,9 @@ void CarrySurface(Part& result, std::span<const SolidTriangle> origins,
       return;
     }
     const SolidTriangle& origin = origins[order[i]];
-    carriers[origin.mesh].Carry(order[i], origin.triangle, finest, painted, colors.corners, layers);
+    const bool keeps = !keeps_corners.empty() && keeps_corners[order[i]] != 0;
+    carriers[origin.mesh].Carry(order[i], origin.triangle, keeps, finest, painted, colors.corners,
+                                layers);
   }
   std::ranges::sort(colors.corners, {}, &SurfaceColors::Corners::triangle);
   painted.Finish(colors.painted, colors.paint_text);

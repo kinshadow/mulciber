@@ -1,0 +1,228 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// The numbers for moving, turning, scaling or extruding what is selected in a mesh.
+Pane {
+    id: bar
+
+    required property MeshChangeTool tool
+
+    // The user is done with the keyboard here.
+    signal escaped
+
+    // True while a number is being typed, so that keys belong to it.
+    readonly property bool hasKeyboard: numbers.activeFocus
+
+    readonly property bool isMove: tool.mode === MeshChangeTool.Move
+    readonly property bool isRotate: tool.mode === MeshChangeTool.Rotate
+    readonly property bool isScale: tool.mode === MeshChangeTool.Scale
+    readonly property bool isExtrude: tool.mode === MeshChangeTool.Extrude
+    readonly property bool showsDirection: isExtrude && tool.way === MeshChangeTool.Free
+
+    readonly property real millimeters: UserSettings.unitMillimeters
+
+    padding: 8
+
+    background: Rectangle {
+        color: bar.palette.window
+        border.color: bar.palette.mid
+        radius: 4
+    }
+
+    component Length: PlaneField {
+        decimals: UserSettings.unitDecimals
+        unit: UserSettings.unitName
+        onEscaped: bar.escaped()
+    }
+
+    component Amount: PlaneField {
+        // Of a length, which is shown in the unit of the user.
+        readonly property real perUnit: bar.isMove ? bar.millimeters : 1
+        property double amount: 0
+
+        signal amountEntered(double number)
+
+        visible: !bar.isExtrude
+        value: amount / perUnit
+        decimals: bar.isMove ? UserSettings.unitDecimals : 1
+        unit: ""
+        onEntered: number => amountEntered(number * perUnit)
+        onEscaped: bar.escaped()
+    }
+
+    component Part: PlaneField {
+        visible: bar.showsDirection
+        decimals: 3
+        unit: ""
+        onEscaped: bar.escaped()
+    }
+
+    ColumnLayout {
+        spacing: 6
+
+        FocusScope {
+            id: numbers
+
+            visible: bar.tool.hasSelection
+            implicitWidth: rows.implicitWidth
+            implicitHeight: rows.implicitHeight
+
+            ColumnLayout {
+                id: rows
+
+                spacing: 6
+
+                RowLayout {
+                    spacing: 8
+
+                    Label {
+                        objectName: "meshChangeName"
+                        font.bold: true
+                        text: bar.isMove ? qsTr("Move by") : bar.isRotate ? qsTr("Turn by") : bar.isScale ? qsTr("Scale to") : qsTr("Extrude")
+                    }
+                    Amount {
+                        text: "X"
+                        fieldName: "meshChangeX"
+                        amount: bar.tool.x
+                        onAmountEntered: number => bar.tool.x = number
+                    }
+                    Amount {
+                        text: "Y"
+                        fieldName: "meshChangeY"
+                        amount: bar.tool.y
+                        onAmountEntered: number => bar.tool.y = number
+                    }
+                    Amount {
+                        text: "Z"
+                        fieldName: "meshChangeZ"
+                        amount: bar.tool.z
+                        onAmountEntered: number => bar.tool.z = number
+                    }
+                    Label {
+                        visible: !bar.isExtrude
+                        text: bar.isMove ? UserSettings.unitName : bar.isRotate ? "°" : "%"
+                    }
+                    TickBox {
+                        objectName: "meshChangeProportional"
+                        visible: bar.isScale
+                        focusPolicy: Qt.TabFocus
+                        text: qsTr("Keep proportions")
+                        tip: qsTr("All sides grow or shrink alike.")
+                        checked: bar.tool.isProportional
+                        onToggled: bar.tool.isProportional = checked
+                    }
+                    Length {
+                        visible: bar.isExtrude
+                        text: qsTr("Distance")
+                        fieldName: "meshChangeDistance"
+                        value: bar.tool.distance / bar.millimeters
+                        onEntered: number => bar.tool.distance = number * bar.millimeters
+                    }
+                    ComboBox {
+                        objectName: "meshChangeWay"
+                        visible: bar.isExtrude
+                        focusPolicy: Qt.TabFocus
+                        implicitWidth: 190
+                        // In the order of MeshChangeTool.Way.
+                        model: [qsTr("Away from the surface"), qsTr("Each point its own way"), qsTr("Along X"), qsTr("Along Y"), qsTr("Along Z"), qsTr("Towards me"), qsTr("Along an edge…"), qsTr("Any direction")]
+                        currentIndex: bar.tool.way
+                        onActivated: index => bar.tool.way = index
+                        Accessible.name: qsTr("Direction")
+                    }
+                    Part {
+                        text: "X"
+                        fieldName: "meshChangeDirectionX"
+                        value: bar.tool.directionX
+                        onEntered: number => bar.tool.directionX = number
+                    }
+                    Part {
+                        text: "Y"
+                        fieldName: "meshChangeDirectionY"
+                        value: bar.tool.directionY
+                        onEntered: number => bar.tool.directionY = number
+                    }
+                    Part {
+                        text: "Z"
+                        fieldName: "meshChangeDirectionZ"
+                        value: bar.tool.directionZ
+                        onEntered: number => bar.tool.directionZ = number
+                    }
+                }
+
+                RowLayout {
+                    visible: !bar.isExtrude || bar.tool.makesTips || bar.tool.isSheet
+                    spacing: 8
+
+                    Length {
+                        visible: !bar.isExtrude
+                        text: qsTr("Pull along what is around, up to")
+                        fieldName: "meshChangeReach"
+                        value: bar.tool.reach / bar.millimeters
+                        onEntered: number => bar.tool.reach = number * bar.millimeters
+                    }
+                    Length {
+                        visible: bar.isExtrude && bar.tool.makesTips
+                        text: qsTr("Size of the face around each vertex")
+                        fieldName: "meshChangeTip"
+                        value: bar.tool.tipSize / bar.millimeters
+                        onEntered: number => bar.tool.tipSize = number * bar.millimeters
+                    }
+                    TickBox {
+                        objectName: "meshChangeSolid"
+                        visible: bar.isExtrude && bar.tool.isSheet
+                        focusPolicy: Qt.TabFocus
+                        text: qsTr("Make it solid")
+                        tip: qsTr("Keeps the old surface as the other side, so that the result is closed.")
+                        checked: bar.tool.makesSolid
+                        onToggled: bar.tool.makesSolid = checked
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            spacing: 8
+
+            Label {
+                id: message
+
+                objectName: "meshChangeText"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 300
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: {
+                    if (!bar.tool.hasSelection)
+                        return qsTr("Select something in the mesh first.");
+                    if (bar.tool.problem !== "")
+                        return bar.tool.problem;
+                    if (bar.tool.isChoosingEdge)
+                        return qsTr("Click an edge that goes in the direction you want.");
+                    if (bar.isExtrude && bar.tool.closedEdges > 0)
+                        return qsTr("%L1 of these edges aren't open. A strip there is a fault that needs repair.").arg(bar.tool.closedEdges);
+                    if (bar.isExtrude)
+                        return qsTr("Drag the arrow, or type how far. The rings turn it.");
+                    return qsTr("Drag a handle, or type numbers and press Apply.");
+                }
+            }
+            PushButton {
+                objectName: "meshChangeCancel"
+                focusPolicy: Qt.TabFocus
+                text: bar.tool.isPending ? qsTr("Cancel") : qsTr("Close")
+                onClicked: bar.tool.isPending ? bar.tool.reset() : bar.tool.mode = MeshChangeTool.Off
+            }
+            PushButton {
+                objectName: "meshChangeApply"
+                focusPolicy: Qt.TabFocus
+                text: qsTr("Apply")
+                need: message.text
+                highlighted: true
+                enabled: bar.tool.canApply
+                onClicked: bar.tool.apply()
+            }
+        }
+    }
+}
