@@ -103,6 +103,41 @@ QVariantMap Shortcuts(bool is_editing_mesh) {
   return result;
 }
 
+QVariantMap InputTexts() {
+  QVariantMap result;
+  for (const ActionInfo& action : AllActions()) {
+    const std::vector<std::string> inputs = Map().InputsFor(action.id);
+    // A key is the quickest to read.
+    const auto key = std::ranges::find_if(inputs, IsKey);
+    const auto shown = key != inputs.end() ? key : inputs.begin();
+    result.insert(ToQString(action.id),
+                  shown != inputs.end() ? Controls::Describe(*shown) : QString());
+  }
+  return result;
+}
+
+struct Lists {
+  InputMap map;  // What they were made from.
+  QVariantMap shortcuts;
+  QVariantMap mesh_shortcuts;
+  QVariantMap input_texts;
+};
+
+// Every menu item and button reads these to find its own input, so they are made only once.
+const Lists& CurrentLists() {
+  const auto make = [] {
+    return Lists{.map = Map(),
+                 .shortcuts = Shortcuts(false),
+                 .mesh_shortcuts = Shortcuts(true),
+                 .input_texts = InputTexts()};
+  };
+  static Lists lists = make();
+  if (lists.map != Map()) {
+    lists = make();
+  }
+  return lists;
+}
+
 }  // namespace
 
 Controls::Controls(QObject* parent) : QObject(parent) {
@@ -128,21 +163,11 @@ QStringList Controls::windowActions() {
   return result;
 }
 
-QVariantMap Controls::shortcuts() { return Shortcuts(false); }
+QVariantMap Controls::shortcuts() { return CurrentLists().shortcuts; }
 
-QVariantMap Controls::meshShortcuts() { return Shortcuts(true); }
+QVariantMap Controls::meshShortcuts() { return CurrentLists().mesh_shortcuts; }
 
-QVariantMap Controls::inputTexts() {
-  QVariantMap result;
-  for (const ActionInfo& action : AllActions()) {
-    const std::vector<std::string> inputs = Map().InputsFor(action.id);
-    // A key is the quickest to read.
-    const auto key = std::ranges::find_if(inputs, IsKey);
-    const auto shown = key != inputs.end() ? key : inputs.begin();
-    result.insert(ToQString(action.id), shown != inputs.end() ? Describe(*shown) : QString());
-  }
-  return result;
-}
+QVariantMap Controls::inputTexts() { return CurrentLists().input_texts; }
 
 QString Controls::withInput(const QString& text, const QString& input) {
   return input.isEmpty() ? text : tr("%1 (%2)").arg(text, input);

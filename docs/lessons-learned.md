@@ -23,6 +23,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Deleting a row of a list moves the keyboard elsewhere, or starts something in that row | [Rows that are going away](#rows-that-are-going-away) |
 | A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
 | Right after start, or after one toolbar replaces another, everything below is drawn or clicked in the wrong place | [Heights that come late](#heights-that-come-late) |
+| Creating a window or changing a shortcut gets slower with every new command, and UI tests run into their time limit | [Lists that every button asks for](#lists-that-every-button-asks-for) |
 | Something that is shown while the pointer is on it disappears at once | [Entering before leaving](#entering-before-leaving) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
@@ -317,6 +318,18 @@ when one more plugin made a list longer than its page (`scrollTo` in `tests/qml/
 - **Fix:** an `Item` whose `implicitHeight` is bound to that of the toolbar that is shown. A binding is
   evaluated at once. This also avoids a first picture that jumps.
 - **Code:** `header` in `src/ui/Main.qml`
+
+### Lists that every button asks for
+
+- **Seen:** the UI tests took a little longer with each new command, until they reached their limit of 10 minutes
+  on the build computer with Windows. Removing one shortcut took half a second.
+- **Cause:** a property of a C++ class held a map with the shortcut of every action, and its getter made that map
+  anew. Each menu item and button read the whole map to find its own entry. So the work grew with the square of
+  the number of commands, and nothing in QML shows that a property is expensive.
+- **Fix:** a getter that QML binds to returns something that is ready. The lists are made once, and again only
+  when the inputs are others. The tests of the controls then took 24 s in place of 108 s. A time limit that is
+  reached without a hang is a reason to measure first, and not only to raise it.
+- **Code:** `CurrentLists()` in `src/ui/controls.cc`
 
 ### Entering before leaving
 
