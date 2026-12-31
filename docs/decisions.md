@@ -97,6 +97,10 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D91 | The precision of a rebuild is only limited by what can be counted. The app warns when it needs much memory or time | Owner | Some computers have far more memory than others | A limit that is safe everywhere |
 | D92 | Remeshing divides, joins and turns edges and evens out corners, instead of laying a new grid over the surface | Proposed | The outline and sharp edges stay exactly, and nothing opens. A grid would need a seam to the rest | A new surface from a grid, as for wrapping |
 | D93 | A rebuilt area is a skin around it and its surroundings, of which only the front is kept and joined by a band | Proposed | Works for any fault inside, and the rest isn't touched. The seam is narrow, so little can go wrong there | Wrapping everything and copying the rest back; moving the outline |
+| D94 | The slicer can be chosen from a list, with a command line that can be edited. Bambu Studio stays the default and the one tested in depth | Owner | Not everyone has a Bambu printer | Only choosing a program, as before |
+| D95 | Sculpting, help from AI, closer work with slicers, and tablets follow after 1.0 as M9 to M12 | Owner; order proposed | 1.0 stays the size it is | |
+| D96 | AI programs get the same tools as the user through a local MCP server in `mulciber-cli`. A chat inside the app comes after it | Proposed | Claude and others can use it at once, with the account the user already has, and without a chat window of our own | A chat window first; a separate connection for each service |
+| D97 | The first plugin for a slicer is for OrcaSlicer, and Bambu Studio is used through its command line and files | Proposed | Bambu Studio has no plugins. A changed copy of it would have to be kept up to date, under the AGPL | Our own version of Bambu Studio; waiting |
 
 \* From memory; check before relying on it.
 

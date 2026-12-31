@@ -971,6 +971,10 @@ line of text that says what will happen:
   first. When Bambu Studio saves the file, Mulciber offers to load it (DO6).
 - Bambu Studio is looked for in its usual places. Another one, or another program, can be chosen in the
   settings, separately for each operating system.
+- **Planned for M6** (IO9 to IO12): a list in the settings with Bambu Studio, OrcaSlicer, PrusaSlicer,
+  UltiMaker Cura, and **Other…**. Those that weren't found are marked. Below it are **Command Line**, such as
+  `"C:\Program Files\OrcaSlicer\orca-slicer.exe" {file}`, with **Reset**, and **Send**: the project, a plain 3MF
+  or an STL. The menu and the button then say **Open in OrcaSlicer**.
 
 ## Settings
 

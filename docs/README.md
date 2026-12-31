@@ -15,7 +15,8 @@ Read in this order:
 10. [`architecture.md`](architecture.md): layers, document model, geometry, rendering, libraries
 11. [`roadmap.md`](roadmap.md): milestones, risks and open questions
 12. [`decisions.md`](decisions.md): what was decided and why
-13. [`lessons-learned.md`](lessons-learned.md): problems that were hard to solve, for this and later
+13. [`after-1.0.md`](after-1.0.md): sculpting, help from AI, working closer with slicers, and tablets
+14. [`lessons-learned.md`](lessons-learned.md): problems that were hard to solve, for this and later
     projects
 
 `requirements.md` says what must be true. The other documents say how. If they disagree,
