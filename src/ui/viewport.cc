@@ -1257,7 +1257,7 @@ bool Viewport::EditMesh(std::string_view action) {
       change->setMode(change->mode() == static_cast<int>(mode) ? 0 : static_cast<int>(mode));
     }
   };
-  const std::array<std::pair<std::string_view, std::function<void()>>, 34> meanings = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 36> meanings = {
       {{action::kClearSelection,
         [this, &tool, change] {
           if (handle_drag_) {
@@ -1287,6 +1287,8 @@ bool Viewport::EditMesh(std::string_view action) {
        {action::kMeshTurnFaces, [&switch_to] { switch_to(Mode::TurnFaces); }},
        {action::kMeshRemoveFaulty, [&switch_to] { switch_to(Mode::RemoveFaulty); }},
        {action::kMeshSplitShared, [&switch_to] { switch_to(Mode::SplitShared); }},
+       {action::kMeshResolve, [&switch_to] { switch_to(Mode::ResolveCrossings); }},
+       {action::kMeshWrap, [&switch_to] { switch_to(Mode::Wrap); }},
        {action::kMeshNextFault, [this] { StepToFault(1); }},
        {action::kMeshPreviousFault, [this] { StepToFault(-1); }},
        {action::kSelectAll, [&tool] { tool.selectAll(); }},

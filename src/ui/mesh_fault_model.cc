@@ -148,7 +148,7 @@ QStringList MeshFaultModel::repairs() const {
     case FaultKind::kFlat:
       return of(action::kMeshRemoveFaulty);
     case FaultKind::kCrossing:
-      break;
+      return of(action::kMeshResolve, action::kMeshWrap);
   }
   return {};
 }

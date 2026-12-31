@@ -101,7 +101,7 @@ Pane {
                         objectName: "meshChangeName"
                         font.bold: true
                         // In the order of MeshChangeTool.Mode.
-                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Simplify"), qsTr("Smooth"), qsTr("Stitch open edges"), qsTr("Fill holes"), qsTr("Turn faces over"), qsTr("Remove double and flat faces"), qsTr("Separate shared edges")][bar.tool.mode]
+                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Simplify"), qsTr("Smooth"), qsTr("Stitch open edges"), qsTr("Fill holes"), qsTr("Turn faces over"), qsTr("Remove double and flat faces"), qsTr("Separate shared edges"), qsTr("Resolve crossings"), qsTr("Wrap")][bar.tool.mode]
                     }
                     Label {
                         objectName: "meshRepairPlace"
@@ -131,6 +131,20 @@ Pane {
                         fieldName: "meshLongestHole"
                         value: bar.tool.longestHole / bar.millimeters
                         onEntered: number => bar.tool.longestHole = number * bar.millimeters
+                    }
+                    Length {
+                        visible: bar.tool.mode === MeshChangeTool.Wrap
+                        text: qsTr("Precision (0 for automatic)")
+                        fieldName: "meshPrecision"
+                        value: bar.tool.precision / bar.millimeters
+                        onEntered: number => bar.tool.precision = number * bar.millimeters
+                    }
+                    Length {
+                        visible: bar.tool.mode === MeshChangeTool.Wrap
+                        text: qsTr("Close gaps up to")
+                        fieldName: "meshWidestGap"
+                        value: bar.tool.widestGap / bar.millimeters
+                        onEntered: number => bar.tool.widestGap = number * bar.millimeters
                     }
                     TickBox {
                         objectName: "meshRemovesWalls"

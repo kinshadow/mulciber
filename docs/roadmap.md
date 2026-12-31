@@ -119,8 +119,9 @@ unknown.
 - **Done:** stepping through the faults (AR1), and repairing one, several or all: stitching within a distance,
   filling holes flat or curved, turning faces, removing faulty ones and separating shared edges (AR2 to AR6).
   Selecting small, hidden or inside-out shells to remove them (AR8).
-- **Next:** crossings within one shell and wrapping (AR7, AR9), repair scripts (AR10 to AR12, AR14, AR15), and
-  then thickness for open surfaces. Even triangles (AE10) come after that.
+- **Done:** resolving crossings within one shell (AR7), and wrapping what can't be repaired otherwise (AR9).
+- **Next:** repair scripts (AR10 to AR12, AR14, AR15), and then
+  thickness for open surfaces. Even triangles (AE10) come after that.
 - **Not yet:** lasso, selecting all faults of a kind, selecting triangles by size, and names for selections.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
@@ -222,13 +223,15 @@ arms that pass through each other are separate pieces, which Manifold unites exa
 | Tube bent so tightly that it folds into itself | Crossings left at the folds |
 | Dent pushed out through the other side; bump that leans over into its base | Wrong |
 
-So AR7 in M5 should try this first, check the result, and offer wrapping for the rest. Whether it worked
-is easy to see: no crossings are left.
+The first step of M5 cuts the whole surface along its crossings instead, without boxes. That gets all of these
+right. Of 60 crumpled balls all became solid, and 7 kept one to three tiny crossings at very sharp creases.
+
+Whether it worked is easy to see: no crossings are left. Wrapping is there for the rest.
 
 **S7: close enough, on the high side.** Repairing 2.5 million triangles was estimated at 2.9 GB and
 really took 1.2 GB. Manifold needed about 470 bytes for each triangle, and 600 are assumed. Wrapping
-is still to be measured. The first real file, a helmet of 4.5 million triangles, took over 6 minutes and
-5.9 GB at first, because of 5,900 specks that cross each other. Without the specks it takes 40 s and
+takes about 0.5 to 1.6 GB for each million squares of its grid, and 1.7 to 1.9 GB are assumed. The first
+real file, a helmet of 4.5 million triangles, took over 6 minutes and 5.9 GB at first, because of 5,900 specks that cross each other. Without the specks it takes 40 s and
 0.7 GB.
 
 **S14: yes, with two ways of doing it.** A trial joined pairs of openings, and looked for crossings in

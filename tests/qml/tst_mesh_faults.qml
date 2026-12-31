@@ -67,8 +67,8 @@ TestCase {
         }
     }
 
-    // A box, and a small one without one triangle on its left.
-    function make(): var {
+    // By itself: a box, and a small one without one triangle on its left.
+    function make(file = "two_shells.stl"): var {
         const model = createTemporaryObject(modelComponent, testCase);
         const edit = createTemporaryObject(editComponent, testCase, {
             document: model
@@ -85,7 +85,7 @@ TestCase {
             meshChangeTool: change,
             meshFaults: faults
         });
-        model.open(Qt.resolvedUrl("../data/two_shells.stl"));
+        model.open(Qt.resolvedUrl("../data/" + file));
         tryCompare(model, "objectCount", 1);
         view.trigger("select.all");
         view.trigger("edit.mesh");
@@ -206,10 +206,55 @@ TestCase {
         tryVerify(() => faults.isChecked && faults.count === 1);
     }
 
+    function test_resolves_crossings() {
+        const made = make("crossing_boxes.stl");
+        const [edit, change, faults, view] = [made.edit, made.change, made.faults, made.view];
+        compare(faults.count, 1);
+        verify(textOf(faults, 0).startsWith("Faces that cross each other"));
+        compare(faults.repairs, ["mesh.resolve_crossings", "mesh.wrap"]);
+        // Always in the whole part, whatever is selected.
+        faults.choose(0);
+        verify(edit.count > 0);
+        view.trigger("mesh.resolve_crossings");
+        verify(change.isRepair && change.ignoresSelection);
+        tryVerify(() => change.canApply);
+        compare(change.summary, "Shells that are cut, or joined with another: 1.");
+        change.apply();
+        tryVerify(() => faults.isChecked && faults.count === 0);
+    }
+
+    function test_wraps_a_part() {
+        const made = make("crossing_boxes.stl");
+        const [change, faults, view] = [made.change, made.faults, made.view];
+        const bar = createTemporaryObject(barComponent, testCase, {
+            tool: change
+        });
+        // Coarse, so that it's quick.
+        change.precision = 4;
+        view.trigger("mesh.wrap");
+        waitForPolish(testCase.Window.window);
+        compare(findChild(bar, "meshChangeName").text, "Wrap");
+        compare(findChild(bar, "meshRepairPlace").text, "in the whole part");
+        verify(findChild(bar, "meshPrecision").visible && findChild(bar, "meshWidestGap").visible);
+        change.widestGap = 6;
+        tryVerify(() => change.canApply, 20000);
+        verify(change.summary.startsWith("Triangles of the new surface: "));
+        verify(change.summary.endsWith(" away from the old one."));
+        change.apply();
+        tryVerify(() => faults.isChecked && faults.count === 0);
+        // Not less than nothing.
+        change.precision = -1;
+        compare(change.precision, 0);
+        change.widestGap = -1;
+        compare(change.widestGap, 0);
+        bar.destroy();
+        wait(0);
+    }
+
     function test_says_if_there_is_nothing_to_repair() {
         const made = make();
         const [edit, change, view] = [made.edit, made.change, made.view];
-        for (const action of ["mesh.stitch", "mesh.turn_faces", "mesh.remove_faulty", "mesh.split_shared"]) {
+        for (const action of ["mesh.stitch", "mesh.turn_faces", "mesh.remove_faulty", "mesh.split_shared", "mesh.resolve_crossings"]) {
             view.trigger(action);
             verify(change.isRepair);
             tryVerify(() => !change.isWorking && change.problem !== "", 5000, action);

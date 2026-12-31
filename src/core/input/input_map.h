@@ -121,6 +121,8 @@ inline constexpr std::string_view kMeshFillHoles = "mesh.fill_holes";
 inline constexpr std::string_view kMeshTurnFaces = "mesh.turn_faces";
 inline constexpr std::string_view kMeshRemoveFaulty = "mesh.remove_faulty";
 inline constexpr std::string_view kMeshSplitShared = "mesh.split_shared";
+inline constexpr std::string_view kMeshResolve = "mesh.resolve_crossings";
+inline constexpr std::string_view kMeshWrap = "mesh.wrap";
 inline constexpr std::string_view kMeshLeave = "mesh.leave";
 
 inline constexpr std::string_view kMoveTool = "arrange.move";

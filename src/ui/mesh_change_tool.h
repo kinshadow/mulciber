@@ -76,6 +76,9 @@ class MeshChangeTool : public QObject {
   // For FillHoles: the longest outline to fill, or 0 for any, and a number from HoleFilling.
   Q_PROPERTY(double longestHole READ longestHole WRITE setLongestHole NOTIFY changed)
   Q_PROPERTY(int filling READ filling WRITE setFilling NOTIFY changed)
+  // For Wrap: how exact it is, where 0 is chosen by the size, and which gaps are closed.
+  Q_PROPERTY(double precision READ precision WRITE setPrecision NOTIFY changed)
+  Q_PROPERTY(double widestGap READ widestGap WRITE setWidestGap NOTIFY changed)
   // For SplitShared: surfaces inside that divide a solid go.
   Q_PROPERTY(bool removesWalls READ removesWalls WRITE setRemovesWalls NOTIFY changed)
   // What the result shown is like, in words. Often empty.
@@ -109,7 +112,9 @@ class MeshChangeTool : public QObject {
     FillHoles,
     TurnFaces,
     RemoveFaulty,
-    SplitShared
+    SplitShared,
+    ResolveCrossings,
+    Wrap
   };
   // NOLINTEND(readability-identifier-naming)
   Q_ENUM(Mode)
@@ -169,6 +174,10 @@ class MeshChangeTool : public QObject {
   void setLargestChange(double millimeters);
   int strength() const { return strength_; }
   void setStrength(int percent);
+  double precision() const { return precision_; }
+  void setPrecision(double millimeters);
+  double widestGap() const { return widest_gap_; }
+  void setWidestGap(double millimeters);
   bool isRepair() const { return mode_ > Mode::Smooth; }
   bool ignoresSelection() const { return mode_ >= Mode::RemoveFaulty; }
   double stitchDistance() const { return stitch_distance_; }
@@ -283,6 +292,8 @@ class MeshChangeTool : public QObject {
   int strength_ = 25;
   double stitch_distance_ = 0.1;
   double longest_hole_ = 0;
+  double precision_ = 0;
+  double widest_gap_ = 0;
   HoleFilling filling_ = HoleFilling::kFlat;
   bool removes_walls_ = true;
 

@@ -84,6 +84,9 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D78 | A single repair works on the selection, or on the whole part if nothing is selected | Proposed | One button for one, several or all, as AR3 asks | A choice in each bar; separate commands |
 | D79 | Shells aren't removed by a tool of their own. All of a kind are selected, and then deleted | Proposed | Shows what goes, as AR8 asks, and the same selection can be extracted instead | A dialog with a list and boxes to tick |
 | D80 | A curved filling bends as evenly as possible, instead of fitting a known shape | Proposed | Works for any hole, and needs only what is around it. Large openings become flatter than the original was | Fitting a ball or cylinder, which fails for all other shapes |
+| D81 | Crossings within a shell are resolved by cutting its triangles and counting how often each piece is enclosed | Proposed | Right for loops, folds and dents alike, and leaves everything else as it was | Uniting small boxes around each crossing with Manifold (S6), which failed at folds and dents |
+| D82 | Corners are shaken by a ten-millionth of the size while crossings are looked for | Proposed | Surfaces that lie in each other need no rules of their own. The result keeps the original corners | Exact arithmetic, with many special cases and another library |
+| D83 | A wrap starts as a skin at a distance on both sides, which then shrinks back | Proposed | Needs no inside or outside, so it works for sheets and any fault, and always ends closed | Filling a grid from outside, which rounds every edge and loses sheets |
 
 \* From memory; check before relying on it.
 

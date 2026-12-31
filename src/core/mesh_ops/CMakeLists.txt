@@ -16,6 +16,7 @@ set(MULCIBER_MESH_OPERATIONS
     merge_vertices
     add_faces
     subdivide
+    wrap
     CACHE STRING "The mesh operations to build")
 
 add_core_library(mulciber_mesh_ops_api api/mesh_operation.cc)
@@ -27,6 +28,8 @@ set(libraries_of_resolve_intersections manifold)
 # Files beside the one with its name.
 set(more_files_of_simplify simplify/edge_joiner.cc)
 set(more_files_of_fill_holes fill_holes/curved_patch.cc)
+set(more_files_of_resolve_intersections resolve_intersections/self_crossings.cc
+    resolve_intersections/tidy_cuts.cc)
 
 set(OPERATION_DECLARATIONS "")
 set(OPERATION_ENTRIES "")

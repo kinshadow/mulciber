@@ -16,6 +16,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Dark mode can't be chosen in the app on some Linux systems | [Choosing light or dark](#choosing-light-or-dark) |
 | A selected surface looks as if it was painted | [Marking a surface that has colors](#marking-a-surface-that-has-colors) |
 | In dark mode, one can't tell which radio button is on | [Gray buttons in dark mode](#gray-buttons-in-dark-mode) |
+| Rays through a search tree take a thousand times longer than they should | [Empty boxes in a tree](#empty-boxes-in-a-tree) |
 | Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
 | The debug build has no warnings, and the same code fails in the release build | [Warnings that need optimizing](#warnings-that-need-optimizing) |
@@ -646,6 +647,16 @@ Qt 6.8.
   no damage at all to check the test.
 - **Code:** `src/core/mesh_ops/split_shared/`, `StandardRepair` in `src/core/mesh_ops/runner/repair.cc`
 
+### Empty boxes in a tree
+
+- **Seen:** 2,000 rays into a surface took 6 s, although each only meets a few triangles. All results were right.
+- **Cause:** the tree is filled up to a power of two with empty nodes, whose box goes from plus to minus infinity.
+  The usual test of a ray against a box sorts both ends of each axis, so to it an empty box was everywhere.
+- **Fix:** ask whether the box is empty first. Hollowing used the same rays.
+- What only makes something slow isn't found by tests. Time each new use of a shared part once, and compare it with
+  what the count of steps should give.
+- **Code:** `Meets` in `src/core/geometry/surface_rays.cc`
+
 ### Simplifying that leaves faults
 
 - **Seen:** the inside of a hollow ball came back with 6.8 million triangles, although it should have been
@@ -656,7 +667,7 @@ Qt 6.8.
 - **Fix:** move such corners apart by the smallest step there is. Look for wrong edges after simplifying,
   lock the corners around them, and simplify the original again. Two or three rounds end with none.
 - A fallback that works hides a fault: print how often it is used while measuring.
-- **Code:** `Simplified` in `src/core/geometry/cavity.cc`
+- **Code:** `SimplifiedClosed` in `src/core/geometry/level_surface.cc`
 
 ### The filament of a lone part
 

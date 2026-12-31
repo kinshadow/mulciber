@@ -2193,6 +2193,14 @@ ApplicationWindow {
                         text: qsTr("S&eparate Shared Edges")
                         actionId: "mesh.split_shared"
                     }
+                    MeshItem {
+                        text: qsTr("Resolve &Crossings")
+                        actionId: "mesh.resolve_crossings"
+                    }
+                    MeshItem {
+                        text: qsTr("&Wrap in a New Surface")
+                        actionId: "mesh.wrap"
+                    }
                 }
                 MeshItem {
                     text: qsTr("&Done")

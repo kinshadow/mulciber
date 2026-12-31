@@ -345,14 +345,18 @@ Item {
                             "mesh.stitch": qsTr("Stitch…"),
                             "mesh.turn_faces": qsTr("Turn Over…"),
                             "mesh.remove_faulty": qsTr("Remove…"),
-                            "mesh.split_shared": qsTr("Separate…")
+                            "mesh.split_shared": qsTr("Separate…"),
+                            "mesh.resolve_crossings": qsTr("Resolve…"),
+                            "mesh.wrap": qsTr("Wrap…")
                         })[modelData]
                     tip: ({
                             "mesh.fill_holes": qsTr("Closes the selected holes, or all if nothing is selected."),
                             "mesh.stitch": qsTr("Joins open edges that are near to each other."),
                             "mesh.turn_faces": qsTr("Turns the selected faces over. If nothing is selected, turns those that face the wrong way."),
                             "mesh.remove_faulty": qsTr("Removes double faces and those without area, in the whole part."),
-                            "mesh.split_shared": qsTr("Separates edges that more than two faces share, in the whole part.")
+                            "mesh.split_shared": qsTr("Separates edges that more than two faces share, in the whole part."),
+                            "mesh.resolve_crossings": qsTr("Cuts closed shells where they cross, and keeps only the outside."),
+                            "mesh.wrap": qsTr("Builds a new closed surface around everything, for what can't be repaired otherwise. Small details are lost.")
                         })[modelData]
                     need: qsTr("Wait until the last change is done.")
                     onClicked: panel.actionChosen(modelData)

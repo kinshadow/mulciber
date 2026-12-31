@@ -472,7 +472,8 @@ TEST_P(OperationContractTest, GivesACompleteResultAndChangesNothingElse) {
     const std::vector<Triangle> triangles(mesh->triangles().begin(), mesh->triangles().end());
     MemoryBudget memory;
     Context context(memory);
-    const auto run = GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), {}, context);
+    const auto run =
+        GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), SettingsFor(*GetParam()), context);
     EXPECT_TRUE(std::ranges::equal(vertices, mesh->vertices()));
     EXPECT_TRUE(std::ranges::equal(triangles, mesh->triangles()));
     EXPECT_EQ(memory.used(), 0U);
@@ -504,8 +505,8 @@ TEST_P(OperationContractTest, GivesACompleteResultAndChangesNothingElse) {
       }
     }
     // The same input gives the same output.
-    const auto again = std::get<OperationResult>(
-        GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), {}, context));
+    const auto again = std::get<OperationResult>(GetParam()->Run(
+        *mesh, SelectionFor(*GetParam(), *mesh), SettingsFor(*GetParam()), context));
     ASSERT_TRUE(again.mesh);
     EXPECT_TRUE(std::ranges::equal(again.mesh->triangles(), result.mesh->triangles()));
     EXPECT_TRUE(std::ranges::equal(again.mesh->vertices(), result.mesh->vertices()));
@@ -514,7 +515,8 @@ TEST_P(OperationContractTest, GivesACompleteResultAndChangesNothingElse) {
     }
     // Doing it twice changes nothing more. Sharing is by position there, so a mesh is good if the
     // second run fixes nothing.
-    const auto twice = std::get<OperationResult>(GetParam()->Run(*result.mesh, {}, {}, context));
+    const auto twice = std::get<OperationResult>(
+        GetParam()->Run(*result.mesh, {}, SettingsFor(*GetParam()), context));
     EXPECT_EQ(twice.mesh, nullptr)
         << triangles.size() << " triangles, fixed " << result.fixed << " and then " << twice.fixed;
   }
@@ -551,7 +553,8 @@ TEST_P(OperationContractTest, FailsCleanlyWhereverMemoryRunsOut) {
       MemoryBudget memory;
       memory.RefuseRequest(request);
       Context context(memory);
-      const auto run = GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), {}, context);
+      const auto run = GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh),
+                                       SettingsFor(*GetParam()), context);
       EXPECT_EQ(memory.used(), 0U);
       EXPECT_FALSE(context.has_work());
       const auto* error = std::get_if<OperationError>(&run);
@@ -567,7 +570,8 @@ TEST_P(OperationContractTest, StopsWheneverItIsCanceled) {
     ASSERT_LT(checks, 1'000'000);
     MemoryBudget memory;
     Context context(memory, checks);
-    const auto run = GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), {}, context);
+    const auto run =
+        GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), SettingsFor(*GetParam()), context);
     EXPECT_EQ(memory.used(), 0U);
     EXPECT_FALSE(context.has_work());
     has_finished = std::holds_alternative<OperationResult>(run);

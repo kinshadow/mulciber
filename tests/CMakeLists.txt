@@ -71,6 +71,8 @@ add_executable(
   core/shell_facts_test.cc
   core/mesh_faults_test.cc
   core/curved_filling_test.cc
+  core/self_crossings_test.cc
+  core/wrap_test.cc
   core/simplify_objects_test.cc
   core/simplify_test.cc
   core/smooth_objects_test.cc

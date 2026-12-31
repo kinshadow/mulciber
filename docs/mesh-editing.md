@@ -132,6 +132,8 @@ Below the list are the repairs for the chosen kind. All are also in **Modify →
 | **Turn Faces Over** | Turns the selected triangles over. Without a selection, finds those that face the wrong way | |
 | **Remove Double and Flat Faces** | Removes double and zero-area triangles | |
 | **Separate Shared Edges** | Separates edges shared by too many triangles, always in the whole part | Remove walls inside |
+| **Resolve Crossings** | Cuts closed shells where they cross each other or themselves, and keeps only the outside, always in the whole part | |
+| **Wrap in a New Surface** | Builds a new closed surface around the whole part, for what can't be repaired otherwise | Precision; close gaps up to a width |
 
 - They work on the selection, or on the whole part if nothing is selected. The bar says which.
 - They show the result before it is applied, as the other tools do. Then what was repaired is selected.
@@ -143,7 +145,24 @@ as large as those around it, with at most 4,000 new vertices. Then these are mov
 evenly as possible and goes on in the direction of what is around it. A hole in a ball gets a dome again. For
 half a ball, whose edge has no more than a rim to go by, the dome becomes flatter than the ball was.
 
-Faces that cross each other are listed, but have no repair of their own yet.
+**Crossings within one shell:** where a bar passes through itself, the part inside counts twice, and a dent that
+comes out at the other side is solid nowhere. The surface is cut along all crossings, and only the pieces with
+the outside in front of them stay. Triangles that aren't cut stay as they are, and pieces keep their colors. If a
+surface is crumpled so sharply that a few tiny crossings are left, wrapping helps. Shells with holes can't be
+resolved, since they have no inside. Fill the holes first.
+
+**Wrapping:** a skin is laid around everything at a small distance, whatever faults there are. What is hidden
+inside of it goes. Then it shrinks onto the old surface.
+
+- The result is always a closed solid. It takes the colors of what it is nearest to.
+- **Precision** is about the size of the smallest detail that stays. At 0 it is a 200th of the size of the
+  part. Flat areas and edges stay sharper than that, but inner corners become a little rounder.
+- **Close gaps up to:** the skin doesn't go through openings that are narrower. Up to twice the precision may be
+  closed at any setting, and at 0 only what is smaller than the precision. The inside behind a wider opening gets a skin as well, so an open shell becomes one
+  with a thin wall, as thick as the precision.
+- A space inside a solid stays if the old surface faces it.
+- A finer precision takes longer. At 0, most parts take 4 to 9 s. The finest one that is possible depends on the area
+  of the part, so that the memory doesn't run out.
 
 ## Extracting
 
@@ -451,10 +470,10 @@ and no module knows about Bambu Studio.
 
 Random damage to the ten primitives is a good source of cases: triangles removed, turned and doubled,
 corners shaken, shells that cross. In 17,000 of them, Standard always gave a solid. In about 1 of 100,
-a surface still crosses itself, which `resolve_intersections` can't resolve within one shell before
-M5. The report then says so.
+a surface still crossed itself, before `resolve_intersections` could resolve that within one shell.
 
-The contract compares results with a small tolerance across platforms, since rounding can differ.
+The contract compares results with a small tolerance across platforms, since rounding can differ. For
+`wrap`, only volume, area, holes and what was fixed are compared, since the number of triangles differs too.
 
 ## Data
 

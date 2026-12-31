@@ -13,7 +13,7 @@ add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tr
                  core/geometry/mesh_check.cc core/geometry/mesh_edges.cc core/geometry/mesh_elements.cc
                  core/geometry/memory_budget.cc core/geometry/mesh_features.cc
                  core/geometry/contact.cc core/geometry/near_surface.cc core/geometry/nearest.cc core/geometry/shells.cc core/geometry/sides.cc
-                 core/geometry/move_face.cc core/geometry/pieces.cc core/geometry/plane_section.cc core/geometry/primitives.cc core/geometry/screw_hole.cc core/geometry/surface_finder.cc core/geometry/extrude_down.cc core/geometry/surface_fit.cc core/geometry/text_shape.cc
+                 core/geometry/move_face.cc core/geometry/pieces.cc core/geometry/plane_section.cc core/geometry/primitives.cc core/geometry/screw_hole.cc core/geometry/surface_finder.cc core/geometry/surface_rays.cc core/geometry/level_surface.cc core/geometry/extrude_down.cc core/geometry/surface_fit.cc core/geometry/text_shape.cc
                  core/geometry/solids.cc core/geometry/vector.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold meshoptimizer)
 
