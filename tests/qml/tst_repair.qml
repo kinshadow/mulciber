@@ -275,7 +275,12 @@ TestCase {
         compare(scripts.importFrom(file), "Added: Slow");
         dialog.close();
         tryCompare(window, "hasOpenDialog", false);
+        // A computer with little free memory would ask first.
+        const warned = UserSettings.warnAboutRepairMemory;
+        UserSettings.warnAboutRepairMemory = false;
         view.repairWith(scripts, 0);
+        UserSettings.warnAboutRepairMemory = warned;
+        compare(tool.state, working);
         const button = findChild(window, "repairStopHere");
         tryCompare(button, "visible", true);
         tryCompare(button, "enabled", true, 20000);

@@ -307,6 +307,10 @@ which took the keyboard.
 | Comparing pictures | `item.update()` and then `waitForRendering(item)`, which waits for the *next* picture. Without the update, it fails if the last one was already drawn, as after waiting for something else |
 | Clicking something that is only there while work goes on | Work that takes far longer than the test in *any* build, and that the click ends. 300,000 triangles were enough in a debug build, but were done before the button appeared in the optimized one that CI uses |
 
+A test can also depend on what the computer has. The app asks before a repair that needs more memory than is free,
+and only the Mac build server had so little. Turn off such questions in tests that aren't about them. Filling the
+memory with another program shows the failure on any computer.
+
 `keyClick` only reaches the test's own window, not a second one or a system dialog.
 
 Texts are wider on macOS, so what just fits in a window elsewhere can be outside it there, and a click on it
