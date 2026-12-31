@@ -32,8 +32,9 @@ CLEAR = {
     # Says what it does or that it did it.
     "Use for New Documents", "New documents have this plate", "Export…",
 }
-# Keys to hold, and groups of settings that are named beside them.
-CLEAR_NAMES = {"section.modelData.name", "row.modelData.name"}
+# Keys to hold, groups of settings that are named beside them, and settings of a repair step, whose
+# names are whole phrases.
+CLEAR_NAMES = {"section.modelData.name", "row.modelData.name", "setting.about.name"}
 
 
 def line_of(text, position):

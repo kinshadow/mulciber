@@ -1,6 +1,8 @@
 #ifndef MULCIBER_CORE_DOCUMENT_CHANGED_OBJECTS_H_
 #define MULCIBER_CORE_DOCUMENT_CHANGED_OBJECTS_H_
 
+#include <cstddef>
+
 #include "core/document/document.h"
 #include "core/mesh_ops/api/mesh_operation.h"
 
@@ -11,6 +13,8 @@ struct ChangedObjects {
   Scene scene;
   bool is_changed = false;  // Otherwise the scene is the same.
   double change_mm = 0;     // The farthest that the surface moved, in the world.
+  // For a single part: what the operation counts, such as holes that were filled.
+  std::size_t fixed = 0;
   // For a single part: what has become of the selection, if the operation says so.
   MeshSelection selected = {};
 };

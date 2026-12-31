@@ -29,6 +29,8 @@ struct SettingInfo {
   double minimum = 0;
   double maximum = 1;
   bool is_switch = false;
+  bool is_length = false;  // In millimeters.
+  bool is_whole = false;   // Without decimals.
 };
 
 struct OperationInfo {
@@ -39,6 +41,8 @@ struct OperationInfo {
   std::vector<SettingInfo> settings;
   // Doing it again changes nothing more, as for repairs.
   bool settles = true;
+  // Corners at the same place must have the same number, as WithJoinedVertices() makes them.
+  bool needs_joined = false;
   // It is only for a selection, and does nothing without one.
   bool needs_selection = false;
 };
@@ -122,7 +126,13 @@ class MeshOperation {
 
   virtual const OperationInfo& info() const = 0;
   // Beyond the mesh itself. May be too high, but should not be too low.
-  virtual std::uint64_t EstimateMemory(const Mesh& mesh) const = 0;
+  virtual std::uint64_t EstimateMemory(const Mesh& mesh,
+                                       const OperationSettings& settings) const = 0;
+  // The settings that it really uses for a mesh, such as a length that fits its size.
+  virtual OperationSettings Adjusted(const Mesh& /*mesh*/,
+                                     const OperationSettings& settings) const {
+    return settings;
+  }
 
   // Can be called from any thread, and doesn't throw.
   [[nodiscard]] std::variant<OperationResult, OperationError> Run(const Mesh& mesh,

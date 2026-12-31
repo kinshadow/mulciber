@@ -101,7 +101,59 @@ Pane {
                         objectName: "meshChangeName"
                         font.bold: true
                         // In the order of MeshChangeTool.Mode.
-                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Simplify"), qsTr("Smooth")][bar.tool.mode]
+                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Simplify"), qsTr("Smooth"), qsTr("Stitch open edges"), qsTr("Fill holes"), qsTr("Turn faces over"), qsTr("Remove double and flat faces"), qsTr("Separate shared edges"), qsTr("Resolve crossings"), qsTr("Wrap")][bar.tool.mode]
+                    }
+                    Label {
+                        objectName: "meshRepairPlace"
+                        visible: bar.tool.isRepair
+                        text: bar.tool.ignoresSelection || bar.tool.edit.count === 0 ? qsTr("in the whole part") : qsTr("at the selection")
+                    }
+                    Length {
+                        visible: bar.tool.mode === MeshChangeTool.Stitch
+                        text: qsTr("Up to")
+                        fieldName: "meshStitchDistance"
+                        value: bar.tool.stitchDistance / bar.millimeters
+                        onEntered: number => bar.tool.stitchDistance = number * bar.millimeters
+                    }
+                    Choice {
+                        objectName: "meshFilling"
+                        mode: MeshChangeTool.FillHoles
+                        implicitWidth: 180
+                        // In the order of HoleFilling in core/document/mesh_change.h.
+                        model: [qsTr("Flat"), qsTr("To a point in the middle"), qsTr("Curved, as around it")]
+                        currentIndex: bar.tool.filling
+                        onActivated: index => bar.tool.filling = index
+                        Accessible.name: qsTr("How to fill")
+                    }
+                    Length {
+                        visible: bar.tool.mode === MeshChangeTool.FillHoles
+                        text: qsTr("Longest outline (0 for any)")
+                        fieldName: "meshLongestHole"
+                        value: bar.tool.longestHole / bar.millimeters
+                        onEntered: number => bar.tool.longestHole = number * bar.millimeters
+                    }
+                    Length {
+                        visible: bar.tool.mode === MeshChangeTool.Wrap
+                        text: qsTr("Precision (0 for automatic)")
+                        fieldName: "meshPrecision"
+                        value: bar.tool.precision / bar.millimeters
+                        onEntered: number => bar.tool.precision = number * bar.millimeters
+                    }
+                    Length {
+                        visible: bar.tool.mode === MeshChangeTool.Wrap
+                        text: qsTr("Close gaps up to")
+                        fieldName: "meshWidestGap"
+                        value: bar.tool.widestGap / bar.millimeters
+                        onEntered: number => bar.tool.widestGap = number * bar.millimeters
+                    }
+                    TickBox {
+                        objectName: "meshRemovesWalls"
+                        visible: bar.tool.mode === MeshChangeTool.SplitShared
+                        focusPolicy: Qt.TabFocus
+                        text: qsTr("Remove walls inside")
+                        tip: qsTr("Surfaces inside a solid that end at its outside enclose nothing, so they go.")
+                        checked: bar.tool.removesWalls
+                        onToggled: bar.tool.removesWalls = checked
                     }
                     Amount {
                         text: "X"

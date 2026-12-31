@@ -33,8 +33,9 @@ Requirements: AE (editing), AR (advanced repair) and MO (modules) in
 
 **So far** there are the mode, selecting except what is marked below, the list of shells with the faults,
 extracting, and changing the mesh: moving, turning, scaling, extruding, lining up, merging, adding faces,
-dividing, simplifying, smoothing and `delete`. Of the [operations](#operations), `remesh`, `wrap` and `thicken`
-are still missing, and those for repairs can't be used by themselves yet.
+dividing, simplifying, smoothing and `delete`. Then [stepping through the faults and repairing
+them](#stepping-through-faults) one by one or all together. Of the [operations](#operations), `remesh`, `wrap`
+and `thicken` are still missing.
 
 ## Selecting
 
@@ -48,7 +49,7 @@ Four kinds, switched with the keys 1 to 4 while in the mode: vertex, edge, trian
 | Connected | The whole shell |
 | Edge loop | The outline of a hole, or a sharp edge (over 30°) up to the next corner |
 | Grow, shrink, invert | From the current selection |
-| By fault (later) | Every hole edge, flipped, double, thin or intersecting triangle |
+| By fault | One [place](#stepping-through-faults) at a time. Later all of one kind |
 | By size | Shells whose width, depth and height are all under a chosen size. Later triangles too |
 | Convert | From one kind to another, such as triangles to their vertices |
 
@@ -106,9 +107,81 @@ shell is closed, and what is special or wrong: a cavity, inside another shell, h
 triangles, faces that face opposite ways, double faces, or inside out. Below are the faults of the whole mesh.
 
 - A click selects a shell, and pointing at one shows it in the view. A double click moves the view there.
-- **Smaller than** selects all small ones at once, such as the fragments of a scan.
+- Below the list, all shells of one kind can be selected at once: those **smaller than** a chosen size, such as
+  the fragments of a scan, those **hidden inside others**, **cavities**, and those that are **inside out**.
+  Delete then removes them. So what goes is seen before, and a cavity only goes if it was asked for (AR8).
 - A shell ends where an edge is shared by more than two triangles. Solids that only touch at an edge are
   separate shells without a fault.
+
+## Stepping through faults
+
+The list of faults has a row for each kind, with its count. A click on a row, **Next** (N) or **Previous**
+(Shift+N) selects a fault and moves the view there. If it could only be seen from behind, the view turns too.
+After the last one comes the first.
+
+- Faults of a kind that touch each other are one place. A strip of a hundred flipped triangles is one step.
+- A hole selects its edges, a shell that is inside out itself, and the others their triangles or edges.
+- Selecting a fault is like any other selecting, so all tools can be used on it, and Undo goes back.
+
+Below the list are the repairs for the chosen kind. All are also in **Modify → While Editing a Mesh → Repair**:
+
+| Repair | Does | Choices |
+|---|---|---|
+| **Stitch Open Edges** | Joins open edges that nearly touch | Distance |
+| **Fill Holes** | Closes holes | Flat; to a point in the middle; or curved, as the surface around it. Longest outline of a hole that is filled |
+| **Turn Faces Over** | Turns the selected triangles over. Without a selection, finds those that face the wrong way | |
+| **Remove Double and Flat Faces** | Removes double and zero-area triangles | |
+| **Separate Shared Edges** | Separates edges shared by too many triangles, always in the whole part | Remove walls inside |
+| **Resolve Crossings** | Cuts closed shells where they cross each other or themselves, and keeps only the outside, always in the whole part | |
+| **Wrap in a New Surface** | Builds a new closed surface around the whole part, for what can't be repaired otherwise | Precision; close gaps up to a width |
+
+- They work on the selection, or on the whole part if nothing is selected. The bar says which.
+- They show the result before it is applied, as the other tools do. Then what was repaired is selected.
+- If there is nothing to repair, the bar says so.
+- Corners in the same place are joined first, unless the mesh is closed as it is.
+
+**Curved filling:** first the hole is closed flat. Then the new surface is divided until its triangles are about
+as large as those around it, with at most 4,000 new vertices. Then these are moved so that the surface bends as
+evenly as possible and goes on in the direction of what is around it. A hole in a ball gets a dome again. For
+half a ball, whose edge has no more than a rim to go by, the dome becomes flatter than the ball was.
+
+**Crossings within one shell:** where a bar passes through itself, the part inside counts twice, and a dent that
+comes out at the other side is solid nowhere. The surface is cut along all crossings, and only the pieces with
+the outside in front of them stay. Triangles that aren't cut stay as they are, and pieces keep their colors. If a
+surface is crumpled so sharply that a few tiny crossings are left, wrapping helps. Shells with holes can't be
+resolved, since they have no inside. Fill the holes first.
+
+**Wrapping:** a skin is laid around everything at a small distance, whatever faults there are. What is hidden
+inside of it goes. Then it shrinks onto the old surface.
+
+- The result is always a closed solid. It takes the colors of what it is nearest to.
+- **Precision** is about the size of the smallest detail that stays. At 0 it is a 200th of the size of the part.
+  Flat areas and edges stay sharper than that. Edges that go inward get back their sharp line, up to about 1.5
+  times the precision deep.
+- Grooves narrower than about the precision can't be followed. Their sides come out rough.
+- Where the skin folds over itself, it is evened out. In narrow places, a few tiny crossings can be left.
+- **Close gaps up to:** the skin doesn't go through openings that are narrower. Up to twice the precision may be
+  closed at any setting, and at 0 only what is smaller than the precision. The inside behind a wider opening
+  gets a skin as well, so an open shell becomes one with a thin wall, as thick as the precision.
+- A space inside a solid stays if the old surface faces it.
+- Half the precision takes about four times the memory, and longer. The app asks first if the memory may not be
+  enough, and the bar says beforehand if it will take long. The finest one that is possible depends on the area
+  of the part, and is far below what most computers can do: about 0.13 mm for a helmet of 30 cm.
+- **Precision** and **Close gaps up to** are in the bar beside **Rebuild**. The precision there is the one that
+  will be used, so a finer one than possible goes back to the finest. **Rebuild Again** starts from the shape
+  before the last rebuild, so trying several values doesn't add up their losses.
+
+Measured on four cores, without other work:
+
+| Part | Precision | Time | Memory | 99% of the surface is within |
+|---|---|---|---|---|
+| Block of 10 cm with a slot | 0.5 mm, chosen by itself | 6 to 13 s | 0.6 GB | 0.02 mm |
+| Scanned helmet of 30 cm, 4.5 million triangles | 1.4 mm, chosen by itself | 75 s | 1.6 GB | 0.8 mm |
+| The same | 1 mm | 8 min | 4.5 GB | 0.34 mm |
+| The same | 0.7 mm | 26 min | 8.4 GB | 0.28 mm |
+
+**When to wrap:** only if the object isn't closed after a repair. A closed surface that still crosses itself in
+places can most likely be printed as it is, with all of its detail, so the bar says that beside **Rebuild**.
 
 ## Extracting
 
@@ -196,14 +269,14 @@ are.
 ## Repair scripts
 
 A script is a list of modules with their settings, run in order. The fault counts are shown after
-each step. Three are included, and users can copy, change and share them. They are
-kept in the [user profile](user-profile.md):
+each step. Three are included, and users can copy, change and share them, in **Modify → Repair Scripts**. They
+are kept in the [user profile](user-profile.md):
 
 | Script | Steps | Changes the shape |
 |---|---|---|
 | **Simple** | `stitch`, `remove_faulty`, `fix_facing`, `fill_holes`, `remove_faulty`, `fix_facing` | Hardly |
 | **Standard** | `stitch`, `remove_faulty`, `fix_facing`, `split_shared`, `fill_holes`, `remove_faulty`, `split_shared`, `fix_facing`, `remove_shells`, `resolve_intersections` | A little |
-| **Rebuild** | `wrap` | Yes. Loses fine detail |
+| **Rebuild** | `wrap` | Yes. Loses detail finer than the precision |
 
 Some steps come twice. Filling a hole can add a triangle that is already there on the other side, and
 only a closed shell has an outside. `resolve_intersections` is last, since it needs closed shells.
@@ -216,9 +289,18 @@ them out before `resolve_intersections`, and the report says how many. For small
 lower: 1% of the size of the model, and a hundred-thousandth of it for the thickness. Larger shells
 that are as thin stay as they are, and aren't merged.
 
-The one-click Repair of RE3 runs Standard. If the result still isn't a solid, it offers Rebuild,
-from M5. A script can be run on several objects, and from the command line. A script file names
-modules only, and can't contain code (SC4).
+The one-click Repair of RE3 runs Standard. If the result still has faults, it offers Rebuild. A script can be
+run on several objects, and from the [command line](file-formats.md#exporting). A script file names modules
+only, and can't contain code (SC4).
+
+- Lengths in a script are those that the user sees. They are converted for objects that are scaled.
+- Modules that need a selection, such as `extrude`, can't be steps.
+- Each step records the version of its module. If that is another one now, the app and the command line say so.
+
+**Surfaces in many layers:** `resolve_intersections` gives up on a shell with more crossings than triangles,
+beyond the first 10,000. Real self-crossings are far below that: our crumpled balls have half as many. A
+scanned helmet had 90 for each triangle, all in layers, where nothing could tell the outside from the scraps.
+Such a shell stays as it is, and Rebuild is offered.
 
 ## Finding meshes that aren't closed
 
@@ -255,11 +337,11 @@ This applies to the one-click repair, scripts and single repair operations.
 │ Repair “Bracket”                             Step 5 of 9: Filling holes  │
 │ ███████████████░░░░░░░░░  62%                                            │
 │ Faults left: 16         Memory: 0.8 GB of 4.0 GB                         │
-│ [✓] Show on the model                                          [Cancel]  │
+│ [✓] Show on the model                             [Stop Here]  [Cancel]  │
 ```
 
-**Stop here** (AR14), fading, tints, **Follow** and **Compare** below come in M5. So far, the triangles
-being worked on are outlined during the repair, and those that were changed or added after it.
+Fading, tints, **Follow** and the growing skin of `wrap` below aren't there yet. So far, the triangles being
+worked on are outlined during the repair, and those that were changed or added after it.
 
 - On the model, the area being worked on is outlined, and finished areas fade from "fixed" back to
   normal. New triangles are tinted until the repair is done.
@@ -271,7 +353,11 @@ being worked on are outlined during the repair, and those that were changed or a
   first.
 - A repair of less than half a second shows only its result.
 - If the document is changed meanwhile, the repair stops and says so.
-- Afterwards, the summary says what each step fixed, and **Compare** shows before and after (AR12).
+- Afterwards, the summary says what each step fixed, and **Show** switches between the result, the original and
+  both (AR12). With both, the app measures the change: the farthest that any place of one surface is from the
+  other. Only triangles that changed are looked at, at places a 200th of the size apart. Walls that were
+  removed from the inside of a solid don't count, since they weren't part of its shape. This is only
+  done when asked for, and its memory isn't part of the limit.
 
 Operations don't draw. They tell the runner which triangles they are on, and the runner passes this
 to the viewport at most 10 times a second and drops the rest. A slow screen therefore can't hold up
@@ -282,7 +368,7 @@ the repair (AR19).
 | Button | Result |
 |---|---|
 | **Cancel** (Escape) | Everything is dropped, and the document is exactly as before |
-| **Stop here**, scripts only | Finished steps are kept as one undo step. The unfinished one is dropped |
+| **Stop Here**, with several steps or objects | Finished steps are kept as one undo step. The unfinished one is dropped, and objects after it stay as they are |
 
 - Operations check for a cancel at least every 100 ms in our own code. Manifold 4.0 has its own way
   to cancel and report progress for its slow functions, but not for all, which is why AR13 allows
@@ -297,7 +383,7 @@ the repair (AR19).
 | Limit memory for repairs | Off, or an amount from 256 MB to the size of the computer's memory | Off |
 | Warn before using more memory than is free | On or off | On |
 
-A limit can be changed for one repair in its settings, and is `--repair-memory` on the command line.
+A limit can be changed for one run in **Repair Scripts**, and is `--repair-memory` on the command line.
 
 **What it covers:** all memory that a repair needs beyond the open document, including the previews.
 Several repairs at once share one limit.
@@ -369,7 +455,10 @@ class MeshOperation {
                                                     const OperationSettings& settings,
                                                     OperationContext& context) const;
   // Bytes needed beyond the input. May be too high, but should not be too low.
-  virtual std::uint64_t EstimateMemory(const Mesh& mesh) const = 0;
+  virtual std::uint64_t EstimateMemory(const Mesh& mesh,
+                                       const OperationSettings& settings) const = 0;
+  // The settings that it really uses for a mesh, such as a length that fits its size.
+  virtual OperationSettings Adjusted(const Mesh& mesh, const OperationSettings& settings) const;
 
  protected:
   virtual OperationResult DoRun(/* the same */) const = 0;  // May throw. Run() catches it.
@@ -416,10 +505,10 @@ and no module knows about Bambu Studio.
 
 Random damage to the ten primitives is a good source of cases: triangles removed, turned and doubled,
 corners shaken, shells that cross. In 17,000 of them, Standard always gave a solid. In about 1 of 100,
-a surface still crosses itself, which `resolve_intersections` can't resolve within one shell before
-M5. The report then says so.
+a surface still crossed itself, before `resolve_intersections` could resolve that within one shell.
 
-The contract compares results with a small tolerance across platforms, since rounding can differ.
+The contract compares results with a small tolerance across platforms, since rounding can differ. For
+`wrap`, only volume, area, holes and what was fixed are compared, since the number of triangles differs too.
 
 ## Data
 

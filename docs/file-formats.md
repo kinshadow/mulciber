@@ -296,6 +296,11 @@ tested only on the developer's computer.
 - **On the command line:** `mulciber-cli convert <input> <output>` (IO6). Everything stays where it was in
   the file, except in a new 3MF file, where it is in the middle of the plate. A file whose unit is
   unknown and unlikely to be the millimeter is refused, unless `--unit` is given. `--up` turns a model.
+- **Repairing on the command line:** `mulciber-cli repair <input> <output>` (AR11) runs a repair script on all
+  objects. `--script` names it: `simple`, `standard` (the usual one), `rebuild`, or one of the user's own from the
+  [profile](user-profile.md). `--repair-memory` is the limit in MB, instead of the one in the profile. From 3MF to
+  3MF, all else in the file stays. It writes how many faults there were, what each step did, and how many are
+  left. The exit code is 0 if none are, 3 if some are, 1 if nothing was written, and 2 for wrong use.
 - After the export, a notice says what the file doesn't have (IO5). The document doesn't change.
 
 ## Other formats

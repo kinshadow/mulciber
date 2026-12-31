@@ -19,7 +19,8 @@ class Delete : public MeshOperation {
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     return triangles * (sizeof(Triangle) + sizeof(TriangleSource) + 1) +
            EstimateResultBytes(mesh.vertices().size(), triangles);

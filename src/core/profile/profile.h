@@ -85,6 +85,7 @@ enum class ProfileSection {
   kInputs,    // Which input starts which action.
   kPlugins,   // Which are on, and which opens what.
   kSlicer,
+  kRepairScripts,
 };
 using ProfileSections = std::set<ProfileSection>;
 [[nodiscard]] const ProfileSections& AllProfileSections();
@@ -113,11 +114,12 @@ struct ImportedProfile {
 
 struct SettingChange {
   ProfileSection section = ProfileSection::kGeneral;
-  std::string
-      id;  // Such as "view/style", "slicer/windows", "plugin/<ID>", "open/<extension>",
-           // "export/<extension>", "plate/default", "plate/own/<name>", or the ID of an action.
+  std::string id;  // Such as "view/style", "slicer/windows", "plugin/<ID>", "open/<extension>",
+                   // "export/<extension>", "plate/default", "plate/own/<name>", "script/<name>", or
+                   // the ID of an action.
   // As in the file, except for plates, which have their size and then "round" and "blocked" if they
-  // are that. Only inputs and plates can be several. They, plugins and paths can be none.
+  // are that. Scripts have their steps, such as "stitch distance=0.05". Only inputs, plates
+  // and scripts can be several. They, plugins and paths can be none.
   std::vector<std::string> before;
   std::vector<std::string> after;
 

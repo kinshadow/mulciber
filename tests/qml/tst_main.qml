@@ -643,6 +643,15 @@ TestCase {
         keyClick(Qt.Key_Delete);
         tryVerify(() => view.document.triangleCount < 12);
         tryVerify(() => !tool.isWorking);
+        // The hole that this made is a fault, which has keys to go to it.
+        const faults = findChild(window, "meshFaultModel") as MeshFaultModel;
+        tryCompare(faults, "isChecked", true);
+        keyClick("N");
+        compare(faults.currentText, "Hole 1 of 1");
+        compare(tool.kind, MeshEditTool.Edges);
+        verify(tool.count > 0);
+        keyClick("N", Qt.ShiftModifier);
+        compare(faults.currentRow, 0);
         keyClick(Qt.Key_Return, Qt.ControlModifier);
         const leave = findChild(window, "meshLeaveDialog");
         tryCompare(leave, "opened", true);

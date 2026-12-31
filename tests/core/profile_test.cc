@@ -85,7 +85,13 @@ Settings AllChanged() {
       .projection = Projection::kOrthographic,
       .overhang_angle = {42.5},
       .undo_memory_mib = 256,
-      .repair = {.memory_limit = {4096}, .warn_about_memory = false, .show_progress = false},
+      .repair = {.memory_limit = {4096},
+                 .warn_about_memory = false,
+                 .show_progress = false,
+                 .scripts = {{"My \"scans\"",
+                              {{"stitch", {{"distance", 0.05}}, 1},
+                               {"fill_holes", {{"is_curved", 1}, {"largest", 40.5}}, 2},
+                               {"from_the_future"}}}}},
       .snap_distance_mm = {0.5},
       .snap_angle_degrees = {0},
       .controls = {.orbit_center = OrbitCenter::kPointer,
@@ -191,6 +197,38 @@ TEST_F(ProfileTest, KeepsWhatItDoesNotKnow) {
         "<input>Ctrl+K</input>", "appearance=\"light\"", "showFaults=\"false\""}) {
     EXPECT_NE(text.find(kept), std::string::npos) << kept;
   }
+}
+
+TEST_F(ProfileTest, WrongScriptsAreLeftOutWithANote) {
+  WriteProfile(R"(<repair>
+<script name="good"><step operation="stitch" distance="0.5"/></script>
+<script name="no steps"/>
+<script name="no number"><step operation="stitch" distance="far"/></script>
+<script name="no operation"><step/></script>
+<script name="odd operation"><step operation="../x"/></script>
+<script><step operation="stitch"/></script></repair>)");
+  const Profile profile = MustOpen();
+  Settings expected;
+  expected.repair.scripts = {{"good", {{"stitch", {{"distance", 0.5}}}}}};
+  EXPECT_EQ(profile.settings, expected);
+  EXPECT_EQ(profile.notes, (std::vector<ProfileNote>{{"repair/script", "no steps"},
+                                                     {"repair/script", "no number"},
+                                                     {"repair/script", "no operation"},
+                                                     {"repair/script", "odd operation"},
+                                                     {"repair/script", ""}}));
+}
+
+TEST_F(ProfileTest, SharesRepairScriptsAlone) {
+  ASSERT_TRUE(ExportProfile(path(), AllChanged(), {ProfileSection::kRepairScripts}));
+  EXPECT_EQ(Read(path()).find("memoryLimitMiB"), std::string::npos);
+  const auto read = ReadProfileToImport(path());
+  const auto* imported = std::get_if<ImportedProfile>(&read);
+  ASSERT_NE(imported, nullptr);
+  EXPECT_EQ(imported->sections, ProfileSections{ProfileSection::kRepairScripts});
+  Settings current;
+  current.repair.scripts = {{"mine", {{"wrap"}}}};
+  EXPECT_EQ(ImportInto(current, *imported, false).repair.scripts.size(), 2U);
+  EXPECT_EQ(ImportInto(current, *imported, true).repair.scripts, AllChanged().repair.scripts);
 }
 
 TEST_F(ProfileTest, WrongPlatesAreLeftOutWithANote) {
@@ -460,15 +498,18 @@ TEST_F(ProfileTest, TellsWhatIsDifferent) {
   changed.slicer_paths = {{"linux", "/bin/slicer"}};
   changed.plugins.enabled = {{"a.b", false}};
   changed.plugins.to_open = {{"ply", "a.c"}};
+  changed.repair.scripts = {{"Mine", {{"stitch", {{"distance", 0.05}}}, {"wrap"}}}};
   // 2 was the default of another view, which loses it.
   EXPECT_EQ(
       Differences({}, changed),
-      (std::vector<SettingChange>{{ProfileSection::kMovement, "controls/zoom/speed", {"1"}, {"2"}},
-                                  {ProfileSection::kInputs, "view.front", {"1"}, {"2"}},
-                                  {ProfileSection::kInputs, "view.right", {"2"}, {}},
-                                  {ProfileSection::kPlugins, "plugin/a.b", {}, {"false"}},
-                                  {ProfileSection::kPlugins, "open/ply", {}, {"a.c"}},
-                                  {ProfileSection::kSlicer, "slicer/linux", {}, {"/bin/slicer"}}}));
+      (std::vector<SettingChange>{
+          {ProfileSection::kMovement, "controls/zoom/speed", {"1"}, {"2"}},
+          {ProfileSection::kInputs, "view.front", {"1"}, {"2"}},
+          {ProfileSection::kInputs, "view.right", {"2"}, {}},
+          {ProfileSection::kPlugins, "plugin/a.b", {}, {"false"}},
+          {ProfileSection::kPlugins, "open/ply", {}, {"a.c"}},
+          {ProfileSection::kRepairScripts, "script/Mine", {}, {"stitch distance=0.05", "wrap"}},
+          {ProfileSection::kSlicer, "slicer/linux", {}, {"/bin/slicer"}}}));
 }
 
 TEST_F(ProfileTest, MergingKeepsTheChangesOfBothSides) {

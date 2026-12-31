@@ -67,6 +67,20 @@ class MeshChangeTool : public QObject {
   Q_PROPERTY(double largestChange READ largestChange WRITE setLargestChange NOTIFY changed)
   // For Smooth: from 1 to 100.
   Q_PROPERTY(int strength READ strength WRITE setStrength NOTIFY changed)
+  // The mode is a repair. That works on the selection, or on the whole part if nothing is selected.
+  Q_PROPERTY(bool isRepair READ isRepair NOTIFY changed)
+  // The repair looks at the whole part, whatever is selected.
+  Q_PROPERTY(bool ignoresSelection READ ignoresSelection NOTIFY changed)
+  // For Stitch: how far open edges may be apart.
+  Q_PROPERTY(double stitchDistance READ stitchDistance WRITE setStitchDistance NOTIFY changed)
+  // For FillHoles: the longest outline to fill, or 0 for any, and a number from HoleFilling.
+  Q_PROPERTY(double longestHole READ longestHole WRITE setLongestHole NOTIFY changed)
+  Q_PROPERTY(int filling READ filling WRITE setFilling NOTIFY changed)
+  // For Wrap: how exact it is, where 0 is chosen by the size, and which gaps are closed.
+  Q_PROPERTY(double precision READ precision WRITE setPrecision NOTIFY changed)
+  Q_PROPERTY(double widestGap READ widestGap WRITE setWidestGap NOTIFY changed)
+  // For SplitShared: surfaces inside that divide a solid go.
+  Q_PROPERTY(bool removesWalls READ removesWalls WRITE setRemovesWalls NOTIFY changed)
   // What the result shown is like, in words. Often empty.
   Q_PROPERTY(QString summary READ summary NOTIFY changed)
 
@@ -92,7 +106,15 @@ class MeshChangeTool : public QObject {
     AddFaces,
     Divide,
     Simplify,
-    Smooth
+    Smooth,
+    // The repairs.
+    Stitch,
+    FillHoles,
+    TurnFaces,
+    RemoveFaulty,
+    SplitShared,
+    ResolveCrossings,
+    Wrap
   };
   // NOLINTEND(readability-identifier-naming)
   Q_ENUM(Mode)
@@ -109,7 +131,7 @@ class MeshChangeTool : public QObject {
   void setEdit(MeshEditTool* edit);
   int mode() const { return static_cast<int>(mode_); }
   void setMode(int mode);
-  bool hasSelection() const { return extruded_.has_value(); }
+  bool hasSelection() const { return extruded_.has_value() || isRepair(); }
   double x() const { return amounts_.x; }
   void setX(double value);
   double y() const { return amounts_.y; }
@@ -152,6 +174,20 @@ class MeshChangeTool : public QObject {
   void setLargestChange(double millimeters);
   int strength() const { return strength_; }
   void setStrength(int percent);
+  double precision() const { return precision_; }
+  void setPrecision(double millimeters);
+  double widestGap() const { return widest_gap_; }
+  void setWidestGap(double millimeters);
+  bool isRepair() const { return mode_ > Mode::Smooth; }
+  bool ignoresSelection() const { return mode_ >= Mode::RemoveFaulty; }
+  double stitchDistance() const { return stitch_distance_; }
+  void setStitchDistance(double millimeters);
+  double longestHole() const { return longest_hole_; }
+  void setLongestHole(double millimeters);
+  int filling() const { return static_cast<int>(filling_); }
+  void setFilling(int filling);
+  bool removesWalls() const { return removes_walls_; }
+  void setRemovesWalls(bool removes_walls);
   QString summary() const;
   bool isPending() const;
   bool isWorking() const { return running_ != nullptr; }
@@ -218,6 +254,8 @@ class MeshChangeTool : public QObject {
   // What to do for the mode and its numbers. Nothing if the part is flat.
   std::optional<MeshJob> MakeJob();
   QString NothingToDo() const;
+  QString NothingToRepair() const;
+  QString RepairSummary() const;
   void StopWork();
   void StartWork();
   void Receive(const std::shared_ptr<SolidProgress>& work, const Result& result);
@@ -252,6 +290,12 @@ class MeshChangeTool : public QObject {
   double kept_percent_ = 50;
   double largest_change_ = 0.1;
   int strength_ = 25;
+  double stitch_distance_ = 0.1;
+  double longest_hole_ = 0;
+  double precision_ = 0;
+  double widest_gap_ = 0;
+  HoleFilling filling_ = HoleFilling::kFlat;
+  bool removes_walls_ = true;
 
   std::shared_ptr<SolidProgress> running_;  // Null if nothing is.
   Matrix4 running_change_;                  // What it does to the selection.

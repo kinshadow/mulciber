@@ -3,7 +3,13 @@
   <general appearance="dark" units="in" />
   <view showFaults="false" showCube="false" showToolNames="false" showTooltips="false" listWidth="345" style="wireframe" shading="smooth" projection="orthographic" mode="design" overhangAngle="42.5" />
   <undo memoryMiB="256" />
-  <repair memoryLimitMiB="4096" warnAboutMemory="false" showProgress="false" />
+  <repair memoryLimitMiB="4096" warnAboutMemory="false" showProgress="false">
+    <script name="My &quot;scans&quot;">
+      <step operation="stitch" version="1" distance="0.05" />
+      <step operation="fill_holes" version="2" is_curved="1" largest="40.5" />
+      <step operation="from_the_future" />
+    </script>
+  </repair>
   <cutting keepPainting="false" newSurfaces="filament" filament="3" />
   <colors list="#1a2b3c #ffffff">
     <light selection="#101020" object="#111020" unpainted="#121020" background="#131020" grid="#141020" xAxis="#151020" yAxis="#161020" zAxis="#171020" cut="#181020" hole="#191020" overhang="#1a1020" opening="#1b1020" sharedEdge="#1c1020" crossing="#1d1020" repaired="#1e1020" />

@@ -92,7 +92,7 @@ ApplicationWindow {
     }
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || meshExtractDialog.visible || colorBar.hasOpenDialog
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || repairScriptsDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || meshExtractDialog.visible || colorBar.hasOpenDialog
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -319,7 +319,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: window.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -355,7 +355,8 @@ ApplicationWindow {
             "view.show_tool_names": showToolNamesAction,
             "view.show_tooltips": showTooltipsAction,
             "view.ground_settings": groundSettingsAction,
-            "arrange.plate_settings": plateSettingsAction
+            "arrange.plate_settings": plateSettingsAction,
+            "edit.repair_scripts": repairScriptsAction
         })
 
     Instantiator {
@@ -646,6 +647,14 @@ ApplicationWindow {
         document: documentModel
     }
 
+    RepairScriptsDialog {
+        id: repairScriptsDialog
+
+        objectName: "repairScriptsDialog"
+        document: documentModel
+        onScriptChosen: (scripts, memory) => viewport.repairWith(scripts, memory)
+    }
+
     GroundDialog {
         id: groundDialog
 
@@ -799,6 +808,13 @@ ApplicationWindow {
 
         objectName: "meshChangeTool"
         edit: meshEditTool
+    }
+
+    MeshFaultModel {
+        id: meshFaultModel
+
+        objectName: "meshFaultModel"
+        tool: meshEditTool
     }
 
     MeshExtractDialog {
@@ -1272,6 +1288,15 @@ ApplicationWindow {
         checked: UserSettings.showFaults
         enabled: !window.hasOpenDialog
         onTriggered: UserSettings.showFaults = checked
+    }
+
+    Action {
+        id: repairScriptsAction
+
+        text: qsTr("Repair S&cripts…")
+        shortcut: window.firstShortcut("edit.repair_scripts")
+        enabled: window.viewportAvailable && !window.hasOpenDialog && !meshEditTool.isEditing && repairTool.state !== 2
+        onTriggered: repairScriptsDialog.open()
     }
 
     Action {
@@ -2053,6 +2078,11 @@ ApplicationWindow {
                 enabled: view.visible && documentModel.objectCount > 0
             }
             ActionItem {
+                objectName: "repairScriptsItem"
+                action: repairScriptsAction
+                actionId: "edit.repair_scripts"
+            }
+            ActionItem {
                 objectName: "editMeshItem"
                 text: qsTr("Edi&t Mesh…")
                 actionId: "edit.mesh"
@@ -2102,17 +2132,22 @@ ApplicationWindow {
                         actionId: "mesh.brush_smaller"
                     }
                 }
-                MeshItem {
-                    text: qsTr("&Grow Selection")
-                    actionId: "mesh.grow"
-                }
-                MeshItem {
-                    text: qsTr("Sh&rink Selection")
-                    actionId: "mesh.shrink"
-                }
-                MeshItem {
-                    text: qsTr("Select All &Connected")
-                    actionId: "mesh.connected"
+                Menu {
+                    objectName: "meshSelectionMenu"
+                    title: qsTr("&Change Selection")
+
+                    MeshItem {
+                        text: qsTr("&Grow")
+                        actionId: "mesh.grow"
+                    }
+                    MeshItem {
+                        text: qsTr("&Shrink")
+                        actionId: "mesh.shrink"
+                    }
+                    MeshItem {
+                        text: qsTr("All &Connected")
+                        actionId: "mesh.connected"
+                    }
                 }
                 MenuSeparator {}
                 MeshItem {
@@ -2146,6 +2181,49 @@ ApplicationWindow {
                 MeshItem {
                     text: qsTr("E&xtract…")
                     actionId: "mesh.extract"
+                }
+                MenuSeparator {}
+                Menu {
+                    objectName: "meshRepairMenu"
+                    title: qsTr("&Repair")
+
+                    MeshItem {
+                        text: qsTr("&Next Fault")
+                        actionId: "mesh.next_fault"
+                    }
+                    MeshItem {
+                        text: qsTr("&Previous Fault")
+                        actionId: "mesh.previous_fault"
+                    }
+                    MenuSeparator {}
+                    MeshItem {
+                        text: qsTr("&Stitch Open Edges")
+                        actionId: "mesh.stitch"
+                    }
+                    MeshItem {
+                        text: qsTr("&Fill Holes")
+                        actionId: "mesh.fill_holes"
+                    }
+                    MeshItem {
+                        text: qsTr("&Turn Faces Over")
+                        actionId: "mesh.turn_faces"
+                    }
+                    MeshItem {
+                        text: qsTr("&Remove Double and Flat Faces")
+                        actionId: "mesh.remove_faulty"
+                    }
+                    MeshItem {
+                        text: qsTr("S&eparate Shared Edges")
+                        actionId: "mesh.split_shared"
+                    }
+                    MeshItem {
+                        text: qsTr("Resolve &Crossings")
+                        actionId: "mesh.resolve_crossings"
+                    }
+                    MeshItem {
+                        text: qsTr("&Wrap in a New Surface")
+                        actionId: "mesh.wrap"
+                    }
                 }
                 MeshItem {
                     text: qsTr("&Done")
@@ -2585,6 +2663,7 @@ ApplicationWindow {
         faceSelectTool: faceSelectTool
         meshEditTool: meshEditTool
         meshChangeTool: meshChangeTool
+        meshFaults: meshFaultModel
         hollowTool: hollowTool
         simplifyTool: simplifyTool
         smoothTool: smoothTool
@@ -2858,6 +2937,8 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && repairTool.isShown
         tool: repairTool
+        onChangePlaceChosen: viewport.zoomToRepairChange()
+        onEscaped: viewport.forceActiveFocus()
     }
 
     MeasureBar {
@@ -3106,6 +3187,8 @@ ApplicationWindow {
         showsList: window.showsObjectList
         document: documentModel
         meshTool: meshEditTool
+        meshFaults: meshFaultModel
+        onMeshActionChosen: action => viewport.trigger(action)
         onShellZoomed: viewport.trigger("view.zoom_to_selection")
         onExtractChosen: viewport.trigger("mesh.extract")
         onEscaped: viewport.forceActiveFocus()

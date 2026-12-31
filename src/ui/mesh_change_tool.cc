@@ -90,7 +90,7 @@ void MeshChangeTool::EditChanged() {
 
 void MeshChangeTool::setMode(int mode) {
   const auto chosen = static_cast<Mode>(mode);
-  if (chosen == mode_ || mode < 0 || mode > static_cast<int>(Mode::Smooth) ||
+  if (chosen == mode_ || mode < 0 || mode > static_cast<int>(Mode::Wrap) ||
       (chosen != Mode::Off && (!edit_ || !edit_->isEditing()))) {
     return;
   }
@@ -269,9 +269,100 @@ void MeshChangeTool::setLargestChange(double millimeters) {
 
 void MeshChangeTool::setStrength(int percent) { Set(strength_, std::clamp(percent, 1, 100)); }
 
+void MeshChangeTool::setStitchDistance(double millimeters) {
+  constexpr double kMostStitchedMm = 10;
+  if (std::isfinite(millimeters)) {
+    Set(stitch_distance_, std::clamp(millimeters, 0.0, kMostStitchedMm));
+  }
+}
+
+void MeshChangeTool::setLongestHole(double millimeters) {
+  if (std::isfinite(millimeters)) {
+    Set(longest_hole_, std::clamp(millimeters, 0.0, kMostMm));
+  }
+}
+
+void MeshChangeTool::setPrecision(double millimeters) {
+  constexpr double kCoarsestMm = 100;
+  if (std::isfinite(millimeters)) {
+    Set(precision_, std::clamp(millimeters, 0.0, kCoarsestMm));
+  }
+}
+
+void MeshChangeTool::setWidestGap(double millimeters) {
+  constexpr double kWidestMm = 1000;
+  if (std::isfinite(millimeters)) {
+    Set(widest_gap_, std::clamp(millimeters, 0.0, kWidestMm));
+  }
+}
+
+void MeshChangeTool::setFilling(int filling) {
+  if (filling >= 0 && filling <= static_cast<int>(HoleFilling::kCurved)) {
+    Set(filling_, static_cast<HoleFilling>(filling));
+  }
+}
+
+void MeshChangeTool::setRemovesWalls(bool removes_walls) { Set(removes_walls_, removes_walls); }
+
+QString MeshChangeTool::RepairSummary() const {
+  const std::size_t count = shown_->objects.fixed;
+  switch (mode_) {
+    case Mode::Stitch:
+      return tr("Open edges that are joined: %L1. The surface moves by up to %2.")
+          .arg(count)
+          .arg(UserSettings::Instance().SmallLengthText(shown_->objects.change_mm));
+    case Mode::FillHoles:
+      return tr("Holes that are filled: %L1.").arg(count);
+    case Mode::TurnFaces:
+      return tr("Triangles that are turned over: %L1.").arg(count);
+    case Mode::RemoveFaulty:
+      return tr("Double and flat triangles that are removed: %L1.").arg(count);
+    case Mode::SplitShared:
+      return tr("Edges that are separated: %L1.").arg(count);
+    case Mode::ResolveCrossings:
+      return tr("Shells that are cut, or joined with another: %L1.").arg(count);
+    default: {
+      const Part* const part = FindPart(shown_->objects.scene, edit_->place());
+      return tr("Triangles of the new surface: %L1. It is up to %2 away from the old one.")
+          .arg(part != nullptr ? part->mesh->triangles().size() : 0)
+          .arg(UserSettings::Instance().SmallLengthText(shown_->objects.change_mm));
+    }
+  }
+}
+
+QString MeshChangeTool::NothingToRepair() const {
+  const bool has_selection = edit_ && !edit_->selection().empty();
+  switch (mode_) {
+    case Mode::Stitch:
+      return has_selection ? tr("No open edges of the selection are that near to each other.")
+                           : tr("No open edges are that near to each other.");
+    case Mode::FillHoles:
+      if (has_selection) {
+        return tr("The selection has no edge of a hole that can be filled.");
+      }
+      return longest_hole_ > 0 ? tr("There is no hole that is so small.")
+                               : tr("There is no hole that can be filled.");
+    case Mode::TurnFaces:
+      return has_selection ? tr("Select triangles or shells to turn them over, or nothing to find "
+                                "those that face the wrong way.")
+                           : tr("All triangles face the right way.");
+    case Mode::RemoveFaulty:
+      return tr("There are no double or flat triangles.");
+    case Mode::SplitShared:
+      return tr("No edge has more than two triangles.");
+    case Mode::ResolveCrossings:
+      return tr("There is no crossing between closed shells. Fill holes first, or wrap the part.");
+    default:
+      return tr("There is nothing to wrap.");
+  }
+}
+
 QString MeshChangeTool::summary() const {
   if (!shown_ || !base_) {
     return {};
+  }
+  if (isRepair()) {
+    return RepairSummary();
   }
   if (mode_ == Mode::Smooth) {
     return tr("The surface moves by up to %1.")
@@ -308,7 +399,7 @@ QString MeshChangeTool::NothingToDo() const {
     case Mode::Smooth:
       return tr("There is nothing to smooth here. The outline of selected triangles stays.");
     default:
-      return {};
+      return isRepair() ? NothingToRepair() : QString();
   }
 }
 
@@ -454,6 +545,11 @@ std::optional<MeshJob> MeshChangeTool::MakeJob() {
                    .settings = *std::move(settings)};
   };
   running_moves_alike_ = false;
+  const auto scale = [this] {
+    const Scene& scene = *edit_->document()->scene();
+    const auto object = std::ranges::find(scene.objects, edit_->place().copy.object, &Object::id);
+    return LargestScale(*object, object->parts.at(edit_->place().part));
+  };
   switch (mode_) {
     case Mode::Extrude: {
       const bool is_own = way_ == Way::OwnNormal;
@@ -492,6 +588,29 @@ std::optional<MeshJob> MeshChangeTool::MakeJob() {
       constexpr double kPercent = 100;
       return ToSmooth(elements, selection, strength_ / kPercent);
     }
+    case Mode::Stitch:
+      return ToStitch(elements, selection, scale(), stitch_distance_);
+    case Mode::FillHoles:
+      return ToFillHoles(elements, selection, scale(), longest_hole_, filling_);
+    case Mode::TurnFaces:
+      return ToTurnFaces(elements, selection);
+    case Mode::RemoveFaulty:
+      return MeshJob{
+          .operation = "remove_faulty", .selection = {}, .settings = {}, .takes_all = true};
+    case Mode::SplitShared:
+      return MeshJob{.operation = "split_shared",
+                     .selection = {},
+                     .settings = {{"remove_walls", removes_walls_ ? 1 : 0}},
+                     .takes_all = true};
+    case Mode::ResolveCrossings:
+      return MeshJob{
+          .operation = "resolve_intersections", .selection = {}, .settings = {}, .takes_all = true};
+    case Mode::Wrap:
+      return MeshJob{
+          .operation = "wrap",
+          .selection = {},
+          .settings = {{"precision", precision_ / scale()}, {"gap", widest_gap_ / scale()}},
+          .takes_all = true};
     default:
       return by_moving(drag_ ? *drag_ : ChangeByNumbers(), reach_);
   }
@@ -506,7 +625,7 @@ void MeshChangeTool::StartWork() {
     problem_ = MeshEditTool::ProblemText(ObjectChangeError::kFailed);
     return;
   }
-  if (job->selection.empty()) {
+  if (job->selection.empty() && !job->takes_all) {
     shown_.reset();
     look_.reset();
     problem_ = NothingToDo();
@@ -518,7 +637,9 @@ void MeshChangeTool::StartWork() {
   RunInBackground<Result>(
       this,
       [work, scene = base_, place = edit_->place(), job = *std::move(job),
-       kind = edit_->selection().kind(), finds_look = !running_moves_alike_]() -> Result {
+       // What a repair has done is best seen as triangles.
+       kind = isRepair() ? ElementKind::kTriangle : edit_->selection().kind(),
+       finds_look = !running_moves_alike_]() -> Result {
         MemoryBudget memory;
         auto done =
             WithOperation(*scene, place, job.operation, job.selection, job.settings, *work, memory);
@@ -587,18 +708,26 @@ void MeshChangeTool::apply() {
 
 void MeshChangeTool::Commit() {
   const std::shared_ptr<const Shown> done = shown_;
-  const std::array names = {QString(),
-                            //: The names of undo steps. %1 is what was selected, such as "3 edges".
-                            tr("Move %1"), tr("Rotate %1"), tr("Scale %1"), tr("Extrude %1"),
-                            tr("Line Up %1"), tr("Merge %1"), tr("Add Faces at %1"),
-                            tr("Divide %1"), tr("Simplify %1"), tr("Smooth %1")};
-  const QString step = names.at(static_cast<std::size_t>(mode_)).arg(edit_->summary());
+  const std::array names = {
+      QString(),
+      //: The names of undo steps. %1 is what was selected, such as "3 edges".
+      tr("Move %1"), tr("Rotate %1"), tr("Scale %1"), tr("Extrude %1"), tr("Line Up %1"),
+      tr("Merge %1"), tr("Add Faces at %1"), tr("Divide %1"), tr("Simplify %1"), tr("Smooth %1"),
+      tr("Stitch Open Edges"), tr("Fill Holes"), tr("Turn Faces"), tr("Remove Faulty Triangles"),
+      tr("Separate Shared Edges"), tr("Resolve Crossings"), tr("Wrap")};
+  static_assert(names.size() == static_cast<std::size_t>(Mode::Wrap) + 1);
+  const QString& name = names.at(static_cast<std::size_t>(mode_));
+  const QString step = isRepair() ? name : name.arg(edit_->summary());
+  const bool was_repair = isRepair();
   ClearNumbers();
   shown_.reset();
   look_.reset();
   base_.reset();
   if (mode_ > Mode::Extrude) {
     setMode(static_cast<int>(Mode::Off));
+  }
+  if (was_repair) {
+    edit_->setKind(static_cast<int>(MeshEditTool::Kind::Triangles));
   }
   edit_->Commit(step, done->objects);
   emit changed();

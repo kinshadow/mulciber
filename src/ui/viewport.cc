@@ -532,6 +532,20 @@ void Viewport::setMeshChangeTool(MeshChangeTool* tool) {
   emit meshChangeToolChanged();
 }
 
+void Viewport::setMeshFaults(MeshFaultModel* faults) {
+  if (faults == mesh_faults_) {
+    return;
+  }
+  if (mesh_faults_) {
+    disconnect(mesh_faults_, nullptr, this, nullptr);
+  }
+  mesh_faults_ = faults;
+  if (mesh_faults_) {
+    connect(mesh_faults_, &MeshFaultModel::chosen, this, &Viewport::ShowMeshFault);
+  }
+  emit meshFaultsChanged();
+}
+
 void Viewport::setCopyTool(CopyTool* tool) {
   if (tool == copy_tool_) {
     return;
@@ -757,6 +771,11 @@ void Viewport::AddRepair(ViewportFrame& frame) const {
   }
   if (!repair_tool_->lines().empty()) {
     frame.outlines.push_back({repair_tool_->lines(), repair_color_});
+  }
+  if (const auto place = repair_tool_->change_place()) {
+    // The line may be too short to be seen.
+    frame.outlines.push_back(
+        {.lines = {*place}, .color = hole_color_, .markers = {place->front()}});
   }
 }
 
@@ -1137,11 +1156,47 @@ void Viewport::zoomToFit() {
 void Viewport::zoomToFault(const FaultListModel* faults, int row) {
   const std::optional<Bounds> place = faults != nullptr ? faults->PlaceOf(row) : std::nullopt;
   if (place) {
-    // With some of what is around it, so that it can be recognized.
-    const double margin = std::max(Length(place->size()), 0.5);
-    const Vec3d around{margin, margin, margin};
-    FitTo({place->minimum - around, place->maximum + around});
+    FitAround(*place);
   }
+}
+
+void Viewport::EndOtherTools() {
+  CancelHandleDrag();
+  SetPicking(Picking::kNone);
+  if (IsCombining()) {
+    solid_tool_->cancel();
+  }
+  StopPointing();
+  hovered_.reset();
+}
+
+void Viewport::repairWith(const RepairScripts* scripts, int memory_mib) {
+  if (repair_tool_) {
+    EndOtherTools();
+    repair_tool_->startScript(scripts, memory_mib);
+  }
+}
+
+void Viewport::zoomToRepairChange() {
+  const auto place = repair_tool_ ? repair_tool_->change_place() : std::nullopt;
+  if (place) {
+    FitAround(Bounds{place->front(), place->front()}.MergedWith({place->back(), place->back()}));
+  }
+}
+
+void Viewport::FitAround(const Bounds& bounds) {
+  const double margin = std::max(Length(bounds.size()), 0.5);
+  const Vec3d around{margin, margin, margin};
+  FitTo({bounds.minimum - around, bounds.maximum + around});
+}
+
+void Viewport::ShowMeshFault(const Vec3d& facing) {
+  const auto bounds = mesh_edit_tool_ ? mesh_edit_tool_->BoundsToShow() : std::nullopt;
+  if (!bounds) {
+    return;
+  }
+  camera_.TurnToSee(facing);
+  FitAround(*bounds);
 }
 
 void Viewport::FitTo(const Bounds& bounds) {
@@ -1213,6 +1268,12 @@ void Viewport::SwitchPointing(Tool* tool) {
   tool->setActive(is_starting);
 }
 
+void Viewport::StepToFault(int count) {
+  if (mesh_faults_) {
+    mesh_faults_->step(count);
+  }
+}
+
 bool Viewport::EditMesh(std::string_view action) {
   using Kind = MeshEditTool::Kind;
   using Mode = MeshChangeTool::Mode;
@@ -1225,7 +1286,7 @@ bool Viewport::EditMesh(std::string_view action) {
       change->setMode(change->mode() == static_cast<int>(mode) ? 0 : static_cast<int>(mode));
     }
   };
-  const std::array<std::pair<std::string_view, std::function<void()>>, 27> meanings = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 36> meanings = {
       {{action::kClearSelection,
         [this, &tool, change] {
           if (handle_drag_) {
@@ -1250,6 +1311,15 @@ bool Viewport::EditMesh(std::string_view action) {
        {action::kMeshDivide, [&switch_to] { switch_to(Mode::Divide); }},
        {action::kMeshSimplify, [&switch_to] { switch_to(Mode::Simplify); }},
        {action::kMeshSmooth, [&switch_to] { switch_to(Mode::Smooth); }},
+       {action::kMeshStitch, [&switch_to] { switch_to(Mode::Stitch); }},
+       {action::kMeshFillHoles, [&switch_to] { switch_to(Mode::FillHoles); }},
+       {action::kMeshTurnFaces, [&switch_to] { switch_to(Mode::TurnFaces); }},
+       {action::kMeshRemoveFaulty, [&switch_to] { switch_to(Mode::RemoveFaulty); }},
+       {action::kMeshSplitShared, [&switch_to] { switch_to(Mode::SplitShared); }},
+       {action::kMeshResolve, [&switch_to] { switch_to(Mode::ResolveCrossings); }},
+       {action::kMeshWrap, [&switch_to] { switch_to(Mode::Wrap); }},
+       {action::kMeshNextFault, [this] { StepToFault(1); }},
+       {action::kMeshPreviousFault, [this] { StepToFault(-1); }},
        {action::kSelectAll, [&tool] { tool.selectAll(); }},
        {action::kInvertSelection, [&tool] { tool.invert(); }},
        {action::kDelete, [&tool] { tool.deleteSelected(); }},
@@ -1396,13 +1466,7 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kRepair) {
     if (repair_tool_) {
-      CancelHandleDrag();
-      SetPicking(Picking::kNone);
-      if (IsCombining()) {
-        solid_tool_->cancel();
-      }
-      StopPointing();
-      hovered_.reset();
+      EndOtherTools();
       repair_tool_->start();
     }
     return;

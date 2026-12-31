@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -63,6 +64,18 @@ inline MeshSelection SelectionFor(const MeshOperation& operation, const Mesh& me
   if (operation.info().needs_selection) {
     for (std::uint32_t i = 0; i < mesh.triangles().size(); i += 3) {
       result.triangles.push_back(i);
+    }
+  }
+  return result;
+}
+
+// Coarse if there is a precision, since the tests run each operation hundreds of times.
+inline OperationSettings SettingsFor(const MeshOperation& operation) {
+  OperationSettings result;
+  for (const SettingInfo& setting : operation.info().settings) {
+    if (setting.id == "precision") {
+      constexpr double kCoarseMm = 4;
+      result[std::string(setting.id)] = kCoarseMm;
     }
   }
   return result;

@@ -13,6 +13,7 @@
 
 #include "core/geometry/sides.h"
 #include "core/mesh_ops/api/mesh_operation.h"
+#include "core/mesh_ops/fill_holes/curved_patch.h"
 
 namespace mulciber {
 namespace {
@@ -45,10 +46,14 @@ class HoleFiller {
     }
   }
 
-  OperationResult Fill(const MeshSelection& selection, double largest_mm, bool uses_middle) {
+  OperationResult Fill(const MeshSelection& selection, double largest_mm, bool uses_middle,
+                       bool is_curved) {
     FindLoops();
     context_.ReportProgress(0.4);
     ChooseLoops(selection, largest_mm);
+    if (is_curved) {
+      FindBeside();
+    }
     std::size_t count = 0;
     for (std::size_t i = 0; i < loops_.size(); ++i) {
       context_.Check();
@@ -61,10 +66,14 @@ class HoleFiller {
         const std::vector<std::size_t> inner = LoopsInside(i);
         group.insert(group.end(), inner.begin(), inner.end());
       }
+      const std::size_t first = triangles_.size();
       if (uses_middle || !FillFlat(group)) {
         for (const std::size_t loop : group) {
           FillFromMiddle(loops_[loop]);
         }
+      }
+      if (is_curved) {
+        MakeCurved(group, first);
       }
       for (const std::size_t loop : group) {
         loops_[loop].is_done = true;
@@ -199,6 +208,48 @@ class HoleFiller {
       previous = vertex;
     }
     context_.ReportArea(beside);
+  }
+
+  // The triangles of the mesh at each corner of a hole.
+  void FindBeside() {
+    for (const Loop& loop : loops_) {
+      for (const std::uint32_t vertex : loop.vertices) {
+        beside_.try_emplace(vertex);
+      }
+    }
+    for (std::uint32_t i = 0; i < mesh_.triangles().size(); ++i) {
+      for (const std::uint32_t corner : mesh_.triangles()[i]) {
+        if (const auto found = beside_.find(corner); found != beside_.end()) {
+          found->second.push_back(i);
+        }
+      }
+    }
+  }
+
+  void MakeCurved(std::span<const std::size_t> group, std::size_t first) {
+    std::vector<std::uint32_t> numbers;
+    double length = 0;
+    std::size_t corner_count = 0;
+    for (const std::size_t number : group) {
+      const Loop& loop = loops_[number];
+      length += loop.length;
+      corner_count += loop.vertices.size();
+      for (const std::uint32_t vertex : loop.vertices) {
+        const std::vector<std::uint32_t>& found = beside_.at(vertex);
+        numbers.insert(numbers.end(), found.begin(), found.end());
+      }
+    }
+    std::ranges::sort(numbers);
+    const auto rest = std::ranges::unique(numbers);
+    numbers.erase(rest.begin(), rest.end());
+    std::vector<Triangle> beside;
+    beside.reserve(numbers.size());
+    for (const std::uint32_t number : numbers) {
+      beside.push_back(mesh_.triangles()[number]);
+    }
+    mulciber::MakeCurved(vertices_, triangles_, first, beside,
+                         length / static_cast<double>(corner_count), context_);
+    sources_.resize(triangles_.size());
   }
 
   static manifold::vec2 OnPlane(const Vec3d& point, const Vec3d& x, const Vec3d& y) {
@@ -346,6 +397,7 @@ class HoleFiller {
   BudgetVector<Triangle> triangles_;
   BudgetVector<TriangleSource> sources_;
   std::vector<Loop> loops_;
+  std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> beside_;  // By the vertex.
 };
 
 class FillHoles : public MeshOperation {
@@ -357,18 +409,25 @@ class FillHoles : public MeshOperation {
         .name = "Fill holes",
         .doing = "Filling holes",
         .settings = {{.id = "largest",
-                      .name = "Longest outline in millimeters, or 0 for any",
+                      .name = "Longest outline, or 0 for any",
                       .initial = 0,
                       .minimum = 0,
-                      .maximum = 100'000},
+                      .maximum = 100'000,
+                      .is_length = true},
                      {.id = "uses_middle",
                       .name = "Join each outline to one point in its middle",
                       .initial = 0,
-                      .is_switch = true}}};
+                      .is_switch = true},
+                     {.id = "is_curved",
+                      .name = "Go on as the surface around it does",
+                      .initial = 0,
+                      .is_switch = true}},
+        .needs_joined = true};
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     const std::uint64_t vertices = mesh.vertices().size();
     // Depends on how large the holes are. A list that grows takes up to three times its size.
@@ -382,7 +441,8 @@ class FillHoles : public MeshOperation {
                         const OperationSettings& settings,
                         OperationContext& context) const override {
     return HoleFiller(mesh, context)
-        .Fill(selection, Setting(settings, "largest"), Setting(settings, "uses_middle") != 0);
+        .Fill(selection, Setting(settings, "largest"), Setting(settings, "uses_middle") != 0,
+              Setting(settings, "is_curved") != 0);
   }
 };
 

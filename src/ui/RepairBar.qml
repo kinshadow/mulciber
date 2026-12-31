@@ -14,6 +14,15 @@ Pane {
     readonly property bool isAsking: tool.state === 1
     readonly property bool isWorking: tool.state === 2
 
+    // The user wants to see where the shape changed most.
+    signal changePlaceChosen
+
+    // The user is done with the keyboard here.
+    signal escaped
+
+    // True while a number is being typed, so that keys belong to it.
+    readonly property bool hasKeyboard: numbers.activeFocus
+
     padding: 8
 
     background: Rectangle {
@@ -34,7 +43,7 @@ Pane {
                 elide: Text.ElideRight
                 font.bold: true
                 textFormat: Text.PlainText
-                text: qsTr("Repair %1").arg(bar.tool.subject)
+                text: qsTr("%1: %2").arg(bar.tool.title).arg(bar.tool.subject)
             }
             Label {
                 objectName: "repairStep"
@@ -90,6 +99,103 @@ Pane {
         }
 
         RowLayout {
+            visible: bar.tool.canUndo
+            spacing: 8
+
+            Label {
+                text: qsTr("Show")
+            }
+            ComboBox {
+                id: shownBox
+
+                objectName: "repairShownBox"
+                Layout.preferredWidth: 190
+                focusPolicy: Qt.TabFocus
+                // In the order of RepairTool.Shown.
+                model: [qsTr("Result"), qsTr("Result and original"), qsTr("Original")]
+                currentIndex: bar.tool.shown
+                Accessible.name: qsTr("Show")
+                onActivated: index => {
+                    bar.tool.shown = index;
+                    currentIndex = Qt.binding(() => bar.tool.shown);
+                }
+            }
+            Label {
+                objectName: "repairChange"
+                Layout.fillWidth: true
+                Layout.maximumWidth: 300
+                visible: text !== ""
+                wrapMode: Text.Wrap
+                text: bar.tool.change
+            }
+            PushButton {
+                objectName: "repairChangePlace"
+                visible: bar.tool.shown !== RepairTool.Result && bar.tool.hasChangePlace
+                focusPolicy: Qt.TabFocus
+                text: qsTr("Zoom There")
+                tip: qsTr("Moves the view to where the shape changed most.")
+                onClicked: bar.changePlaceChosen()
+            }
+        }
+
+        Label {
+            objectName: "repairLegend"
+            Layout.fillWidth: true
+            Layout.maximumWidth: 480
+            visible: bar.tool.shown === RepairTool.Both
+            wrapMode: Text.Wrap
+            text: qsTr("What is gone is see-through, and what is new or changed is outlined.")
+        }
+
+        FocusScope {
+            id: numbers
+
+            visible: bar.tool.canRebuild
+            implicitWidth: fields.implicitWidth
+            implicitHeight: fields.implicitHeight
+
+            RowLayout {
+                id: fields
+
+                spacing: 12
+
+                PlaneField {
+                    text: qsTr("Precision")
+                    fieldName: "rebuildPrecision"
+                    value: bar.tool.rebuildPrecision / UserSettings.unitMillimeters
+                    decimals: UserSettings.unitDecimals
+                    unit: UserSettings.unitName
+                    onEntered: number => bar.tool.rebuildPrecision = number * UserSettings.unitMillimeters
+                    onEscaped: bar.escaped()
+                }
+                PushButton {
+                    objectName: "rebuildAutomatic"
+                    focusPolicy: Qt.TabFocus
+                    text: qsTr("Automatic")
+                    tip: qsTr("Goes back to the precision that fits the size of the object.")
+                    onClicked: bar.tool.rebuildPrecision = 0
+                }
+                PlaneField {
+                    text: qsTr("Close gaps up to")
+                    fieldName: "rebuildGap"
+                    value: bar.tool.rebuildGap / UserSettings.unitMillimeters
+                    decimals: UserSettings.unitDecimals
+                    unit: UserSettings.unitName
+                    onEntered: number => bar.tool.rebuildGap = number * UserSettings.unitMillimeters
+                    onEscaped: bar.escaped()
+                }
+            }
+        }
+        Label {
+            objectName: "rebuildNote"
+            Layout.fillWidth: true
+            Layout.maximumWidth: 480
+            visible: bar.tool.canRebuild
+            wrapMode: Text.Wrap
+            text: bar.tool.rebuildNote
+        }
+
+        RowLayout {
             spacing: 8
 
             TickBox {
@@ -113,6 +219,24 @@ Pane {
                 onClicked: bar.tool.goOn()
             }
             PushButton {
+                objectName: "repairStopHere"
+                visible: bar.isWorking && bar.tool.hasSteps
+                enabled: bar.tool.canStopHere
+                focusPolicy: Qt.TabFocus
+                text: qsTr("Stop Here")
+                tip: qsTr("Ends the repair, and keeps the steps that are finished.")
+                need: qsTr("No finished step has changed anything yet.")
+                onClicked: bar.tool.stopHere()
+            }
+            PushButton {
+                objectName: "repairRebuild"
+                visible: bar.tool.canRebuild
+                focusPolicy: Qt.TabFocus
+                text: bar.tool.isRebuilt ? qsTr("Rebuild Again") : qsTr("Rebuild")
+                tip: bar.tool.isRebuilt ? qsTr("Takes the last rebuild back, and makes another one with these values.") : qsTr("Makes a new closed surface around what still has faults.")
+                onClicked: bar.tool.rebuild()
+            }
+            PushButton {
                 objectName: "repairUndo"
                 visible: bar.tool.canUndo
                 focusPolicy: Qt.TabFocus
@@ -124,6 +248,7 @@ Pane {
                 objectName: "repairCancel"
                 focusPolicy: Qt.TabFocus
                 text: bar.isWorking || bar.isAsking ? qsTr("Cancel") : qsTr("Close")
+                tip: bar.isWorking ? qsTr("Ends the repair, and leaves everything as it was.") : ""
                 onClicked: bar.tool.cancel()
             }
         }

@@ -62,6 +62,10 @@ struct Camera {
   // Divides the distance to `anchor` by `factor`. It stays where it is in the view.
   void Zoom(double factor, const Vec3d& anchor);
 
+  // Looks from another side if a surface that faces this way would be seen from behind, or almost.
+  // Changes nothing if that is zero. Follow it with FitTo().
+  void TurnToSee(const Vec3d& facing);
+
   // Moves so that `bounds` fills the view, from the same direction.
   void FitTo(const Bounds& bounds, double aspect_ratio);
 };

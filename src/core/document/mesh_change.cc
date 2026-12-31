@@ -341,4 +341,47 @@ MeshJob ToSmooth(const MeshElements& elements, const ElementSet& set, double str
           .settings = {{"strength", strength}}};
 }
 
+namespace {
+
+// The edges of the selection that have a triangle on one side only.
+MeshSelection OpenEdgesOf(const MeshElements& elements, const ElementSet& set) {
+  if (set.empty()) {
+    return {};
+  }
+  ElementSet edges = elements.Converted(set, ElementKind::kEdge);
+  for (std::uint32_t i = 0; i < edges.size(); ++i) {
+    if (elements.TriangleCountOf(i) != 1) {
+      edges.Set(i, false);
+    }
+  }
+  return ForOperation(elements, edges);
+}
+
+}  // namespace
+
+MeshJob ToStitch(const MeshElements& elements, const ElementSet& set, double scale,
+                 double within_mm) {
+  return {.operation = "stitch",
+          .selection = OpenEdgesOf(elements, set),
+          .settings = {{"distance", within_mm / scale}},
+          .takes_all = set.empty()};
+}
+
+MeshJob ToFillHoles(const MeshElements& elements, const ElementSet& set, double scale,
+                    double longest_mm, HoleFilling filling) {
+  return {.operation = "fill_holes",
+          .selection = OpenEdgesOf(elements, set),
+          .settings = {{"largest", longest_mm / scale},
+                       {"uses_middle", filling == HoleFilling::kMiddle ? 1 : 0},
+                       {"is_curved", filling == HoleFilling::kCurved ? 1 : 0}},
+          .takes_all = set.empty()};
+}
+
+MeshJob ToTurnFaces(const MeshElements& elements, const ElementSet& set) {
+  return {.operation = "fix_facing",
+          .selection = ForOperation(elements, elements.Converted(set, ElementKind::kTriangle)),
+          .settings = {},
+          .takes_all = set.empty()};
+}
+
 }  // namespace mulciber

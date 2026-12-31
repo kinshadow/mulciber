@@ -20,14 +20,16 @@ class RemoveShells : public MeshOperation {
                                         .name = "Remove specks",
                                         .doing = "Removing specks",
                                         .settings = {{.id = "size",
-                                                      .name = "Largest size in millimeters",
+                                                      .name = "Largest size",
                                                       .initial = 1,
                                                       .minimum = 0,
-                                                      .maximum = 1000}}};
+                                                      .maximum = 1000,
+                                                      .is_length = true}}};
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     const std::uint64_t vertices = mesh.vertices().size();
     return SideTable::EstimateBytes(triangles, vertices) + EstimateShellsBytes(triangles) +

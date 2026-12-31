@@ -397,11 +397,13 @@ class SplitShared : public MeshOperation {
                                         .settings = {{.id = "remove_walls",
                                                       .name = "Remove walls inside",
                                                       .initial = 1,
-                                                      .is_switch = true}}};
+                                                      .is_switch = true}},
+                                        .needs_joined = true};
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     const std::uint64_t vertices = mesh.vertices().size();
     // Vertices can become more, but not more than there are corners. Twice is a lot already.

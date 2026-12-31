@@ -245,7 +245,8 @@ class Subdivide : public MeshOperation {
   }
 
   // Of dividing everything once. More asks the budget as it goes.
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t vertices = mesh.vertices().size();
     const std::uint64_t triangles = mesh.triangles().size();
     return Divider::EstimateBytes(vertices, triangles) + EstimateJoining(vertices) +

@@ -9,6 +9,7 @@ namespace mulciber {
 namespace {
 
 double Radians(double degrees) { return degrees * std::numbers::pi / 180; }
+double Degrees(double radians) { return radians * 180 / std::numbers::pi; }
 
 // Half the height of what is seen at a distance of 1.
 double HalfHeight(const Camera& camera) {
@@ -134,6 +135,23 @@ void Camera::Zoom(double factor, const Vec3d& anchor) {
   const double distance = std::clamp(distance_mm / factor, kMinimumMm, kMaximumMm);
   target = anchor + (target - anchor) * (distance / distance_mm);
   distance_mm = distance;
+}
+
+void Camera::TurnToSee(const Vec3d& facing) {
+  const double length = Length(facing);
+  constexpr double kLeastCosine = 0.35;  // About 20 degrees above the surface.
+  if (!(length > 0) ||
+      Dot(facing * (1 / length), Normalized(Position() - target)) >= kLeastCosine) {
+    return;
+  }
+  const Vec3d way = facing * (1 / length);
+  const double level = std::hypot(way.x, way.y);
+  // A bit from the side, so that the shape is seen too.
+  constexpr double kAside = 25;
+  if (level > 1e-3) {
+    azimuth_degrees = Degrees(std::atan2(way.x, -way.y)) + kAside;
+  }
+  elevation_degrees = std::clamp(Degrees(std::atan2(way.z, level)), kAside - 90, 90 - kAside);
 }
 
 void Camera::FitTo(const Bounds& bounds, double aspect_ratio) {

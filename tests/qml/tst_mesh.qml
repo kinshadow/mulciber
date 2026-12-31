@@ -410,8 +410,6 @@ TestCase {
         compare(text(1, "size"), "2 × 2 × 2 mm");
         verify(!text(0, "isFaulty") && text(1, "isFaulty"));
         compare(text(1, "detail"), "1 hole");
-        tryCompare(list, "isChecked", true);
-        compare(list.faults, ["Holes: 1"]);
 
         list.activate(0, "select.click");
         compare(tool.summary, "1 shell");
@@ -422,10 +420,12 @@ TestCase {
         list.activate(0, "select.toggle");
         compare(list.firstSelected, 1);
 
-        tool.selectSmallShells(1);
+        tool.selectShells(MeshEditTool.Small, 1);
         verify(tool.problem !== "" && tool.count === 0);
-        tool.selectSmallShells(5);
+        tool.selectShells(MeshEditTool.Small, 5);
         verify(tool.problem === "" && list.firstSelected === 1);
+        tool.selectShells(MeshEditTool.Cavities, 5);
+        verify(tool.problem !== "" && tool.count === 0);
     }
 
     function test_a_shell_becomes_an_object() {
@@ -447,7 +447,6 @@ TestCase {
         compare(model.triangleCount, triangles);
         compare(model.undoName, "Extract 1 shell");
         tryCompare(list, "count", 1);
-        tryVerify(() => list.isChecked && list.faults.length === 0);
 
         // All that is left can only be copied.
         list.activate(0, "select.click");

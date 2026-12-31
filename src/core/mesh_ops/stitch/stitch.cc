@@ -350,14 +350,17 @@ class StitchOpenEdges : public MeshOperation {
                                         .name = "Stitch open edges",
                                         .doing = "Stitching open edges",
                                         .settings = {{.id = "distance",
-                                                      .name = "Largest distance in millimeters",
+                                                      .name = "Largest distance",
                                                       .initial = 0.01,
                                                       .minimum = 0,
-                                                      .maximum = 10}}};
+                                                      .maximum = 10,
+                                                      .is_length = true}},
+                                        .needs_joined = true};
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     const std::uint64_t vertices = mesh.vertices().size();
     // Depends on how many edges are open. This is enough if a third of them are.

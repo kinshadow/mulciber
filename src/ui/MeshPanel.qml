@@ -9,6 +9,7 @@ Item {
     id: panel
 
     required property MeshEditTool tool
+    required property MeshFaultModel faults
     required property DocumentModel document
     // Or else there is only place for numbers.
     property bool isWide: true
@@ -20,6 +21,8 @@ Item {
     // The user wants to see the selected shell, or to extract what is selected.
     signal shellZoomed
     signal extractChosen
+    // The user wants to do this, such as a repair.
+    signal actionChosen(string action)
 
     MeshShellModel {
         id: shells
@@ -149,16 +152,28 @@ Item {
             }
         }
 
+        ComboBox {
+            id: shellKind
+
+            objectName: "shellKind"
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.topMargin: 8
+            visible: panel.isWide && shells.count > 1
+            focusPolicy: Qt.TabFocus
+            // In the order of MeshEditTool.ShellKind.
+            model: [qsTr("Shells smaller than"), qsTr("Shells hidden inside others"), qsTr("Cavities"), qsTr("Shells that are inside out")]
+            Accessible.name: qsTr("Which shells to select")
+        }
         RowLayout {
             Layout.margins: 8
             visible: panel.isWide && shells.count > 1
 
-            Label {
-                text: qsTr("Smaller than")
-            }
             FocusScope {
                 id: limits
 
+                visible: shellKind.currentIndex === MeshEditTool.Small
                 implicitWidth: limitField.implicitWidth
                 implicitHeight: limitField.implicitHeight
 
@@ -177,17 +192,18 @@ Item {
                 }
             }
             Label {
-                Layout.fillWidth: true
+                visible: limits.visible
                 text: UserSettings.unitName
             }
             PushButton {
-                objectName: "selectSmallButton"
+                objectName: "selectShellsButton"
+                Layout.fillWidth: true
                 focusPolicy: Qt.TabFocus
                 enabled: shells.isKnown && !panel.tool.isWorking
                 text: qsTr("Select")
-                tip: qsTr("Selects all shells whose width, depth and height are smaller than this.")
+                tip: qsTr("Selects all such shells, so that you can look at them first, and then delete them. Small ones have a width, depth and height below the number.")
                 need: qsTr("Wait until the shells are known.")
-                onClicked: panel.tool.selectSmallShells(limitField.limit * UserSettings.unitMillimeters)
+                onClicked: panel.tool.selectShells(shellKind.currentIndex, limitField.limit * UserSettings.unitMillimeters)
             }
         }
         PushButton {
@@ -213,14 +229,139 @@ Item {
             text: qsTr("Faults")
         }
         Label {
-            objectName: "meshFaults"
+            objectName: "noMeshFaults"
             Layout.fillWidth: true
             Layout.leftMargin: 8
             Layout.rightMargin: 8
             Layout.bottomMargin: 8
-            visible: panel.isWide
+            visible: panel.isWide && panel.faults.count === 0
             wrapMode: Text.Wrap
-            text: !shells.isChecked ? qsTr("Checking…") : shells.faults.length === 0 ? qsTr("None. The mesh is closed.") : shells.faults.join("\n")
+            text: panel.faults.isChecked ? qsTr("None. The mesh is closed.") : qsTr("Checking…")
+        }
+        ListView {
+            id: faultList
+
+            objectName: "meshFaultList"
+            Layout.fillWidth: true
+            Layout.preferredHeight: contentHeight
+            visible: panel.isWide && panel.faults.count > 0
+            interactive: false
+            activeFocusOnTab: true
+            Accessible.role: Accessible.List
+            Accessible.name: qsTr("Faults")
+            Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+            model: panel.faults
+
+            delegate: ItemDelegate {
+                id: fault
+
+                required property int index
+                required property string description
+                required property bool isCurrent
+
+                objectName: "meshFault" + index
+                width: ListView.view.width
+                leftPadding: 8
+                rightPadding: 8
+                topPadding: 3
+                bottomPadding: 3
+                highlighted: isCurrent
+                text: description
+                Accessible.name: description
+                Accessible.selected: isCurrent
+                onClicked: {
+                    ListView.view.currentIndex = index;
+                    ListView.view.forceActiveFocus();
+                    panel.faults.choose(index);
+                }
+
+                HelpTip {
+                    text: qsTr("Selects the next one of these and moves the camera to it.")
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: fault.ListView.isCurrentItem && fault.ListView.view.activeFocus
+                    color: "transparent"
+                    border.width: 2
+                    border.color: fault.highlighted ? fault.palette.highlightedText : fault.palette.highlight
+                }
+
+                contentItem: Label {
+                    wrapMode: Text.Wrap
+                    color: fault.highlighted ? fault.palette.highlightedText : fault.palette.text
+                    text: fault.description
+                }
+            }
+        }
+        RowLayout {
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.topMargin: 4
+            Layout.bottomMargin: 8
+            visible: panel.isWide && panel.faults.count > 0
+
+            ActionButton {
+                objectName: "previousFault"
+                actionId: "mesh.previous_fault"
+                text: qsTr("Previous")
+                tip: qsTr("Selects the fault before this one and moves the camera to it.")
+                onClicked: panel.actionChosen(actionId)
+            }
+            Label {
+                objectName: "faultPosition"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: panel.faults.currentText
+            }
+            ActionButton {
+                objectName: "nextFault"
+                actionId: "mesh.next_fault"
+                text: qsTr("Next")
+                tip: qsTr("Selects the next fault and moves the camera to it.")
+                onClicked: panel.actionChosen(actionId)
+            }
+        }
+        RowLayout {
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.bottomMargin: 8
+            visible: panel.isWide && panel.faults.repairs.length > 0
+
+            Repeater {
+                model: panel.faults.repairs
+
+                PushButton {
+                    required property string modelData
+
+                    objectName: "repair:" + modelData
+                    Layout.fillWidth: true
+                    focusPolicy: Qt.TabFocus
+                    actionId: modelData
+                    enabled: !panel.tool.isWorking
+                    text: ({
+                            "mesh.fill_holes": qsTr("Fill…"),
+                            "mesh.stitch": qsTr("Stitch…"),
+                            "mesh.turn_faces": qsTr("Turn Over…"),
+                            "mesh.remove_faulty": qsTr("Remove…"),
+                            "mesh.split_shared": qsTr("Separate…"),
+                            "mesh.resolve_crossings": qsTr("Resolve…"),
+                            "mesh.wrap": qsTr("Wrap…")
+                        })[modelData]
+                    tip: ({
+                            "mesh.fill_holes": qsTr("Closes the selected holes, or all if nothing is selected."),
+                            "mesh.stitch": qsTr("Joins open edges that are near to each other."),
+                            "mesh.turn_faces": qsTr("Turns the selected faces over. If nothing is selected, turns those that face the wrong way."),
+                            "mesh.remove_faulty": qsTr("Removes double faces and those without area, in the whole part."),
+                            "mesh.split_shared": qsTr("Separates edges that more than two faces share, in the whole part."),
+                            "mesh.resolve_crossings": qsTr("Cuts closed shells where they cross, and keeps only the outside."),
+                            "mesh.wrap": qsTr("Builds a new closed surface around everything, for what can't be repaired otherwise. Small details are lost.")
+                        })[modelData]
+                    need: qsTr("Wait until the last change is done.")
+                    onClicked: panel.actionChosen(modelData)
+                }
+            }
         }
     }
 }

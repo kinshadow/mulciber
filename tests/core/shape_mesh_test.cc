@@ -36,7 +36,7 @@ OperationResult Take(std::string_view operation, const Mesh& mesh, const MeshSel
   PlainContext context(memory);
   auto run = FindOperation(operation)->Run(mesh, selection, settings, context);
   EXPECT_TRUE(std::holds_alternative<OperationResult>(run));
-  EXPECT_LE(memory.peak(), FindOperation(operation)->EstimateMemory(mesh) + 20'000);
+  EXPECT_LE(memory.peak(), FindOperation(operation)->EstimateMemory(mesh, {}) + 20'000);
   return std::get<OperationResult>(std::move(run));
 }
 

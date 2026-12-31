@@ -72,6 +72,7 @@ constexpr std::array kOfWindow = {action::kNew,
                                   action::kShowObjectList,
                                   action::kShowToolNames,
                                   action::kShowFaults,
+                                  action::kRepairScripts,
                                   action::kPlateSettings,
                                   action::kGroundSettings};
 

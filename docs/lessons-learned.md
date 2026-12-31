@@ -16,6 +16,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Dark mode can't be chosen in the app on some Linux systems | [Choosing light or dark](#choosing-light-or-dark) |
 | A selected surface looks as if it was painted | [Marking a surface that has colors](#marking-a-surface-that-has-colors) |
 | In dark mode, one can't tell which radio button is on | [Gray buttons in dark mode](#gray-buttons-in-dark-mode) |
+| Rays through a search tree take a thousand times longer than they should | [Empty boxes in a tree](#empty-boxes-in-a-tree) |
+| Repairing one real file fills the memory, though the app counts only a little | [Lists that only a real file fills](#lists-that-only-a-real-file-fills) |
 | Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
 | The debug build has no warnings, and the same code fails in the release build | [Warnings that need optimizing](#warnings-that-need-optimizing) |
@@ -24,6 +26,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A UI test passes on one computer and fails on another | [Unreliable UI tests](#unreliable-ui-tests) |
 | Right after start, or after one toolbar replaces another, everything below is drawn or clicked in the wrong place | [Heights that come late](#heights-that-come-late) |
 | Creating a window or changing a shortcut gets slower with every new command, and UI tests run into their time limit | [Lists that every button asks for](#lists-that-every-button-asks-for) |
+| All tests pass, and the run ends at its time limit | [One time limit for all window tests](#one-time-limit-for-all-window-tests) |
 | Something that is shown while the pointer is on it disappears at once | [Entering before leaving](#entering-before-leaving) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
@@ -47,6 +50,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | An object has another filament in Bambu Studio | [The filament of a lone part](#the-filament-of-a-lone-part) |
 | A reference result differs only on macOS | [Rounding on ARM](#rounding-on-arm) |
 | Smoothing makes a box vanish, or moves parts of a model by many millimeters | [Smoothing counts in triangles](#smoothing-counts-in-triangles) |
+| A surface that is laid around a model has rows of teeth along its edges | [Rays that hit the wrong side](#rays-that-hit-the-wrong-side) |
 | A simplified surface is farther away than the limit it was given | [Limits that are averages](#limits-that-are-averages) |
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
 | Memory runs out, or an object is nowhere, although every number was checked | [A view without a size](#a-view-without-a-size) |
@@ -301,6 +305,11 @@ which took the keyboard.
 | Pressing keys | `tryVerify(() => window.activeFocusItem !== null)` |
 | Clicking something that has just appeared | `waitForPolish(window)`. `waitForItemPolished(item)` ignores the layouts inside it, and a button can still move: here by 174 pixels, so a click was lost on macOS |
 | Comparing pictures | `item.update()` and then `waitForRendering(item)`, which waits for the *next* picture. Without the update, it fails if the last one was already drawn, as after waiting for something else |
+| Clicking something that is only there while work goes on | Work that takes far longer than the test in *any* build, and that the click ends. 300,000 triangles were enough in a debug build, but were done before the button appeared in the optimized one that CI uses |
+
+A test can also depend on what the computer has. The app asks before a repair that needs more memory than is free,
+and only the Mac build server had so little. Turn off such questions in tests that aren't about them. Filling the
+memory with another program shows the failure on any computer.
 
 `keyClick` only reaches the test's own window, not a second one or a system dialog.
 
@@ -345,7 +354,14 @@ when one more plugin made a list longer than its page (`scrollTo` in `tests/qml/
 
 A Windows program with a window has no console, so the output of Qt Quick Test is lost. Write it to a
 file too, and print that at the end of the workflow, also after a failure:
-`-o -,txt -o ui_tests.txt,txt`.
+`-o -,txt -o ui_main.txt,txt`.
+
+### One time limit for all window tests
+
+- **Seen:** the window tests ran into their limit of 10 minutes on Windows, although none of them hung.
+- **Cause:** all files were one test with one limit. It took a little longer with each new test, and nobody saw it.
+- **Fix:** each file is a test of its own with its own limit, and the list of tests shows how long each one takes.
+- **Code:** `ui_test_files` in `tests/CMakeLists.txt`
 
 ### Proving that a test works
 
@@ -638,6 +654,29 @@ Qt 6.8.
   no damage at all to check the test.
 - **Code:** `src/core/mesh_ops/split_shared/`, `StandardRepair` in `src/core/mesh_ops/runner/repair.cc`
 
+### Empty boxes in a tree
+
+- **Seen:** 2,000 rays into a surface took 6 s, although each only meets a few triangles. All results were right.
+- **Cause:** the tree is filled up to a power of two with empty nodes, whose box goes from plus to minus infinity.
+  The usual test of a ray against a box sorts both ends of each axis, so to it an empty box was everywhere.
+- **Fix:** ask whether the box is empty first. Hollowing used the same rays.
+- What only makes something slow isn't found by tests. Time each new use of a shared part once, and compare it with
+  what the count of steps should give.
+- **Code:** `Meets` in `src/core/geometry/surface_rays.cc`
+
+### Lists that only a real file fills
+
+- **Seen:** the first try of the command line on a real helmet of 4.5 million triangles was ended by the system for
+  lack of memory. The app counted 1 GB while it really used over 5 GB, and all tests passed.
+- **Cause:** cutting a shell where it crosses itself first lists all crossings. Our models have up to half as many
+  as triangles. This one lies in layers and would have had 400 million. The list was an ordinary one, so the memory
+  limit didn't see it either.
+- **Fix:** give up beyond one crossing for each triangle, and use `BudgetVector` and `MemoryClaim` for whatever
+  grows with what is *found*, not only for what grows with the size of the mesh. The repair now takes 50 s and
+  0.6 GB.
+- An operation that becomes part of Standard must be tried with the largest and worst real files first.
+- **Code:** `FindCuts` in `src/core/mesh_ops/resolve_intersections/self_crossings.cc`
+
 ### Simplifying that leaves faults
 
 - **Seen:** the inside of a hollow ball came back with 6.8 million triangles, although it should have been
@@ -648,7 +687,7 @@ Qt 6.8.
 - **Fix:** move such corners apart by the smallest step there is. Look for wrong edges after simplifying,
   lock the corners around them, and simplify the original again. Two or three rounds end with none.
 - A fallback that works hides a fault: print how often it is used while measuring.
-- **Code:** `Simplified` in `src/core/geometry/cavity.cc`
+- **Code:** `SimplifiedClosed` in `src/core/geometry/level_surface.cc`
 
 ### The filament of a lone part
 
@@ -767,6 +806,24 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   shapes have 2 × corners − 4 triangles for each ball, and volumes can be worked out. Test each step
   alone with input that the steps before it would have cleaned.
 - **Code:** `src/core/mesh_ops/split_shared/split_shared.cc`, `tests/core/operation_results_test.cc`
+
+### Rays that hit the wrong side
+
+- **Seen:** wrapping kept every limit in the tests, but a real model got rows of teeth along all edges that go
+  inward. The user saw it at once.
+- **Cause:** each vertex of the skin looked along its way for the other side of the solid, so that thin walls
+  aren't pushed through. In an inward edge, the first thing it met was the *front* of the skin beside it. The
+  wall seemed to have no thickness, so the vertex stayed where it was.
+- **Fix:** count only places where the ray leaves the solid, by the direction of the triangle that it hits. Two
+  more came up on the way: opening places where the skin crosses itself must look at the whole skin, since a
+  simplified one hides most of them. And simplifying looks at vertices only, so check its large triangles against
+  the skin, or two can lie across an open space.
+- **Then only the Mac failed:** a test asked for a sharp edge everywhere, at one angle. ARM rounds differently, and
+  one place came out blunt. Turning the shape by a little showed the same on every system, in 5 of 40 cases. Such a
+  failure is a hint at a weak spot, not at the Mac. Vary the input before blaming the processor.
+- **Prevention:** a largest distance says little about looks. Compare how far most places are off, not only the
+  worst, and look at pictures of real models with their edges close up.
+- **Code:** `src/core/geometry/surface_rays.cc`, `src/core/mesh_ops/wrap/`, `tests/core/wrap_test.cc`
 
 ### Near, and near to that
 

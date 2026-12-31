@@ -114,6 +114,26 @@
         </xs:element>
         <xs:element name="repair" minOccurs="0">
           <xs:complexType>
+            <xs:sequence>
+              <!-- Those that the user made. Steps are done in this order. -->
+              <xs:element name="script" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="step" maxOccurs="100">
+                      <xs:complexType>
+                        <!-- An ID from docs/mesh-editing.md, such as fill_holes. -->
+                        <xs:attribute name="operation" type="xs:string" use="required"/>
+                        <!-- Of the operation, when the script was made. -->
+                        <xs:attribute name="version" type="xs:positiveInteger"/>
+                        <!-- Its settings, as numbers. Lengths are in millimeters. -->
+                        <xs:anyAttribute processContents="lax"/>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                  <xs:attribute name="name" type="xs:string" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
             <!-- What repairs may use beyond the open document. 0 means no limit. -->
             <xs:attribute name="memoryLimitMiB" default="0">
               <xs:simpleType>

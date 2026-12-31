@@ -32,10 +32,12 @@
 #include "measure_tool.h"
 #include "mesh_change_tool.h"
 #include "mesh_edit_tool.h"
+#include "mesh_fault_model.h"
 #include "normal_cache.h"
 #include "overhang_tool.h"
 #include "place_tool.h"
 #include "render/viewport_renderer.h"
+#include "repair_scripts.h"
 #include "repair_tool.h"
 #include "screw_tool.h"
 #include "section_view.h"
@@ -93,6 +95,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
                  meshEditToolChanged)
   Q_PROPERTY(mulciber::MeshChangeTool* meshChangeTool READ meshChangeTool WRITE setMeshChangeTool
                  NOTIFY meshChangeToolChanged)
+  Q_PROPERTY(mulciber::MeshFaultModel* meshFaults READ meshFaults WRITE setMeshFaults NOTIFY
+                 meshFaultsChanged)
   Q_PROPERTY(mulciber::FaceTool* faceTool READ faceTool WRITE setFaceTool NOTIFY faceToolChanged)
   Q_PROPERTY(
       mulciber::ColorTool* colorTool READ colorTool WRITE setColorTool NOTIFY colorToolChanged)
@@ -198,6 +202,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setMeshEditTool(MeshEditTool* tool);
   MeshChangeTool* meshChangeTool() const { return mesh_change_tool_; }
   void setMeshChangeTool(MeshChangeTool* tool);
+  MeshFaultModel* meshFaults() const { return mesh_faults_; }
+  void setMeshFaults(MeshFaultModel* faults);
   void setFaceSelectTool(FaceSelectTool* tool);
   QPointF measureSpot() const;
   const QStringList& plateLabels() const { return plate_labels_; }
@@ -210,6 +216,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   RepairTool* repairTool() const { return repair_tool_; }
   void setRepairTool(RepairTool* tool);
+  // RepairTool::startScript(), after ending what else is being done.
+  Q_INVOKABLE void repairWith(const mulciber::RepairScripts* scripts, int memory_mib);
+  // Moves the view to where a repair changed the shape most.
+  Q_INVOKABLE void zoomToRepairChange();
 
   // Which side the camera is on, in degrees around the vertical axis.
   double azimuth() const { return camera_.azimuth_degrees; }
@@ -263,6 +273,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void faceSelectToolChanged();
   void meshEditToolChanged();
   void meshChangeToolChanged();
+  void meshFaultsChanged();
   void copyToolChanged();
   void workPlaneToolChanged();
   void textToolChanged();
@@ -391,6 +402,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void SwitchPointing(Tool* tool);
   bool IsRepairing() const { return repair_tool_ && repair_tool_->is_active(); }
   void AddRepair(ViewportFrame& frame) const;
+  void EndOtherTools();
   void AddMeshEditing(ViewportFrame& frame) const;
   // Boxes around what can't be printed where it is.
   void AddPlateFaults(ViewportFrame& frame) const;
@@ -457,6 +469,11 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void Click(const Press& press);
   void SetSelectionBox(const QRectF& box);
   void FitTo(const Bounds& bounds);
+  // With some of what is around it, so that it can be recognized.
+  void FitAround(const Bounds& bounds);
+  // Shows what is selected in the mesh. Turns the view if that would be behind the surface.
+  void ShowMeshFault(const Vec3d& facing);
+  void StepToFault(int count);
   // Tells the document once the next picture is on the screen.
   void LogWhenShown();
   Ray RayAt(const QPointF& position) const;
@@ -485,6 +502,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<FaceSelectTool> face_select_tool_;
   QPointer<MeshEditTool> mesh_edit_tool_;
   QPointer<MeshChangeTool> mesh_change_tool_;
+  QPointer<MeshFaultModel> mesh_faults_;
   QPointer<CopyTool> copy_tool_;
   QPointer<WorkPlaneTool> work_plane_tool_;
   QPointer<TextTool> text_tool_;

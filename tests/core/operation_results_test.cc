@@ -150,6 +150,15 @@ bool AreSame(const Numbers& a, const Numbers& b) {
          AreClose(a.largest_move, b.largest_move);
 }
 
+// Whether triangles can be left out depends on the last digits where a surface is made anew, so
+// their count differs between computers.
+bool AreAlike(const Numbers& a, const Numbers& b) {
+  constexpr double kShare = 0.01;
+  return a.fixed == b.fixed && a.holes == b.holes &&
+         std::abs(a.volume - b.volume) <= kShare * std::abs(b.volume) &&
+         std::abs(a.area - b.area) <= kShare * b.area;
+}
+
 // By operation, version and sample.
 std::map<std::string, Numbers> ReadReferences() {
   std::map<std::string, Numbers> result;
@@ -186,12 +195,14 @@ class OperationResultsTest : public testing::TestWithParam<const MeshOperation*>
 TEST_P(OperationResultsTest, AreTheSameAsBefore) {
   const std::map<std::string, Numbers> references = ReadReferences();
   const OperationInfo& info = GetParam()->info();
+  const bool is_made_anew = SettingsFor(*GetParam()).contains("precision");
   int useful = 0;
   std::string moved;
   for (const auto& [name, mesh] : Samples()) {
     MemoryBudget memory;
     PlainContext context(memory);
-    const auto run = GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), {}, context);
+    const auto run =
+        GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), SettingsFor(*GetParam()), context);
     const auto* result = std::get_if<OperationResult>(&run);
     ASSERT_NE(result, nullptr) << name;
     const Mesh& after = result->mesh ? *result->mesh : *mesh;
@@ -207,7 +218,7 @@ TEST_P(OperationResultsTest, AreTheSameAsBefore) {
     const auto reference = references.find(key);
     if (reference == references.end()) {
       moved += key + ' ' + InWords(now) + "    (new)\n";
-    } else if (!AreSame(now, reference->second)) {
+    } else if (!(is_made_anew ? AreAlike : AreSame)(now, reference->second)) {
       moved += key + ' ' + InWords(now) + "    (was " + InWords(reference->second) + ")\n";
     }
   }

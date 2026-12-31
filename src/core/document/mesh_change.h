@@ -65,6 +65,8 @@ struct MeshJob {
   std::string_view operation;
   MeshSelection selection;  // Empty if the selection has nothing that this can be done with.
   OperationSettings settings;
+  // It is for the whole mesh, so that nothing has to be selected.
+  bool takes_all = false;
 };
 
 // All into one, or only those that are this near to each other.
@@ -86,6 +88,22 @@ struct AreaSimplifyRequest {
 // `strength` is from 0 to 1. The outline of triangles stays. Of vertices and edges, all move.
 [[nodiscard]] MeshJob ToSmooth(const MeshElements& elements, const ElementSet& set,
                                double strength);
+
+// Repairs. They are for what is selected, or for the whole mesh if that is nothing. `scale` is how
+// large one unit of the mesh is in the world.
+
+// Joins open edges that are this near to each other.
+[[nodiscard]] MeshJob ToStitch(const MeshElements& elements, const ElementSet& set, double scale,
+                               double within_mm);
+
+// Flat ones have no new corners. The others go to one in the middle, or go on as the surface around
+// them does.
+enum class HoleFilling { kFlat, kMiddle, kCurved };
+// Only those whose outline isn't longer than this, or all for 0.
+[[nodiscard]] MeshJob ToFillHoles(const MeshElements& elements, const ElementSet& set, double scale,
+                                  double longest_mm, HoleFilling filling);
+// Turns the selected triangles over. Without a selection, those that face the wrong way.
+[[nodiscard]] MeshJob ToTurnFaces(const MeshElements& elements, const ElementSet& set);
 
 }  // namespace mulciber
 

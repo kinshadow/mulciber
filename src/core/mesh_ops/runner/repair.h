@@ -14,21 +14,9 @@
 
 #include "core/geometry/mesh_check.h"
 #include "core/mesh_ops/api/mesh_operation.h"
+#include "core/mesh_ops/runner/repair_script.h"
 
 namespace mulciber {
-
-// Repairs are lists of mesh operations.
-
-struct RepairStep {
-  std::string operation;  // The id.
-  OperationSettings settings = {};
-};
-using RepairScript = std::vector<RepairStep>;
-
-// Closes the surface, and hardly changes the shape.
-[[nodiscard]] const RepairScript& SimpleRepair();
-// Also separates what is joined wrongly, and merges shells that cross.
-[[nodiscard]] const RepairScript& StandardRepair();
 
 // Lets one thread watch and cancel the repairs of another.
 class RepairProgress {
@@ -40,6 +28,7 @@ class RepairProgress {
     std::string_view doing;           // From OperationInfo. Empty before the first one.
     double fraction = 0;              // Of all steps, from 0 to 1.
     std::size_t faults_left = 0;      // In this mesh. Crossings aren't counted.
+    std::size_t changes = 0;          // Steps that changed something, over all meshes.
     MeshPtr original;                 // The mesh that is being repaired. Null before the first one.
     MeshPtr mesh;                     // What has become of it so far.
     std::vector<std::uint32_t> area;  // The triangles of `mesh` that were worked on last.
@@ -51,13 +40,19 @@ class RepairProgress {
   ~RepairProgress() = default;
 
   void Cancel();
+  // Ends it as well, but the steps that are finished count.
+  void StopHere();
   bool is_canceled() const { return is_canceled_; }
+  bool is_ending() const { return is_canceled_ || stops_here_; }
   Status Look();
 
  private:
   friend class RepairRunner;
 
+  void Interrupt(std::atomic<bool>& reason);
+
   std::atomic<bool> is_canceled_ = false;
+  std::atomic<bool> stops_here_ = false;
   std::atomic<double> step_fraction_ = 0;
   // An area is only kept if somebody looked since the last one, so that nobody has to wait.
   std::atomic<bool> wants_area_ = true;
@@ -79,6 +74,7 @@ struct RepairOutcome {
   MeshReport before;                    // Without crossings.
   MeshReport after;
   double largest_move_mm = 0;
+  bool was_stopped = false;  // Not all steps were done, since the user wanted no more.
 };
 
 struct RepairError {

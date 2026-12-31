@@ -82,24 +82,12 @@ void Follow(std::vector<TriangleSource>& sources, std::span<const TriangleSource
 
 }  // namespace
 
-const RepairScript& SimpleRepair() {
-  // Some are done again: filling can add triangles that are double or flat, and only a closed shell
-  // has an outside.
-  static const RepairScript script = {{"stitch"},     {"remove_faulty"}, {"fix_facing"},
-                                      {"fill_holes"}, {"remove_faulty"}, {"fix_facing"}};
-  return script;
-}
+void RepairProgress::Cancel() { Interrupt(is_canceled_); }
 
-const RepairScript& StandardRepair() {
-  static const RepairScript script = {
-      {"stitch"},        {"remove_faulty"},        {"fix_facing"},   {"split_shared"},
-      {"fill_holes"},    {"remove_faulty"},        {"split_shared"}, {"fix_facing"},
-      {"remove_shells"}, {"resolve_intersections"}};
-  return script;
-}
+void RepairProgress::StopHere() { Interrupt(stops_here_); }
 
-void RepairProgress::Cancel() {
-  is_canceled_ = true;
+void RepairProgress::Interrupt(std::atomic<bool>& reason) {
+  reason = true;
   const std::scoped_lock lock(mutex_);
   if (library_work_ != nullptr) {
     library_work_->cancel();
@@ -130,7 +118,7 @@ class RepairRunner : public OperationContext {
   RepairRunner(const RepairRequest& request, RepairProgress& progress, MemoryBudget& memory)
       : OperationContext(memory), request_(request), progress_(progress) {}
 
-  bool is_canceled() const override { return progress_.is_canceled(); }
+  bool is_canceled() const override { return progress_.is_ending(); }
   void ReportProgress(double fraction) override { progress_.step_fraction_ = fraction; }
 
   void ReportArea(std::span<const std::uint32_t> triangles) override {
@@ -145,17 +133,32 @@ class RepairRunner : public OperationContext {
   void SetLibraryWork(const LibraryWork* work) override {
     const std::scoped_lock lock(progress_.mutex_);
     progress_.library_work_ = work;
-    if (work != nullptr && progress_.is_canceled_) {
+    if (work != nullptr && progress_.is_ending()) {
       work->cancel();
     }
   }
 
   std::variant<RepairOutcome, RepairError> Run() {
     for (const RepairStep& step : *request_.script) {
-      if (FindOperation(step.operation) == nullptr) {
+      const MeshOperation* const operation = FindOperation(step.operation);
+      if (operation == nullptr || !CanBeRepairStep(operation->info())) {
         return RepairError{.kind = Kind::kMissingOperation, .operation = step.operation};
       }
     }
+    std::optional<RepairError> error = TrySteps();
+    if (error && error->kind == Kind::kCanceled && !progress_.is_canceled()) {
+      // Only what is unfinished is dropped.
+      outcome_.was_stopped = true;
+      error.reset();
+    }
+    if (error) {
+      return *std::move(error);
+    }
+    return std::move(outcome_);
+  }
+
+ private:
+  std::optional<RepairError> TrySteps() {
     std::string_view current;
     try {
       return RunSteps(current);
@@ -170,9 +173,9 @@ class RepairRunner : public OperationContext {
     }
   }
 
- private:
-  std::variant<RepairOutcome, RepairError> RunSteps(std::string_view& current) {
-    RepairOutcome outcome;
+  // Nothing if all are done. What was reached is in `outcome_`.
+  std::optional<RepairError> RunSteps(std::string_view& current) {
+    RepairOutcome& outcome = outcome_;
     outcome.mesh = request_.mesh;
     outcome.before = CheckedReport(*request_.mesh);
     outcome.after = outcome.before;
@@ -180,7 +183,7 @@ class RepairRunner : public OperationContext {
     MeshPtr mesh = request_.mesh;
     std::optional<MemoryClaim> held;  // For `mesh` and `outcome.sources`.
     StartStep(number, {}, mesh, outcome.after);
-    if (const MeshPtr joined = Joined(*mesh)) {
+    if (const MeshPtr joined = WithJoinedVertices(*mesh, memory())) {
       held.emplace(memory(), BytesOf(joined->vertices().size(), joined->triangles().size()));
       mesh = joined;
     }
@@ -201,10 +204,11 @@ class RepairRunner : public OperationContext {
         return RepairError{
             .kind = ToKind(error->kind),
             .operation = std::string(current),
-            .needed_bytes = std::max(error->needed_bytes,
-                                     error->kind == OperationError::Kind::kOutOfMemory
-                                         ? memory().used() + operation.EstimateMemory(*mesh)
-                                         : 0)};
+            .needed_bytes =
+                std::max(error->needed_bytes,
+                         error->kind == OperationError::Kind::kOutOfMemory
+                             ? memory().used() + operation.EstimateMemory(*mesh, step.settings)
+                             : 0)};
       }
       auto& result = std::get<OperationResult>(run);
       if (!result.mesh) {
@@ -223,9 +227,11 @@ class RepairRunner : public OperationContext {
       outcome.steps.push_back({&operation.info(), result.fixed});
       outcome.largest_move_mm = std::max(outcome.largest_move_mm, result.largest_move_mm);
       outcome.after = CheckedReport(*mesh);
+      const std::scoped_lock lock(progress_.mutex_);
+      ++progress_.status_.changes;
     }
     StartStep(number, {}, mesh, outcome.after);
-    return outcome;
+    return std::nullopt;
   }
 
   void StartStep(std::size_t number, std::string_view doing, const MeshPtr& mesh,
@@ -248,45 +254,9 @@ class RepairRunner : public OperationContext {
     return CheckMesh(mesh);
   }
 
-  // The same mesh with one vertex for each position. Null if that changes nothing, or if the mesh
-  // is closed as it is, in which case joining more could spoil it.
-  MeshPtr Joined(const Mesh& mesh) {
-    const MemoryClaim claim(memory(), EstimateCheckBytes(mesh) +
-                                          BytesOf(mesh.vertices().size(), mesh.triangles().size()));
-    const std::vector<std::uint32_t> numbers = JoinVertices(mesh.vertices());
-    bool has_double = false;
-    for (std::uint32_t i = 0; i < numbers.size(); ++i) {
-      has_double = has_double || numbers[i] != i;
-    }
-    if (!has_double || IsClosed(mesh)) {
-      return nullptr;
-    }
-    std::vector<Triangle> triangles;
-    triangles.reserve(mesh.triangles().size());
-    for (const Triangle& t : mesh.triangles()) {
-      triangles.push_back({numbers[t[0]], numbers[t[1]], numbers[t[2]]});
-    }
-    // Keeps vertices that are no longer used, which the next operation leaves out.
-    return std::get<MeshPtr>(
-        Mesh::Create({mesh.vertices().begin(), mesh.vertices().end()}, std::move(triangles)));
-  }
-
-  bool IsClosed(const Mesh& mesh) {
-    if (std::ranges::any_of(mesh.triangles(), [](const Triangle& t) {
-          return t[0] == t[1] || t[1] == t[2] || t[2] == t[0];
-        })) {
-      return false;
-    }
-    bool result = true;
-    SideTable(mesh.triangles(), mesh.vertices().size(), memory())
-        .ForEachEdge([&result](std::span<const SideTable::Entry> sides) {
-          result = result && sides.size() == 2;
-        });
-    return result;
-  }
-
   const RepairRequest& request_;
   RepairProgress& progress_;
+  RepairOutcome outcome_;
 };
 
 std::variant<RepairOutcome, RepairError> RepairMesh(const RepairRequest& request,
@@ -299,7 +269,7 @@ std::uint64_t EstimateRepairMemory(const Mesh& mesh, const RepairScript& script)
   std::uint64_t largest = EstimateCheckBytes(mesh);
   for (const RepairStep& step : script) {
     if (const MeshOperation* operation = FindOperation(step.operation)) {
-      largest = std::max(largest, operation->EstimateMemory(mesh));
+      largest = std::max(largest, operation->EstimateMemory(mesh, step.settings));
     }
   }
   return largest + BytesOf(mesh.vertices().size(), mesh.triangles().size()) +

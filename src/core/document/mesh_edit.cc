@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "core/document/object_operation.h"
+#include "core/geometry/joined_vertices.h"
 #include "core/mesh_ops/runner/operations.h"
 
 namespace mulciber {
@@ -75,7 +76,9 @@ std::variant<ChangedObjects, ObjectChangeError> WithOperation(
   try {
     progress.StartStep(0, 1);
     ObjectOperationContext context(memory, progress);
-    const auto run = found->Run(*before->mesh, selection, settings, context);
+    const MeshPtr joined =
+        found->info().needs_joined ? WithJoinedVertices(*before->mesh, memory) : nullptr;
+    const auto run = found->Run(joined ? *joined : *before->mesh, selection, settings, context);
     if (const auto* error = std::get_if<OperationError>(&run)) {
       return error->kind == OperationError::Kind::kNothingLeft ? ObjectChangeError::kNothingLeft
                                                                : ErrorFor(*error);
@@ -105,6 +108,15 @@ std::variant<ChangedObjects, ObjectChangeError> WithOperation(
         }
       }
     }
+    if (result.selected.empty() && found->info().needs_joined) {
+      // What was repaired.
+      for (std::uint32_t i = 0; i < done.sources.size(); ++i) {
+        if (done.sources[i].triangle == TriangleSource::kNew || done.sources[i].is_changed) {
+          result.selected.triangles.push_back(i);
+        }
+      }
+    }
+    result.fixed = done.fixed;
     result.change_mm = done.largest_move_mm * LargestScale(*object, part);
     return result;
   } catch (const std::bad_alloc&) {

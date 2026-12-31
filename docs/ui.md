@@ -33,7 +33,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Insert** | Add files; the ten shapes; text, text on a face; screw hole, hole; copies. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Arrange** | Move, rotate, scale, mirror; settle, lay face, place against, push together, align; snapping, work plane; auto-arrange |
 | **Combine** | Merge, join touching; subtract, subtract from all, intersect, cut holes; group, ungroup, separate pieces |
-| **Modify** | Split, move face, extrude down, hollow; simplify, smooth surface, repair, edit mesh; select faces, color |
+| **Modify** | Split, move face, extrude down, hollow; simplify, smooth surface, repair, repair scripts, edit mesh; select faces, color |
 | **Check** | Measure, section; overhangs, check fit, center of mass, faults |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; only the selection; view cube |
 | **Paint** (from M6) | Brush, textures and more. Until then, **Color** and **Select Faces** are on the Modify tab |
@@ -333,6 +333,22 @@ Both change nothing in the document.
   turned meanwhile. Escape cancels.
 - Then the bar says what each step fixed, and the changed triangles are outlined in green until it is
   closed. **Undo** in it takes the repair back.
+- **Stop Here** ends a repair with several steps or objects early, and keeps what is finished. It can be
+  chosen once a step has changed something.
+- If faults are left, the bar offers **Rebuild**, which puts a new surface around those objects. If they are
+  closed, it says that they can most likely be printed as they are, with all detail.
+- **Precision** and **Close gaps up to** are beside it, with the memory that these would need, and a warning if
+  that is more than is free or will take long. The precision is
+  the one that fits the size until another is typed. **Automatic** goes back to it.
+- After a rebuild, **Rebuild Again** makes another one from the shape before, with other values. It takes the place
+  of the last, so there is still one step to undo.
+- **Show** in the bar switches between the result, the original, and both. With both, what is gone is
+  see-through, a red line marks where the shape changed most, and the bar says by how much. **Zoom There**
+  goes to that place.
+- **Repair Scripts** (Modify menu) lists the included scripts and the user's own, with their steps. The
+  included ones can be copied, and the copies changed, renamed, deleted, and shared as files. A script runs on
+  what is selected or, without a selection, on everything that isn't hidden or locked, with a memory limit
+  just for this time.
 - Before a repair that may need more memory than is free, or than the limit in the settings, the app
   asks.
 
@@ -712,15 +728,14 @@ Later, with more tools:
 ```
 
 The side panel shows **Shells** (size, volume, faults) in place of objects, and **Faults** below it. It has the
-width of the object list, and hides with it. The faults are only counted so far. Later:
+width of the object list, and hides with it. Choosing a kind of fault shows the buttons that repair it:
 
 ```
 │ Faults                     │
-│ ● Holes                 3  │
-│ ▲ Flipped triangles    12  │
-│ ✕ Crossing triangles    0  │
-│ [◀ Previous] [Next ▶]      │
-│ [Repair: Standard ▾] [Run] │
+│ Holes: 3                   │
+│ Faces that face the wrong… │
+│ Previous  Hole 1 of 3 Next │
+│ [Fill…]          [Stitch…] │
 ```
 
 - Choosing a fault selects it and moves the camera to it.
@@ -734,6 +749,7 @@ width of the object list, and hides with it. The faults are only counted so far.
   two rings the direction. The bar also has the other [directions](mesh-editing.md#operations).
 - **Line Up, Merge, Add Faces, Divide, Simplify and Smooth** need a selection, and show their result at once. The
   bar at the bottom has their settings, and says how many triangles there are before and after.
+- **Modify → While Editing a Mesh → Repair** has the repairs too. They work on the selection or, without one, on the whole part.
 - Escape goes back one step at a time: first the numbers, then the handles, then the selection.
 
 ## View cube
@@ -793,7 +809,7 @@ Alt with a drag moves the window on some Linux desktops. Those users can choose 
 | Select, unselect with the brush | Left drag, Ctrl+left drag |
 | Change the size of the brush | Shift+wheel; ] and [ |
 | Invert the selection | Ctrl+I |
-| Next, previous fault (later) | N, Shift+N |
+| Next, previous fault | N, Shift+N |
 | Leave the mode | Ctrl+Enter; Escape while nothing is selected |
 
 | Viewport | Mouse | Trackpad | Keyboard |

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <numeric>
 #include <span>
 #include <tuple>
 #include <utility>
@@ -14,6 +13,7 @@
 #include "core/geometry/shells.h"
 #include "core/geometry/sides.h"
 #include "core/mesh_ops/api/mesh_operation.h"
+#include "core/mesh_ops/resolve_intersections/self_crossings.h"
 
 namespace mulciber {
 namespace {
@@ -41,23 +41,25 @@ class CancelableWork {
   LibraryWork work_;
 };
 
-// Merges closed shells that overlap into one outer surface.
+// Makes one outer surface of closed shells that overlap or pass through themselves.
 class ResolveIntersections : public MeshOperation {
  public:
   const OperationInfo& info() const override {
     static const OperationInfo own_info{.id = "resolve_intersections",
-                                        .version = 1,
-                                        .name = "Merge shells that cross",
-                                        .doing = "Merging shells that cross",
+                                        .version = 2,
+                                        .name = "Resolve crossings",
+                                        .doing = "Resolving crossings",
                                         .settings = {}};
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     const std::uint64_t vertices = mesh.vertices().size();
     return SideTable::EstimateBytes(triangles, vertices) + triangles * sizeof(Side) * 3 +
-           EstimateShellsBytes(triangles) + triangles * kManifoldBytes +
+           EstimateShellsBytes(triangles) +
+           std::max(triangles * kManifoldBytes, EstimateKeepOutsideBytes(triangles)) +
            2 * EstimateResultBytes(vertices, triangles);
   }
 
@@ -65,35 +67,142 @@ class ResolveIntersections : public MeshOperation {
   OperationResult DoRun(const Mesh& mesh, const MeshSelection& /*selection*/,
                         const OperationSettings& /*settings*/,
                         OperationContext& context) const override {
-    MemoryBudget& memory = context.memory();
-    const auto across = SideTable(mesh.triangles(), mesh.vertices().size(), memory).Across(memory);
-    const Shells found = FindShells(mesh.vertices(), mesh.triangles(), across, memory,
-                                    [&context] { context.Check(); });
-    context.ReportProgress(0.1);
-    const std::vector<std::uint32_t> groups =
-        GroupsOf(found, Length(mesh.bounds().maximum - mesh.bounds().minimum));
-    if (std::ranges::count(groups, Shells::kNone) == std::ssize(groups)) {
-      return {};
+    // What is rounded can cross again, but less each time.
+    constexpr int kMostRounds = 3;
+    OperationResult result;
+    for (int round = 0; round < kMostRounds; ++round) {
+      const Mesh& before = result.mesh ? *result.mesh : mesh;
+      OperationResult next = ResolveWithin(before, context);
+      if (!next.mesh) {
+        break;
+      }
+      // Later rounds are about the same faults.
+      Follow(result, std::move(next), round == 0);
     }
-    std::size_t crossing_count = 0;
-    {
-      const MemoryClaim claim(memory, BoxTree::EstimateBytes(mesh.triangles().size()));
-      CrossingOptions options;
-      options.should_stop = [&context] { return context.is_canceled(); };
-      const auto crossings = FindCrossings(mesh, options);
-      context.Check();
-      crossing_count = crossings ? crossings->lines.size() : 0;
+    if (OperationResult next = MergeShells(result.mesh ? *result.mesh : mesh, context); next.mesh) {
+      Follow(result, std::move(next), true);
     }
-    if (crossing_count == 0) {
-      return {};
-    }
-    context.ReportProgress(0.4);
-    return Merge(mesh, found, groups, context);
+    return result;
   }
 
  private:
   // What Manifold needs for each triangle that goes in, measured with a margin.
   static constexpr std::uint64_t kManifoldBytes = 600;
+
+  // Puts two steps after each other. `result` has the first one, or nothing yet.
+  static void Follow(OperationResult& result, OperationResult next, bool counts) {
+    if (result.mesh) {
+      for (TriangleSource& source : next.sources) {
+        const TriangleSource& before = result.sources[source.triangle];
+        source = {before.triangle, before.is_changed || source.is_changed};
+      }
+    }
+    next.fixed = result.fixed + (counts ? next.fixed : 0);
+    result = std::move(next);
+  }
+
+  static Shells ShellsOf(const Mesh& mesh, OperationContext& context) {
+    MemoryBudget& memory = context.memory();
+    const auto across = SideTable(mesh.triangles(), mesh.vertices().size(), memory).Across(memory);
+    return FindShells(mesh.vertices(), mesh.triangles(), across, memory,
+                      [&context] { context.Check(); });
+  }
+
+  static Crossings CrossingsOf(const Mesh& mesh, OperationContext& context) {
+    const MemoryClaim claim(context.memory(), BoxTree::EstimateBytes(mesh.triangles().size()));
+    CrossingOptions options;
+    options.should_stop = [&context] { return context.is_canceled(); };
+    auto crossings = FindCrossings(mesh, options);
+    context.Check();
+    return crossings ? std::move(*crossings) : Crossings();
+  }
+
+  static double SizeOf(const Mesh& mesh) {
+    return Length(mesh.bounds().maximum - mesh.bounds().minimum);
+  }
+
+  // Resolves shells that pass through themselves, each by itself.
+  static OperationResult ResolveWithin(const Mesh& mesh, OperationContext& context) {
+    MemoryBudget& memory = context.memory();
+    const Shells found = ShellsOf(mesh, context);
+    const auto can_resolve = [&, whole_mm = SizeOf(mesh)](const Shells::Shell& shell) {
+      return shell.is_closed && shell.is_even && !IsPaperThin(shell, whole_mm);
+    };
+    if (std::ranges::none_of(found.shells, can_resolve)) {
+      return {};
+    }
+    // With too many crossings to list, any shell may have some.
+    const Crossings crossings = CrossingsOf(mesh, context);
+    BudgetVector<std::uint8_t> crosses(found.shells.size(), crossings.has_more ? 1 : 0, memory);
+    for (const auto& [a, b] : crossings.triangles) {
+      if (found.numbers[a] == found.numbers[b]) {
+        crosses[found.numbers[a]] = 1;
+      }
+    }
+    for (std::size_t i = 0; i < crosses.size(); ++i) {
+      if (!can_resolve(found.shells[i])) {
+        crosses[i] = 0;
+      }
+    }
+    BudgetVector<std::uint32_t> order(memory);
+    for (std::uint32_t i = 0; i < found.numbers.size(); ++i) {
+      if (crosses[found.numbers[i]] != 0) {
+        order.push_back(i);
+      }
+    }
+    std::ranges::stable_sort(order, {}, [&](std::uint32_t i) { return found.numbers[i]; });
+
+    BudgetVector<Vec3f> vertices(mesh.vertices().begin(), mesh.vertices().end(), memory);
+    BudgetVector<Triangle> triangles(memory);
+    BudgetVector<TriangleSource> sources(memory);
+    std::size_t fixed = 0;
+    for (std::size_t start = 0; start < order.size();) {
+      const std::uint32_t shell = found.numbers[order[start]];
+      const std::size_t count = found.shells[shell].triangle_count;
+      const auto surface = KeepOutside(mesh, std::span(order).subspan(start, count),
+                                       found.shells[shell].volume_mm3 < 0, context);
+      start += count;
+      if (!surface || std::ranges::none_of(surface->sources, &TriangleSource::is_changed)) {
+        crosses[shell] = 0;
+        continue;
+      }
+      ++fixed;
+      const auto old_count = static_cast<std::uint32_t>(mesh.vertices().size());
+      const auto more = static_cast<std::uint32_t>(vertices.size()) - old_count;
+      vertices.insert(vertices.end(), surface->new_vertices.begin(), surface->new_vertices.end());
+      for (Triangle triangle : surface->triangles) {
+        for (std::uint32_t& corner : triangle) {
+          corner += corner < old_count ? 0 : more;
+        }
+        triangles.push_back(triangle);
+      }
+      sources.insert(sources.end(), surface->sources.begin(), surface->sources.end());
+    }
+    if (fixed == 0) {
+      return {};
+    }
+    for (std::uint32_t i = 0; i < found.numbers.size(); ++i) {
+      if (crosses[found.numbers[i]] == 0) {
+        triangles.push_back(mesh.triangles()[i]);
+        sources.push_back({i, false});
+      }
+    }
+    return MakeOperationResult(vertices, triangles, sources, fixed, context);
+  }
+
+  static OperationResult MergeShells(const Mesh& mesh, OperationContext& context) {
+    const Shells found = ShellsOf(mesh, context);
+    context.ReportProgress(0.1);
+    const std::vector<std::uint32_t> groups = GroupsOf(found, SizeOf(mesh));
+    if (std::ranges::count(groups, Shells::kNone) == std::ssize(groups)) {
+      return {};
+    }
+    if (CrossingsOf(mesh, context).lines.empty()) {
+      return {};
+    }
+    context.ReportProgress(0.4);
+    return Merge(mesh, found, groups, context);
+  }
 
   // For each shell, the number of the solid that it belongs to: itself, or the one around it if it
   // is a cavity. Shells::kNone for those that stay as they are: nothing can overlap them, or they

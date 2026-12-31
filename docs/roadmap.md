@@ -116,8 +116,15 @@ unknown.
 - **Done:** merging and lining up vertices, adding faces and bridges, dividing (AE7), and simplifying or
   smoothing only an area (AE8, AE9).
 - **Done:** a brush for selecting, which the Owner asked for, and undoing what was selected.
-- **Next:** advanced repair, and thickness for open surfaces. Even triangles (AE10) come after that.
-- **Not yet:** lasso, selecting by fault, selecting triangles by size, and names for selections.
+- **Done:** stepping through the faults (AR1), and repairing one, several or all: stitching within a distance,
+  filling holes flat or curved, turning faces, removing faulty ones and separating shared edges (AR2 to AR6).
+  Selecting small, hidden or inside-out shells to remove them (AR8).
+- **Done:** resolving crossings within one shell (AR7), and wrapping what can't be repaired otherwise (AR9).
+- **Done:** repair scripts that the user makes and shares (AR10), also on the command line (AR11, AR15), stopping
+  with what is finished (AR14), and comparing the result with the original (AR12).
+- **Next:** thickness for open surfaces (AR20 to AR22). Before that or after it: even triangles for a selected area
+  (AE10), and rebuilding only such an area (AR23).
+- **Not yet:** lasso, selecting all faults of a kind, selecting triangles by size, and names for selections.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
 
@@ -190,6 +197,7 @@ Short experiments, before the code that depends on them:
 | S16 | M6.5 | Does Bambu Studio open a project that also holds 3MF textures, without a warning and without losing painting? CO8 needs it | Keep the image in a package part of our own |
 | S17 | M6.5 | Do outlines and sharp edges of ordinary STL files give a clean drawing, with hidden lines, in a few seconds? DW2 needs it | Draw hidden lines only for small models |
 | S18 | M5 | Can an open surface get an even thickness without crossing itself, by merging corners where it bends tightly? AR22 needs it. Try the distance field from hollowing as well | Allow less thickness there, and show where |
+| S19 | M5 | Can a selected area be rebuilt and joined to the rest without a gap (AR23)? Try wrapping only what is around it, cutting that at the outline, and closing the seam with new triangles | Offer remeshing, and deleting an area and filling the hole |
 | S19 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
 
 ### Results
@@ -218,13 +226,15 @@ arms that pass through each other are separate pieces, which Manifold unites exa
 | Tube bent so tightly that it folds into itself | Crossings left at the folds |
 | Dent pushed out through the other side; bump that leans over into its base | Wrong |
 
-So AR7 in M5 should try this first, check the result, and offer wrapping for the rest. Whether it worked
-is easy to see: no crossings are left.
+The first step of M5 cuts the whole surface along its crossings instead, without boxes. That gets all of these
+right. Of 60 crumpled balls all became solid, and 7 kept one to three tiny crossings at very sharp creases.
+
+Whether it worked is easy to see: no crossings are left. Wrapping is there for the rest.
 
 **S7: close enough, on the high side.** Repairing 2.5 million triangles was estimated at 2.9 GB and
 really took 1.2 GB. Manifold needed about 470 bytes for each triangle, and 600 are assumed. Wrapping
-is still to be measured. The first real file, a helmet of 4.5 million triangles, took over 6 minutes and
-5.9 GB at first, because of 5,900 specks that cross each other. Without the specks it takes 40 s and
+takes about 0.5 to 1.6 GB for each million squares of its grid, and 1.7 to 1.9 GB are assumed. The first
+real file, a helmet of 4.5 million triangles, took over 6 minutes and 5.9 GB at first, because of 5,900 specks that cross each other. Without the specks it takes 40 s and
 0.7 GB.
 
 **S14: yes, with two ways of doing it.** A trial joined pairs of openings, and looked for crossings in

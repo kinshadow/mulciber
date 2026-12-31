@@ -13,9 +13,13 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include "cli/convert.h"
+#include "cli/model_files.h"
+#include "cli/repair.h"
 #include "core/profile/profile.h"
 #include "plugins/plugin_list.h"
 
@@ -23,6 +27,7 @@ namespace {
 
 constexpr int kFailed = 1;
 constexpr int kWrongUse = 2;
+constexpr int kFaultsLeft = 3;
 
 mulciber::LoadProgress progress;
 
@@ -45,7 +50,7 @@ std::optional<double> MillimetersOf(const QString& unit) {
 
 // As in the app, so that what is turned off there isn't used here. The defaults if they can't be
 // read.
-mulciber::PluginSettings PluginSettingsOfUser() {
+mulciber::Settings SettingsOfUser() {
   constexpr const char* kVariable = "MULCIBER_PROFILE";
   mulciber::ProfilePlaces places;
   if (qEnvironmentVariableIsSet(kVariable)) {
@@ -57,14 +62,17 @@ mulciber::PluginSettings PluginSettingsOfUser() {
   const mulciber::ProfileLocation location = mulciber::FindProfile(places);
   const auto profile = mulciber::ReadProfile(location.path);
   const auto* const found = std::get_if<mulciber::Profile>(&profile);
-  return found != nullptr ? found->settings.plugins : mulciber::PluginSettings{};
+  return found != nullptr ? found->settings : mulciber::Settings{};
 }
 
 int Run(const QCoreApplication& app) {
   QCommandLineParser parser;
   parser.setApplicationDescription(
       "Works with 3D models without a window.\n\n"
-      "convert: Writes a model in the format that the name of the output ends with.");
+      "convert: Writes a model in the format that the name of the output ends with.\n"
+      "repair: Repairs all objects of a model, and writes it. 3MF files keep their other "
+      "settings.\n"
+      "        The exit code is 3 if the output still has faults.");
   parser.addHelpOption();
   parser.addVersionOption();
   const QCommandLineOption unit(
@@ -75,22 +83,39 @@ int Run(const QCoreApplication& app) {
   parser.addOption(up);
   const QCommandLineOption overwrite("overwrite", "Replace the output if it exists.");
   parser.addOption(overwrite);
-  parser.addPositionalArgument("command", "convert");
+  const QCommandLineOption script(
+      "script",
+      "For repair: simple, standard, rebuild, or the name of one of your own. The usual one is "
+      "standard.",
+      "name", "standard");
+  parser.addOption(script);
+  const QCommandLineOption repair_memory(
+      "repair-memory",
+      "For repair: about how much memory it may use, in MB, or 0 for any amount. Usually what the "
+      "settings of the app say.",
+      "size");
+  parser.addOption(repair_memory);
+  parser.addPositionalArgument("command", "convert or repair");
   parser.addPositionalArgument("input", "The file to read.");
   parser.addPositionalArgument("output", "The file to write.");
   parser.process(app);
 
   const QStringList arguments = parser.positionalArguments();
-  if (arguments.size() != 3 || arguments[0] != "convert") {
+  if (arguments.size() != 3 || (arguments[0] != "convert" && arguments[0] != "repair")) {
     std::cerr << parser.helpText().toStdString();
     return kWrongUse;
   }
-  mulciber::ConvertOptions options{.input = arguments[1].toStdU16String(),
-                                   .output = arguments[2].toStdU16String(),
-                                   .overwrite = parser.isSet(overwrite)};
+  const bool is_repair = arguments[0] == "repair";
+  if (!is_repair && (parser.isSet(script) || parser.isSet(repair_memory))) {
+    std::cerr << "--script and --repair-memory are only for repair.\n";
+    return kWrongUse;
+  }
+  mulciber::ModelFiles files{.input = arguments[1].toStdU16String(),
+                             .output = arguments[2].toStdU16String(),
+                             .overwrite = parser.isSet(overwrite)};
   if (parser.isSet(unit)) {
-    options.millimeters_per_unit = MillimetersOf(parser.value(unit));
-    if (!options.millimeters_per_unit) {
+    files.millimeters_per_unit = MillimetersOf(parser.value(unit));
+    if (!files.millimeters_per_unit) {
       std::cerr << "The unit must be um, mm, cm, m, in or ft.\n";
       return kWrongUse;
     }
@@ -103,21 +128,53 @@ int Run(const QCoreApplication& app) {
       std::cerr << "What points up must be x, y, z, -x, -y or -z.\n";
       return kWrongUse;
     }
-    options.up = static_cast<mulciber::Up>(axis);
+    files.up = static_cast<mulciber::Up>(axis);
+  }
+
+  mulciber::Settings settings = SettingsOfUser();
+  if (parser.isSet(repair_memory)) {
+    bool is_number = false;
+    const int size = parser.value(repair_memory).toInt(&is_number);
+    if (!is_number || (size != 0 && (size < mulciber::kMinimumRepairMemory ||
+                                     size > mulciber::kMaximumRepairMemory))) {
+      std::cerr << "The memory for repairs must be 0, or from " << mulciber::kMinimumRepairMemory
+                << " to " << mulciber::kMaximumRepairMemory << " MB.\n";
+      return kWrongUse;
+    }
+    settings.repair.memory_limit = {size};
   }
 
   // Leaves no half-written file.
   std::signal(SIGINT, [](int) { progress.canceled = true; });
-  const mulciber::PluginList plugins(mulciber::PluginPlaces::Standard(), PluginSettingsOfUser());
-  const mulciber::ConvertResult result = mulciber::Convert(plugins, options, progress);
-  for (const std::string& warning : result.warnings) {
+  const mulciber::PluginList plugins(mulciber::PluginPlaces::Standard(), settings.plugins);
+  std::vector<std::string> warnings;
+  std::optional<mulciber::Failure> failure;
+  mulciber::RepairReport report;
+  if (is_repair) {
+    auto result = mulciber::Repair(plugins,
+                                   {.files = std::move(files),
+                                    .script = parser.value(script).toStdString(),
+                                    .settings = settings.repair},
+                                   progress, warnings);
+    if (auto* const error = std::get_if<mulciber::Failure>(&result)) {
+      failure = std::move(*error);
+    } else {
+      report = std::get<mulciber::RepairReport>(std::move(result));
+    }
+  } else {
+    failure = mulciber::Convert(plugins, files, progress, warnings);
+  }
+  for (const std::string& warning : warnings) {
     std::cerr << "Note: " << warning << '\n';
   }
-  if (!result.error.empty()) {
-    std::cerr << result.error << '\n';
+  if (failure) {
+    std::cerr << failure->text << '\n';
     return kFailed;
   }
-  return 0;
+  for (const std::string& line : report.lines) {
+    std::cout << line << '\n';
+  }
+  return report.faults_left > 0 ? kFaultsLeft : 0;
 }
 
 }  // namespace
