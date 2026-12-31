@@ -165,8 +165,10 @@ inside of it goes. Then it shrinks onto the old surface.
   gets a skin as well, so an open shell becomes one with a thin wall, as thick as the precision.
 - A space inside a solid stays if the old surface faces it.
 - Half the precision takes about four times the memory, and longer. The app asks first if the memory may not be
-  enough. The finest one that is possible depends on the area of the part. To set it, copy **Rebuild** in
-  Repair Scripts.
+  enough. The finest one that is possible depends on the area of the part.
+- **Precision** and **Close gaps up to** are in the bar beside **Rebuild**. The precision there is the one that
+  will be used, so a finer one than possible goes back to the finest. **Rebuild Again** starts from the shape
+  before the last rebuild, so trying several values doesn't add up their losses.
 
 Measured on four cores, without other work:
 
@@ -453,6 +455,8 @@ class MeshOperation {
   // Bytes needed beyond the input. May be too high, but should not be too low.
   virtual std::uint64_t EstimateMemory(const Mesh& mesh,
                                        const OperationSettings& settings) const = 0;
+  // The settings that it really uses for a mesh, such as a length that fits its size.
+  virtual OperationSettings Adjusted(const Mesh& mesh, const OperationSettings& settings) const;
 
  protected:
   virtual OperationResult DoRun(/* the same */) const = 0;  // May throw. Run() catches it.

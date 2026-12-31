@@ -128,6 +128,11 @@ class MeshOperation {
   // Beyond the mesh itself. May be too high, but should not be too low.
   virtual std::uint64_t EstimateMemory(const Mesh& mesh,
                                        const OperationSettings& settings) const = 0;
+  // The settings that it really uses for a mesh, such as a length that fits its size.
+  virtual OperationSettings Adjusted(const Mesh& /*mesh*/,
+                                     const OperationSettings& settings) const {
+    return settings;
+  }
 
   // Can be called from any thread, and doesn't throw.
   [[nodiscard]] std::variant<OperationResult, OperationError> Run(const Mesh& mesh,

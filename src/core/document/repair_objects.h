@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -43,6 +44,11 @@ struct ObjectRepairError {
 
 // About the most memory that it needs at one time.
 [[nodiscard]] std::uint64_t EstimateMemory(const Scene& scene, const ObjectRepairRequest& request);
+
+// The length that the first step of the script really uses for its setting `id`. The largest one if
+// it isn't the same for all objects. 0 if there is none.
+[[nodiscard]] double UsedLength(const Scene& scene, const ObjectRepairRequest& request,
+                                std::string_view id);
 
 }  // namespace mulciber
 

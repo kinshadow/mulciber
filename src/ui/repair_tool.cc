@@ -105,14 +105,60 @@ void RepairTool::rebuild() {
   if (!document_ || !canRebuild()) {
     return;
   }
-  std::vector<ObjectId> objects;
-  for (const Object& object : document_->scene()->objects) {
-    if (std::ranges::find(request_.objects, object.id) != request_.objects.end() &&
-        IsFaulty(object, false)) {
-      objects.push_back(object.id);
+  const double precision = precision_mm_;
+  const double gap = gap_mm_;
+  Begin(NextRebuild(), tr("Rebuild"), limit_, is_rebuild_ ? before_ : nullptr);
+  is_rebuild_ = true;
+  precision_mm_ = precision;
+  gap_mm_ = gap;
+}
+
+ObjectRepairRequest RepairTool::NextRebuild() const {
+  ObjectRepairRequest result;
+  if (is_rebuild_) {
+    result.objects = request_.objects;
+  } else {
+    for (const Object& object : document_->scene()->objects) {
+      if (std::ranges::find(request_.objects, object.id) != request_.objects.end() &&
+          IsFaulty(object, false)) {
+        result.objects.push_back(object.id);
+      }
     }
   }
-  Begin({.objects = std::move(objects), .script = Shared(RebuildRepair())}, tr("Rebuild"), limit_);
+  RepairScript script = RebuildRepair();
+  script.front().settings = {{"precision", precision_mm_}, {"gap", gap_mm_}};
+  result.script = Shared(script);
+  return result;
+}
+
+void RepairTool::setRebuildPrecision(double millimeters) {
+  precision_mm_ = std::max(millimeters, 0.0);
+  DescribeRebuild();
+  emit changed();
+}
+
+void RepairTool::setRebuildGap(double millimeters) {
+  gap_mm_ = std::max(millimeters, 0.0);
+  DescribeRebuild();
+  emit changed();
+}
+
+void RepairTool::DescribeRebuild() {
+  if (!can_rebuild_ || !document_) {
+    return;
+  }
+  const ObjectRepairRequest request = NextRebuild();
+  const Scene& scene = is_rebuild_ ? *before_ : *document_->scene();
+  used_precision_mm_ = UsedLength(scene, request, "precision");
+  const QString needed = SizeText(EstimateMemory(scene, request));
+  // Beyond what comes from calculating with a scale.
+  constexpr double kClearlyMore = 1.001;
+  rebuild_note_ =
+      precision_mm_ > 0 && used_precision_mm_ > precision_mm_ * kClearlyMore
+          ? tr("This is the finest precision possible here. It needs up to %1.").arg(needed)
+          : tr("This needs up to %1. A finer precision keeps more detail, but needs more "
+               "memory and time.")
+                .arg(needed);
 }
 
 std::vector<ObjectId> RepairTool::Chosen(bool only_faulty) const {
@@ -172,15 +218,17 @@ void RepairTool::startFor(SolidTool* tool) {
   }
 }
 
-void RepairTool::Begin(ObjectRepairRequest request, const QString& title, std::uint64_t limit) {
+void RepairTool::Begin(ObjectRepairRequest request, const QString& title, std::uint64_t limit,
+                       ScenePtr source) {
   Close();
+  source_ = std::move(source);
   request_ = std::move(request);
   title_ = title;
   has_steps_ = request_.objects.size() > 1 || request_.script->size() > 1;
   subject_ = request_.objects.size() == 1 ? tr("“%1”").arg(NameOf(request_.objects.front()))
                                           : tr("%L1 objects").arg(request_.objects.size());
   limit_ = limit;
-  const std::uint64_t needed = EstimateMemory(*document_->scene(), request_);
+  const std::uint64_t needed = EstimateMemory(source_ ? *source_ : *document_->scene(), request_);
   const std::uint64_t free = FreeMemory();
   if (needed > limit_) {
     report_ = {tr("This repair may need about %1, and the limit is %2.")
@@ -218,7 +266,7 @@ void RepairTool::Run() {
 
   RunInBackground<Finished>(
       this,
-      [work, scene = document_->scene(), request = request_] {
+      [work, scene = source_ ? source_ : document_->scene(), request = request_] {
         return std::make_shared<const std::variant<ObjectRepair, ObjectRepairError>>(
             RepairObjects(*scene, request, work->progress, work->memory));
       },
@@ -246,9 +294,14 @@ void RepairTool::Finish(const std::shared_ptr<const ObjectRepair>& repair) {
   was_stopped_ = repair->was_stopped;
   outcomes_ = {repair, &repair->outcomes};
   if (has_changed_) {
-    before_ = document_->scene();
     is_applying_ = true;
-    document_->Apply(title_, repair->scene, document_->selection());
+    const Selection selection = document_->selection();
+    if (source_) {
+      // This one takes the place of the last.
+      document_->undo();
+    }
+    before_ = document_->scene();
+    document_->Apply(title_, repair->scene, selection);
     is_applying_ = false;
     AddChangedLines();
   }
@@ -311,10 +364,16 @@ void RepairTool::DescribeResult() {
       }
     }
   }
-  const bool is_rebuilt = std::ranges::any_of(
+  const bool is_wrapped = std::ranges::any_of(
       *request_.script, [](const RepairStep& step) { return step.operation == "wrap"; });
-  can_rebuild_ = (faults > 0 || has_crossings) && !is_rebuilt && !request_.only_mesh &&
-                 !was_stopped_ && FindOperation("wrap") != nullptr;
+  const bool could_rebuild = can_rebuild_;
+  can_rebuild_ = is_rebuild_
+                     ? has_changed_
+                     : (faults > 0 || has_crossings) && !is_wrapped && !request_.only_mesh &&
+                           !was_stopped_ && FindOperation("wrap") != nullptr;
+  if (can_rebuild_ && !could_rebuild) {
+    DescribeRebuild();
+  }
 
   if (was_stopped_) {
     report_.append(has_changed_ ? tr("Stopped. What was finished until then is kept.")
@@ -329,7 +388,10 @@ void RepairTool::DescribeResult() {
   } else {
     report_.append(has_changed_ ? tr("Repaired.") : tr("There was nothing to repair."));
   }
-  if (can_rebuild_) {
+  if (can_rebuild_ && is_rebuild_) {
+    report_.append(
+        tr("Rebuild Again starts from the shape before this one, with the values below."));
+  } else if (can_rebuild_) {
     report_.append(
         is_closed
             ? tr("It is closed, so it can most likely be printed as it is. Rebuild makes a new "
@@ -495,6 +557,12 @@ void RepairTool::Close() {
   has_changed_ = false;
   was_stopped_ = false;
   can_rebuild_ = false;
+  is_rebuild_ = false;
+  source_.reset();
+  precision_mm_ = 0;
+  used_precision_mm_ = 0;
+  gap_mm_ = 0;
+  rebuild_note_.clear();
   shown_ = Result;
   if (stops_comparing_) {
     *stops_comparing_ = true;

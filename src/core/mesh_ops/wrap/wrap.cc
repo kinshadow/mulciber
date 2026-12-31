@@ -63,6 +63,11 @@ class Wrap : public MeshOperation {
            SkinBytes(mesh, step, kBuildingBytes + kShellBytes);
   }
 
+  OperationSettings Adjusted(const Mesh& mesh, const OperationSettings& settings) const override {
+    return {{"precision", 2 * StepFor(mesh, Setting(settings, "precision"))},
+            {"gap", Setting(settings, "gap")}};
+  }
+
  protected:
   OperationResult DoRun(const Mesh& mesh, const MeshSelection& /*selection*/,
                         const OperationSettings& settings,

@@ -56,8 +56,15 @@ class RepairTool : public QObject {
   Q_PROPERTY(bool hasSteps READ hasSteps NOTIFY changed)
   // True if a finished step has changed something, so that it is worth keeping.
   Q_PROPERTY(bool canStopHere READ canStopHere NOTIFY progressChanged)
-  // True if faults are left that only a new surface can end.
+  // True if faults are left that only a new surface can end, and after a rebuild.
   Q_PROPERTY(bool canRebuild READ canRebuild NOTIFY changed)
+  // True if the next one would take the place of the last.
+  Q_PROPERTY(bool isRebuilt READ isRebuilt NOTIFY changed)
+  // In millimeters. This is the precision that will be used. Set it to 0 for one that fits.
+  Q_PROPERTY(double rebuildPrecision READ rebuildPrecision WRITE setRebuildPrecision NOTIFY changed)
+  Q_PROPERTY(double rebuildGap READ rebuildGap WRITE setRebuildGap NOTIFY changed)
+  // What to expect with these.
+  Q_PROPERTY(QString rebuildNote READ rebuildNote NOTIFY changed)
   // A number from Shown: what is in the view after a repair.
   Q_PROPERTY(int shown READ shown WRITE setShown NOTIFY changed)
   // How far the shape changed, or what is done to find that out. Empty unless compared.
@@ -95,6 +102,12 @@ class RepairTool : public QObject {
   bool hasSteps() const { return has_steps_; }
   bool canStopHere() const { return is_working() && !is_stopping_ && status_.changes > 0; }
   bool canRebuild() const { return can_rebuild_; }
+  bool isRebuilt() const { return can_rebuild_ && is_rebuild_; }
+  double rebuildPrecision() const { return used_precision_mm_; }
+  void setRebuildPrecision(double millimeters);
+  double rebuildGap() const { return gap_mm_; }
+  void setRebuildGap(double millimeters);
+  QString rebuildNote() const { return rebuild_note_; }
   int shown() const { return shown_; }
   void setShown(int shown);
   QString change() const;
@@ -109,7 +122,8 @@ class RepairTool : public QObject {
   // Runs the chosen one of `scripts` on what is selected, or on everything if nothing is. It may
   // need `memory_mib`, or any amount if that is 0.
   Q_INVOKABLE void startScript(const mulciber::RepairScripts* scripts, int memory_mib);
-  // Makes a new surface around the objects that still have faults after a repair.
+  // Makes a new surface around the objects that still have faults after a repair. After a rebuild,
+  // it does that again from the shape before.
   Q_INVOKABLE void rebuild();
   // Answers what is asked.
   Q_INVOKABLE void goOn();
@@ -151,8 +165,13 @@ class RepairTool : public QObject {
   // What is selected, or all that isn't hidden or locked if nothing is.
   std::vector<ObjectId> Chosen(bool only_faulty) const;
   bool IsFaulty(const Object& object, bool if_unknown) const;
-  void Begin(ObjectRepairRequest request, const QString& title, std::uint64_t limit);
+  // Repairs `source`, or the document if it is null.
+  void Begin(ObjectRepairRequest request, const QString& title, std::uint64_t limit,
+             ScenePtr source = nullptr);
   void Run();
+  // What a rebuild would do now.
+  ObjectRepairRequest NextRebuild() const;
+  void DescribeRebuild();
   void Receive(const std::shared_ptr<Work>& work, const Finished& result);
   void Finish(const std::shared_ptr<const ObjectRepair>& repair);
   void Compare();
@@ -176,6 +195,12 @@ class RepairTool : public QObject {
   bool is_stopping_ = false;
   bool was_stopped_ = false;
   bool can_rebuild_ = false;
+  bool is_rebuild_ = false;
+  ScenePtr source_;          // What is repaired. Not the document if a rebuild is done again.
+  double precision_mm_ = 0;  // As the user wants it. 0 for one that fits.
+  double used_precision_mm_ = 0;
+  double gap_mm_ = 0;
+  QString rebuild_note_;
   ObjectRepairRequest request_;
   std::uint64_t limit_ = MemoryBudget::kNoLimit;
   std::shared_ptr<Work> work_;  // Null unless something is being repaired.

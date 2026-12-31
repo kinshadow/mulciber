@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include "core/document/object_operation.h"
+#include "core/mesh_ops/runner/operations.h"
 
 namespace mulciber {
 namespace {
@@ -88,6 +91,27 @@ std::uint64_t EstimateMemory(const Scene& scene, const ObjectRepairRequest& requ
         result,
         finished + EstimateRepairMemory(*target.mesh, ForScale(*request.script, target.scale)));
     finished += target.mesh->size_bytes();
+  }
+  return result;
+}
+
+double UsedLength(const Scene& scene, const ObjectRepairRequest& request, std::string_view id) {
+  double result = 0;
+  if (request.script->empty()) {
+    return result;
+  }
+  const RepairStep& step = request.script->front();
+  const MeshOperation* const operation = FindOperation(step.operation);
+  if (operation == nullptr) {
+    return result;
+  }
+  for (const Target& target : FindTargets(scene, request)) {
+    const RepairScript script = ForScale({step}, target.scale);
+    const OperationSettings used = operation->Adjusted(*target.mesh, script.front().settings);
+    const auto found = used.find(std::string(id));
+    if (found != used.end()) {
+      result = std::max(result, found->second * target.scale);
+    }
   }
   return result;
 }

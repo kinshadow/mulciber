@@ -122,7 +122,8 @@ unknown.
 - **Done:** resolving crossings within one shell (AR7), and wrapping what can't be repaired otherwise (AR9).
 - **Done:** repair scripts that the user makes and shares (AR10), also on the command line (AR11, AR15), stopping
   with what is finished (AR14), and comparing the result with the original (AR12).
-- **Next:** thickness for open surfaces (AR20 to AR22). Even triangles (AE10) come after that.
+- **Next:** thickness for open surfaces (AR20 to AR22). Before that or after it: even triangles for a selected area
+  (AE10), and rebuilding only such an area (AR23).
 - **Not yet:** lasso, selecting all faults of a kind, selecting triangles by size, and names for selections.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
@@ -196,6 +197,7 @@ Short experiments, before the code that depends on them:
 | S16 | M6.5 | Does Bambu Studio open a project that also holds 3MF textures, without a warning and without losing painting? CO8 needs it | Keep the image in a package part of our own |
 | S17 | M6.5 | Do outlines and sharp edges of ordinary STL files give a clean drawing, with hidden lines, in a few seconds? DW2 needs it | Draw hidden lines only for small models |
 | S18 | M5 | Can an open surface get an even thickness without crossing itself, by merging corners where it bends tightly? AR22 needs it. Try the distance field from hollowing as well | Allow less thickness there, and show where |
+| S19 | M5 | Can a selected area be rebuilt and joined to the rest without a gap (AR23)? Try wrapping only what is around it, cutting that at the outline, and closing the seam with new triangles | Offer remeshing, and deleting an area and filling the hole |
 | S19 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
 
 ### Results

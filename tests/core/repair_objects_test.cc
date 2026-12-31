@@ -196,6 +196,30 @@ TEST_F(RepairObjectsTest, StoppingLeavesTheOtherObjects) {
   EXPECT_EQ(repair.scene.objects, scene.objects);
 }
 
+TEST_F(RepairObjectsTest, SaysWhichLengthIsReallyUsed) {
+  if (FindOperation("wrap") == nullptr) {
+    GTEST_SKIP() << "wrap isn't in this build";
+  }
+  Scene scene;
+  scene.objects = {MakeObject(kBroken, {MakeBox({5, 5, 5})})};
+  const auto used = [&scene](double precision, std::string_view id = "precision") {
+    return UsedLength(scene,
+                      {.objects = {kBroken},
+                       .script = Shared({{"wrap", {{"precision", precision}, {"gap", 1}}}})},
+                      id);
+  };
+  const double usual = used(0);
+  EXPECT_GT(usual, 0);
+  EXPECT_NEAR(used(3), 3, 1e-9);
+  EXPECT_GT(used(1e-6), 1e-6);
+  EXPECT_NEAR(used(3, "gap"), 1, 1e-9);
+  EXPECT_EQ(used(3, "something_else"), 0);
+  // These are lengths that the user sees.
+  scene.objects[0].instances[0].transform = ScalingAround({10, 10, 10}, {});
+  EXPECT_NEAR(used(0), 10 * usual, 1e-6);
+  EXPECT_NEAR(used(3), 3, 1e-9);
+}
+
 TEST_F(RepairObjectsTest, NamesTheObjectThatNeedsTooMuch) {
   Scene scene;
   scene.objects = {MakeObject(kOther, {MakeBox({5, 5, 5})}),

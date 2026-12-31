@@ -294,7 +294,7 @@ Works on the triangles of one part. The normal tools above act on whole objects.
 | AE7 | Must delete, merge, flatten and line up vertices; delete, add and subdivide triangles; and bridge two edge loops. | M5 | Tests |
 | AE8 | Must simplify the selected area only, or the whole part, leaving the outline of the selection in place. | M5 | Tests |
 | AE9 | Must smooth selected surfaces or vertices only, with a chosen strength and number of passes, leaving everything else in place. | M5 | Tests |
-| AE10 | Should remesh a selection or part to even triangles of a chosen size. | M5 | Tests |
+| AE10 | Must remesh a selection or part to even triangles of a chosen size, close to the old surface. The outline of a selection must stay in place. | M5 | Tests |
 | AE11 | Must make each action one undo step, which still works after leaving the mode. | M5 | Property test |
 | AE12 | Must ask before a primitive or text becomes a plain mesh, and whether to change all copies of a shared mesh or only one. | M5 | UI test |
 | AE13 | Must extract selected vertices as a separate mesh, together with the triangles between them, to a new object or part in the same place, with the same colors. Must offer to leave the original in place, to include the triangles around the selection, and to make one mesh for each separate group. | M5 | Tests |
@@ -326,6 +326,7 @@ Works on the triangles of one part. The normal tools above act on whole objects.
 | AR20 | Must give a surface that isn't closed a chosen thickness, so that it becomes a closed solid. The old surface must stay exactly as it is, and only gets a second one behind it and sides along its openings. | M5 | Property test: solid, and every old triangle still there |
 | AR21 | For AR20, must suggest a direction: to the hollow side, since such surfaces are mostly the outside of something. Must show it on the model, and allow the other side, along an axis, or any direction. | M5 | Tests on bowls, half pipes and open boxes, facing in and out |
 | AR22 | What AR20 adds must not cross the old surface or itself. Where there isn't enough room, must merge or simplify the new corners, and show where the result is thinner than chosen. If that isn't possible, must say where and change nothing. | M5 | Property test on tight bends, folds and surfaces near each other: no crossings |
+| AR23 | Should rebuild only the selected area of a part, and join it to the rest, which must stay exactly as it is. If that isn't possible, must say where, and change nothing. | M5 | Tests: nothing outside the selection moves; image comparison |
 
 ## Independent mesh operations
 

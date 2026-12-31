@@ -347,6 +347,56 @@ TestCase {
         compare(tool.state, idle);
     }
 
+    function test_rebuilding_can_be_tried_with_other_values() {
+        const [window, view, tool] = open();
+        view.document.open(Qt.resolvedUrl("../data/crossing_boxes.stl"));
+        tryCompare(view.document, "objectCount", 1);
+        const [dialog, scripts] = openScripts(window);
+        scripts.current = 0;
+        dialog.close();
+        tryCompare(window, "hasOpenDialog", false);
+        view.repairWith(scripts, 0);
+        tryCompare(tool, "canRebuild", true);
+        const undo = view.document.undoName;
+        const field = findChild(window, "rebuildPrecision");
+        const usual = tool.rebuildPrecision;
+        verify(usual > 0);
+        verify(waitForPolish(window));
+
+        // Far finer than possible.
+        tool.rebuildPrecision = 0.0001;
+        verify(tool.rebuildPrecision > 0.0001);
+        verify(tool.rebuildPrecision < usual);
+        verify(tool.rebuildNote.startsWith("This is the finest"), tool.rebuildNote);
+        mouseClick(findChild(window, "rebuildAutomatic"));
+        fuzzyCompare(tool.rebuildPrecision, usual, 1e-9);
+
+        mouseClick(field);
+        tryCompare(field, "activeFocus", true);
+        field.selectAll();
+        for (const key of "3")
+            keyClick(key);
+        keyClick(Qt.Key_Return);
+        fuzzyCompare(tool.rebuildPrecision, 3, 1e-9);
+        const button = findChild(window, "repairRebuild");
+        mouseClick(button);
+        tryCompare(tool, "state", done, 30000);
+        compare(view.document.undoName, "Rebuild");
+        compare(button.text, "Rebuild Again");
+        fuzzyCompare(tool.rebuildPrecision, 3, 1e-9);
+
+        // The next one takes its place, so there is one step to undo.
+        tool.rebuildPrecision = 2;
+        verify(waitForPolish(window));
+        mouseClick(button);
+        tryCompare(tool, "state", done, 30000);
+        fuzzyCompare(tool.rebuildPrecision, 2, 1e-9);
+        compare(view.document.undoName, "Rebuild");
+        view.document.undo();
+        compare(tool.state, idle);
+        compare(view.document.undoName, undo);
+    }
+
     function test_the_limit_can_be_set() {
         const window = createTemporaryObject(mainComponent, testCase);
         const dialog = findChild(window, "settingsDialog");
