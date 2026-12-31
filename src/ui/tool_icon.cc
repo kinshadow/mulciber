@@ -620,6 +620,11 @@ void MeshDivide(Sketch& s) {
   s.Polygon({{12, 3}, {22, 20}, {2, 20}});
   s.Polygon({{7, 11.5}, {17, 11.5}, {12, 20}}, Fill::kFull);
 }
+void MeshRemesh(Sketch& s) {
+  // Three alike beside each other.
+  s.Polygon({{2, 20}, {8.7, 5}, {15.3, 20}}, Fill::kLight);
+  s.Polygon({{8.7, 5}, {22, 5}, {15.3, 20}}, Fill::kFull);
+}
 void InvertSelection(Sketch& s) {
   // What was empty is full.
   s.Polygon({{3, 3}, {21, 3}, {21, 21}, {3, 21}}, Fill::kFull);
@@ -853,6 +858,7 @@ constexpr std::array kPictures = {
     Picture{action::kMeshMerge, MeshMerge},
     Picture{action::kMeshAddFaces, MeshAddFaces},
     Picture{action::kMeshDivide, MeshDivide},
+    Picture{action::kMeshRemesh, MeshRemesh},
     Picture{action::kMeshSimplify, Simplify},
     Picture{action::kMeshSmooth, Smooth},
     Picture{action::kInvertSelection, InvertSelection},

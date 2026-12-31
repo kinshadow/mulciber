@@ -100,6 +100,25 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 selection where it is, so the changed area still joins the rest. Smooth can fade its strength near
 the outline.
 
+**Remesh** makes triangles of one size, for an area or for everything. That suits surfaces with needles, or with
+far more triangles than they need. It repeats four steps: dividing long edges, joining short ones, turning edges
+so that about six triangles meet at each corner, and moving corners to the middle of their neighbors on the old
+surface.
+
+- Long edges of the outline are divided too, and with them the triangles outside. Those keep their shape.
+- What is much finer than the new triangles is thinned out first. The corners that stand out most stay.
+- **Keep sharp edges** keeps those over 35° that are at least three edge lengths long. In a rough scan nearly
+  every bump is that sharp, so it should be off there.
+- Lines between colors stay as they are, with the triangles beside them.
+- It doesn't repair: open edges, crossings and edges shared by too many triangles stay. Where a surface is
+  crumpled into itself, it can't become even. That is what rebuilding an area is for (AR23).
+
+| Tried with | Edge length | Triangles | Time | Largest move |
+|---|---|---|---|---|
+| Ball of 40 mm | 1 mm | 358,800 to 11,320 | 1.2 s | 0.02 mm |
+| The same with bumps of 0.1 mm, sharp edges off | 1 mm | 358,800 to 11,344 | 1.2 s | 0.18 mm |
+| Machined part | 0.5 mm | 224 to 154,390 | 2.7 s | 0.05 mm |
+
 ## The list of shells
 
 It takes the place of the object list, with the largest shell first. Each row has the size, the volume if the

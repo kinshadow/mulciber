@@ -408,6 +408,30 @@ TestCase {
         compare(sizeOf(model, edit), [20, 20, 20]);
     }
 
+    function test_makes_even_triangles_of_an_area() {
+        const [model, view, edit, change] = make();
+        start(view, change, "mesh.remesh");
+        // The length that keeps the count comes first.
+        tryVerify(() => change.edgeLength > 10);
+        change.edgeLength = 2;
+        tryVerify(() => change.canApply);
+        compare(change.edgeLength, 2);
+        verify(change.summary.includes("moves by up to"), change.summary);
+        // Finer than can be worked with, and then a moderate one before that is done.
+        change.edgeLength = 0.0001;
+        verify(change.edgeLength > 0.001);
+        change.keepsSharp = false;
+        change.edgeLength = 2.5;
+        tryVerify(() => change.canApply && !change.isWorking, 20000);
+        change.apply();
+        compare(model.undoName, "Remesh 2 triangles");
+        tryVerify(() => edit.count > 100 && edit.count < 220);
+        compare(sizeOf(model, edit), [20, 20, 20]);
+        // Another time, it starts with the usual one again.
+        view.trigger("mesh.remesh");
+        tryVerify(() => change.edgeLength > 1.5 && change.edgeLength < 3.5);
+    }
+
     function test_clicks_wait_while_something_is_shown() {
         const [model, view, edit, change] = make();
         start(view, change, "mesh.divide");

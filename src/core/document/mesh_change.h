@@ -77,6 +77,16 @@ struct MeshJob {
 // Each edge into halves, so many times.
 [[nodiscard]] MeshJob ToDivide(const MeshElements& elements, const ElementSet& set, int times);
 
+// The edge length in the world for even triangles: what was asked for, unless that would be more
+// triangles than can be worked with, or for 0, the one that keeps their number.
+[[nodiscard]] double EdgeLengthFor(const MeshElements& elements, const ElementSet& set,
+                                   double scale, double wanted_mm);
+// Even triangles with edges of this length. `scale` is how large one unit of the mesh is in the
+// world.
+[[nodiscard]] MeshJob ToRemesh(const Part& part, const MeshElements& elements,
+                               const ElementSet& set, double scale, double length_mm,
+                               bool keeps_sharp);
+
 struct AreaSimplifyRequest {
   double kept_share = 0.5;  // Of the selected triangles.
   double most_mm = 0.1;     // The surface moves by no more than this.

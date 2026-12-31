@@ -103,6 +103,7 @@ void MeshChangeTool::setMode(int mode) {
   look_.reset();
   base_.reset();
   problem_.clear();
+  edge_length_ = 0;  // Another selection has other triangles.
   extruded_.reset();
   bounds_.reset();
   seen_selection_ = -1;
@@ -255,6 +256,14 @@ void MeshChangeTool::setTimes(int times) {
   Set(times_, std::clamp(times, 1, kMostTimes));
 }
 
+void MeshChangeTool::setEdgeLength(double millimeters) {
+  if (std::isfinite(millimeters)) {
+    Set(edge_length_, std::clamp(millimeters, 0.0, kMostMm));
+  }
+}
+
+void MeshChangeTool::setKeepsSharp(bool keeps) { Set(keeps_sharp_, keeps); }
+
 void MeshChangeTool::setKeptPercent(double percent) {
   if (std::isfinite(percent)) {
     Set(kept_percent_, std::clamp(percent, 0.0, 100.0));
@@ -376,7 +385,14 @@ QString MeshChangeTool::summary() const {
   const auto count = [](const Part& part) {
     return QLocale().toString(static_cast<qulonglong>(part.mesh->triangles().size()));
   };
-  return tr("Triangles of the part: %1, and %2 before.").arg(count(*after), count(*before));
+  QString counts =
+      tr("Triangles of the part: %1, and %2 before.").arg(count(*after), count(*before));
+  if (mode_ != Mode::Remesh) {
+    return counts;
+  }
+  return counts + ' ' +
+         tr("The surface moves by up to %1.")
+             .arg(UserSettings::Instance().SmallLengthText(shown_->objects.change_mm));
 }
 
 QString MeshChangeTool::NothingToDo() const {
@@ -392,6 +408,8 @@ QString MeshChangeTool::NothingToDo() const {
           "vertices.");
     case Mode::Divide:
       return tr("Select edges, triangles or shells.");
+    case Mode::Remesh:
+      return tr("Select triangles or shells. Those at lines between colors stay.");
     case Mode::Simplify:
       return tr(
           "No triangle can be taken out with these limits. The outline and lines between "
@@ -511,11 +529,15 @@ void MeshChangeTool::Update() {
     if (mode_ == Mode::Extrude && way_ == Way::Free && IsNothing(free_way_)) {
       problem_ = tr("Type another direction than 0, 0, 0.");
     }
-  } else if (running_) {
+  } else if (running_ && mode_ <= Mode::Extrude) {
     // Ends first, so that something is seen while dragging.
     is_outdated_ = true;
   } else {
+    // Without a handle nothing is dragged, and the old work may take long.
+    const bool applies = applies_when_ready_;
+    StopWork();
     StartWork();
+    applies_when_ready_ = applies && running_;
   }
   emit changed();
 }
@@ -576,6 +598,11 @@ std::optional<MeshJob> MeshChangeTool::MakeJob() {
       return ToAddFaces(elements, selection);
     case Mode::Divide:
       return ToDivide(elements, selection, times_);
+    case Mode::Remesh: {
+      const Part& part = *FindPart(*edit_->document()->scene(), edit_->place());
+      used_edge_length_ = EdgeLengthFor(elements, selection, scale(), edge_length_);
+      return ToRemesh(part, elements, selection, scale(), used_edge_length_, keeps_sharp_);
+    }
     case Mode::Simplify: {
       const Scene& scene = *edit_->document()->scene();
       const auto object = std::ranges::find(scene.objects, edit_->place().copy.object, &Object::id);
@@ -708,13 +735,14 @@ void MeshChangeTool::apply() {
 
 void MeshChangeTool::Commit() {
   const std::shared_ptr<const Shown> done = shown_;
-  const std::array names = {
-      QString(),
-      //: The names of undo steps. %1 is what was selected, such as "3 edges".
-      tr("Move %1"), tr("Rotate %1"), tr("Scale %1"), tr("Extrude %1"), tr("Line Up %1"),
-      tr("Merge %1"), tr("Add Faces at %1"), tr("Divide %1"), tr("Simplify %1"), tr("Smooth %1"),
-      tr("Stitch Open Edges"), tr("Fill Holes"), tr("Turn Faces"), tr("Remove Faulty Triangles"),
-      tr("Separate Shared Edges"), tr("Resolve Crossings"), tr("Wrap")};
+  const std::array names = {QString(),
+                            //: The names of undo steps. %1 is what was selected, such as "3 edges".
+                            tr("Move %1"), tr("Rotate %1"), tr("Scale %1"), tr("Extrude %1"),
+                            tr("Line Up %1"), tr("Merge %1"), tr("Add Faces at %1"),
+                            tr("Divide %1"), tr("Remesh %1"), tr("Simplify %1"), tr("Smooth %1"),
+                            tr("Stitch Open Edges"), tr("Fill Holes"), tr("Turn Faces"),
+                            tr("Remove Faulty Triangles"), tr("Separate Shared Edges"),
+                            tr("Resolve Crossings"), tr("Wrap")};
   static_assert(names.size() == static_cast<std::size_t>(Mode::Wrap) + 1);
   const QString& name = names.at(static_cast<std::size_t>(mode_));
   const QString step = isRepair() ? name : name.arg(edit_->summary());

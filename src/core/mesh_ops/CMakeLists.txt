@@ -16,6 +16,7 @@ set(MULCIBER_MESH_OPERATIONS
     merge_vertices
     add_faces
     subdivide
+    remesh
     wrap
     CACHE STRING "The mesh operations to build")
 

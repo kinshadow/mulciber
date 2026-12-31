@@ -105,6 +105,8 @@ constexpr std::array kTexts = {
     ActionText{action::kMeshMerge, kMesh, QT_TRANSLATE_NOOP("Actions", "Merge vertices")},
     ActionText{action::kMeshAddFaces, kMesh, QT_TRANSLATE_NOOP("Actions", "Add faces")},
     ActionText{action::kMeshDivide, kMesh, QT_TRANSLATE_NOOP("Actions", "Divide the selection")},
+    ActionText{action::kMeshRemesh, kMesh,
+               QT_TRANSLATE_NOOP("Actions", "Make even triangles of the selection")},
     ActionText{action::kMeshSimplify, kMesh,
                QT_TRANSLATE_NOOP("Actions", "Simplify the selection")},
     ActionText{action::kMeshSmooth, kMesh, QT_TRANSLATE_NOOP("Actions", "Smooth the selection")},

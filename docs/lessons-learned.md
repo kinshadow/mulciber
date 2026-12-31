@@ -27,6 +27,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Right after start, or after one toolbar replaces another, everything below is drawn or clicked in the wrong place | [Heights that come late](#heights-that-come-late) |
 | Creating a window or changing a shortcut gets slower with every new command, and UI tests run into their time limit | [Lists that every button asks for](#lists-that-every-button-asks-for) |
 | All tests pass, and the run ends at its time limit | [One time limit for all window tests](#one-time-limit-for-all-window-tests) |
+| Two surfaces that touch without being joined can't be changed, or are welded together | [Corners in the same place](#corners-in-the-same-place) |
 | Something that is shown while the pointer is on it disappears at once | [Entering before leaving](#entering-before-leaving) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
@@ -834,6 +835,16 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   others. The result depends on the order, so keep the order fixed. Test with an even grid that is finer
   than the distance.
 - **Code:** `src/core/mesh_ops/merge_vertices/merge_vertices.cc`, `tests/core/shape_mesh_test.cc`
+
+### Corners in the same place
+
+- **Seen:** on a repaired model, making even triangles changed nearly nothing in some areas, and took minutes.
+- **Cause:** STL files have no numbers for corners, so corners in the same place count as one. But the repair had
+  separated surfaces that only touch, by giving each its own corners there. Taking these for one again made edges
+  with four triangles, which must not be changed.
+- **Fix:** look at the edges in both ways, and use the numbers of the mesh if that gives fewer edges without
+  exactly two triangles.
+- **Code:** `NumbersFor()` in `src/core/mesh_ops/remesh/remesh.cc`, `CheckMesh()` in `src/core/geometry/mesh_check.cc`
 
 ### Try the risky part first
 

@@ -2171,6 +2171,10 @@ ApplicationWindow {
                     actionId: "mesh.divide"
                 }
                 MeshItem {
+                    text: qsTr("Remes&h")
+                    actionId: "mesh.remesh"
+                }
+                MeshItem {
                     text: qsTr("Sim&plify")
                     actionId: "mesh.simplify"
                 }

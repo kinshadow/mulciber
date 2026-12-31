@@ -112,6 +112,7 @@ inline constexpr std::string_view kMeshLineUp = "mesh.line_up";
 inline constexpr std::string_view kMeshMerge = "mesh.merge";
 inline constexpr std::string_view kMeshAddFaces = "mesh.add_faces";
 inline constexpr std::string_view kMeshDivide = "mesh.divide";
+inline constexpr std::string_view kMeshRemesh = "mesh.remesh";
 inline constexpr std::string_view kMeshSimplify = "mesh.simplify";
 inline constexpr std::string_view kMeshSmooth = "mesh.smooth";
 inline constexpr std::string_view kMeshNextFault = "mesh.next_fault";

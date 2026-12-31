@@ -320,7 +320,7 @@ ToolBar {
             }
             Repeater {
                 // In the order of MeshChangeTool.Mode, after Extrude.
-                model: [["mesh.line_up", qsTr("Line Up")], ["mesh.merge", qsTr("Merge")], ["mesh.add_faces", qsTr("Add Faces")], ["mesh.divide", qsTr("Divide")], ["mesh.simplify", qsTr("Simplify")], ["mesh.smooth", qsTr("Smooth")]]
+                model: [["mesh.line_up", qsTr("Line Up")], ["mesh.merge", qsTr("Merge")], ["mesh.add_faces", qsTr("Add Faces")], ["mesh.divide", qsTr("Divide")], ["mesh.remesh", qsTr("Remesh")], ["mesh.simplify", qsTr("Simplify")], ["mesh.smooth", qsTr("Smooth")]]
 
                 Tool {
                     required property var modelData

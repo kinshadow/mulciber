@@ -161,6 +161,9 @@ constexpr std::array kTexts = {
     ToolText{
         "mesh.divide",
         QT_TRANSLATE_NOOP("Tips", "Makes four triangles of each. The surface stays where it is.")},
+    ToolText{
+        "mesh.remesh",
+        QT_TRANSLATE_NOOP("Tips", "Makes triangles of one size and shape. The outline stays.")},
     ToolText{"mesh.simplify",
              QT_TRANSLATE_NOOP("Tips",
                                "Makes fewer triangles of the selected ones. The outline stays.")},
