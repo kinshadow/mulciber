@@ -296,6 +296,7 @@ std::optional<Crossings> FindCrossings(const Mesh& mesh, const CrossingOptions& 
   const auto visit = [&](std::uint32_t a, std::uint32_t b) {
     if (const auto line = test.Cross(a, b)) {
       result.lines.push_back(*line);
+      result.triangles.push_back({a, b});
     }
   };
   const auto should_go_on = [&] {
@@ -308,6 +309,7 @@ std::optional<Crossings> FindCrossings(const Mesh& mesh, const CrossingOptions& 
   }
   if (result.lines.size() > options.max_lines) {
     result.lines.resize(options.max_lines);
+    result.triangles.resize(options.max_lines);
     result.has_more = true;
   }
   return result;

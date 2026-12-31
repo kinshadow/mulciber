@@ -39,6 +39,8 @@ struct OperationInfo {
   std::vector<SettingInfo> settings;
   // Doing it again changes nothing more, as for repairs.
   bool settles = true;
+  // Corners at the same place must have the same number, as WithJoinedVertices() makes them.
+  bool needs_joined = false;
   // It is only for a selection, and does nothing without one.
   bool needs_selection = false;
 };

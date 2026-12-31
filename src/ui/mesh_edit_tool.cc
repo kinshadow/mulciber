@@ -755,6 +755,22 @@ void MeshEditTool::ClickShell(std::uint32_t shell, bool toggles) {
   Use(std::move(next));
 }
 
+bool MeshEditTool::SelectOnly(ElementKind kind, std::span<const std::uint32_t> elements) {
+  if (!CanSelect()) {
+    return false;
+  }
+  ElementSet set = known_->elements.None(kind);
+  for (const std::uint32_t element : elements) {
+    set.Set(element, true);
+  }
+  problem_.clear();
+  ForgetHovered();
+  // As one step, instead of another one for the kind.
+  kind_ = kind;
+  Use(std::move(set));
+  return true;
+}
+
 void MeshEditTool::HoverShell(std::optional<std::uint32_t> shell) {
   is_in_list_ = shell.has_value();
   if (!known_ || running_ || (shell && *shell >= known_->elements.CountOf(ElementKind::kShell))) {
@@ -773,18 +789,31 @@ bool MeshEditTool::IsShellSelected(std::uint32_t shell) const {
   return kind_ == ElementKind::kShell && shell < selection_.size() && selection_.Contains(shell);
 }
 
-void MeshEditTool::selectSmallShells(double millimeters) {
+void MeshEditTool::selectShells(int kind, double millimeters) {
+  const auto is_wanted = [kind, millimeters](const ShellFacts& facts) {
+    switch (static_cast<ShellKind>(kind)) {
+      case ShellKind::Small:
+        return facts.LongestSide() < millimeters;
+      case ShellKind::Hidden:
+        return facts.place == ShellFacts::Place::kInside;
+      case ShellKind::Cavities:
+        return facts.place == ShellFacts::Place::kCavity;
+      case ShellKind::InsideOut:
+        return facts.is_inside_out;
+    }
+    return false;
+  };
   if (!known_ || running_ || !shells_) {
     return;
   }
   setKind(static_cast<int>(ElementKind::kShell));
   ElementSet found = is_adding_ ? selection_ : known_->elements.None(kind_);
   for (std::size_t i = 0; i < shells_->size(); ++i) {
-    if ((*shells_)[i].LongestSide() < millimeters) {
+    if (is_wanted((*shells_)[i])) {
       found.Set(i, true);
     }
   }
-  problem_ = found.empty() ? tr("No shell is smaller than that.") : QString();
+  problem_ = found.empty() ? tr("There is no such shell.") : QString();
   Use(std::move(found));
 }
 

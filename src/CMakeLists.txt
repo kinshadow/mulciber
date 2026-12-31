@@ -27,7 +27,7 @@ add_core_library(mulciber_document core/document/arrange.cc
                  core/document/repair_objects.cc core/document/simplify_objects.cc
                  core/document/object_operation.cc core/document/smooth_objects.cc
                  core/document/extrude_objects.cc core/document/coloring.cc
-                 core/document/face_selection.cc core/document/mesh_change.cc core/document/mesh_edit.cc core/document/mesh_extract.cc core/geometry/shell_facts.cc)
+                 core/document/face_selection.cc core/document/mesh_change.cc core/document/mesh_edit.cc core/document/mesh_extract.cc core/geometry/shell_facts.cc core/geometry/mesh_faults.cc)
 target_link_libraries(mulciber_document PUBLIC mulciber_geometry mulciber_mesh_ops)
 
 add_core_library(mulciber_input core/input/input_map.cc core/input/input_presets.cc core/input/scrolling.cc)
@@ -220,6 +220,8 @@ set(UI_SOURCES
     ui/mesh_change_tool.h
     ui/mesh_edit_tool.cc
     ui/mesh_edit_tool.h
+    ui/mesh_fault_model.cc
+    ui/mesh_fault_model.h
     ui/mesh_shell_model.cc
     ui/mesh_shell_model.h
     ui/face_select_tool.cc

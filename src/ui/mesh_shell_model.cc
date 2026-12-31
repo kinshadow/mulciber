@@ -25,17 +25,6 @@ void MeshShellModel::setTool(MeshEditTool* tool) {
   if (tool_) {
     connect(tool_, &MeshEditTool::shellsChanged, this, &MeshShellModel::Rebuild);
     connect(tool_, &MeshEditTool::changed, this, &MeshShellModel::SelectionChanged);
-    const auto listen = [this] {
-      if (document_) {
-        disconnect(document_, nullptr, this, nullptr);
-      }
-      document_ = tool_->document();
-      if (document_) {
-        connect(document_, &DocumentModel::meshesChecked, this, &MeshShellModel::faultsChanged);
-      }
-    };
-    connect(tool_, &MeshEditTool::documentChanged, this, listen);
-    listen();
   }
   Rebuild();
   emit toolChanged();
@@ -50,7 +39,6 @@ void MeshShellModel::Rebuild() {
                            [this](std::uint32_t shell) { return (*facts_)[shell].LongestSide(); });
   endResetModel();
   emit countChanged();
-  emit faultsChanged();
   emit selectionChanged();
 }
 
@@ -133,42 +121,6 @@ QVariant MeshShellModel::data(const QModelIndex& index, int role) const {
     default:
       return {};
   }
-}
-
-std::shared_ptr<const MeshReport> MeshShellModel::Report() const {
-  if (!tool_ || !document_ || !tool_->mesh()) {
-    return nullptr;
-  }
-  const auto found = document_->reports()->find(tool_->mesh());
-  return found != document_->reports()->end() ? found->second : nullptr;
-}
-
-bool MeshShellModel::isChecked() const { return Report() != nullptr; }
-
-QStringList MeshShellModel::faults() const {
-  const auto report = Report();
-  if (!report) {
-    return {};
-  }
-  QStringList result;
-  const auto add = [&result](const QString& text, std::size_t count) {
-    if (count > 0) {
-      result += text.arg(count);
-    }
-  };
-  add(tr("Holes: %L1"), report->holes.size());
-  add(tr("Edges with more than two faces: %L1"), report->crowded_edges.size());
-  add(tr("Edges between faces that face opposite ways: %L1"), report->misfacing_edges);
-  add(tr("Duplicate faces: %L1"), report->duplicate_faces);
-  if (report->is_inside_out) {
-    result += tr("All faces face inward");
-  }
-  if (const std::optional<Crossings>& crossings = report->crossings) {
-    add(crossings->has_more ? tr("Pairs of faces that cross each other: more than %L1")
-                            : tr("Pairs of faces that cross each other: %L1"),
-        crossings->lines.size());
-  }
-  return result;
 }
 
 void MeshShellModel::activate(int row, const QString& action) {

@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -15,6 +16,8 @@ namespace mulciber {
 struct Crossings {
   // The line along which two faces cross, for each pair of them.
   std::vector<std::array<Vec3f, 2>> lines;
+  // The numbers of these two faces in the mesh.
+  std::vector<std::array<std::uint32_t, 2>> triangles;
   bool has_more = false;  // There were too many, so the search was ended.
 };
 

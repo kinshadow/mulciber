@@ -116,8 +116,12 @@ unknown.
 - **Done:** merging and lining up vertices, adding faces and bridges, dividing (AE7), and simplifying or
   smoothing only an area (AE8, AE9).
 - **Done:** a brush for selecting, which the Owner asked for, and undoing what was selected.
-- **Next:** advanced repair, and thickness for open surfaces. Even triangles (AE10) come after that.
-- **Not yet:** lasso, selecting by fault, selecting triangles by size, and names for selections.
+- **Done:** stepping through the faults (AR1), and repairing one, several or all: stitching within a distance,
+  filling holes flat or curved, turning faces, removing faulty ones and separating shared edges (AR2 to AR6).
+  Selecting small, hidden or inside-out shells to remove them (AR8).
+- **Next:** crossings within one shell and wrapping (AR7, AR9), repair scripts (AR10 to AR12, AR14, AR15), and
+  then thickness for open surfaces. Even triangles (AE10) come after that.
+- **Not yet:** lasso, selecting all faults of a kind, selecting triangles by size, and names for selections.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
 

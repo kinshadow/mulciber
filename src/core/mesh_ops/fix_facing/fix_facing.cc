@@ -20,7 +20,8 @@ class FixFacing : public MeshOperation {
                                         .version = 1,
                                         .name = "Turn triangles to face out",
                                         .doing = "Turning triangles to face out",
-                                        .settings = {}};
+                                        .settings = {},
+                                        .needs_joined = true};
     return own_info;
   }
 

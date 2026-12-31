@@ -353,7 +353,8 @@ class StitchOpenEdges : public MeshOperation {
                                                       .name = "Largest distance in millimeters",
                                                       .initial = 0.01,
                                                       .minimum = 0,
-                                                      .maximum = 10}}};
+                                                      .maximum = 10}},
+                                        .needs_joined = true};
     return own_info;
   }
 

@@ -10,6 +10,8 @@
 #include "core/document/arrange.h"
 #include "core/document/coloring.h"
 #include "core/document/mesh_edit.h"
+#include "core/geometry/mesh_check.h"
+#include "core/geometry/mesh_faults.h"
 #include "core/mesh_ops/runner/operations.h"
 #include "mesh_shapes.h"
 
@@ -226,6 +228,113 @@ TEST(MeshChangeTest, SimplifyingLeavesLinesBetweenColors) {
       EXPECT_LT(corner, 4U);
     }
   }
+}
+
+// A box without its top and its bottom, taken apart as in an STL file, and twice as large in the
+// world.
+class RepairJobTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    for (const char* operation : {"stitch", "fill_holes", "fix_facing"}) {
+      if (FindOperation(operation) == nullptr) {
+        GTEST_SKIP() << operation << " isn't in this build";
+      }
+    }
+    Shape box = BoxShape({0, 0, 0}, {10, 10, 10});
+    box.triangles.erase(box.triangles.begin(), box.triangles.begin() + 4);
+    Use(TakenApart(box));
+  }
+
+  void Use(const Shape& shape) {
+    Part part;
+    part.name = "Box";
+    part.mesh = shape.ToMesh();
+    scene_.objects = {Object{kId, "Box", {part}, {{0, ScalingAround({2, 2, 2}, {})}}}};
+    elements_.emplace(part.mesh);
+  }
+
+  ChangedObjects Done(const MeshJob& job) const {
+    SolidProgress progress;
+    MemoryBudget memory;
+    auto run =
+        WithOperation(scene_, kPlace, job.operation, job.selection, job.settings, progress, memory);
+    EXPECT_TRUE(std::holds_alternative<ChangedObjects>(run));
+    return std::get<ChangedObjects>(std::move(run));
+  }
+
+  static MeshReport CheckOf(const ChangedObjects& changed) {
+    return CheckMesh(*FindPart(changed.scene, kPlace)->mesh);
+  }
+
+  Scene scene_;
+  std::optional<MeshElements> elements_;
+};
+
+TEST_F(RepairJobTest, FillsTheSelectedHoleOrAllOfThem) {
+  const MeshElements& elements = *elements_;
+  const auto faults = FindFaults(elements, CheckMesh(*elements.mesh()), {});
+  ASSERT_EQ(faults.size(), 2U);
+  const ElementSet none = elements.None(ElementKind::kEdge);
+  const ElementSet hole = SetOf(elements, ElementKind::kEdge, faults[0].elements);
+
+  const MeshJob one = ToFillHoles(elements, hole, 2, 0, HoleFilling::kFlat);
+  EXPECT_FALSE(one.takes_all);
+  const ChangedObjects filled = Done(one);
+  EXPECT_EQ(filled.fixed, 1U);
+  EXPECT_EQ(filled.selected.triangles.size(), 2U);  // What is new.
+  EXPECT_EQ(CheckOf(filled).holes.size(), 1U);
+
+  const MeshJob all = ToFillHoles(elements, none, 2, 0, HoleFilling::kMiddle);
+  EXPECT_TRUE(all.takes_all);
+  EXPECT_EQ(Done(all).fixed, 2U);
+  EXPECT_TRUE(CheckOf(Done(all)).is_solid());
+
+  // The outlines are 40 mm long in the mesh, and 80 in the world.
+  EXPECT_FALSE(Done(ToFillHoles(elements, none, 2, 79, HoleFilling::kFlat)).is_changed);
+  EXPECT_EQ(Done(ToFillHoles(elements, none, 2, 81, HoleFilling::kFlat)).fixed, 2U);
+
+  // The edges of the sides that aren't open are nothing to fill.
+  ElementSet inner = elements.Inverted(none);
+  for (const FaultPlace& fault : faults) {
+    for (const std::uint32_t edge : fault.elements) {
+      inner.Set(edge, false);
+    }
+  }
+  const MeshJob nothing = ToFillHoles(elements, inner, 2, 0, HoleFilling::kFlat);
+  EXPECT_TRUE(nothing.selection.empty());
+  EXPECT_FALSE(nothing.takes_all);
+}
+
+TEST_F(RepairJobTest, StitchesByTheDistanceInTheWorld) {
+  Shape shape = BoxShape({0, 0, 0}, {10, 10, 10});
+  shape.triangles.erase(shape.triangles.begin() + 2, shape.triangles.begin() + 4);
+  Shape lid;
+  lid.vertices = {{0, 0, 10.1F}, {10, 0, 10.1F}, {10, 10, 10.1F}, {0, 10, 10.1F}};
+  lid.triangles = {{0, 1, 2}, {0, 2, 3}};
+  shape.Add(lid);
+  Use(shape);
+  const ElementSet none = elements_->None(ElementKind::kTriangle);
+  EXPECT_FALSE(Done(ToStitch(*elements_, none, 2, 0.19)).is_changed);
+  const ChangedObjects stitched = Done(ToStitch(*elements_, none, 2, 0.21));
+  EXPECT_TRUE(CheckOf(stitched).is_solid());
+  EXPECT_NEAR(stitched.change_mm, 0.2, 1e-4);
+}
+
+TEST_F(RepairJobTest, TurnsWhatIsSelectedOrWhatIsWrong) {
+  Shape shape = BoxShape({0, 0, 0}, {10, 10, 10});
+  std::swap(shape.triangles[2][0], shape.triangles[2][1]);
+  Use(shape);
+  const ChangedObjects automatic =
+      Done(ToTurnFaces(*elements_, elements_->None(ElementKind::kTriangle)));
+  EXPECT_EQ(automatic.fixed, 1U);
+  EXPECT_TRUE(CheckOf(automatic).is_solid());
+  EXPECT_EQ(automatic.selected.triangles, (std::vector<std::uint32_t>{2}));
+  const ChangedObjects chosen =
+      Done(ToTurnFaces(*elements_, SetOf(*elements_, ElementKind::kTriangle, {3})));
+  EXPECT_EQ(chosen.fixed, 1U);
+  EXPECT_FALSE(CheckOf(chosen).is_solid());
+  EXPECT_TRUE(
+      ToTurnFaces(*elements_, SetOf(*elements_, ElementKind::kEdge, {0})).selection.empty());
 }
 
 }  // namespace

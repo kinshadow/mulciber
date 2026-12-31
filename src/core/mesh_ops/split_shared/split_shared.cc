@@ -397,7 +397,8 @@ class SplitShared : public MeshOperation {
                                         .settings = {{.id = "remove_walls",
                                                       .name = "Remove walls inside",
                                                       .initial = 1,
-                                                      .is_switch = true}}};
+                                                      .is_switch = true}},
+                                        .needs_joined = true};
     return own_info;
   }
 

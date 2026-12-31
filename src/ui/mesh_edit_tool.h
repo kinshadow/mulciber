@@ -86,6 +86,10 @@ class MeshEditTool : public QObject {
   // NOLINTNEXTLINE(readability-identifier-naming)
   enum class Reach { One, Flat, Smooth, Loop, Brush };
   Q_ENUM(Reach)
+  // Hidden ones are solid inside of another one, where they change nothing.
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  enum class ShellKind { Small, Hidden, Cavities, InsideOut };
+  Q_ENUM(ShellKind)
 
   explicit MeshEditTool(QObject* parent = nullptr);
   ~MeshEditTool() override;
@@ -141,11 +145,14 @@ class MeshEditTool : public QObject {
   // Lets the user choose how, with extractAsked().
   Q_INVOKABLE void askToExtract();
   Q_INVOKABLE void extract();
-  // Shells whose width, depth and height are all less than this.
-  Q_INVOKABLE void selectSmallShells(double millimeters);
+  // Shells of a kind, a number from ShellKind. Small ones have a width, depth and height that are
+  // all less than this.
+  Q_INVOKABLE void selectShells(int kind, double millimeters);
 
   // For the list of shells. `toggles` is as for Click().
   void ClickShell(std::uint32_t shell, bool toggles);
+  // Selects these and nothing else. False if nothing can be selected now.
+  bool SelectOnly(ElementKind kind, std::span<const std::uint32_t> elements);
   void HoverShell(std::optional<std::uint32_t> shell);
   bool IsShellSelected(std::uint32_t shell) const;
   // How many lines show what a click would take.
@@ -156,6 +163,10 @@ class MeshEditTool : public QObject {
   const MeshPtr& mesh() const { return mesh_; }
   // Null while the mesh is being looked at, or something is changing it.
   const MeshElements* elements() const { return known_ && !running_ ? &known_->elements : nullptr; }
+  // The same for use on another thread, also while something is changing the mesh.
+  std::shared_ptr<const MeshElements> SharedElements() const {
+    return known_ ? std::shared_ptr<const MeshElements>(known_, &known_->elements) : nullptr;
+  }
   const ElementSet& selection() const { return selection_; }
   // Another number whenever something else is selected, or the mesh is another.
   int selectionNumber() const { return selection_number_; }

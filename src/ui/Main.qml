@@ -801,6 +801,13 @@ ApplicationWindow {
         edit: meshEditTool
     }
 
+    MeshFaultModel {
+        id: meshFaultModel
+
+        objectName: "meshFaultModel"
+        tool: meshEditTool
+    }
+
     MeshExtractDialog {
         id: meshExtractDialog
 
@@ -2102,17 +2109,22 @@ ApplicationWindow {
                         actionId: "mesh.brush_smaller"
                     }
                 }
-                MeshItem {
-                    text: qsTr("&Grow Selection")
-                    actionId: "mesh.grow"
-                }
-                MeshItem {
-                    text: qsTr("Sh&rink Selection")
-                    actionId: "mesh.shrink"
-                }
-                MeshItem {
-                    text: qsTr("Select All &Connected")
-                    actionId: "mesh.connected"
+                Menu {
+                    objectName: "meshSelectionMenu"
+                    title: qsTr("&Change Selection")
+
+                    MeshItem {
+                        text: qsTr("&Grow")
+                        actionId: "mesh.grow"
+                    }
+                    MeshItem {
+                        text: qsTr("&Shrink")
+                        actionId: "mesh.shrink"
+                    }
+                    MeshItem {
+                        text: qsTr("All &Connected")
+                        actionId: "mesh.connected"
+                    }
                 }
                 MenuSeparator {}
                 MeshItem {
@@ -2146,6 +2158,41 @@ ApplicationWindow {
                 MeshItem {
                     text: qsTr("E&xtract…")
                     actionId: "mesh.extract"
+                }
+                MenuSeparator {}
+                Menu {
+                    objectName: "meshRepairMenu"
+                    title: qsTr("&Repair")
+
+                    MeshItem {
+                        text: qsTr("&Next Fault")
+                        actionId: "mesh.next_fault"
+                    }
+                    MeshItem {
+                        text: qsTr("&Previous Fault")
+                        actionId: "mesh.previous_fault"
+                    }
+                    MenuSeparator {}
+                    MeshItem {
+                        text: qsTr("&Stitch Open Edges")
+                        actionId: "mesh.stitch"
+                    }
+                    MeshItem {
+                        text: qsTr("&Fill Holes")
+                        actionId: "mesh.fill_holes"
+                    }
+                    MeshItem {
+                        text: qsTr("&Turn Faces Over")
+                        actionId: "mesh.turn_faces"
+                    }
+                    MeshItem {
+                        text: qsTr("&Remove Double and Flat Faces")
+                        actionId: "mesh.remove_faulty"
+                    }
+                    MeshItem {
+                        text: qsTr("S&eparate Shared Edges")
+                        actionId: "mesh.split_shared"
+                    }
                 }
                 MeshItem {
                     text: qsTr("&Done")
@@ -2585,6 +2632,7 @@ ApplicationWindow {
         faceSelectTool: faceSelectTool
         meshEditTool: meshEditTool
         meshChangeTool: meshChangeTool
+        meshFaults: meshFaultModel
         hollowTool: hollowTool
         simplifyTool: simplifyTool
         smoothTool: smoothTool
@@ -3106,6 +3154,8 @@ ApplicationWindow {
         showsList: window.showsObjectList
         document: documentModel
         meshTool: meshEditTool
+        meshFaults: meshFaultModel
+        onMeshActionChosen: action => viewport.trigger(action)
         onShellZoomed: viewport.trigger("view.zoom_to_selection")
         onExtractChosen: viewport.trigger("mesh.extract")
         onEscaped: viewport.forceActiveFocus()

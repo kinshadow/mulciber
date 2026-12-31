@@ -33,8 +33,9 @@ Requirements: AE (editing), AR (advanced repair) and MO (modules) in
 
 **So far** there are the mode, selecting except what is marked below, the list of shells with the faults,
 extracting, and changing the mesh: moving, turning, scaling, extruding, lining up, merging, adding faces,
-dividing, simplifying, smoothing and `delete`. Of the [operations](#operations), `remesh`, `wrap` and `thicken`
-are still missing, and those for repairs can't be used by themselves yet.
+dividing, simplifying, smoothing and `delete`. Then [stepping through the faults and repairing
+them](#stepping-through-faults) one by one or all together. Of the [operations](#operations), `remesh`, `wrap`
+and `thicken` are still missing.
 
 ## Selecting
 
@@ -48,7 +49,7 @@ Four kinds, switched with the keys 1 to 4 while in the mode: vertex, edge, trian
 | Connected | The whole shell |
 | Edge loop | The outline of a hole, or a sharp edge (over 30°) up to the next corner |
 | Grow, shrink, invert | From the current selection |
-| By fault (later) | Every hole edge, flipped, double, thin or intersecting triangle |
+| By fault | One [place](#stepping-through-faults) at a time. Later all of one kind |
 | By size | Shells whose width, depth and height are all under a chosen size. Later triangles too |
 | Convert | From one kind to another, such as triangles to their vertices |
 
@@ -106,9 +107,43 @@ shell is closed, and what is special or wrong: a cavity, inside another shell, h
 triangles, faces that face opposite ways, double faces, or inside out. Below are the faults of the whole mesh.
 
 - A click selects a shell, and pointing at one shows it in the view. A double click moves the view there.
-- **Smaller than** selects all small ones at once, such as the fragments of a scan.
+- Below the list, all shells of one kind can be selected at once: those **smaller than** a chosen size, such as
+  the fragments of a scan, those **hidden inside others**, **cavities**, and those that are **inside out**.
+  Delete then removes them. So what goes is seen before, and a cavity only goes if it was asked for (AR8).
 - A shell ends where an edge is shared by more than two triangles. Solids that only touch at an edge are
   separate shells without a fault.
+
+## Stepping through faults
+
+The list of faults has a row for each kind, with its count. A click on a row, **Next** (N) or **Previous**
+(Shift+N) selects a fault and moves the view there. If it could only be seen from behind, the view turns too.
+After the last one comes the first.
+
+- Faults of a kind that touch each other are one place. A strip of a hundred flipped triangles is one step.
+- A hole selects its edges, a shell that is inside out itself, and the others their triangles or edges.
+- Selecting a fault is like any other selecting, so all tools can be used on it, and Undo goes back.
+
+Below the list are the repairs for the chosen kind. All are also in **Modify → While Editing a Mesh → Repair**:
+
+| Repair | Does | Choices |
+|---|---|---|
+| **Stitch Open Edges** | Joins open edges that nearly touch | Distance |
+| **Fill Holes** | Closes holes | Flat; to a point in the middle; or curved, as the surface around it. Longest outline of a hole that is filled |
+| **Turn Faces Over** | Turns the selected triangles over. Without a selection, finds those that face the wrong way | |
+| **Remove Double and Flat Faces** | Removes double and zero-area triangles | |
+| **Separate Shared Edges** | Separates edges shared by too many triangles, always in the whole part | Remove walls inside |
+
+- They work on the selection, or on the whole part if nothing is selected. The bar says which.
+- They show the result before it is applied, as the other tools do. Then what was repaired is selected.
+- If there is nothing to repair, the bar says so.
+- Corners in the same place are joined first, unless the mesh is closed as it is.
+
+**Curved filling:** first the hole is closed flat. Then the new surface is divided until its triangles are about
+as large as those around it, with at most 4,000 new vertices. Then these are moved so that the surface bends as
+evenly as possible and goes on in the direction of what is around it. A hole in a ball gets a dome again. For
+half a ball, whose edge has no more than a rim to go by, the dome becomes flatter than the ball was.
+
+Faces that cross each other are listed, but have no repair of their own yet.
 
 ## Extracting
 

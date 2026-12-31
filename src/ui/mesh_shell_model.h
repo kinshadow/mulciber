@@ -15,7 +15,7 @@
 
 namespace mulciber {
 
-// The shells of the mesh that is being edited, the largest first (AE4), and what is wrong with it.
+// The shells of the mesh that is being edited, the largest first (AE4).
 class MeshShellModel : public QAbstractListModel {
   Q_OBJECT
   QML_ELEMENT
@@ -23,9 +23,6 @@ class MeshShellModel : public QAbstractListModel {
   Q_PROPERTY(int count READ count NOTIFY countChanged)
   // False while the mesh is looked at.
   Q_PROPERTY(bool isKnown READ isKnown NOTIFY countChanged)
-  // A line for each kind of fault in the whole mesh, with how many there are.
-  Q_PROPERTY(QStringList faults READ faults NOTIFY faultsChanged)
-  Q_PROPERTY(bool isChecked READ isChecked NOTIFY faultsChanged)
   // The first selected row, or -1.
   Q_PROPERTY(int firstSelected READ firstSelected NOTIFY selectionChanged)
 
@@ -46,8 +43,6 @@ class MeshShellModel : public QAbstractListModel {
 
   int count() const { return static_cast<int>(order_.size()); }
   bool isKnown() const { return facts_ != nullptr; }
-  QStringList faults() const;
-  bool isChecked() const;
   int firstSelected() const;
   int rowCount(const QModelIndex& parent) const override;
   QVariant data(const QModelIndex& index, int role) const override;
@@ -61,16 +56,13 @@ class MeshShellModel : public QAbstractListModel {
  signals:
   void toolChanged();
   void countChanged();
-  void faultsChanged();
   void selectionChanged();
 
  private:
   void Rebuild();
   void SelectionChanged();
-  std::shared_ptr<const MeshReport> Report() const;
 
   QPointer<MeshEditTool> tool_;
-  QPointer<DocumentModel> document_;  // Whose checks we listen to.
   std::shared_ptr<const std::vector<ShellFacts>> facts_;
   std::vector<std::uint32_t> order_;  // The number of the shell in each row.
 };

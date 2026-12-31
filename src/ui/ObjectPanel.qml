@@ -11,6 +11,7 @@ Pane {
     required property DocumentModel document
     // While it edits a mesh, the shells of that take the place of the objects.
     required property MeshEditTool meshTool
+    required property MeshFaultModel meshFaults
     readonly property bool showsShells: showsList && meshTool.isEditing
     // Without the list, only what is about the selection is left.
     property bool showsList: true
@@ -53,6 +54,7 @@ Pane {
     // The user wants to see the selected shell, or to extract what is selected.
     signal shellZoomed
     signal extractChosen
+    signal meshActionChosen(string action)
 
     // The user wants to cut the holes of what is selected.
     signal cutHolesChosen
@@ -389,11 +391,13 @@ Pane {
         anchors.fill: parent
         visible: panel.showsShells
         tool: panel.meshTool
+        faults: panel.meshFaults
         document: panel.document
         isWide: panel.showsNames
         onEscaped: panel.escaped()
         onShellZoomed: panel.shellZoomed()
         onExtractChosen: panel.extractChosen()
+        onActionChosen: action => panel.meshActionChosen(action)
     }
 
     Pane {

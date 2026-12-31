@@ -202,7 +202,8 @@ class RemoveFaulty : public MeshOperation {
                                         .version = 1,
                                         .name = "Remove faulty triangles",
                                         .doing = "Removing faulty triangles",
-                                        .settings = {}};
+                                        .settings = {},
+                                        .needs_joined = true};
     return own_info;
   }
 

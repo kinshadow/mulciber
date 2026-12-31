@@ -26,6 +26,7 @@ set(libraries_of_fill_holes manifold)
 set(libraries_of_resolve_intersections manifold)
 # Files beside the one with its name.
 set(more_files_of_simplify simplify/edge_joiner.cc)
+set(more_files_of_fill_holes fill_holes/curved_patch.cc)
 
 set(OPERATION_DECLARATIONS "")
 set(OPERATION_ENTRIES "")

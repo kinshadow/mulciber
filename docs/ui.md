@@ -712,18 +712,17 @@ Later, with more tools:
 ```
 
 The side panel shows **Shells** (size, volume, faults) in place of objects, and **Faults** below it. It has the
-width of the object list, and hides with it. The faults are only counted so far. Later:
+width of the object list, and hides with it. Choosing a kind of fault shows the buttons that repair it:
 
 ```
 │ Faults                     │
-│ ● Holes                 3  │
-│ ▲ Flipped triangles    12  │
-│ ✕ Crossing triangles    0  │
-│ [◀ Previous] [Next ▶]      │
-│ [Repair: Standard ▾] [Run] │
+│ Holes: 3                   │
+│ Faces that face the wrong… │
+│ Previous  Hole 1 of 3 Next │
+│ [Fill…]          [Stitch…] │
 ```
 
-- Choosing a fault selects it and moves the camera to it.
+- Choosing a fault selects it and moves the camera to it. A button for running a script comes later.
 - Tools work as described above, with preview, Apply and Cancel. Their forms are made from each
   operation's own description, so all look alike.
 - Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop
@@ -734,6 +733,7 @@ width of the object list, and hides with it. The faults are only counted so far.
   two rings the direction. The bar also has the other [directions](mesh-editing.md#operations).
 - **Line Up, Merge, Add Faces, Divide, Simplify and Smooth** need a selection, and show their result at once. The
   bar at the bottom has their settings, and says how many triangles there are before and after.
+- **Modify → While Editing a Mesh → Repair** has the repairs too. They work on the selection or, without one, on the whole part.
 - Escape goes back one step at a time: first the numbers, then the handles, then the selection.
 
 ## View cube
@@ -793,7 +793,7 @@ Alt with a drag moves the window on some Linux desktops. Those users can choose 
 | Select, unselect with the brush | Left drag, Ctrl+left drag |
 | Change the size of the brush | Shift+wheel; ] and [ |
 | Invert the selection | Ctrl+I |
-| Next, previous fault (later) | N, Shift+N |
+| Next, previous fault | N, Shift+N |
 | Leave the mode | Ctrl+Enter; Escape while nothing is selected |
 
 | Viewport | Mouse | Trackpad | Keyboard |

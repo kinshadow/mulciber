@@ -296,5 +296,19 @@ TEST(CameraTest, TheTargetIsNeverCutOffHoweverFarTheRestReaches) {
   }
 }
 
+TEST(CameraTest, TurnsOnlyIfASurfaceWouldBeSeenFromBehind) {
+  const Camera before;
+  Camera camera = before;
+  camera.TurnToSee({});
+  camera.TurnToSee((camera.Position() - camera.target) * 3);
+  EXPECT_EQ(camera, before);
+  for (const Vec3d& facing : {Vec3d{0, 0, -5}, Vec3d{0, 1, 0}, Vec3d{-2, 0, 0}, Vec3d{0, 1, -1}}) {
+    camera = before;
+    camera.TurnToSee(facing);
+    const Vec3d way = Normalized(camera.Position() - camera.target);
+    EXPECT_GT(Dot(way, Normalized(facing)), 0.7);
+  }
+}
+
 }  // namespace
 }  // namespace mulciber

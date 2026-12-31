@@ -80,6 +80,10 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D74 | What is selected on a surface gets an outline with a rim, thin lines along the triangles and a light tint | Owner reported the need; the way is proposed | Details, colors and handles stay visible, and it still doesn't look like paint | Dots, as before, which hid details and handles; thin stripes, which were one more thing to look past |
 | D75 | The brush has a size in the view, not in millimeters, and takes what it touches | Proposed | One size suits a small part and a large one, and zooming makes it finer. Large triangles can be selected too, which rarely fit in a circle completely | A size in millimeters, which is often too large or too small to be seen; only what is completely inside, as with a box |
 | D76 | Undo also takes back selecting in a mesh | Proposed | Selecting with a brush is work, and a slip shouldn't cost it | Only undoing changes to the mesh, as before; Undo is used up by steps that change nothing in the file |
+| D77 | Faults of a kind that touch are one step when stepping through them | Proposed | They have one cause and one repair. A strip of a hundred flipped triangles would be a hundred steps | One step for each triangle |
+| D78 | A single repair works on the selection, or on the whole part if nothing is selected | Proposed | One button for one, several or all, as AR3 asks | A choice in each bar; separate commands |
+| D79 | Shells aren't removed by a tool of their own. All of a kind are selected, and then deleted | Proposed | Shows what goes, as AR8 asks, and the same selection can be extracted instead | A dialog with a list and boxes to tick |
+| D80 | A curved filling bends as evenly as possible, instead of fitting a known shape | Proposed | Works for any hole, and needs only what is around it. Large openings become flatter than the original was | Fitting a ball or cylinder, which fails for all other shapes |
 
 \* From memory; check before relying on it.
 
