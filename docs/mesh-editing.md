@@ -172,9 +172,9 @@ Measured on four cores, without other work:
 
 | Part | Precision | Time | Memory | 99% of the surface is within |
 |---|---|---|---|---|
-| Block of 10 cm with a slot | 0.5 mm, chosen by itself | 5 to 12 s | 0.6 GB | 0.02 mm |
-| Scanned helmet of 30 cm, 4.5 million triangles | 1.4 mm, chosen by itself | 63 s | 1.7 GB | 0.8 mm |
-| The same | 1 mm, the finest possible | 7 min | 4.5 GB | 0.34 mm |
+| Block of 10 cm with a slot | 0.5 mm, chosen by itself | 6 to 13 s | 0.6 GB | 0.02 mm |
+| Scanned helmet of 30 cm, 4.5 million triangles | 1.4 mm, chosen by itself | 75 s | 1.6 GB | 0.8 mm |
+| The same | 1 mm, the finest possible | 8 min | 4.5 GB | 0.34 mm |
 
 **When to wrap:** only if the object isn't closed after a repair. A closed surface that still crosses itself in
 places can most likely be printed as it is, with all of its detail, so the bar says that beside **Rebuild**.

@@ -814,6 +814,9 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   more came up on the way: opening places where the skin crosses itself must look at the whole skin, since a
   simplified one hides most of them. And simplifying looks at vertices only, so check its large triangles against
   the skin, or two can lie across an open space.
+- **Then only the Mac failed:** a test asked for a sharp edge everywhere, at one angle. ARM rounds differently, and
+  one place came out blunt. Turning the shape by a little showed the same on every system, in 5 of 40 cases. Such a
+  failure is a hint at a weak spot, not at the Mac. Vary the input before blaming the processor.
 - **Prevention:** a largest distance says little about looks. Compare how far most places are off, not only the
   worst, and look at pictures of real models with their edges close up.
 - **Code:** `src/core/geometry/surface_rays.cc`, `src/core/mesh_ops/wrap/`, `tests/core/wrap_test.cc`

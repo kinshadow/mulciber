@@ -375,10 +375,11 @@ class Wrap : public MeshOperation {
     return best ? best : Simplest(skin.vertices, skin.triangles, {}, most_mm, context);
   }
 
-  // In narrow corners, the skin can fold over itself on its way back. There it doesn't reach into
-  // the edge, and what is left is evened out. This is done near `places`, which are where the skin
-  // still crosses itself with fewer triangles. Elsewhere it has only tiny folds that go away by
-  // themselves, and opening these would make edges blunt.
+  // In narrow corners, the skin can fold over itself on its way back. First, vertices in edges are
+  // put in order along these, which keeps the edges sharp. If that isn't enough, the skin doesn't
+  // reach into the edge there, and what is left is evened out. This is done near `places`, which
+  // are where the skin still crosses itself with fewer triangles. Elsewhere it has only tiny folds
+  // that go away by themselves, and opening these would make edges blunt.
   static void Untangle(Skin& skin, const std::vector<Vec3f>& bevel,
                        std::span<const std::array<Vec3f, 2>> places, double step,
                        OperationContext& context) {
@@ -389,7 +390,8 @@ class Wrap : public MeshOperation {
       }
     }
     const BoxTree near_places(boxes);
-    constexpr int kRounds = 8;
+    constexpr int kSlidingRounds = 2;
+    constexpr int kRounds = 10;
     for (int round = 0; round < kRounds; ++round) {
       std::optional<Crossings> crossings = CrossingsOf(skin.vertices, skin.triangles, context);
       if (!crossings) {
@@ -407,8 +409,13 @@ class Wrap : public MeshOperation {
       if (lines.empty()) {
         return;
       }
-      if (round > 0) {
-        EvenOut(skin.vertices, skin.triangles, lines, (0.25 + 0.25 * round) * step);
+      if (round < kSlidingRounds) {
+        SlideAlongEdges(skin, bevel.size(), lines, (1 + round) * step);
+        continue;
+      }
+      if (round > kSlidingRounds) {
+        EvenOut(skin.vertices, skin.triangles, lines,
+                (0.25 + 0.25 * (round - kSlidingRounds)) * step);
         continue;
       }
       const std::vector<std::uint8_t> is_near = AreNear(skin.vertices, lines, 0.5 * step);
@@ -416,6 +423,42 @@ class Wrap : public MeshOperation {
       for (std::size_t i = 0; i < bevel.size(); ++i) {
         if (is_near[first + i] != 0) {
           skin.vertices[first + i] = bevel[i];
+        }
+      }
+    }
+  }
+
+  // Moves vertices near `lines` between their neighbors in the same edge. The last `count` vertices
+  // are those in edges.
+  static void SlideAlongEdges(Skin& skin, std::size_t count,
+                              std::span<const std::array<Vec3f, 2>> lines, double reach) {
+    const std::size_t first = skin.vertices.size() - count;
+    const std::vector<std::uint8_t> is_near = AreNear(skin.vertices, lines, reach);
+    std::vector<std::array<std::uint32_t, 2>> sides;
+    for (const Triangle& t : skin.triangles) {
+      for (std::size_t k = 0; k < 3; ++k) {
+        const std::uint32_t from = t.at(k);
+        const std::uint32_t to = t.at((k + 1) % 3);
+        // Each edge comes once from each side, so every neighbor counts once in all.
+        if (from >= first && to >= first && is_near[from] != 0) {
+          sides.push_back({from, to});
+        }
+      }
+    }
+    std::ranges::sort(sides);
+    constexpr int kPasses = 10;
+    for (int pass = 0; pass < kPasses; ++pass) {
+      for (std::size_t i = 0; i < sides.size();) {
+        const std::uint32_t vertex = sides[i][0];
+        Vec3d sum;
+        std::size_t neighbors = 0;
+        for (; i < sides.size() && sides[i][0] == vertex; ++i) {
+          sum = sum + ToDouble(skin.vertices[sides[i][1]]);
+          ++neighbors;
+        }
+        // The last one of an edge stays.
+        if (neighbors > 1) {
+          skin.vertices[vertex] = ToFloat(sum * (1.0 / static_cast<double>(neighbors)));
         }
       }
     }
