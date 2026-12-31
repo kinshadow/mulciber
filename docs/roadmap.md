@@ -18,7 +18,7 @@ much time goes into it.
 | **M7.5** | Easy to start | A simple mode for new users, chosen at the first start; touchscreens | Someone who has never used a 3D program makes and saves a box with a hole, without help. The same works on a tablet, by touch alone |
 | **M8** | 1.0 | Signed releases for Windows, macOS and Linux, all with updates; interface 1.0 fixed; user guide | The whole release checklist passes on all three |
 | **M9** | Sculpting | A Sculpt tab with the most useful brushes, both sides at once, and triangles that get finer under the brush | A scanned figure gets a new nose and a repaired ear, and prints |
-| **M10** | Help from AI | A way for AI programs to use Mulciber's tools within limits; plugins for Claude and Meshy | "Why won't this print?" gets a right answer that shows the places, and the offered repair works |
+| **M10** | Help from AI | A chat in the app with limits the user sets, which can also use other plugins; plugins for Claude and Meshy; Claude's own app using Mulciber | "Why won't this print?" gets a right answer that shows the places, and the offered repair works. A game model is found, fetched and put together by asking |
 | **M11** | Closer to the slicer | Slicing in the background with Bambu Studio; a plugin for OrcaSlicer | An object goes from the slicer to Mulciber and back in its place with one click each way |
 | **M12** | Tablets and phones | Android, iPadOS, then phones | A project is opened, changed and saved on a tablet with nothing lost |
 
@@ -196,7 +196,7 @@ Short experiments, before the code that depends on them:
 | S6 | M3 | Can crossing surfaces inside one shell be resolved exactly, or only by wrapping? **Exactly, if two parts of it pass through each other.** Not folds, see below | Offer wrapping for those, and say that detail is lost |
 | S7 | M3 | How close are the memory estimates for Manifold and wrapping to what is measured? | Larger margin, or run those steps in the worker |
 | S8 | M1 | Can a trackpad and a mouse wheel be told apart on all three platforms? | Rely on the "Scrolling means" setting |
-| S9 | M7 | Do real files from Cryengine Converter and a real `.p4k` match what [`game-assets.md`](game-assets.md) says? | Change the plan before building. Import only glTF |
+| S9 | M7 | Do real files from Cryengine Converter and a real `.p4k` match what [`game-assets.md`](game-assets.md) says, and do they hold the places where parts are attached (AI15)? | Change the plan before building. Import only glTF |
 | S10 | M7 | How deep can painting split a triangle, and how many painted triangles stay usable in Bambu Studio? | Add triangles to the mesh instead, with a lower limit |
 | S11 | M3 | Can an endless grid with labels stay free of flicker from 1 mm to 1 km, on each graphics API? **Yes with OpenGL:** over 80 zoom steps, lines always cover about 3 % of the view, and never change by 1 % of it from one step to the next. The builds test it on the other systems | Draw a large grid that moves with the view |
 | S12 | M4 | How well can flat faces, round holes and cylinders be recognized in meshes, also in rough ones? DT3, DT5, DT8 and BO10 need it. **Well, up to 0.01 mm of roughness,** see below | Let the user mark the edge of the hole |
@@ -210,6 +210,8 @@ Short experiments, before the code that depends on them:
 | S20 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
 | S21 | M6 | What do OrcaSlicer, PrusaSlicer and Cura do with our projects, plain 3MF files and STL files, and with a second file while they are open? IO12 needs it | Send an STL |
 | S22 | M10 | Does AI name the right place if it gets pictures with numbered areas? Try 30 questions such as "the left ear" on ten models. AI4 needs it | Let the user point first, and AI only widen or narrow that |
+| S24 | M7 | How long does a thumbnail of a typical `.p4k` model take, and how much space do 10,000 need? GA10 needs it | Smaller ones, or only for models that were opened |
+| S25 | M10 | Does AI find the right model in an archive by paths and sheets of thumbnails? Try 20 requests | Descriptions made beforehand for chosen folders |
 | S23 | M9 | How large can a mesh be so that a stroke with changing triangles stays smooth? SU5 needs it | Make the area finer before the stroke |
 
 ### Results
