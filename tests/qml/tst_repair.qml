@@ -268,10 +268,14 @@ TestCase {
 
     function test_stopping_keeps_what_is_finished() {
         const [window, view, tool, list] = open();
-        // Takes a while after the first object is repaired.
-        view.document.addTestSphere(300000);
-        view.trigger("select.all");
-        view.trigger("edit.repair");
+        const [dialog, scripts] = openScripts(window);
+        const file = testFiles.url("slow.xml");
+        // Wrapping this finely takes far longer than the test in any build, and stops at once.
+        testFiles.write(file, '<mulciberProfile version="1"><repair><script name="Slow"><step operation="fill_holes" version="1"/><step operation="wrap" version="1" precision="0.01"/></script></repair></mulciberProfile>');
+        compare(scripts.importFrom(file), "Added: Slow");
+        dialog.close();
+        tryCompare(window, "hasOpenDialog", false);
+        view.repairWith(scripts, 0);
         const button = findChild(window, "repairStopHere");
         tryCompare(button, "visible", true);
         tryCompare(button, "enabled", true, 20000);
@@ -280,11 +284,13 @@ TestCase {
         verify(!button.enabled);
         tryCompare(tool, "state", done, 20000);
         compare(tool.report[0], "Stopped. What was finished until then is kept.");
-        compare(view.document.undoName, "Repair");
+        compare(view.document.undoName, "Slow");
         verify(tool.canUndo);
+        tryVerify(() => !(list.itemAtIndex(0)?.isFaulty ?? true));
         tool.undo();
-        verify(view.document.undoName !== "Repair");
+        verify(view.document.undoName !== "Slow");
         tryVerify(() => list.itemAtIndex(0)?.isFaulty ?? false);
+        removeOwnScripts(scripts);
     }
 
     function test_the_result_can_be_compared() {
