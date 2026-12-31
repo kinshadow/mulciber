@@ -2225,7 +2225,7 @@ ApplicationWindow {
                         actionId: "mesh.resolve_crossings"
                     }
                     MeshItem {
-                        text: qsTr("&Wrap in a New Surface")
+                        text: qsTr("Re&build Surface")
                         actionId: "mesh.wrap"
                     }
                 }

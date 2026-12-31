@@ -233,7 +233,7 @@ TestCase {
         change.precision = 4;
         view.trigger("mesh.wrap");
         waitForPolish(testCase.Window.window);
-        compare(findChild(bar, "meshChangeName").text, "Wrap");
+        compare(findChild(bar, "meshChangeName").text, "Rebuild");
         compare(findChild(bar, "meshRepairPlace").text, "in the whole part");
         verify(findChild(bar, "meshPrecision").visible && findChild(bar, "meshWidestGap").visible);
         change.widestGap = 6;
@@ -249,6 +249,33 @@ TestCase {
         compare(change.widestGap, 0);
         bar.destroy();
         wait(0);
+    }
+
+    function test_rebuilds_an_area() {
+        const made = make();
+        const [model, edit, change, faults, view] = [made.model, made.edit, made.change, made.faults, made.view];
+        view.trigger("view.bottom");
+        waitForRendering(view);
+        mouseClick(view, 205, 190);
+        compare(edit.summary, "1 triangle");
+        change.precision = 1;
+        view.trigger("mesh.wrap");
+        verify(change.isRepair && !change.ignoresSelection);
+        tryVerify(() => change.canApply, 20000);
+        verify(change.summary.startsWith("Triangles of the new area: "));
+        verify(change.summary.endsWith(" away from the old one."));
+        change.apply();
+        compare(model.undoName, "Rebuild Surface");
+        tryVerify(() => edit.count > 1);
+        // Too coarse for it, which changes nothing.
+        model.undo();
+        change.precision = 100;
+        view.trigger("mesh.wrap");
+        tryVerify(() => !change.isWorking && change.problem !== "", 20000);
+        verify(change.problem.startsWith("The new surface doesn't fit"));
+        verify(!change.canApply);
+        change.reset();
+        change.precision = 0;
     }
 
     function test_says_if_there_is_nothing_to_repair() {

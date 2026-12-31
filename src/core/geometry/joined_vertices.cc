@@ -4,6 +4,7 @@
 #include <bit>
 #include <cstddef>
 #include <limits>
+#include <numeric>
 #include <utility>
 #include <variant>
 
@@ -39,6 +40,32 @@ bool IsClosed(const Mesh& mesh, MemoryBudget& memory) {
   return result;
 }
 
+// Edges that don't have two of these triangles.
+std::size_t CountFaults(const Mesh& mesh, std::span<const std::uint32_t> triangles,
+                        std::span<const std::uint32_t> numbers) {
+  std::vector<std::uint64_t> edges;
+  edges.reserve(triangles.size() * 3);
+  for (const std::uint32_t triangle : triangles) {
+    const Triangle& t = mesh.triangles()[triangle];
+    for (std::size_t i = 0; i < 3; ++i) {
+      const std::uint32_t a = numbers[t.at(i)];
+      const std::uint32_t b = numbers[t.at((i + 1) % 3)];
+      edges.push_back(std::uint64_t{std::min(a, b)} << 32U | std::max(a, b));
+    }
+  }
+  std::ranges::sort(edges);
+  std::size_t result = 0;
+  for (std::size_t from = 0; from < edges.size();) {
+    std::size_t to = from + 1;
+    while (to < edges.size() && edges[to] == edges[from]) {
+      ++to;
+    }
+    result += to - from == 2 ? 0 : 1;
+    from = to;
+  }
+  return result;
+}
+
 }  // namespace
 
 std::vector<std::uint32_t> JoinVertices(std::span<const Vec3f> vertices) {
@@ -56,6 +83,16 @@ std::vector<std::uint32_t> JoinVertices(std::span<const Vec3f> vertices) {
     result[i] = table[slot];
   }
   return result;
+}
+
+std::vector<std::uint32_t> NumbersForEdges(const Mesh& mesh,
+                                           std::span<const std::uint32_t> triangles) {
+  std::vector<std::uint32_t> joined = JoinVertices(mesh.vertices());
+  std::vector<std::uint32_t> own(joined.size());
+  std::iota(own.begin(), own.end(), 0U);
+  return own != joined && CountFaults(mesh, triangles, own) < CountFaults(mesh, triangles, joined)
+             ? own
+             : joined;
 }
 
 MeshPtr WithJoinedVertices(const Mesh& mesh, MemoryBudget& memory) {

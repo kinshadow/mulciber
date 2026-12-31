@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
-#include <numeric>
 #include <optional>
 #include <span>
 #include <tuple>
@@ -184,43 +183,6 @@ class Remesher {
     std::uint32_t b = 0;
   };
 
-  // Which corners count as one. Those in the same place, unless that joins surfaces which only
-  // touch there. A repair takes such apart, and they must not hold each other.
-  std::vector<std::uint32_t> NumbersFor(std::span<const std::uint32_t> selected) const {
-    std::vector<std::uint32_t> joined = JoinVertices(mesh_.vertices());
-    context_.Check();
-    std::vector<std::uint32_t> own(joined.size());
-    std::iota(own.begin(), own.end(), 0U);
-    return own != joined && CountFaults(selected, own) < CountFaults(selected, joined) ? own
-                                                                                       : joined;
-  }
-
-  // Edges that don't have two of these triangles.
-  std::size_t CountFaults(std::span<const std::uint32_t> selected,
-                          std::span<const std::uint32_t> numbers) const {
-    std::vector<std::uint64_t> edges;
-    edges.reserve(selected.size() * 3);
-    for (const std::uint32_t triangle : selected) {
-      const Triangle& t = mesh_.triangles()[triangle];
-      for (std::size_t i = 0; i < 3; ++i) {
-        const std::uint32_t a = numbers[t.at(i)];
-        const std::uint32_t b = numbers[t.at((i + 1) % 3)];
-        edges.push_back(std::uint64_t{std::min(a, b)} << 32U | std::max(a, b));
-      }
-    }
-    std::ranges::sort(edges);
-    std::size_t result = 0;
-    for (std::size_t from = 0; from < edges.size();) {
-      std::size_t to = from + 1;
-      while (to < edges.size() && edges[to] == edges[from]) {
-        ++to;
-      }
-      result += to - from == 2 ? 0 : 1;
-      from = to;
-    }
-    return result;
-  }
-
   bool IsFlat(std::uint32_t triangle, std::span<const std::uint32_t> numbers) const {
     const Triangle& t = mesh_.triangles()[triangle];
     return numbers[t[0]] == numbers[t[1]] || numbers[t[1]] == numbers[t[2]] ||
@@ -229,7 +191,8 @@ class Remesher {
 
   // Takes the selected triangles, and those that share an edge with them.
   void Collect(std::span<const std::uint32_t> selected) {
-    const std::vector<std::uint32_t> joined = NumbersFor(selected);
+    const std::vector<std::uint32_t> joined = NumbersForEdges(mesh_, selected);
+    context_.Check();
     context_.Check();
     std::vector<std::uint8_t> is_selected(mesh_.triangles().size(), 0);
     std::vector<std::uint32_t> places(mesh_.vertices().size(), kNone);

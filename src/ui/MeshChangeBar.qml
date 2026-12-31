@@ -101,7 +101,7 @@ Pane {
                         objectName: "meshChangeName"
                         font.bold: true
                         // In the order of MeshChangeTool.Mode.
-                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Remesh"), qsTr("Simplify"), qsTr("Smooth"), qsTr("Stitch open edges"), qsTr("Fill holes"), qsTr("Turn faces over"), qsTr("Remove double and flat faces"), qsTr("Separate shared edges"), qsTr("Resolve crossings"), qsTr("Wrap")][bar.tool.mode]
+                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Remesh"), qsTr("Simplify"), qsTr("Smooth"), qsTr("Stitch open edges"), qsTr("Fill holes"), qsTr("Turn faces over"), qsTr("Remove double and flat faces"), qsTr("Separate shared edges"), qsTr("Resolve crossings"), qsTr("Rebuild")][bar.tool.mode]
                     }
                     Label {
                         objectName: "meshRepairPlace"

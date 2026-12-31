@@ -86,6 +86,10 @@ struct MeshJob {
 [[nodiscard]] MeshJob ToRemesh(const Part& part, const MeshElements& elements,
                                const ElementSet& set, double scale, double length_mm,
                                bool keeps_sharp);
+// A new surface for the triangles of the selection, or for the whole mesh if nothing is selected.
+// Lengths are as in the world.
+[[nodiscard]] MeshJob ToRebuild(const MeshElements& elements, const ElementSet& set, double scale,
+                                double precision_mm, double gap_mm);
 
 struct AreaSimplifyRequest {
   double kept_share = 0.5;  // Of the selected triangles.

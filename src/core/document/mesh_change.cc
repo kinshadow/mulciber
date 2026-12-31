@@ -352,6 +352,18 @@ MeshJob ToRemesh(const Part& part, const MeshElements& elements, const ElementSe
   return result;
 }
 
+MeshJob ToRebuild(const MeshElements& elements, const ElementSet& set, double scale,
+                  double precision_mm, double gap_mm) {
+  MeshJob result{.operation = "wrap", .selection = {}, .settings = {}, .takes_all = set.empty()};
+  if (!set.empty()) {
+    result.selection.triangles = elements.Converted(set, ElementKind::kTriangle).Elements();
+  }
+  if (scale > 0) {
+    result.settings = {{"precision", precision_mm / scale}, {"gap", gap_mm / scale}};
+  }
+  return result;
+}
+
 MeshJob ToSimplify(const Part& part, const MeshElements& elements, const ElementSet& set,
                    double scale, const AreaSimplifyRequest& request) {
   MeshJob result{.operation = "simplify", .selection = {}, .settings = {}};

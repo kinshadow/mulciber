@@ -62,6 +62,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
 | Holes and flat faces are recognized in some files and not in others that look the same | [Shapes in files with few digits](#shapes-in-files-with-few-digits) |
 | A step works in the app but not alone, and all tests pass | [Look at results before storing them as right](#look-at-results-before-storing-them-as-right) |
+| A tool changes large faces that weren't selected, but only in simple models | [Rules made for small triangles](#rules-made-for-small-triangles) |
 
 ## Input
 
@@ -844,7 +845,19 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   with four triangles, which must not be changed.
 - **Fix:** look at the edges in both ways, and use the numbers of the mesh if that gives fewer edges without
   exactly two triangles.
-- **Code:** `NumbersFor()` in `src/core/mesh_ops/remesh/remesh.cc`, `CheckMesh()` in `src/core/geometry/mesh_check.cc`
+- **Code:** `NumbersForEdges()` in `src/core/geometry/joined_vertices.cc`, `CheckMesh()` in `src/core/geometry/mesh_check.cc`
+
+### Rules made for small triangles
+
+- **Seen:** rebuilding an area worked at every place of a dense scan. In a box, the sides beside the area were
+  rebuilt too, though they weren't selected.
+- **Cause:** to get a smooth outline, triangles with two edges in the area were added to it. In a scan these are
+  tiny. In a box, one is half of a side. Areas that count as small beside the precision had the same problem: with
+  a coarse one, everything was small.
+- **Fix:** measure in millimeters and in relation to the area, not by how triangles lie to each other. Test with
+  the coarsest model as well as with a dense one.
+- **Code:** `TidySelection()` and `SmallIslands()` in `src/core/mesh_ops/wrap/area.cc`, `RebuildAreaTest` in
+  `tests/core/wrap_test.cc`
 
 ### Try the risky part first
 

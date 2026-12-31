@@ -188,7 +188,7 @@ class MeshChangeTool : public QObject {
   double widestGap() const { return widest_gap_; }
   void setWidestGap(double millimeters);
   bool isRepair() const { return mode_ > Mode::Smooth; }
-  bool ignoresSelection() const { return mode_ >= Mode::RemoveFaulty; }
+  bool ignoresSelection() const { return mode_ >= Mode::RemoveFaulty && mode_ != Mode::Wrap; }
   double stitchDistance() const { return stitch_distance_; }
   void setStitchDistance(double millimeters);
   double longestHole() const { return longest_hole_; }

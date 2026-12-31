@@ -230,6 +230,20 @@ TEST(MeshChangeTest, TheEdgeLengthForEvenTrianglesHasLimits) {
   EXPECT_EQ(job.settings.at("keeps_sharp"), 0);
 }
 
+TEST(MeshChangeTest, RebuildingTakesTheSelectionOrEverything) {
+  const MeshElements box(Box());
+  const MeshJob area = ToRebuild(box, SetOf(box, ElementKind::kTriangle, {2, 3}), 2, 1, 4);
+  EXPECT_EQ(area.selection.triangles, (std::vector<std::uint32_t>{2, 3}));
+  EXPECT_FALSE(area.takes_all);
+  EXPECT_DOUBLE_EQ(area.settings.at("precision"), 0.5);
+  EXPECT_DOUBLE_EQ(area.settings.at("gap"), 2);
+  // A vertex has no triangle that is selected as a whole.
+  const MeshJob vertex = ToRebuild(box, SetOf(box, ElementKind::kVertex, {0}), 1, 1, 0);
+  EXPECT_TRUE(vertex.selection.empty());
+  EXPECT_FALSE(vertex.takes_all);
+  EXPECT_TRUE(ToRebuild(box, box.None(ElementKind::kTriangle), 1, 1, 0).takes_all);
+}
+
 TEST(MeshChangeTest, SimplifyingLeavesLinesBetweenColors) {
   Part part;
   part.mesh = Box();

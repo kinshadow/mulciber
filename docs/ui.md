@@ -749,6 +749,7 @@ width of the object list, and hides with it. Choosing a kind of fault shows the 
   two rings the direction. The bar also has the other [directions](mesh-editing.md#operations).
 - **Line Up, Merge, Add Faces, Divide, Remesh, Simplify and Smooth** need a selection, and show their result at once. The
   bar at the bottom has their settings, and says how many triangles there are before and after.
+- **Rebuild Surface**, under **Repair**, works on the selected area, or on the whole part if nothing is selected.
 - **Remesh** starts with the edge length that keeps the number of triangles. One that would make more than 5 million
   goes back to the finest possible. Another selection starts with its usual length again.
 - **Modify → While Editing a Mesh → Repair** has the repairs too. They work on the selection or, without one, on the whole part.

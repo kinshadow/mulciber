@@ -122,7 +122,7 @@ constexpr std::array kTexts = {
     ActionText{action::kMeshSplitShared, kMesh,
                QT_TRANSLATE_NOOP("Actions", "Separate shared edges")},
     ActionText{action::kMeshResolve, kMesh, QT_TRANSLATE_NOOP("Actions", "Resolve crossings")},
-    ActionText{action::kMeshWrap, kMesh, QT_TRANSLATE_NOOP("Actions", "Wrap in a new surface")},
+    ActionText{action::kMeshWrap, kMesh, QT_TRANSLATE_NOOP("Actions", "Rebuild surface")},
     ActionText{action::kMeshLeave, kMesh, QT_TRANSLATE_NOOP("Actions", "Leave mesh editing")},
     ActionText{action::kOrbit, kCamera, QT_TRANSLATE_NOOP("Actions", "Orbit")},
     ActionText{action::kPan, kCamera, QT_TRANSLATE_NOOP("Actions", "Pan")},

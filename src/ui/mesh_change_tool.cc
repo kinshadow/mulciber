@@ -331,6 +331,11 @@ QString MeshChangeTool::RepairSummary() const {
     case Mode::ResolveCrossings:
       return tr("Shells that are cut, or joined with another: %L1.").arg(count);
     default: {
+      if (const std::size_t area = shown_->objects.selected.triangles.size(); area > 0) {
+        return tr("Triangles of the new area: %L1. It is up to %2 away from the old one.")
+            .arg(area)
+            .arg(UserSettings::Instance().SmallLengthText(shown_->objects.change_mm));
+      }
       const Part* const part = FindPart(shown_->objects.scene, edit_->place());
       return tr("Triangles of the new surface: %L1. It is up to %2 away from the old one.")
           .arg(part != nullptr ? part->mesh->triangles().size() : 0)
@@ -360,9 +365,11 @@ QString MeshChangeTool::NothingToRepair() const {
     case Mode::SplitShared:
       return tr("No edge has more than two triangles.");
     case Mode::ResolveCrossings:
-      return tr("There is no crossing between closed shells. Fill holes first, or wrap the part.");
+      return tr(
+          "There is no crossing between closed shells. Fill holes first, or rebuild the surface.");
     default:
-      return tr("There is nothing to wrap.");
+      return has_selection ? tr("Select triangles or shells, or nothing to rebuild the whole part.")
+                           : tr("There is nothing to rebuild.");
   }
 }
 
@@ -633,11 +640,7 @@ std::optional<MeshJob> MeshChangeTool::MakeJob() {
       return MeshJob{
           .operation = "resolve_intersections", .selection = {}, .settings = {}, .takes_all = true};
     case Mode::Wrap:
-      return MeshJob{
-          .operation = "wrap",
-          .selection = {},
-          .settings = {{"precision", precision_ / scale()}, {"gap", widest_gap_ / scale()}},
-          .takes_all = true};
+      return ToRebuild(elements, selection, scale(), precision_, widest_gap_);
     default:
       return by_moving(drag_ ? *drag_ : ChangeByNumbers(), reach_);
   }
@@ -696,7 +699,11 @@ void MeshChangeTool::Receive(const std::shared_ptr<SolidProgress>& work, const R
   shown_.reset();
   look_.reset();
   if (const auto* error = std::get_if<ObjectChangeError>(&result)) {
-    problem_ = MeshEditTool::ProblemText(*error);
+    problem_ =
+        mode_ == Mode::Wrap && *error == ObjectChangeError::kFailed && !edit_->selection().empty()
+            ? tr("The new surface doesn't fit to what is around the area. Select a bit more "
+                 "around it, or use a finer precision.")
+            : MeshEditTool::ProblemText(*error);
   } else if (const auto& done = std::get<std::shared_ptr<const Shown>>(result);
              done->objects.is_changed) {
     shown_ = done;
@@ -742,7 +749,7 @@ void MeshChangeTool::Commit() {
                             tr("Divide %1"), tr("Remesh %1"), tr("Simplify %1"), tr("Smooth %1"),
                             tr("Stitch Open Edges"), tr("Fill Holes"), tr("Turn Faces"),
                             tr("Remove Faulty Triangles"), tr("Separate Shared Edges"),
-                            tr("Resolve Crossings"), tr("Wrap")};
+                            tr("Resolve Crossings"), tr("Rebuild Surface")};
   static_assert(names.size() == static_cast<std::size_t>(Mode::Wrap) + 1);
   const QString& name = names.at(static_cast<std::size_t>(mode_));
   const QString step = isRepair() ? name : name.arg(edit_->summary());
