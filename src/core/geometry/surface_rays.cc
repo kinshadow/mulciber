@@ -98,13 +98,13 @@ bool IsInside(const SurfaceFinder& finder, const Vec3d& p) {
   return false;
 }
 
-double DistanceAlong(const SurfaceFinder& finder, const Vec3d& p, const Vec3d& direction,
-                     double limit) {
+double DistanceOut(const SurfaceFinder& finder, const Vec3d& p, const Vec3d& direction,
+                   double limit) {
   double result = limit;
   FollowRay(finder, p, direction, limit,
-            [&result](double distance, double /*slope*/, bool /*is_sure*/) {
+            [&result](double distance, double slope, bool /*is_sure*/) {
               // Not a number if the ray lies in the triangle.
-              if (distance > 0 && distance < result) {
+              if (slope > 0 && distance > 0 && distance < result) {
                 result = distance;
               }
               return true;

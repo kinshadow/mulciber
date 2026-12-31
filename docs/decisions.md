@@ -91,6 +91,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D85 | Walls that a repair removes from inside a solid don't count as a change in shape | Proposed | Merging two parts would otherwise look like a change of centimeters, though nothing outside moved | Counting every place of the original |
 | D86 | Included scripts can't be changed, only copied | Proposed | "Standard" then means the same on every computer, in questions and on the command line | Changing them, with a button to go back |
 | D87 | `mulciber-cli repair` ends with 3 if faults are left, and writes the file anyway | Proposed | A program that calls it can tell without reading the text | 0, or no file |
+| D88 | Rebuild is still offered for closed objects with crossings, but the bar says that they can most likely be printed as they are | Proposed | A scanned helmet kept all its detail in the normal repair, and lost some in Rebuild without need | Not offering it, though some slicers have trouble with crossings |
 
 \* From memory; check before relying on it.
 

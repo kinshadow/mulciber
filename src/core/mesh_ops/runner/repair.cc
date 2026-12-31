@@ -204,10 +204,11 @@ class RepairRunner : public OperationContext {
         return RepairError{
             .kind = ToKind(error->kind),
             .operation = std::string(current),
-            .needed_bytes = std::max(error->needed_bytes,
-                                     error->kind == OperationError::Kind::kOutOfMemory
-                                         ? memory().used() + operation.EstimateMemory(*mesh)
-                                         : 0)};
+            .needed_bytes =
+                std::max(error->needed_bytes,
+                         error->kind == OperationError::Kind::kOutOfMemory
+                             ? memory().used() + operation.EstimateMemory(*mesh, step.settings)
+                             : 0)};
       }
       auto& result = std::get<OperationResult>(run);
       if (!result.mesh) {
@@ -268,7 +269,7 @@ std::uint64_t EstimateRepairMemory(const Mesh& mesh, const RepairScript& script)
   std::uint64_t largest = EstimateCheckBytes(mesh);
   for (const RepairStep& step : script) {
     if (const MeshOperation* operation = FindOperation(step.operation)) {
-      largest = std::max(largest, operation->EstimateMemory(mesh));
+      largest = std::max(largest, operation->EstimateMemory(mesh, step.settings));
     }
   }
   return largest + BytesOf(mesh.vertices().size(), mesh.triangles().size()) +

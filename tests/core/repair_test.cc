@@ -543,7 +543,7 @@ TEST_P(OperationContractTest, GivesACompleteResultAndChangesNothingElse) {
       continue;
     }
     const auto& result = std::get<OperationResult>(run);
-    EXPECT_LE(memory.peak(), GetParam()->EstimateMemory(*mesh) + 20'000);
+    EXPECT_LE(memory.peak(), GetParam()->EstimateMemory(*mesh, {}) + 20'000);
     if (!result.mesh) {
       continue;
     }

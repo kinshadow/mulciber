@@ -155,14 +155,29 @@ resolved, since they have no inside. Fill the holes first.
 inside of it goes. Then it shrinks onto the old surface.
 
 - The result is always a closed solid. It takes the colors of what it is nearest to.
-- **Precision** is about the size of the smallest detail that stays. At 0 it is a 200th of the size of the
-  part. Flat areas and edges stay sharper than that, but inner corners become a little rounder.
+- **Precision** is about the size of the smallest detail that stays. At 0 it is a 200th of the size of the part.
+  Flat areas and edges stay sharper than that. Edges that go inward get back their sharp line, up to about 1.5
+  times the precision deep.
+- Grooves narrower than about the precision can't be followed. Their sides come out rough.
+- Where the skin folds over itself, it is evened out. In narrow places, a few tiny crossings can be left.
 - **Close gaps up to:** the skin doesn't go through openings that are narrower. Up to twice the precision may be
-  closed at any setting, and at 0 only what is smaller than the precision. The inside behind a wider opening gets a skin as well, so an open shell becomes one
-  with a thin wall, as thick as the precision.
+  closed at any setting, and at 0 only what is smaller than the precision. The inside behind a wider opening
+  gets a skin as well, so an open shell becomes one with a thin wall, as thick as the precision.
 - A space inside a solid stays if the old surface faces it.
-- A finer precision takes longer. At 0, most parts take 4 to 9 s. The finest one that is possible depends on the area
-  of the part, so that the memory doesn't run out.
+- Half the precision takes about four times the memory, and longer. The app asks first if the memory may not be
+  enough. The finest one that is possible depends on the area of the part. To set it, copy **Rebuild** in
+  Repair Scripts.
+
+Measured on four cores, without other work:
+
+| Part | Precision | Time | Memory | 99% of the surface is within |
+|---|---|---|---|---|
+| Block of 10 cm with a slot | 0.5 mm, chosen by itself | 5 to 12 s | 0.6 GB | 0.02 mm |
+| Scanned helmet of 30 cm, 4.5 million triangles | 1.4 mm, chosen by itself | 63 s | 1.7 GB | 0.8 mm |
+| The same | 1 mm, the finest possible | 7 min | 4.5 GB | 0.34 mm |
+
+**When to wrap:** only if the object isn't closed after a repair. A closed surface that still crosses itself in
+places can most likely be printed as it is, with all of its detail, so the bar says that beside **Rebuild**.
 
 ## Extracting
 
@@ -257,7 +272,7 @@ are kept in the [user profile](user-profile.md):
 |---|---|---|
 | **Simple** | `stitch`, `remove_faulty`, `fix_facing`, `fill_holes`, `remove_faulty`, `fix_facing` | Hardly |
 | **Standard** | `stitch`, `remove_faulty`, `fix_facing`, `split_shared`, `fill_holes`, `remove_faulty`, `split_shared`, `fix_facing`, `remove_shells`, `resolve_intersections` | A little |
-| **Rebuild** | `wrap` | Yes. Loses fine detail |
+| **Rebuild** | `wrap` | Yes. Loses detail finer than the precision |
 
 Some steps come twice. Filling a hole can add a triangle that is already there on the other side, and
 only a closed shell has an outside. `resolve_intersections` is last, since it needs closed shells.
@@ -436,7 +451,8 @@ class MeshOperation {
                                                     const OperationSettings& settings,
                                                     OperationContext& context) const;
   // Bytes needed beyond the input. May be too high, but should not be too low.
-  virtual std::uint64_t EstimateMemory(const Mesh& mesh) const = 0;
+  virtual std::uint64_t EstimateMemory(const Mesh& mesh,
+                                       const OperationSettings& settings) const = 0;
 
  protected:
   virtual OperationResult DoRun(/* the same */) const = 0;  // May throw. Run() catches it.

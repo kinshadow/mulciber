@@ -369,7 +369,8 @@ class AddFaces : public MeshOperation {
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     return FaceMaker::EstimateBytes(mesh) +
            triangles * 2 * (sizeof(Triangle) + sizeof(TriangleSource)) +

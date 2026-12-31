@@ -84,7 +84,9 @@ std::uint64_t EstimateMemory(const Scene& scene, const ObjectRepairRequest& requ
   std::uint64_t result = 0;
   std::uint64_t finished = 0;  // What stays from the meshes before.
   for (const Target& target : FindTargets(scene, request)) {
-    result = std::max(result, finished + EstimateRepairMemory(*target.mesh, *request.script));
+    result = std::max(
+        result,
+        finished + EstimateRepairMemory(*target.mesh, ForScale(*request.script, target.scale)));
     finished += target.mesh->size_bytes();
   }
   return result;

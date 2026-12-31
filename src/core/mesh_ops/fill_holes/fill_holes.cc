@@ -426,7 +426,8 @@ class FillHoles : public MeshOperation {
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     const std::uint64_t vertices = mesh.vertices().size();
     // Depends on how large the holes are. A list that grows takes up to three times its size.

@@ -544,7 +544,8 @@ class Extrude : public MeshOperation {
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     return Extruder::EstimateBytes(mesh.vertices().size(), mesh.triangles().size());
   }
 

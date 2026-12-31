@@ -207,7 +207,8 @@ class RemoveFaulty : public MeshOperation {
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
+  std::uint64_t EstimateMemory(const Mesh& mesh,
+                               const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     const std::uint64_t vertices = mesh.vertices().size();
     return triangles * (sizeof(Triangle) + sizeof(TriangleSource) + sizeof(Side) * 3 + 1) +

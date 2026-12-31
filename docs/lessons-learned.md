@@ -50,6 +50,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | An object has another filament in Bambu Studio | [The filament of a lone part](#the-filament-of-a-lone-part) |
 | A reference result differs only on macOS | [Rounding on ARM](#rounding-on-arm) |
 | Smoothing makes a box vanish, or moves parts of a model by many millimeters | [Smoothing counts in triangles](#smoothing-counts-in-triangles) |
+| A surface that is laid around a model has rows of teeth along its edges | [Rays that hit the wrong side](#rays-that-hit-the-wrong-side) |
 | A simplified surface is farther away than the limit it was given | [Limits that are averages](#limits-that-are-averages) |
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
 | Memory runs out, or an object is nowhere, although every number was checked | [A view without a size](#a-view-without-a-size) |
@@ -801,6 +802,21 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   shapes have 2 × corners − 4 triangles for each ball, and volumes can be worked out. Test each step
   alone with input that the steps before it would have cleaned.
 - **Code:** `src/core/mesh_ops/split_shared/split_shared.cc`, `tests/core/operation_results_test.cc`
+
+### Rays that hit the wrong side
+
+- **Seen:** wrapping kept every limit in the tests, but a real model got rows of teeth along all edges that go
+  inward. The user saw it at once.
+- **Cause:** each vertex of the skin looked along its way for the other side of the solid, so that thin walls
+  aren't pushed through. In an inward edge, the first thing it met was the *front* of the skin beside it. The
+  wall seemed to have no thickness, so the vertex stayed where it was.
+- **Fix:** count only places where the ray leaves the solid, by the direction of the triangle that it hits. Two
+  more came up on the way: opening places where the skin crosses itself must look at the whole skin, since a
+  simplified one hides most of them. And simplifying looks at vertices only, so check its large triangles against
+  the skin, or two can lie across an open space.
+- **Prevention:** a largest distance says little about looks. Compare how far most places are off, not only the
+  worst, and look at pictures of real models with their edges close up.
+- **Code:** `src/core/geometry/surface_rays.cc`, `src/core/mesh_ops/wrap/`, `tests/core/wrap_test.cc`
 
 ### Near, and near to that
 

@@ -10,9 +10,10 @@ namespace mulciber {
 // For a closed surface that faces out.
 [[nodiscard]] bool IsInside(const SurfaceFinder& finder, const Vec3d& p);
 
-// How far it is to the surface in one direction, which has length 1. `limit` if it isn't nearer.
-[[nodiscard]] double DistanceAlong(const SurfaceFinder& finder, const Vec3d& p,
-                                   const Vec3d& direction, double limit);
+// How far it is out of a solid in one direction, which has length 1. `limit` if it isn't nearer.
+// Where the ray only comes in doesn't count, which it may do first at a place that is just outside.
+[[nodiscard]] double DistanceOut(const SurfaceFinder& finder, const Vec3d& p,
+                                 const Vec3d& direction, double limit);
 
 }  // namespace mulciber
 

@@ -331,6 +331,8 @@ TestCase {
         const button = findChild(window, "repairRebuild");
         // The crossings are found a little later.
         tryCompare(button, "visible", true);
+        // Two closed boxes that overlap don't need it.
+        verify(tool.report.some(line => line.startsWith("It is closed, so")), tool.report);
         verify(waitForPolish(window));
         mouseClick(button);
         compare(tool.state, working);

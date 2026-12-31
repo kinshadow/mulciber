@@ -367,6 +367,142 @@ std::vector<std::uint32_t> FindFaults(std::span<const std::uint32_t> corners) {
   return result;
 }
 
+// Leaves out triangles as long as the surface moves by at most `error_mm`.
+void Simplify(std::vector<std::uint32_t>& corners, const std::vector<Vec3f>& vertices,
+              const std::vector<std::uint8_t>& is_locked, double error_mm,
+              unsigned int options = 0) {
+  corners.resize(meshopt_simplifyWithAttributes(
+      corners.data(), corners.data(), corners.size(), &vertices.front().x, vertices.size(),
+      sizeof(Vec3f), nullptr, 0, nullptr, 0, is_locked.data(), 0, static_cast<float>(error_mm),
+      meshopt_SimplifyErrorAbsolute | options, nullptr));
+}
+
+// Divides triangles into blocks of neighbors, by halving them again and again.
+void Divide(std::span<std::array<std::uint32_t, 3>> triangles, const std::vector<Vec3f>& vertices,
+            std::vector<std::span<std::array<std::uint32_t, 3>>>& blocks) {
+  constexpr std::size_t kMostInBlock = 60'000;
+  if (triangles.size() <= kMostInBlock) {
+    blocks.push_back(triangles);
+    return;
+  }
+  Vec3f low = vertices[triangles.front()[0]];
+  Vec3f high = low;
+  for (const auto& t : triangles) {
+    const Vec3f& v = vertices[t[0]];
+    low = {std::min(low.x, v.x), std::min(low.y, v.y), std::min(low.z, v.z)};
+    high = {std::max(high.x, v.x), std::max(high.y, v.y), std::max(high.z, v.z)};
+  }
+  const Vec3f size{high.x - low.x, high.y - low.y, high.z - low.z};
+  float Vec3f::*axis = size.x >= size.y ? &Vec3f::x : &Vec3f::y;
+  if (size.z > size.*axis) {
+    axis = &Vec3f::z;
+  }
+  const auto middle = triangles.begin() + static_cast<std::ptrdiff_t>(triangles.size() / 2);
+  std::nth_element(triangles.begin(), middle, triangles.end(), [&](const auto& a, const auto& b) {
+    // Always the same order, so that the result is the same each time.
+    return std::pair(vertices[a[0]].*axis, a) < std::pair(vertices[b[0]].*axis, b);
+  });
+  Divide(triangles.first(triangles.size() / 2), vertices, blocks);
+  Divide(triangles.subspan(triangles.size() / 2), vertices, blocks);
+}
+
+// The same for a large mesh, whose blocks are simplified at the same time. Each pass over all
+// triangles at once would take very long. The borders between blocks stay for now.
+void SimplifyInBlocks(std::vector<std::uint32_t>& corners, const std::vector<Vec3f>& vertices,
+                      const std::vector<std::uint8_t>& is_locked, double error_mm) {
+  std::vector<std::array<std::uint32_t, 3>> triangles(corners.size() / 3);
+  for (std::size_t i = 0; i < triangles.size(); ++i) {
+    triangles[i] = {corners[3 * i], corners[3 * i + 1], corners[3 * i + 2]};
+  }
+  std::vector<std::span<std::array<std::uint32_t, 3>>> blocks;
+  Divide(triangles, vertices, blocks);
+
+  constexpr std::uint32_t kNone = std::numeric_limits<std::uint32_t>::max();
+  std::vector<std::uint32_t> block_of(vertices.size(), kNone);
+  std::vector<std::uint8_t> is_fixed = is_locked;
+  for (std::uint32_t block = 0; block < blocks.size(); ++block) {
+    for (const auto& t : blocks[block]) {
+      for (const std::uint32_t vertex : t) {
+        if (block_of[vertex] != kNone && block_of[vertex] != block) {
+          is_fixed[vertex] = 1;
+        }
+        block_of[vertex] = block;
+      }
+    }
+  }
+
+  std::vector<std::vector<std::uint32_t>> results(blocks.size());
+  ForEachInParallel(
+      blocks.size(),
+      [&](std::size_t block) {
+        // Only the vertices of this block, since the time depends on their number as well.
+        std::vector<std::uint32_t> used;
+        used.reserve(blocks[block].size() * 3);
+        for (const auto& t : blocks[block]) {
+          used.insert(used.end(), t.begin(), t.end());
+        }
+        std::ranges::sort(used);
+        used.erase(std::ranges::unique(used).begin(), used.end());
+        std::vector<Vec3f> places;
+        std::vector<std::uint8_t> stays;
+        places.reserve(used.size());
+        stays.reserve(used.size());
+        for (const std::uint32_t vertex : used) {
+          places.push_back(vertices[vertex]);
+          stays.push_back(is_fixed[vertex]);
+        }
+        std::vector<std::uint32_t>& result = results[block];
+        result.reserve(blocks[block].size() * 3);
+        for (const auto& t : blocks[block]) {
+          for (const std::uint32_t vertex : t) {
+            result.push_back(
+                static_cast<std::uint32_t>(std::ranges::lower_bound(used, vertex) - used.begin()));
+          }
+        }
+        Simplify(result, places, stays, error_mm);
+        for (std::uint32_t& vertex : result) {
+          vertex = used[vertex];
+        }
+      },
+      [](double /*part*/) {});
+  corners.clear();
+  for (const std::vector<std::uint32_t>& result : results) {
+    corners.insert(corners.end(), result.begin(), result.end());
+  }
+}
+
+// Small shells can end as two triangles that lie back to back, which enclose nothing.
+void RemovePillows(std::vector<std::uint32_t>& corners) {
+  struct Entry {
+    std::array<std::uint32_t, 3> vertices;
+    std::size_t first = 0;
+
+    auto operator<=>(const Entry&) const = default;
+  };
+  std::vector<Entry> entries;
+  entries.reserve(corners.size() / 3);
+  for (std::size_t i = 0; i < corners.size(); i += 3) {
+    Entry entry{{corners[i], corners[i + 1], corners[i + 2]}, i};
+    std::ranges::sort(entry.vertices);
+    entries.push_back(entry);
+  }
+  std::ranges::sort(entries);
+  std::vector<std::uint8_t> is_pillow(corners.size() / 3);
+  for (std::size_t i = 1; i < entries.size(); ++i) {
+    if (entries[i].vertices == entries[i - 1].vertices) {
+      is_pillow[entries[i].first / 3] = 1;
+      is_pillow[entries[i - 1].first / 3] = 1;
+    }
+  }
+  std::size_t count = 0;
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    if (is_pillow[i / 3] == 0) {
+      corners[count++] = corners[i];
+    }
+  }
+  corners.resize(count);
+}
+
 }  // namespace
 
 LevelSurface MakeLevelSurface(const SurfaceFinder& surface, const Bounds& bounds,
@@ -400,7 +536,7 @@ std::vector<Vec3f> MovedToLevel(const SurfaceFinder& surface, std::span<const Ve
 }
 
 MeshPtr SimplifiedClosed(std::vector<Vec3f> old_vertices, std::span<const Triangle> old_triangles,
-                         double error_mm) {
+                         double error_mm, std::vector<std::uint8_t> is_locked) {
   Separate(old_vertices);
   std::vector<std::uint32_t> all;
   all.reserve(old_triangles.size() * 3);
@@ -409,14 +545,17 @@ MeshPtr SimplifiedClosed(std::vector<Vec3f> old_vertices, std::span<const Triang
   }
   // A few places may come out with edges that have too many triangles. These are left as they were.
   constexpr int kTries = 6;
-  std::vector<std::uint8_t> is_locked(old_vertices.size());
+  is_locked.resize(old_vertices.size());
   std::vector<std::uint32_t> corners;
   for (int i = 0; i < kTries; ++i) {
     corners = all;
-    corners.resize(meshopt_simplifyWithAttributes(
-        corners.data(), corners.data(), corners.size(), &old_vertices.front().x,
-        old_vertices.size(), sizeof(Vec3f), nullptr, 0, nullptr, 0, is_locked.data(), 0,
-        static_cast<float>(error_mm), meshopt_SimplifyErrorAbsolute, nullptr));
+    constexpr std::size_t kMostAtOnce = 200'000;
+    if (old_triangles.size() > kMostAtOnce) {
+      SimplifyInBlocks(corners, old_vertices, is_locked, error_mm / 2);
+      Simplify(corners, old_vertices, is_locked, error_mm / 2, meshopt_SimplifySparse);
+    } else {
+      Simplify(corners, old_vertices, is_locked, error_mm);
+    }
     const std::vector<std::uint32_t> faults = FindFaults(corners);
     if (faults.empty()) {
       break;
@@ -440,6 +579,7 @@ MeshPtr SimplifiedClosed(std::vector<Vec3f> old_vertices, std::span<const Triang
       is_locked[vertex] = std::max(is_locked[vertex], is_near[vertex]);
     }
   }
+  RemovePillows(corners);
   std::vector<Vec3f> vertices(old_vertices.size());
   vertices.resize(meshopt_optimizeVertexFetch(vertices.data(), corners.data(), corners.size(),
                                               old_vertices.data(), old_vertices.size(),

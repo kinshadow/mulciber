@@ -6,6 +6,7 @@
 #include <functional>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -22,6 +23,7 @@
 #include "core/geometry/surface_finder.h"
 #include "core/geometry/surface_rays.h"
 #include "core/mesh_ops/api/mesh_operation.h"
+#include "core/mesh_ops/wrap/inner_edges.h"
 
 namespace mulciber {
 namespace {
@@ -55,8 +57,8 @@ class Wrap : public MeshOperation {
     return own_info;
   }
 
-  std::uint64_t EstimateMemory(const Mesh& mesh) const override {
-    const double step = StepFor(mesh, 0);
+  std::uint64_t EstimateMemory(const Mesh& mesh, const OperationSettings& settings) const override {
+    const double step = StepFor(mesh, Setting(settings, "precision"));
     return SurfaceFinder::EstimateBytes(mesh.triangles().size()) +
            SkinBytes(mesh, step, kBuildingBytes + kShellBytes);
   }
@@ -90,8 +92,13 @@ class Wrap : public MeshOperation {
     }
     // As much again as finding the shells took, which is over.
     const MemoryClaim shrinking(context.memory(), SkinBytes(mesh, step, kShrinkingBytes));
-    std::vector<Vec3f> shrunk = Shrunk(skin, old, step, report(0.6, 0.75));
-    const MeshPtr result = Finish(skin, std::move(shrunk), step, context);
+    std::vector<Footing> footings;
+    std::vector<Vec3f> shrunk = Shrunk(skin, old, step, footings, report(0.6, 0.75));
+    Skin sharp{std::move(shrunk), skin.triangles};
+    const std::vector<Vec3f> bevel =
+        ReachIntoEdges(sharp.vertices, sharp.triangles, footings, old, step, context);
+    const MeshPtr result =
+        Finish(skin, std::move(sharp), bevel, step, MostErrorFor(mesh, step), context);
     context.Check();
     if (!result) {
       throw OperationFailure(OperationError::Kind::kFailed);
@@ -110,10 +117,17 @@ class Wrap : public MeshOperation {
   static double StepFor(const Mesh& mesh, double precision_mm) {
     constexpr double kPartOfSize = 1.0 / 200;
     // Finer ones would need too many triangles.
-    constexpr double kMostStepsAcross = 700;
+    constexpr double kMostStepsAcross = 1000;
     const double size = Length(mesh.bounds().maximum - mesh.bounds().minimum);
     const double precision = precision_mm > 0 ? precision_mm : size * kPartOfSize;
     return std::max(precision / 2, std::sqrt(AreaOf(mesh)) / kMostStepsAcross);
+  }
+
+  // How far leaving out triangles may move the surface. With a fine precision, a tenth of a step is
+  // less than how rough a scan is. Hardly any triangle could be left out, which takes very long.
+  static double MostErrorFor(const Mesh& mesh, double step) {
+    const double size = Length(mesh.bounds().maximum - mesh.bounds().minimum);
+    return std::clamp(size / 4000, 0.1 * step, 0.2 * step);
   }
 
   static double AreaOf(const Mesh& mesh) {
@@ -254,10 +268,12 @@ class Wrap : public MeshOperation {
     }
   }
 
-  // Where the vertices of a skin at `distance` from the surface end up.
+  // Where the vertices of a skin at `distance` from the surface end up, and what they are on there.
   static std::vector<Vec3f> Shrunk(const Skin& skin, const SurfaceFinder& old, double distance,
+                                   std::vector<Footing>& footings,
                                    const std::function<void(double)>& report) {
     const std::size_t count = skin.vertices.size();
+    footings.assign(count, {});
     std::vector<Vec3d> normals(count);
     for (const Triangle& t : skin.triangles) {
       const Vec3d a = ToDouble(skin.vertices[t[0]]);
@@ -282,8 +298,8 @@ class Wrap : public MeshOperation {
           normals[i] = normals[i] * (1 / length);
           const double start = 0.05 * distance;
           const double behind =
-              start + DistanceAlong(finder, ToDouble(skin.vertices[i]) - normals[i] * start,
-                                    normals[i] * -1.0, 5 * distance);
+              start + DistanceOut(finder, ToDouble(skin.vertices[i]) - normals[i] * start,
+                                  normals[i] * -1.0, 5 * distance);
           ways[i] = std::clamp((behind - 2 * distance) / 2, 0.0, most);
         },
         report);
@@ -317,6 +333,8 @@ class Wrap : public MeshOperation {
             const double closeness =
                 std::min((kFar - nearest.distance / distance) / (kFar - 1.2), 1.0);
             way = there * closeness + back * (1 - closeness);
+            footings[i] = {place + way, (place - nearest.point) * (1 / nearest.distance),
+                           closeness >= 1 && ways[i] >= most};
           }
           result[i] = ToFloat(place + way);
         },
@@ -324,24 +342,19 @@ class Wrap : public MeshOperation {
     return result;
   }
 
-  // With fewer triangles, if that works. Null if none of it is closed.
-  static MeshPtr Finish(const Skin& skin, std::vector<Vec3f> shrunk, double step,
-                        OperationContext& context) {
-    const double most_mm = 0.2 * step;
+  // With fewer triangles, if that works. Null if none of it is closed. `bevel` has the places that
+  // the last vertices had before they were moved into edges.
+  static MeshPtr Finish(const Skin& skin, Skin shrunk, const std::vector<Vec3f>& bevel, double step,
+                        double most_mm, OperationContext& context) {
     MeshPtr best;
     std::size_t fewest = std::numeric_limits<std::size_t>::max();
-    // In narrow corners, the skin can fold over itself on its way back. Evening out such places
-    // opens nearly all of them.
-    constexpr int kRounds = 4;
-    for (int round = 0; round < kRounds; ++round) {
-      const MeshPtr result = Simplest(shrunk, skin.triangles, most_mm, context);
-      if (!result) {
-        break;
-      }
-      CrossingOptions options;
-      options.should_stop = [&context] { return context.is_canceled(); };
-      const auto crossings = FindCrossings(*result, options);
-      context.Check();
+    // The places where nothing is simplified.
+    std::vector<std::uint8_t> is_kept(shrunk.vertices.size());
+    constexpr int kTries = 4;
+    for (int i = 0; i < kTries; ++i) {
+      const MeshPtr result = Simplest(shrunk.vertices, shrunk.triangles, is_kept, most_mm, context);
+      const std::optional<Crossings> crossings =
+          result ? CrossingsOf(*result, context) : std::nullopt;
       if (!crossings) {
         break;
       }
@@ -349,50 +362,197 @@ class Wrap : public MeshOperation {
         best = result;
         fewest = crossings->lines.size();
       }
-      if (fewest == 0 || round + 1 == kRounds) {
+      if (fewest == 0 || i + 1 == kTries) {
         break;
       }
-      EvenOut(shrunk, skin.triangles, crossings->lines, (1.5 + round) * step);
+      Untangle(shrunk, bevel, crossings->lines, step, context);
+      // Simplifying can make faces cross as well.
+      const std::vector<std::uint8_t> is_near = AreNear(shrunk.vertices, crossings->lines, step);
+      for (std::size_t vertex = 0; vertex < is_kept.size(); ++vertex) {
+        is_kept[vertex] |= is_near[vertex];
+      }
     }
-    return best ? best : Simplest(skin.vertices, skin.triangles, most_mm, context);
+    return best ? best : Simplest(skin.vertices, skin.triangles, {}, most_mm, context);
+  }
+
+  // In narrow corners, the skin can fold over itself on its way back. There it doesn't reach into
+  // the edge, and what is left is evened out. This is done near `places`, which are where the skin
+  // still crosses itself with fewer triangles. Elsewhere it has only tiny folds that go away by
+  // themselves, and opening these would make edges blunt.
+  static void Untangle(Skin& skin, const std::vector<Vec3f>& bevel,
+                       std::span<const std::array<Vec3f, 2>> places, double step,
+                       OperationContext& context) {
+    std::vector<Box> boxes;
+    for (const std::array<Vec3f, 2>& place : places) {
+      for (const Vec3f& end : place) {
+        Add(boxes.emplace_back(), end, 2 * step);
+      }
+    }
+    const BoxTree near_places(boxes);
+    constexpr int kRounds = 8;
+    for (int round = 0; round < kRounds; ++round) {
+      std::optional<Crossings> crossings = CrossingsOf(skin.vertices, skin.triangles, context);
+      if (!crossings) {
+        return;
+      }
+      std::vector<std::array<Vec3f, 2>>& lines = crossings->lines;
+      std::erase_if(lines, [&near_places](const std::array<Vec3f, 2>& line) {
+        bool is_near = false;
+        near_places.ForEachMeeting(BoxAt(line[0]), [&is_near](std::uint32_t /*box*/) {
+          is_near = true;
+          return false;
+        });
+        return !is_near;
+      });
+      if (lines.empty()) {
+        return;
+      }
+      if (round > 0) {
+        EvenOut(skin.vertices, skin.triangles, lines, (0.25 + 0.25 * round) * step);
+        continue;
+      }
+      const std::vector<std::uint8_t> is_near = AreNear(skin.vertices, lines, 0.5 * step);
+      const std::size_t first = skin.vertices.size() - bevel.size();
+      for (std::size_t i = 0; i < bevel.size(); ++i) {
+        if (is_near[first + i] != 0) {
+          skin.vertices[first + i] = bevel[i];
+        }
+      }
+    }
+  }
+
+  static std::optional<Crossings> CrossingsOf(const Mesh& mesh, OperationContext& context) {
+    CrossingOptions options;
+    options.max_lines = 1'000'000;
+    options.should_stop = [&context] { return context.is_canceled(); };
+    std::optional<Crossings> result = FindCrossings(mesh, options);
+    context.Check();
+    return result;
+  }
+
+  static std::optional<Crossings> CrossingsOf(const std::vector<Vec3f>& vertices,
+                                              const std::vector<Triangle>& triangles,
+                                              OperationContext& context) {
+    const Mesh::CreateResult mesh = Mesh::Create(vertices, triangles);
+    const MeshPtr* const created = std::get_if<MeshPtr>(&mesh);
+    return created != nullptr ? CrossingsOf(**created, context) : std::nullopt;
   }
 
   static MeshPtr Simplest(const std::vector<Vec3f>& vertices,
-                          const std::vector<Triangle>& triangles, double error_mm,
+                          const std::vector<Triangle>& triangles,
+                          const std::vector<std::uint8_t>& is_kept, double error_mm,
                           OperationContext& context) {
+    const SurfaceFinder skin(vertices, triangles);
     for (const double error : {error_mm, error_mm / 2, error_mm / 4, 0.0}) {
-      context.Check();
-      MeshPtr result = SimplifiedClosed(vertices, triangles, error);
-      if (result && CheckMesh(*result).is_solid()) {
-        return result;
+      std::vector<std::uint8_t> is_locked = is_kept;
+      constexpr int kTries = 4;
+      for (int i = 0; i < kTries; ++i) {
+        context.Check();
+        MeshPtr result = SimplifiedClosed(vertices, triangles, error, is_locked);
+        if (!result || !CheckMesh(*result).is_solid()) {
+          break;
+        }
+        const std::vector<Box> flaps = FindFlaps(*result, skin, 8 * error_mm, context);
+        if (flaps.empty()) {
+          return result;
+        }
+        is_locked.resize(vertices.size());
+        const std::vector<std::uint8_t> is_near = AreIn(vertices, flaps);
+        for (std::size_t vertex = 0; vertex < is_locked.size(); ++vertex) {
+          is_locked[vertex] |= is_near[vertex];
+        }
       }
     }
     return nullptr;
   }
 
-  // Moves the vertices near some lines towards the middle of their neighbors.
-  static void EvenOut(std::vector<Vec3f>& vertices, std::span<const Triangle> triangles,
-                      std::span<const std::array<Vec3f, 2>> lines, double reach) {
-    std::vector<Box> boxes(lines.size());
-    const auto extent = static_cast<float>(reach);
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-      for (const Vec3f& end : lines[i]) {
-        boxes[i].Add(Box{{end.x - extent, end.y - extent, end.z - extent},
-                         {end.x + extent, end.y + extent, end.z + extent}});
+  // Around the corners of triangles that are farther from a skin than `most_mm`. Simplifying looks
+  // at vertices, so two large triangles can come to lie on each other across an open space, as a
+  // flap.
+  static std::vector<Box> FindFlaps(const Mesh& mesh, const SurfaceFinder& skin, double most_mm,
+                                    OperationContext& context) {
+    const std::span<const Triangle> triangles = mesh.triangles();
+    std::vector<std::uint8_t> is_flap(triangles.size());
+    ForEachInParallel(
+        triangles.size(),
+        [&](std::size_t i) {
+          const Triangle& t = triangles[i];
+          const Vec3d a = ToDouble(mesh.vertices()[t[0]]);
+          const Vec3d b = ToDouble(mesh.vertices()[t[1]]) - a;
+          const Vec3d c = ToDouble(mesh.vertices()[t[2]]) - a;
+          const double longest = std::max({Length(b), Length(c), Length(c - b)});
+          if (longest <= 2 * most_mm) {
+            return;
+          }
+          constexpr double kMostParts = 12;
+          const int parts =
+              static_cast<int>(std::clamp(std::ceil(longest / (2 * most_mm)), 3.0, kMostParts));
+          for (int j = 0; j <= parts; ++j) {
+            for (int k = 0; j + k <= parts; ++k) {
+              const Vec3d place =
+                  a + b * (static_cast<double>(j) / parts) + c * (static_cast<double>(k) / parts);
+              if (!skin.FindWithin(place, most_mm, 0)) {
+                is_flap[i] = 1;
+                return;
+              }
+            }
+          }
+        },
+        [&context](double /*part*/) { context.Check(); });
+    std::vector<Box> result;
+    for (std::size_t i = 0; i < triangles.size(); ++i) {
+      if (is_flap[i] != 0) {
+        for (const std::uint32_t corner : triangles[i]) {
+          Add(result.emplace_back(), mesh.vertices()[corner], 2 * most_mm);
+        }
       }
     }
+    return result;
+  }
+
+  // Makes a box large enough for all that is within `reach` of a place.
+  static void Add(Box& box, const Vec3f& place, double reach) {
+    const auto extent = static_cast<float>(reach);
+    box.Add(Box{{place.x - extent, place.y - extent, place.z - extent},
+                {place.x + extent, place.y + extent, place.z + extent}});
+  }
+
+  static Box BoxAt(const Vec3f& v) { return {{v.x, v.y, v.z}, {v.x, v.y, v.z}}; }
+
+  // Which vertices are in any of some boxes.
+  static std::vector<std::uint8_t> AreIn(std::span<const Vec3f> vertices,
+                                         std::span<const Box> boxes) {
     const BoxTree tree(boxes);
-    std::vector<std::uint8_t> is_near(vertices.size());
+    std::vector<std::uint8_t> result(vertices.size());
     ForEachInParallel(
         vertices.size(),
         [&](std::size_t i) {
           const Vec3f& v = vertices[i];
-          tree.ForEachMeeting(Box{{v.x, v.y, v.z}, {v.x, v.y, v.z}}, [&](std::uint32_t /*line*/) {
-            is_near[i] = 1;
+          tree.ForEachMeeting(BoxAt(v), [&](std::uint32_t /*box*/) {
+            result[i] = 1;
             return true;
           });
         },
         [](double /*part*/) {});
+    return result;
+  }
+
+  static std::vector<std::uint8_t> AreNear(std::span<const Vec3f> vertices,
+                                           std::span<const std::array<Vec3f, 2>> lines,
+                                           double reach) {
+    std::vector<Box> boxes(lines.size());
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+      for (const Vec3f& end : lines[i]) {
+        Add(boxes[i], end, reach);
+      }
+    }
+    return AreIn(vertices, boxes);
+  }
+
+  // Moves the vertices near some lines towards the middle of their neighbors.
+  static void EvenOut(std::vector<Vec3f>& vertices, std::span<const Triangle> triangles,
+                      std::span<const std::array<Vec3f, 2>> lines, double reach) {
+    const std::vector<std::uint8_t> is_near = AreNear(vertices, lines, reach);
     std::vector<std::uint32_t> around;
     for (std::uint32_t i = 0; i < triangles.size(); ++i) {
       const Triangle& t = triangles[i];

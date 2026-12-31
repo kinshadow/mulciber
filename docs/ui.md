@@ -335,7 +335,8 @@ Both change nothing in the document.
   closed. **Undo** in it takes the repair back.
 - **Stop Here** ends a repair with several steps or objects early, and keeps what is finished. It can be
   chosen once a step has changed something.
-- If faults are left, the bar offers **Rebuild**, which puts a new surface around those objects.
+- If faults are left, the bar offers **Rebuild**, which puts a new surface around those objects. If they are
+  closed, it says that they can most likely be printed as they are, with all detail.
 - **Show** in the bar switches between the result, the original, and both. With both, what is gone is
   see-through, a red line marks where the shape changed most, and the bar says by how much. **Zoom There**
   goes to that place.

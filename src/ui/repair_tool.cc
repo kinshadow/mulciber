@@ -287,6 +287,7 @@ void RepairTool::DescribeResult() {
   // the others, but their numbers are known already.
   std::size_t faults = 0;
   bool has_crossings = false;
+  bool is_closed = true;
   const MeshReports& reports = *document_->reports();
   for (const Object& object : document_->scene()->objects) {
     if (std::ranges::find(request_.objects, object.id) == request_.objects.end()) {
@@ -301,10 +302,12 @@ void RepairTool::DescribeResult() {
       const auto report = reports.find(part.mesh);
       if (report != reports.end()) {
         has_crossings |= HasCrossings(*report->second);
+        is_closed &= report->second->is_solid();
         faults += report->second->fault_count() -
                   (report->second->crossings ? report->second->crossings->lines.size() : 0);
       } else if (outcome != outcomes_->end()) {
         faults += outcome->second.after.fault_count();
+        is_closed &= outcome->second.after.is_solid();
       }
     }
   }
@@ -328,7 +331,10 @@ void RepairTool::DescribeResult() {
   }
   if (can_rebuild_) {
     report_.append(
-        tr("Rebuild makes a new closed surface around it. Fine detail is lost by that."));
+        is_closed
+            ? tr("It is closed, so it can most likely be printed as it is. Rebuild makes a new "
+                 "surface around it, but loses fine detail.")
+            : tr("Rebuild makes a new closed surface around it. Fine detail is lost by that."));
   }
   for (const RepairOutcome::Step& step : steps) {
     if (step.fixed > 0) {

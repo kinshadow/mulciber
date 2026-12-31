@@ -126,7 +126,8 @@ class MeshOperation {
 
   virtual const OperationInfo& info() const = 0;
   // Beyond the mesh itself. May be too high, but should not be too low.
-  virtual std::uint64_t EstimateMemory(const Mesh& mesh) const = 0;
+  virtual std::uint64_t EstimateMemory(const Mesh& mesh,
+                                       const OperationSettings& settings) const = 0;
 
   // Can be called from any thread, and doesn't throw.
   [[nodiscard]] std::variant<OperationResult, OperationError> Run(const Mesh& mesh,

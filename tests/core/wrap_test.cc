@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <variant>
 #include <vector>
 
@@ -59,6 +60,48 @@ TEST_F(WrapTest, StaysWithinThePrecision) {
     EXPECT_LT(Farthest(*box.ToMesh(), *wrapped), precision);
     EXPECT_NEAR(VolumeOf(*wrapped), 6000, 6000 * 0.02 * precision);
   }
+}
+
+TEST_F(WrapTest, ReachesIntoInwardEdges) {
+  // A step, turned so that nothing lines up with the grid. Such edges once got a ragged bevel.
+  const std::vector<Vec3d> outline = {{0, 0, 0},   {30, 0, 0},  {30, 10, 0},
+                                      {12, 10, 0}, {12, 25, 0}, {0, 25, 0}};
+  const auto turned = [](const Vec3d& p) {
+    const double c = std::cos(0.37);
+    const double s = std::sin(0.37);
+    const Vec3d q{p.x * c - p.y * s, p.x * s + p.y * c, p.z};
+    return Vec3d{q.x * c - q.z * s, q.y, q.x * s + q.z * c};
+  };
+  Shape step;
+  for (const double z : {0.0, 30.0}) {
+    for (const Vec3d& p : outline) {
+      step.vertices.push_back(ToFloat(turned({p.x, p.y, z})));
+    }
+  }
+  for (std::uint32_t i = 0; i < 6; ++i) {
+    const std::uint32_t next = (i + 1) % 6;
+    step.triangles.push_back({i, next, next + 6});
+    step.triangles.push_back({i, next + 6, i + 6});
+  }
+  for (const Triangle& t : std::vector<Triangle>{{0, 1, 2}, {0, 2, 3}, {0, 3, 4}, {0, 4, 5}}) {
+    step.triangles.push_back({t[0], t[2], t[1]});
+    step.triangles.push_back({t[0] + 6, t[1] + 6, t[2] + 6});
+  }
+  ASSERT_TRUE(CheckMesh(*step.ToMesh()).is_solid());
+  constexpr double kPrecision = 1;
+  const MeshPtr wrapped = Wrapped(step, kPrecision);
+  const SurfaceFinder finder(*wrapped);
+  for (int z = 1; z < 30; ++z) {
+    const Vec3d place = turned({12, 10, static_cast<double>(z)});
+    EXPECT_LT(finder.NearestTo(place).distance, 0.1 * kPrecision) << z;
+  }
+}
+
+TEST_F(WrapTest, FinerPrecisionIsExpectedToTakeMoreMemory) {
+  const MeshPtr box = BoxShape({0, 0, 0}, {30, 20, 10}).ToMesh();
+  const MeshOperation& wrap = *FindOperation("wrap");
+  EXPECT_GT(wrap.EstimateMemory(*box, {{"precision", 0.5}}),
+            3 * wrap.EstimateMemory(*box, {{"precision", 1.0}}));
 }
 
 TEST_F(WrapTest, WrapsWhatIsBadlyBroken) {
