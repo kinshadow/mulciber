@@ -350,10 +350,11 @@ class StitchOpenEdges : public MeshOperation {
                                         .name = "Stitch open edges",
                                         .doing = "Stitching open edges",
                                         .settings = {{.id = "distance",
-                                                      .name = "Largest distance in millimeters",
+                                                      .name = "Largest distance",
                                                       .initial = 0.01,
                                                       .minimum = 0,
-                                                      .maximum = 10}},
+                                                      .maximum = 10,
+                                                      .is_length = true}},
                                         .needs_joined = true};
     return own_info;
   }

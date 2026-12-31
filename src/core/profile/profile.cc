@@ -387,8 +387,8 @@ std::vector<std::string> InShort(const Bed& bed) {
   return result;
 }
 
-// A name that the user may give to a plate.
-bool IsBedName(std::string_view text) {
+// A name that the user may give to a plate or a script.
+bool IsOwnName(std::string_view text) {
   constexpr std::size_t kMaxLength = 200;
   return !text.empty() && text.size() <= kMaxLength;
 }
@@ -404,10 +404,88 @@ void ReadBeds(const pugi::xml_node& root, Profile& result) {
   }
   for (const pugi::xml_node node : plates.children("plate")) {
     const std::string name = node.attribute("name").value();
-    if (const auto bed = ReadBed(node); bed && IsBedName(name)) {
+    if (const auto bed = ReadBed(node); bed && IsOwnName(name)) {
       result.settings.plates.own_beds.insert_or_assign(name, *bed);
     } else {
       result.notes.push_back({"plates/plate", name});
+    }
+  }
+}
+
+// Also for the names of attributes, so nothing else can be in one.
+bool IsPlainId(std::string_view text) {
+  constexpr std::size_t kMaxLength = 64;
+  return !text.empty() && text.size() <= kMaxLength && text.front() >= 'a' && text.front() <= 'z' &&
+         std::ranges::all_of(text, [](char c) {
+           return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+         });
+}
+
+// Nothing if any of it is wrong, since a part of a script may do harm.
+std::optional<RepairScript> ReadScript(const pugi::xml_node& node) {
+  RepairScript script;
+  for (const pugi::xml_node child : node.children("step")) {
+    RepairStep step;
+    for (const pugi::xml_attribute attribute : child.attributes()) {
+      const std::string name = attribute.name();
+      double number = 0;
+      if (name == "operation") {
+        step.operation = attribute.value();
+        continue;
+      }
+      constexpr double kMost = 1e9;
+      if (!IsPlainId(name) || !ParseNumber(attribute.value(), -kMost, kMost, number)) {
+        return std::nullopt;
+      }
+      if (name == "version") {
+        step.version = static_cast<int>(number);
+      } else {
+        step.settings.insert_or_assign(name, number);
+      }
+    }
+    if (!IsPlainId(step.operation) || script.size() == kMaximumRepairSteps) {
+      return std::nullopt;
+    }
+    script.push_back(std::move(step));
+  }
+  return script.empty() ? std::nullopt : std::optional(std::move(script));
+}
+
+void WriteScript(pugi::xml_node node, const RepairScript& script) {
+  while (node.remove_child("step")) {
+  }
+  for (const RepairStep& step : script) {
+    pugi::xml_node child = node.append_child("step");
+    child.append_attribute("operation").set_value(step.operation.c_str());
+    if (step.version > 0) {
+      child.append_attribute("version").set_value(step.version);
+    }
+    for (const auto& [name, number] : step.settings) {
+      child.append_attribute(name.c_str()).set_value(ToText(number).c_str());
+    }
+  }
+}
+
+// For telling the user.
+std::vector<std::string> InShort(const RepairScript& script) {
+  std::vector<std::string> result;
+  for (const RepairStep& step : script) {
+    std::string text = step.operation;
+    for (const auto& [name, number] : step.settings) {
+      text += " " + name + "=" + ToText(number);
+    }
+    result.push_back(std::move(text));
+  }
+  return result;
+}
+
+void ReadScripts(const pugi::xml_node& root, Profile& result) {
+  for (const pugi::xml_node node : root.child("repair").children("script")) {
+    const std::string name = node.attribute("name").value();
+    if (const auto script = ReadScript(node); script && IsOwnName(name)) {
+      result.settings.repair.scripts.insert_or_assign(name, *script);
+    } else {
+      result.notes.push_back({"repair/script", name});
     }
   }
 }
@@ -464,6 +542,7 @@ Profile ReadSettings(const pugi::xml_document& document, const Settings& default
         }
       });
   ReadBeds(root, result);
+  ReadScripts(root, result);
   for (const pugi::xml_node path : root.child("slicer").children("path")) {
     const std::string system = path.attribute("os").value();
     if (const std::string text = path.text().get(); !system.empty() && !text.empty()) {
@@ -573,6 +652,27 @@ void WriteChanges(pugi::xml_document& document, const Settings& before, const Se
       node.append_attribute("name").set_value(name.c_str());
     }
     WriteBed(node, bed);
+  }
+
+  const auto script_node = [&root](const std::string& name) {
+    return root.child("repair").find_child_by_attribute("script", "name", name.c_str());
+  };
+  for (const auto& [name, script] : before.repair.scripts) {
+    if (!after.repair.scripts.contains(name)) {
+      root.child("repair").remove_child(script_node(name));
+    }
+  }
+  for (const auto& [name, script] : after.repair.scripts) {
+    const auto old = before.repair.scripts.find(name);
+    if (old != before.repair.scripts.end() && old->second == script) {
+      continue;
+    }
+    pugi::xml_node node = script_node(name);
+    if (!node) {
+      node = ChildOrNew(root, "repair").append_child("script");
+      node.append_attribute("name").set_value(name.c_str());
+    }
+    WriteScript(node, script);
   }
 
   const auto path_node = [&root](const std::string& system) {
@@ -738,7 +838,8 @@ constexpr std::array kSections = {SectionName{ProfileSection::kGeneral, "general
                                   SectionName{ProfileSection::kMovement, "movement"},
                                   SectionName{ProfileSection::kInputs, "inputs"},
                                   SectionName{ProfileSection::kPlugins, "plugins"},
-                                  SectionName{ProfileSection::kSlicer, "slicer"}};
+                                  SectionName{ProfileSection::kSlicer, "slicer"},
+                                  SectionName{ProfileSection::kRepairScripts, "repairScripts"}};
 
 // Of a setting that is in an attribute.
 ProfileSection SectionOf(ElementPath path) {
@@ -888,6 +989,8 @@ Settings Merge(const Settings& base, const Settings& mine, const Settings& their
   }
   result.plates.own_beds =
       MergeMaps(base.plates.own_beds, mine.plates.own_beds, theirs.plates.own_beds);
+  result.repair.scripts =
+      MergeMaps(base.repair.scripts, mine.repair.scripts, theirs.repair.scripts);
   result.slicer_paths = MergeMaps(base.slicer_paths, mine.slicer_paths, theirs.slicer_paths);
   return result;
 }
@@ -915,6 +1018,9 @@ Settings WithSections(Settings base, const Settings& source, const ProfileSectio
   if (sections.contains(ProfileSection::kPlates)) {
     base.plates.default_bed = source.plates.default_bed;
     base.plates.own_beds = source.plates.own_beds;
+  }
+  if (sections.contains(ProfileSection::kRepairScripts)) {
+    base.repair.scripts = source.repair.scripts;
   }
   if (sections.contains(ProfileSection::kPlugins)) {
     base.plugins = source.plugins;
@@ -986,6 +1092,9 @@ std::variant<ImportedProfile, ProfileError> ReadProfileToImport(const fs::path& 
     }
     if (root.child("plates").first_child()) {
       result.sections.insert(ProfileSection::kPlates);
+    }
+    if (root.child("repair").child("script")) {
+      result.sections.insert(ProfileSection::kRepairScripts);
     }
     if (root.child("plugins").first_child()) {
       result.sections.insert(ProfileSection::kPlugins);
@@ -1079,6 +1188,20 @@ std::vector<SettingChange> Differences(const Settings& before, const Settings& a
       };
       result.push_back(
           {ProfileSection::kPlates, "plate/own/" + name, text(old_bed), text(new_bed)});
+    }
+  }
+  std::map<std::string, RepairScript, std::less<>> scripts = before.repair.scripts;
+  scripts.insert(after.repair.scripts.begin(), after.repair.scripts.end());
+  const auto steps_of = [](const Settings& settings, const std::string& name) {
+    const auto found = settings.repair.scripts.find(name);
+    return found != settings.repair.scripts.end() ? InShort(found->second)
+                                                  : std::vector<std::string>();
+  };
+  for (const auto& [name, unused] : scripts) {
+    SettingChange change{ProfileSection::kRepairScripts, "script/" + name, steps_of(before, name),
+                         steps_of(after, name)};
+    if (change.before != change.after) {
+      result.push_back(std::move(change));
     }
   }
   const auto path_for = [](const Settings& settings, const std::string& system) {

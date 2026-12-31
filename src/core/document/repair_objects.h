@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
@@ -17,7 +18,7 @@ namespace mulciber {
 
 struct ObjectRepairRequest {
   std::vector<ObjectId> objects;  // All of their parts, in all of their copies.
-  const RepairScript* script = nullptr;
+  std::shared_ptr<const RepairScript> script = nullptr;  // Lengths are those of the objects.
   // For one hole: its mesh and its outline. Everything else then stays.
   MeshPtr only_mesh = nullptr;
   std::vector<Vec3f> outline = {};
@@ -27,6 +28,7 @@ struct ObjectRepair {
   Scene scene;
   // For each mesh that was changed, by the one before.
   std::map<MeshPtr, RepairOutcome> outcomes;
+  bool was_stopped = false;  // By RepairProgress::StopHere().
 };
 
 struct ObjectRepairError {

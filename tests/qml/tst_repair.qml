@@ -161,8 +161,177 @@ TestCase {
         view.trigger("edit.repair");
         tool.goOn();
         compare(tool.state, working);
-        tryVerify(() => tool.state !== working, 30000);
+        // Takes over 30 s with the address sanitizer.
+        tryVerify(() => tool.state !== working, 90000);
         verify(tool.state === done || tool.report[0].includes("256.0 MB"));
+    }
+
+    function openScripts(window: var): var {
+        const dialog = findChild(window, "repairScriptsDialog");
+        window.windowActions["edit.repair_scripts"].trigger();
+        tryCompare(dialog, "opened", true);
+        verify(waitForPolish(window));
+        return [dialog, findChild(dialog, "repairScripts") as RepairScripts];
+    }
+
+    function removeOwnScripts(scripts: RepairScripts) {
+        while (scripts.names.length > 3) {
+            scripts.current = 3;
+            scripts.remove();
+        }
+    }
+
+    function test_scripts_can_be_copied_changed_and_run() {
+        const [window, view, tool, list] = open();
+        const [dialog, scripts] = openScripts(window);
+        compare(scripts.names, ["Simple", "Standard", "Rebuild"]);
+        compare(scripts.current, 1);
+        verify(!scripts.isOwn);
+        verify(!findChild(dialog, "removeScriptButton").enabled);
+        scripts.current = 0;
+        compare(scripts.steps.length, 6);
+        mouseClick(findChild(dialog, "copyScriptButton"));
+        compare(scripts.name, "My Simple");
+        verify(scripts.isOwn);
+        const field = findChild(dialog, "scriptNameField");
+        tryCompare(field, "activeFocus", true);
+        field.text = "standard";
+        field.editingFinished();
+        verify(findChild(dialog, "scriptNameError").visible);
+        compare(field.text, "My Simple");
+        field.text = " Größe <b> ";
+        field.editingFinished();
+        verify(!findChild(dialog, "scriptNameError").visible);
+        compare(scripts.name, "Größe <b>");
+
+        // Only filling and then removing what is faulty are left.
+        for (let i = 0; i < 3; ++i)
+            scripts.removeStep(0);
+        scripts.removeStep(2);
+        compare(scripts.steps.map(step => step.name), ["Fill holes", "Remove faulty triangles"]);
+        verify(waitForPolish(window));
+        scripts.moveStep(1, 0);
+        compare(scripts.steps[1].name, "Fill holes");
+        scripts.set(1, "largest", 1);
+        scripts.set(1, "is_curved", 5);
+        compare(scripts.steps[1].settings.map(setting => setting.value), [1, 0, 1]);
+        compare(scripts.steps[1].note, "");
+        verify(scripts.canRun);
+
+        // The hole is larger than that.
+        verify(waitForPolish(window));
+        mouseClick(findChild(dialog, "runScriptButton"));
+        verify(!dialog.visible);
+        tryCompare(tool, "state", done);
+        compare(tool.title, "Größe <b>");
+        compare(tool.report[0], "Nothing could be repaired. Faults that are left: 1");
+        verify(!tool.canUndo);
+        verify(list.itemAtIndex(0).isFaulty);
+        scripts.set(1, "largest", 0);
+        view.repairWith(scripts, 0);
+        tryVerify(() => tool.state === done && tool.canUndo);
+        compare(view.document.undoName, "Größe <b>");
+        removeOwnScripts(scripts);
+        compare(scripts.current, 0);
+    }
+
+    function test_scripts_can_be_shared() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        if (!window.viewportAvailable)
+            skip("no graphics driver");
+        const [, scripts] = openScripts(window);
+        scripts.copy();
+        scripts.rename("Mine");
+        const file = testFiles.url("script.xml");
+        verify(scripts.exportTo(file));
+        const text = String(testFiles.read(file));
+        verify(text.includes('<script name="Mine">'), text);
+        verify(!text.includes("memoryLimitMiB"), text);
+        compare(scripts.importFrom(file), "You have this script already.");
+        scripts.removeStep(0);
+        compare(scripts.importFrom(file), "Added: Mine 2");
+        compare(scripts.names.slice(3), ["Mine", "Mine 2"]);
+        compare(scripts.name, "Mine 2");
+        compare(scripts.steps.length, 10);
+
+        testFiles.write(file, '<mulciberProfile version="1"><repair><script name="New"><step operation="stitch" version="77"/><step operation="from_the_future"/></script></repair></mulciberProfile>');
+        compare(scripts.importFrom(file), "Added: New");
+        verify(scripts.steps[0].note.includes("another version"), scripts.steps[0].note);
+        verify(scripts.steps[1].note.includes("doesn't have"), scripts.steps[1].note);
+        verify(!scripts.canRun);
+        testFiles.write(file, '<mulciberProfile version="1"/>');
+        verify(scripts.importFrom(file).includes("no repair script"));
+        testFiles.write(file, "hello");
+        verify(scripts.importFrom(file).includes("can't be read"));
+        removeOwnScripts(scripts);
+    }
+
+    function test_stopping_keeps_what_is_finished() {
+        const [window, view, tool, list] = open();
+        // Takes a while after the first object is repaired.
+        view.document.addTestSphere(300000);
+        view.trigger("select.all");
+        view.trigger("edit.repair");
+        const button = findChild(window, "repairStopHere");
+        tryCompare(button, "visible", true);
+        tryCompare(button, "enabled", true, 20000);
+        verify(waitForPolish(window));
+        mouseClick(button);
+        verify(!button.enabled);
+        tryCompare(tool, "state", done, 20000);
+        compare(tool.report[0], "Stopped. What was finished until then is kept.");
+        compare(view.document.undoName, "Repair");
+        verify(tool.canUndo);
+        tool.undo();
+        verify(view.document.undoName !== "Repair");
+        tryVerify(() => list.itemAtIndex(0)?.isFaulty ?? false);
+    }
+
+    function test_the_result_can_be_compared() {
+        const [window, view, tool] = open();
+        const box = findChild(window, "repairShownBox");
+        view.trigger("edit.repair");
+        tryCompare(tool, "state", done);
+        verify(box.visible);
+        compare(tool.change, "");
+        verify(!findChild(window, "repairChangePlace").visible);
+        tool.shown = RepairTool.Both;
+        tryVerify(() => tool.change.includes("The surface is at most"), 5000, tool.change);
+        verify(findChild(window, "repairLegend").visible);
+        const button = findChild(window, "repairChangePlace");
+        verify(waitForPolish(window));
+        verify(button.visible);
+        mouseClick(button);
+        tool.shown = RepairTool.Original;
+        compare(box.currentIndex, 2);
+        verify(!findChild(window, "repairLegend").visible);
+        // Only the picture was another.
+        compare(view.document.undoName, "Repair");
+        tool.cancel();
+        compare(tool.shown, RepairTool.Result);
+        compare(tool.change, "");
+    }
+
+    function test_rebuilding_is_offered_if_faults_are_left() {
+        const [window, view, tool] = open();
+        view.document.open(Qt.resolvedUrl("../data/crossing_boxes.stl"));
+        tryCompare(view.document, "objectCount", 1);
+        const [dialog, scripts] = openScripts(window);
+        scripts.current = 0;
+        dialog.close();
+        tryCompare(window, "hasOpenDialog", false);
+        view.repairWith(scripts, 0);
+        tryCompare(tool, "state", done);
+        const button = findChild(window, "repairRebuild");
+        // The crossings are found a little later.
+        tryCompare(button, "visible", true);
+        verify(waitForPolish(window));
+        mouseClick(button);
+        compare(tool.state, working);
+        compare(tool.title, "Rebuild");
+        verify(!tool.hasSteps);
+        tool.cancel();
+        compare(tool.state, idle);
     }
 
     function test_the_limit_can_be_set() {

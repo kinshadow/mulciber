@@ -772,6 +772,11 @@ void Viewport::AddRepair(ViewportFrame& frame) const {
   if (!repair_tool_->lines().empty()) {
     frame.outlines.push_back({repair_tool_->lines(), repair_color_});
   }
+  if (const auto place = repair_tool_->change_place()) {
+    // The line may be too short to be seen.
+    frame.outlines.push_back(
+        {.lines = {*place}, .color = hole_color_, .markers = {place->front()}});
+  }
 }
 
 QPointF Viewport::measureSpot() const {
@@ -1155,6 +1160,30 @@ void Viewport::zoomToFault(const FaultListModel* faults, int row) {
   }
 }
 
+void Viewport::EndOtherTools() {
+  CancelHandleDrag();
+  SetPicking(Picking::kNone);
+  if (IsCombining()) {
+    solid_tool_->cancel();
+  }
+  StopPointing();
+  hovered_.reset();
+}
+
+void Viewport::repairWith(const RepairScripts* scripts, int memory_mib) {
+  if (repair_tool_) {
+    EndOtherTools();
+    repair_tool_->startScript(scripts, memory_mib);
+  }
+}
+
+void Viewport::zoomToRepairChange() {
+  const auto place = repair_tool_ ? repair_tool_->change_place() : std::nullopt;
+  if (place) {
+    FitAround(Bounds{place->front(), place->front()}.MergedWith({place->back(), place->back()}));
+  }
+}
+
 void Viewport::FitAround(const Bounds& bounds) {
   const double margin = std::max(Length(bounds.size()), 0.5);
   const Vec3d around{margin, margin, margin};
@@ -1437,13 +1466,7 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kRepair) {
     if (repair_tool_) {
-      CancelHandleDrag();
-      SetPicking(Picking::kNone);
-      if (IsCombining()) {
-        solid_tool_->cancel();
-      }
-      StopPointing();
-      hovered_.reset();
+      EndOtherTools();
       repair_tool_->start();
     }
     return;

@@ -250,8 +250,8 @@ are.
 ## Repair scripts
 
 A script is a list of modules with their settings, run in order. The fault counts are shown after
-each step. Three are included, and users can copy, change and share them. They are
-kept in the [user profile](user-profile.md):
+each step. Three are included, and users can copy, change and share them, in **Modify → Repair Scripts**. They
+are kept in the [user profile](user-profile.md):
 
 | Script | Steps | Changes the shape |
 |---|---|---|
@@ -270,9 +270,18 @@ them out before `resolve_intersections`, and the report says how many. For small
 lower: 1% of the size of the model, and a hundred-thousandth of it for the thickness. Larger shells
 that are as thin stay as they are, and aren't merged.
 
-The one-click Repair of RE3 runs Standard. If the result still isn't a solid, it offers Rebuild,
-from M5. A script can be run on several objects, and from the command line. A script file names
-modules only, and can't contain code (SC4).
+The one-click Repair of RE3 runs Standard. If the result still has faults, it offers Rebuild. A script can be
+run on several objects, and from the [command line](file-formats.md#exporting). A script file names modules
+only, and can't contain code (SC4).
+
+- Lengths in a script are those that the user sees. They are converted for objects that are scaled.
+- Modules that need a selection, such as `extrude`, can't be steps.
+- Each step records the version of its module. If that is another one now, the app and the command line say so.
+
+**Surfaces in many layers:** `resolve_intersections` gives up on a shell with more crossings than triangles,
+beyond the first 10,000. Real self-crossings are far below that: our crumpled balls have half as many. A
+scanned helmet had 90 for each triangle, all in layers, where nothing could tell the outside from the scraps.
+Such a shell stays as it is, and Rebuild is offered.
 
 ## Finding meshes that aren't closed
 
@@ -309,11 +318,11 @@ This applies to the one-click repair, scripts and single repair operations.
 │ Repair “Bracket”                             Step 5 of 9: Filling holes  │
 │ ███████████████░░░░░░░░░  62%                                            │
 │ Faults left: 16         Memory: 0.8 GB of 4.0 GB                         │
-│ [✓] Show on the model                                          [Cancel]  │
+│ [✓] Show on the model                             [Stop Here]  [Cancel]  │
 ```
 
-**Stop here** (AR14), fading, tints, **Follow** and **Compare** below come in M5. So far, the triangles
-being worked on are outlined during the repair, and those that were changed or added after it.
+Fading, tints, **Follow** and the growing skin of `wrap` below aren't there yet. So far, the triangles being
+worked on are outlined during the repair, and those that were changed or added after it.
 
 - On the model, the area being worked on is outlined, and finished areas fade from "fixed" back to
   normal. New triangles are tinted until the repair is done.
@@ -325,7 +334,11 @@ being worked on are outlined during the repair, and those that were changed or a
   first.
 - A repair of less than half a second shows only its result.
 - If the document is changed meanwhile, the repair stops and says so.
-- Afterwards, the summary says what each step fixed, and **Compare** shows before and after (AR12).
+- Afterwards, the summary says what each step fixed, and **Show** switches between the result, the original and
+  both (AR12). With both, the app measures the change: the farthest that any place of one surface is from the
+  other. Only triangles that changed are looked at, at places a 200th of the size apart. Walls that were
+  removed from the inside of a solid don't count, since they weren't part of its shape. This is only
+  done when asked for, and its memory isn't part of the limit.
 
 Operations don't draw. They tell the runner which triangles they are on, and the runner passes this
 to the viewport at most 10 times a second and drops the rest. A slow screen therefore can't hold up
@@ -336,7 +349,7 @@ the repair (AR19).
 | Button | Result |
 |---|---|
 | **Cancel** (Escape) | Everything is dropped, and the document is exactly as before |
-| **Stop here**, scripts only | Finished steps are kept as one undo step. The unfinished one is dropped |
+| **Stop Here**, with several steps or objects | Finished steps are kept as one undo step. The unfinished one is dropped, and objects after it stay as they are |
 
 - Operations check for a cancel at least every 100 ms in our own code. Manifold 4.0 has its own way
   to cancel and report progress for its slow functions, but not for all, which is why AR13 allows
@@ -351,7 +364,7 @@ the repair (AR19).
 | Limit memory for repairs | Off, or an amount from 256 MB to the size of the computer's memory | Off |
 | Warn before using more memory than is free | On or off | On |
 
-A limit can be changed for one repair in its settings, and is `--repair-memory` on the command line.
+A limit can be changed for one run in **Repair Scripts**, and is `--repair-memory` on the command line.
 
 **What it covers:** all memory that a repair needs beyond the open document, including the previews.
 Several repairs at once share one limit.

@@ -33,7 +33,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Insert** | Add files; the ten shapes; text, text on a face; screw hole, hole; copies. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Arrange** | Move, rotate, scale, mirror; settle, lay face, place against, push together, align; snapping, work plane; auto-arrange |
 | **Combine** | Merge, join touching; subtract, subtract from all, intersect, cut holes; group, ungroup, separate pieces |
-| **Modify** | Split, move face, extrude down, hollow; simplify, smooth surface, repair, edit mesh; select faces, color |
+| **Modify** | Split, move face, extrude down, hollow; simplify, smooth surface, repair, repair scripts, edit mesh; select faces, color |
 | **Check** | Measure, section; overhangs, check fit, center of mass, faults |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; only the selection; view cube |
 | **Paint** (from M6) | Brush, textures and more. Until then, **Color** and **Select Faces** are on the Modify tab |
@@ -333,6 +333,16 @@ Both change nothing in the document.
   turned meanwhile. Escape cancels.
 - Then the bar says what each step fixed, and the changed triangles are outlined in green until it is
   closed. **Undo** in it takes the repair back.
+- **Stop Here** ends a repair with several steps or objects early, and keeps what is finished. It can be
+  chosen once a step has changed something.
+- If faults are left, the bar offers **Rebuild**, which puts a new surface around those objects.
+- **Show** in the bar switches between the result, the original, and both. With both, what is gone is
+  see-through, a red line marks where the shape changed most, and the bar says by how much. **Zoom There**
+  goes to that place.
+- **Repair Scripts** (Modify menu) lists the included scripts and the user's own, with their steps. The
+  included ones can be copied, and the copies changed, renamed, deleted, and shared as files. A script runs on
+  what is selected or, without a selection, on everything that isn't hidden or locked, with a memory limit
+  just for this time.
 - Before a repair that may need more memory than is free, or than the limit in the settings, the app
   asks.
 
@@ -722,7 +732,7 @@ width of the object list, and hides with it. Choosing a kind of fault shows the 
 │ [Fill…]          [Stitch…] │
 ```
 
-- Choosing a fault selects it and moves the camera to it. A button for running a script comes later.
+- Choosing a fault selects it and moves the camera to it.
 - Tools work as described above, with preview, Apply and Cancel. Their forms are made from each
   operation's own description, so all look alike.
 - Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop

@@ -9,6 +9,7 @@
 #include "core/document/document.h"
 #include "core/input/input_map.h"
 #include "core/input/scrolling.h"
+#include "core/mesh_ops/runner/repair_script.h"
 #include "core/view/view_colors.h"
 #include "core/view/view_style.h"
 
@@ -120,6 +121,8 @@ struct RepairSettings {
   RepairMemory memory_limit;
   bool warn_about_memory = true;  // Before using more than is free.
   bool show_progress = true;      // On the model.
+  // Those that the user made, by their names. A step may be unknown to this version.
+  std::map<std::string, RepairScript, std::less<>> scripts = {};
 
   friend bool operator==(const RepairSettings&, const RepairSettings&) = default;
 };

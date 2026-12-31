@@ -6,7 +6,10 @@
 #include <QStringList>
 #include <QTimer>
 #include <QtQmlIntegration>
+#include <functional>
+#include <map>
 #include <optional>
+#include <string>
 
 #include "core/input/input_map.h"
 #include "core/io/project_writer.h"
@@ -129,6 +132,7 @@ class UserSettings : public QObject {
   void SetSlicerPath(const QString& path);
   void SetPlugins(const PluginSettings& plugins);
   void SetPlates(const PlateSettings& plates);
+  void SetRepairScripts(const std::map<std::string, RepairScript, std::less<>>& scripts);
   void SetColors(const ColorList& colors);
   void SetViewColors(const ViewColorSettings& colors);
   // A version that shouldn't be offered any more.

@@ -46,8 +46,11 @@ class Wrap : public MeshOperation {
         .name = "Wrap in a new surface",
         .doing = "Wrapping",
         // At 0, the precision depends on the size, and only gaps that are smaller are closed.
-        .settings = {{.id = "precision", .name = "Precision", .maximum = 100},
-                     {.id = "gap", .name = "Close gaps up to", .maximum = 1000}},
+        .settings = {{.id = "precision",
+                      .name = "Precision, or 0 for one that fits",
+                      .maximum = 100,
+                      .is_length = true},
+                     {.id = "gap", .name = "Close gaps up to", .maximum = 1000, .is_length = true}},
         .settles = false};
     return own_info;
   }

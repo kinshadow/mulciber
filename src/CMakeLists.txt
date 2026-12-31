@@ -24,7 +24,7 @@ add_core_library(mulciber_document core/document/arrange.cc
                  core/document/balance.cc core/document/copies.cc core/document/document.cc core/document/face_move.cc core/document/fit.cc core/document/hollow.cc core/document/work_plane.cc core/document/measure.cc core/document/overhang.cc core/document/place.cc core/document/printed_surface.cc core/document/push.cc core/document/screw_place.cc core/document/snap_levels.cc
                  core/document/paint_tree.cc
                  core/document/organize.cc core/document/part_edit.cc core/document/plates.cc core/document/printers.cc
-                 core/document/repair_objects.cc core/document/simplify_objects.cc
+                 core/document/repair_comparison.cc core/document/repair_objects.cc core/document/simplify_objects.cc
                  core/document/object_operation.cc core/document/smooth_objects.cc
                  core/document/extrude_objects.cc core/document/coloring.cc
                  core/document/face_selection.cc core/document/mesh_change.cc core/document/mesh_edit.cc core/document/mesh_extract.cc core/geometry/shell_facts.cc core/geometry/mesh_faults.cc)
@@ -78,7 +78,7 @@ target_link_libraries(mulciber_worker PRIVATE mulciber_platform mulciber_sdk Thr
 set_project_warnings(mulciber_worker)
 
 # cli/: what can be done without a window. Doesn't need Qt's parts for windows.
-add_executable(mulciber_cli cli/convert.cc cli/main.cc)
+add_executable(mulciber_cli cli/convert.cc cli/main.cc cli/model_files.cc cli/repair.cc)
 target_include_directories(mulciber_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mulciber_cli PRIVATE mulciber_plugins mulciber_profile)
 target_compile_definitions(mulciber_cli PRIVATE APP_VERSION="${PROJECT_VERSION}")
@@ -129,7 +129,7 @@ qt_add_shaders(
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
 set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ColorsPage.qml ui/ControlsPage.qml ui/FaceSelectBar.qml ui/GroundDialog.qml ui/IconButton.qml ui/InputDialog.qml ui/Main.qml ui/MainToolBar.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/TryOutPane.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/PresetDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/ListEdge.qml ui/RowButton.qml ui/RowPicture.qml ui/StateMark.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
-    ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/HollowBar.qml ui/LineList.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/MeshEnterDialog.qml ui/MeshExtractDialog.qml ui/MeshChangeBar.qml ui/MeshPanel.qml ui/MeshLeaveDialog.qml ui/MeshToolBar.qml ui/NumberField.qml ui/OverhangBar.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/ScrewBar.qml ui/SectionBar.qml ui/SimplifyBar.qml ui/SmoothBar.qml ui/ExtrudeBar.qml ui/ChoiceButton.qml ui/HelpTip.qml ui/PushButton.qml ui/ColorBar.qml ui/ColorListDialog.qml ui/ColorSwatch.qml ui/TickBox.qml ui/TransformBar.qml ui/UnitDialog.qml)
+    ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/HollowBar.qml ui/LineList.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/MeshEnterDialog.qml ui/MeshExtractDialog.qml ui/MeshChangeBar.qml ui/MeshPanel.qml ui/MeshLeaveDialog.qml ui/MeshToolBar.qml ui/NumberField.qml ui/OverhangBar.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/RepairScriptsDialog.qml ui/ScrewBar.qml ui/SectionBar.qml ui/SimplifyBar.qml ui/SmoothBar.qml ui/ExtrudeBar.qml ui/ChoiceButton.qml ui/HelpTip.qml ui/PushButton.qml ui/ColorBar.qml ui/ColorListDialog.qml ui/ColorSwatch.qml ui/TickBox.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
     ui/about_info.h
@@ -174,6 +174,8 @@ set(UI_SOURCES
     ui/plugins.h
     ui/recovery_folder.cc
     ui/recovery_folder.h
+    ui/repair_scripts.cc
+    ui/repair_scripts.h
     ui/repair_tool.cc
     ui/repair_tool.h
     ui/scroll_input.cc

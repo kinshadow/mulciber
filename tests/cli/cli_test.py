@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+import zipfile
 
 PROGRAM = sys.argv.pop(1)
 
@@ -34,7 +35,7 @@ def bounds(stl: bytes) -> tuple[list[float], list[float]]:
     return [min(axis) for axis in zip(*corners)], [max(axis) for axis in zip(*corners)]
 
 
-class ConvertTest(unittest.TestCase):
+class CommandTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -56,6 +57,13 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stderr
 
+    def expect_bounds(self, name: str, lowest: list[float], highest: list[float]) -> None:
+        for found, expected in zip(bounds((self.folder / name).read_bytes()), (lowest, highest)):
+            for a, b in zip(found, expected):
+                self.assertAlmostEqual(a, b, places=2)
+
+
+class ConvertTest(CommandTest):
     def test_a_plugin_that_the_user_turned_off_is_not_used(self) -> None:
         profile = self.folder / "profile.xml"
         self.write(
@@ -73,11 +81,6 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stdout, "")
         return result.stderr
-
-    def expect_bounds(self, name: str, lowest: list[float], highest: list[float]) -> None:
-        for found, expected in zip(bounds((self.folder / name).read_bytes()), (lowest, highest)):
-            for a, b in zip(found, expected):
-                self.assertAlmostEqual(a, b, places=2)
 
     def test_everything_stays_in_its_place(self) -> None:
         self.convert("corner.off", "a.glb")
@@ -148,6 +151,65 @@ class ConvertTest(unittest.TestCase):
     def test_says_what_the_output_lacks(self) -> None:
         self.write("two.obj", "v 0 0 0\nv 9 0 0\nv 0 9 0\nv 0 0 9\no a\nf 1 2 3\no b\nf 1 2 4\n")
         self.assertIn("separate objects", self.convert("two.obj", "a.ply"))
+
+
+class RepairTest(CommandTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.write("open.off", OFF.replace("4 4 6", "4 3 6").replace("3 0 1 3\n", ""))
+
+    def repair(self, *arguments: str, code: int = 0) -> subprocess.CompletedProcess[str]:
+        result = self.run_program("repair", *arguments)
+        self.assertEqual(result.returncode, code, result.stderr)
+        return result
+
+    def test_repairs_and_says_what_it_did(self) -> None:
+        self.assertEqual(
+            self.repair("open.off", "a.stl").stdout, "Faults before: 1\nFill holes: 1\nFaults left: 0\n"
+        )
+        self.expect_bounds("a.stl", [100, 0, 5], [110, 20, 35])
+        self.assertEqual(self.repair("a.stl", "b.obj").stdout, "Faults before: 0\nFaults left: 0\n")
+
+    def test_uses_the_scripts_and_the_limit_of_the_user(self) -> None:
+        profile = self.folder / "profile.xml"
+        self.write(
+            "profile.xml",
+            '<mulciberProfile version="1"><repair memoryLimitMiB="300">'
+            '<script name="Größe"><step operation="stitch" version="99" distance="0.1"/></script>'
+            '<script name="odd"><step operation="delete"/></script></repair></mulciberProfile>',
+        )
+        with unittest.mock.patch.dict(os.environ, MULCIBER_PROFILE=str(profile)):
+            result = self.repair("open.off", "a.stl", "--script", "Größe", code=3)
+            self.assertIn("Faults left: 1", result.stdout)
+            self.assertIn("another version", result.stderr)
+            unknown = self.repair("open.off", "b.stl", "--script", "x", code=1).stderr
+            self.assertIn("simple, standard, rebuild, Größe, odd", unknown)
+            self.assertIn("in a script", self.repair("open.off", "b.stl", "--script", "odd", code=1).stderr)
+            self.assertFalse((self.folder / "b.stl").exists())
+        self.repair("open.off", "b.stl", "--script", "simple", "--repair-memory", "0")
+
+    def test_keeps_what_else_is_in_a_3mf_file(self) -> None:
+        self.convert("open.off", "own.3mf")
+        # As if another program had written it.
+        with zipfile.ZipFile(self.folder / "own.3mf") as own, zipfile.ZipFile(
+            self.folder / "a.3mf", "w"
+        ) as other:
+            for name in own.namelist():
+                other.writestr(name, own.read(name).replace(b"Mulciber", b"Other"))
+            other.writestr("Metadata/notes.txt", "keep me")
+        self.assertIn("Faults left: 0", self.repair("a.3mf", "b.3mf").stdout)
+        with zipfile.ZipFile(self.folder / "b.3mf") as repaired:
+            self.assertEqual(repaired.read("Metadata/notes.txt"), b"keep me")
+        self.assertIn("Faults before: 0", self.repair("b.3mf", "c.stl").stdout)
+
+    def test_checks_how_it_is_used(self) -> None:
+        for arguments in (
+            ("repair", "open.off", "a.stl", "--repair-memory", "5"),
+            ("repair", "open.off", "a.stl", "--repair-memory", "much"),
+            ("convert", "open.off", "a.stl", "--script", "simple"),
+        ):
+            self.assertEqual(self.run_program(*arguments).returncode, 2)
+        self.assertIn("is the input", self.repair("open.off", "open.off", "--overwrite", code=1).stderr)
 
 
 if __name__ == "__main__":

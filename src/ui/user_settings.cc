@@ -286,6 +286,11 @@ void UserSettings::SetPlugins(const PluginSettings& plugins) { Set(settings_.plu
 
 void UserSettings::SetPlates(const PlateSettings& plates) { Set(settings_.plates, plates); }
 
+void UserSettings::SetRepairScripts(
+    const std::map<std::string, RepairScript, std::less<>>& scripts) {
+  Set(settings_.repair.scripts, scripts);
+}
+
 void UserSettings::SetViewColors(const ViewColorSettings& colors) {
   Set(settings_.view_colors, colors);
 }

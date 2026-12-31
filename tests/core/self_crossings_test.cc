@@ -158,5 +158,33 @@ TEST_F(SelfCrossingsTest, CrumpledBallsBecomeSolid) {
   }
 }
 
+TEST_F(SelfCrossingsTest, GivesUpOnASurfaceInManyLayers) {
+  // A ring that goes around 40 times nearly in the same place, with each wall crossing all others
+  // all the time. A real file had 90 crossings for each triangle, and filled the memory.
+  constexpr std::uint32_t kSteps = 40 * 60 + 1;
+  constexpr std::uint32_t kSides = 8;
+  Shape shape;
+  for (std::uint32_t i = 0; i < kSteps; ++i) {
+    const double around = 2 * kPi * 40 * i / kSteps;
+    for (std::uint32_t k = 0; k < kSides; ++k) {
+      const double angle = 2 * kPi * k / kSides;
+      const double radius = 5 + 0.3 * std::sin(1.7 * i + 2.9 * k);
+      const double out = 30 + radius * std::cos(angle);
+      shape.vertices.push_back(
+          ToFloat({out * std::cos(around), out * std::sin(around), radius * std::sin(angle)}));
+      const std::uint32_t next = (i + 1) % kSteps;
+      const std::uint32_t a = i * kSides + k;
+      const std::uint32_t b = i * kSides + (k + 1) % kSides;
+      const std::uint32_t c = next * kSides + (k + 1) % kSides;
+      const std::uint32_t d = next * kSides + k;
+      shape.triangles.push_back({a, d, c});
+      shape.triangles.push_back({a, c, b});
+    }
+  }
+  const MeshPtr mesh = shape.ToMesh();
+  ASSERT_TRUE(CheckMesh(*mesh).is_solid());
+  EXPECT_EQ(Resolved(mesh).mesh, mesh);
+}
+
 }  // namespace
 }  // namespace mulciber

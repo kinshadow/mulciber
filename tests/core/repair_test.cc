@@ -355,6 +355,62 @@ TEST_F(RepairTest, ProgressNeverGoesBack) {
   EXPECT_EQ(progress.Look().fraction, 1);
 }
 
+TEST_F(RepairTest, StoppingKeepsTheFinishedSteps) {
+  // Faults for several steps, in enough shells that they take a while.
+  Shape shape;
+  for (int i = 0; i < 40; ++i) {
+    const auto x = static_cast<float>(i * 7);
+    Shape box = BoxShape({x, 0, 0}, {x + 10, 10, 10});
+    box.triangles.erase(box.triangles.begin() + 3);
+    std::swap(box.triangles[5][0], box.triangles[5][1]);
+    shape.Add(box);
+  }
+  const MeshPtr mesh = TakenApart(shape).ToMesh();
+  const std::size_t faults = CheckMesh(*mesh).fault_count();
+  std::size_t most = 0;
+  for (std::size_t wanted = 0; wanted <= 3; ++wanted) {
+    RepairProgress progress;
+    std::atomic<bool> is_done = false;
+    std::variant<RepairOutcome, RepairError> result;
+    std::thread worker([&] {
+      MemoryBudget memory;
+      result = RepairMesh({.mesh = mesh, .script = &StandardRepair()}, progress, memory);
+      EXPECT_EQ(memory.used(), 0U);
+      is_done = true;
+    });
+    while (!is_done && progress.Look().changes < wanted) {
+      std::this_thread::yield();
+    }
+    progress.StopHere();
+    worker.join();
+    const auto& outcome = std::get<RepairOutcome>(result);
+    // It may have been faster than this thread.
+    if (outcome.was_stopped) {
+      EXPECT_LT(outcome.steps.size(), 4U);
+    }
+    EXPECT_GE(outcome.steps.size(), std::min<std::size_t>(wanted, 3));
+    EXPECT_EQ(outcome.mesh == mesh, outcome.steps.empty());
+    EXPECT_EQ(outcome.before.fault_count(), faults);
+    EXPECT_EQ(outcome.after.fault_count(), CheckMesh(*outcome.mesh).fault_count());
+    if (outcome.mesh != mesh) {
+      EXPECT_EQ(outcome.sources.size(), outcome.mesh->triangles().size());
+    }
+    most = std::max(most, outcome.steps.size());
+  }
+  EXPECT_GT(most, 0U);
+}
+
+TEST_F(RepairTest, CancelingWinsOverStopping) {
+  RepairProgress progress;
+  progress.StopHere();
+  progress.Cancel();
+  MemoryBudget memory;
+  const auto result =
+      RepairMesh({.mesh = BoxShape({0, 0, 0}, {1, 1, 1}).ToMesh(), .script = &StandardRepair()},
+                 progress, memory);
+  EXPECT_EQ(std::get<RepairError>(result).kind, RepairError::Kind::kCanceled);
+}
+
 TEST_F(RepairTest, StaysWithinTheMemoryLimit) {
   const MeshPtr sphere = MakeSphere(10, 40, 20);
   Shape shape;

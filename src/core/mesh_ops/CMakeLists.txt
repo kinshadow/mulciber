@@ -56,7 +56,7 @@ list(LENGTH MULCIBER_MESH_OPERATIONS OPERATION_COUNT)
 configure_file(runner/operations.cc.in runner/operations.cc @ONLY)
 
 add_core_library(mulciber_mesh_ops ${CMAKE_CURRENT_BINARY_DIR}/runner/operations.cc
-                 runner/repair.cc)
+                 runner/repair.cc runner/repair_change.cc runner/repair_script.cc)
 target_link_libraries(
   mulciber_mesh_ops
   PUBLIC mulciber_mesh_ops_api

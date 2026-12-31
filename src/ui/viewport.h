@@ -37,6 +37,7 @@
 #include "overhang_tool.h"
 #include "place_tool.h"
 #include "render/viewport_renderer.h"
+#include "repair_scripts.h"
 #include "repair_tool.h"
 #include "screw_tool.h"
 #include "section_view.h"
@@ -215,6 +216,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   RepairTool* repairTool() const { return repair_tool_; }
   void setRepairTool(RepairTool* tool);
+  // RepairTool::startScript(), after ending what else is being done.
+  Q_INVOKABLE void repairWith(const mulciber::RepairScripts* scripts, int memory_mib);
+  // Moves the view to where a repair changed the shape most.
+  Q_INVOKABLE void zoomToRepairChange();
 
   // Which side the camera is on, in degrees around the vertical axis.
   double azimuth() const { return camera_.azimuth_degrees; }
@@ -397,6 +402,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void SwitchPointing(Tool* tool);
   bool IsRepairing() const { return repair_tool_ && repair_tool_->is_active(); }
   void AddRepair(ViewportFrame& frame) const;
+  void EndOtherTools();
   void AddMeshEditing(ViewportFrame& frame) const;
   // Boxes around what can't be printed where it is.
   void AddPlateFaults(ViewportFrame& frame) const;

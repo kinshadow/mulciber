@@ -20,10 +20,11 @@ class RemoveShells : public MeshOperation {
                                         .name = "Remove specks",
                                         .doing = "Removing specks",
                                         .settings = {{.id = "size",
-                                                      .name = "Largest size in millimeters",
+                                                      .name = "Largest size",
                                                       .initial = 1,
                                                       .minimum = 0,
-                                                      .maximum = 1000}}};
+                                                      .maximum = 1000,
+                                                      .is_length = true}}};
     return own_info;
   }
 

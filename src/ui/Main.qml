@@ -92,7 +92,7 @@ ApplicationWindow {
     }
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || meshExtractDialog.visible || colorBar.hasOpenDialog
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || repairScriptsDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || meshExtractDialog.visible || colorBar.hasOpenDialog
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -355,7 +355,8 @@ ApplicationWindow {
             "view.show_tool_names": showToolNamesAction,
             "view.show_tooltips": showTooltipsAction,
             "view.ground_settings": groundSettingsAction,
-            "arrange.plate_settings": plateSettingsAction
+            "arrange.plate_settings": plateSettingsAction,
+            "edit.repair_scripts": repairScriptsAction
         })
 
     Instantiator {
@@ -644,6 +645,14 @@ ApplicationWindow {
 
         objectName: "plateDialog"
         document: documentModel
+    }
+
+    RepairScriptsDialog {
+        id: repairScriptsDialog
+
+        objectName: "repairScriptsDialog"
+        document: documentModel
+        onScriptChosen: (scripts, memory) => viewport.repairWith(scripts, memory)
     }
 
     GroundDialog {
@@ -1279,6 +1288,15 @@ ApplicationWindow {
         checked: UserSettings.showFaults
         enabled: !window.hasOpenDialog
         onTriggered: UserSettings.showFaults = checked
+    }
+
+    Action {
+        id: repairScriptsAction
+
+        text: qsTr("Repair S&cripts…")
+        shortcut: window.firstShortcut("edit.repair_scripts")
+        enabled: window.viewportAvailable && !window.hasOpenDialog && !meshEditTool.isEditing && repairTool.state !== 2
+        onTriggered: repairScriptsDialog.open()
     }
 
     Action {
@@ -2058,6 +2076,11 @@ ApplicationWindow {
                 actionId: "edit.repair"
                 view: viewport
                 enabled: view.visible && documentModel.objectCount > 0
+            }
+            ActionItem {
+                objectName: "repairScriptsItem"
+                action: repairScriptsAction
+                actionId: "edit.repair_scripts"
             }
             ActionItem {
                 objectName: "editMeshItem"
@@ -2914,6 +2937,7 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && repairTool.isShown
         tool: repairTool
+        onChangePlaceChosen: viewport.zoomToRepairChange()
     }
 
     MeasureBar {

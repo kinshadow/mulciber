@@ -87,6 +87,10 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D81 | Crossings within a shell are resolved by cutting its triangles and counting how often each piece is enclosed | Proposed | Right for loops, folds and dents alike, and leaves everything else as it was | Uniting small boxes around each crossing with Manifold (S6), which failed at folds and dents |
 | D82 | Corners are shaken by a ten-millionth of the size while crossings are looked for | Proposed | Surfaces that lie in each other need no rules of their own. The result keeps the original corners | Exact arithmetic, with many special cases and another library |
 | D83 | A wrap starts as a skin at a distance on both sides, which then shrinks back | Proposed | Needs no inside or outside, so it works for sheets and any fault, and always ends closed | Filling a grid from outside, which rounds every edge and loses sheets |
+| D84 | A shell with more crossings than triangles isn't resolved, only wrapped | Proposed | It lies in layers, so no outside could be told from the scraps, and the list of crossings alone would need tens of gigabytes | Going on until the memory limit, which is off at first |
+| D85 | Walls that a repair removes from inside a solid don't count as a change in shape | Proposed | Merging two parts would otherwise look like a change of centimeters, though nothing outside moved | Counting every place of the original |
+| D86 | Included scripts can't be changed, only copied | Proposed | "Standard" then means the same on every computer, in questions and on the command line | Changing them, with a button to go back |
+| D87 | `mulciber-cli repair` ends with 3 if faults are left, and writes the file anyway | Proposed | A program that calls it can tell without reading the text | 0, or no file |
 
 \* From memory; check before relying on it.
 

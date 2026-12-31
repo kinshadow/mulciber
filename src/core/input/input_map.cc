@@ -332,6 +332,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kScrewHole, ActionKind::kOnce},
     ActionInfo{action::kHoleTube, ActionKind::kOnce},
     ActionInfo{action::kRepair, ActionKind::kOnce},
+    ActionInfo{action::kRepairScripts, ActionKind::kOnce},
     ActionInfo{action::kMerge, ActionKind::kOnce},
     ActionInfo{action::kJoin, ActionKind::kOnce},
     ActionInfo{action::kSubtract, ActionKind::kOnce},

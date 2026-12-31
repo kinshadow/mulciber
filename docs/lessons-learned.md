@@ -17,6 +17,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A selected surface looks as if it was painted | [Marking a surface that has colors](#marking-a-surface-that-has-colors) |
 | In dark mode, one can't tell which radio button is on | [Gray buttons in dark mode](#gray-buttons-in-dark-mode) |
 | Rays through a search tree take a thousand times longer than they should | [Empty boxes in a tree](#empty-boxes-in-a-tree) |
+| Repairing one real file fills the memory, though the app counts only a little | [Lists that only a real file fills](#lists-that-only-a-real-file-fills) |
 | Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
 | The debug build has no warnings, and the same code fails in the release build | [Warnings that need optimizing](#warnings-that-need-optimizing) |
@@ -656,6 +657,19 @@ Qt 6.8.
 - What only makes something slow isn't found by tests. Time each new use of a shared part once, and compare it with
   what the count of steps should give.
 - **Code:** `Meets` in `src/core/geometry/surface_rays.cc`
+
+### Lists that only a real file fills
+
+- **Seen:** the first try of the command line on a real helmet of 4.5 million triangles was ended by the system for
+  lack of memory. The app counted 1 GB while it really used over 5 GB, and all tests passed.
+- **Cause:** cutting a shell where it crosses itself first lists all crossings. Our models have up to half as many
+  as triangles. This one lies in layers and would have had 400 million. The list was an ordinary one, so the memory
+  limit didn't see it either.
+- **Fix:** give up beyond one crossing for each triangle, and use `BudgetVector` and `MemoryClaim` for whatever
+  grows with what is *found*, not only for what grows with the size of the mesh. The repair now takes 50 s and
+  0.6 GB.
+- An operation that becomes part of Standard must be tried with the largest and worst real files first.
+- **Code:** `FindCuts` in `src/core/mesh_ops/resolve_intersections/self_crossings.cc`
 
 ### Simplifying that leaves faults
 

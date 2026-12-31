@@ -37,6 +37,12 @@ constexpr double kShake = 2e-7;
 // Shorter edges mean nothing, for the same reason.
 constexpr double kTidy = 1e-6;
 
+// More crossings than can be sorted out.
+struct TooMany {};
+
+// What a cut needs until the end, with its points and the scraps of its faces.
+constexpr std::uint64_t kCutBytes = 1000;
+
 // Something still was too close to call. Another try moves the corners in another way.
 struct Undecided {};
 
@@ -141,7 +147,8 @@ class Cutter {
   // What Cross() finds: up to two hits, or one and the corner that both faces have.
   struct Crossing {
     Pair faces = {};
-    std::vector<Hit> hits = {};
+    std::array<Hit, 2> hits = {};
+    std::size_t hit_count = 0;  // More than there is room for if something is wrong.
     std::uint32_t corner = kNone;
   };
 
@@ -170,7 +177,10 @@ class Cutter {
     if ((SideOf(start, end, b, c) > 0) != is_left || (SideOf(start, end, c, a) > 0) != is_left) {
       return;
     }
-    found.hits.push_back({edge, face, start_side / (start_side - end_side)});
+    if (found.hit_count < found.hits.size()) {
+      found.hits.at(found.hit_count) = {edge, face, start_side / (start_side - end_side)};
+    }
+    ++found.hit_count;
   }
 
   std::optional<Crossing> CrossingOf(std::uint32_t a, std::uint32_t b) const {
@@ -193,10 +203,10 @@ class Cutter {
         }
       }
     }
-    if (result.hits.empty()) {
+    if (result.hit_count == 0) {
       return std::nullopt;
     }
-    if (result.hits.size() != (result.corner == kNone ? 2U : 1U)) {
+    if (result.hit_count != (result.corner == kNone ? 2U : 1U)) {
       throw Undecided();
     }
     return result;
@@ -214,7 +224,11 @@ class Cutter {
       }
     }
     tree_.emplace(boxes);
-    std::vector<Crossing> found;
+    // A surface that lies in many layers can have hundreds for each triangle. No outside could be
+    // told from the scraps, and there wouldn't be enough time or memory for them.
+    constexpr std::size_t kAlwaysAllowed = 10'000;
+    const std::size_t most = kAlwaysAllowed + faces_.size();
+    BudgetVector<Crossing> found(context_.memory());
     std::mutex mutex;
     ForEachInParallel(
         faces_.size(),
@@ -224,21 +238,25 @@ class Cutter {
             if (a < b) {
               if (auto crossing = CrossingOf(a, b)) {
                 const std::lock_guard lock(mutex);
-                found.push_back(std::move(*crossing));
+                if (found.size() == most) {
+                  throw TooMany();
+                }
+                found.push_back(*crossing);
               }
             }
           });
         },
         [this](double) { context_.Check(); });
     std::ranges::sort(found, {}, &Crossing::faces);
+    cut_memory_.emplace(context_.memory(), found.size() * kCutBytes);
 
     // Both faces beside an edge find the same hit.
     std::map<std::tuple<Pair, std::uint32_t>, std::uint32_t> points;
     cuts_.reserve(found.size());
     for (const Crossing& crossing : found) {
       Cut cut{.faces = crossing.faces, .ends = {crossing.corner, crossing.corner}};
-      for (std::size_t i = 0; i < crossing.hits.size(); ++i) {
-        const Hit& hit = crossing.hits[i];
+      for (std::size_t i = 0; i < crossing.hit_count; ++i) {
+        const Hit& hit = crossing.hits.at(i);
         const auto next = static_cast<std::uint32_t>(places_.size());
         const auto [known, is_new] = points.try_emplace({hit.edge, hit.face}, next);
         if (is_new) {
@@ -815,6 +833,7 @@ class Cutter {
   // The hits on each edge, in order, with their places along it.
   std::unordered_map<std::uint64_t, std::vector<std::pair<double, std::uint32_t>>> on_edges_;
   std::vector<Piece> pieces_;
+  std::optional<MemoryClaim> cut_memory_;  // For all of the above that comes from cuts.
 };
 
 }  // namespace
@@ -828,6 +847,8 @@ std::optional<OuterSurface> KeepOutside(const Mesh& mesh, std::span<const std::u
       return Cutter(mesh, surface, is_inside_out, attempt, context).Run();
     } catch (const Undecided&) {
       context.Check();
+    } catch (const TooMany&) {
+      return std::nullopt;
     }
   }
   return std::nullopt;

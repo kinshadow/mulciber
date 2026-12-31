@@ -230,8 +230,15 @@ class Simplify : public MeshOperation {
         .version = 1,
         .name = "Simplify",
         .doing = "Simplifying",
-        .settings = {{.id = "change_mm", .name = "Largest change", .initial = 0.05, .maximum = 1e6},
-                     {.id = "triangles", .name = "Triangles", .maximum = kMostTriangles}},
+        .settings = {{.id = "change_mm",
+                      .name = "Largest change",
+                      .initial = 0.05,
+                      .maximum = 1e6,
+                      .is_length = true},
+                     {.id = "triangles",
+                      .name = "Triangles, or 0 for only the largest change",
+                      .maximum = kMostTriangles,
+                      .is_whole = true}},
         .settles = false};
     return own_info;
   }

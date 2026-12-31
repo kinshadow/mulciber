@@ -30,6 +30,8 @@ QString NameOf(ProfileSection section) {
   switch (section) {
     case ProfileSection::kGeneral:
       return ProfileTransfer::tr("General: colors, lengths, undo and repairs");
+    case ProfileSection::kRepairScripts:
+      return ProfileTransfer::tr("Repair scripts: your own");
     case ProfileSection::kView:
       return ProfileTransfer::tr("What the view shows");
     case ProfileSection::kSnapping:
@@ -235,10 +237,14 @@ QString InWords(const SettingChange& change) {
     return result.join(", ");
   };
   constexpr std::string_view kOwnPlate = "plate/own/";
+  constexpr std::string_view kScript = "script/";
   const QString name = change.section == ProfileSection::kInputs ? NameOfAction(change.id)
                        : change.id.starts_with(kOwnPlate)
                            ? ProfileTransfer::tr("Plate “%1”")
                                  .arg(InWords(kSettings, change.id.substr(kOwnPlate.size())))
+                       : change.id.starts_with(kScript)
+                           ? ProfileTransfer::tr("Script “%1”")
+                                 .arg(InWords(kSettings, change.id.substr(kScript.size())))
                            : NameOfSetting(change.id);
   return ProfileTransfer::tr("%1: %2 → %3").arg(name, values(change.before), values(change.after));
 }

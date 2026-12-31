@@ -120,8 +120,9 @@ unknown.
   filling holes flat or curved, turning faces, removing faulty ones and separating shared edges (AR2 to AR6).
   Selecting small, hidden or inside-out shells to remove them (AR8).
 - **Done:** resolving crossings within one shell (AR7), and wrapping what can't be repaired otherwise (AR9).
-- **Next:** repair scripts (AR10 to AR12, AR14, AR15), and then
-  thickness for open surfaces. Even triangles (AE10) come after that.
+- **Done:** repair scripts that the user makes and shares (AR10), also on the command line (AR11, AR15), stopping
+  with what is finished (AR14), and comparing the result with the original (AR12).
+- **Next:** thickness for open surfaces (AR20 to AR22). Even triangles (AE10) come after that.
 - **Not yet:** lasso, selecting all faults of a kind, selecting triangles by size, and names for selections.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026

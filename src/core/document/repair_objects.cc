@@ -13,6 +13,7 @@ namespace {
 struct Target {
   MeshPtr mesh;
   ObjectId object{};
+  double scale = 1;
 };
 
 // Each mesh once, though several parts may share it.
@@ -25,7 +26,7 @@ std::vector<Target> FindTargets(const Scene& scene, const ObjectRepairRequest& r
     for (const Part& part : object.parts) {
       if ((request.only_mesh == nullptr || part.mesh == request.only_mesh) &&
           std::ranges::find(result, part.mesh, &Target::mesh) == result.end()) {
-        result.push_back({part.mesh, object.id});
+        result.push_back({part.mesh, object.id, LargestScale(object, part)});
       }
     }
   }
@@ -41,8 +42,9 @@ std::variant<ObjectRepair, ObjectRepairError> RepairObjects(const Scene& scene,
   const std::vector<Target> targets = FindTargets(scene, request);
   ObjectRepair result{.scene = scene, .outcomes = {}};
   for (std::size_t i = 0; i < targets.size(); ++i) {
+    const RepairScript script = ForScale(*request.script, targets[i].scale);
     auto repaired = RepairMesh({.mesh = targets[i].mesh,
-                                .script = request.script,
+                                .script = &script,
                                 .outline = request.outline,
                                 .first_step = i * request.script->size(),
                                 .step_count = targets.size() * request.script->size()},
@@ -51,8 +53,13 @@ std::variant<ObjectRepair, ObjectRepairError> RepairObjects(const Scene& scene,
       return ObjectRepairError{std::move(*error), targets[i].object};
     }
     auto& outcome = std::get<RepairOutcome>(repaired);
+    const bool stopped = outcome.was_stopped;
     if (outcome.mesh != targets[i].mesh) {
       result.outcomes.emplace(targets[i].mesh, std::move(outcome));
+    }
+    if (stopped || (i + 1 < targets.size() && progress.is_ending())) {
+      result.was_stopped = true;
+      break;
     }
   }
   for (Object& object : result.scene.objects) {

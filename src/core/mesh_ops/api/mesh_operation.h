@@ -29,6 +29,8 @@ struct SettingInfo {
   double minimum = 0;
   double maximum = 1;
   bool is_switch = false;
+  bool is_length = false;  // In millimeters.
+  bool is_whole = false;   // Without decimals.
 };
 
 struct OperationInfo {

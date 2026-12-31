@@ -49,7 +49,12 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
         style="shaded" shading="flat" projection="perspective" mode="preview"
         overhangAngle="30" listWidth="280" /> <!-- mode: or design. listWidth 0: only pictures -->
   <undo memoryMiB="1024" />
-  <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true" /> <!-- 0: no limit -->
+  <repair memoryLimitMiB="0" warnAboutMemory="true" showProgress="true"> <!-- 0: no limit -->
+    <script name="My scans">
+      <step operation="stitch" version="1" distance="0.05" />
+      <step operation="fill_holes" version="1" is_curved="1" />
+    </script>
+  </repair>
   <cutting keepPainting="true" newSurfaces="object" filament="1" /> <!-- Or cutter, or filament -->
   <colors list="#d32f2f #1976d2"> <!-- To choose from. None: the usual ones -->
     <light selection="#4070d0" background="#ffffff" /> <!-- In the view. The others are the usual ones -->
@@ -89,12 +94,6 @@ These come with the features that need them:
 ```xml
   <general units="mm" language="system" />
   <snapping distance="1" angle="15" />
-  <repair>
-    <script name="My scans">
-      <step operation="stitch" version="1" distance="0.05" />
-      <step operation="fill_holes" version="1" method="curved" />
-    </script>
-  </repair>
   <plugins>
     <plugin id="io.github.example.foo" enabled="false" />
     <open extension="ply" plugin="io.github.example.bar" />
@@ -105,6 +104,8 @@ These come with the features that need them:
   IDs of actions are in `src/core/input/input_map.h`.
 - If an input is given to an action, it is taken from the action that has it by default. If two
   actions in the file have the same one, the first by ID gets it.
+- A repair script is used whole or not at all: one with a wrong number is left out, with a note. A step that this
+  version doesn't know is kept, but the script can't be run then.
 - Only what was changed is written, so a new profile is nearly empty.
 - UTF-8, with a decimal point whatever the system's language, and lengths in millimeters (F3).
 - `Ctrl` in an input means Command on macOS, so that one file fits all systems.
@@ -138,6 +139,9 @@ These come with the features that need them:
 
 All of this is in **Settings → Profile**. There is one format, so sets of controls and repair scripts
 need no file types of their own.
+
+**Modify → Repair Scripts** saves one script in such a file, and adds the scripts of a file to those that are
+there. None is replaced: one with a known name gets a number.
 
 Sets of controls are also saved and loaded in **Settings → Controls**. Such a file is a profile with only
 the group `inputs`. A [preset](ui.md#presets-files-and-trying-out) isn't named in the profile: its

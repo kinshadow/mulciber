@@ -1,10 +1,7 @@
 #include "repair_tool.h"
 
 #include <QCoreApplication>
-#include <QFuture>
 #include <QLocale>
-#include <QPromise>
-#include <QThreadPool>
 #include <algorithm>
 #include <cstddef>
 #include <limits>
@@ -13,6 +10,7 @@
 #include <string_view>
 #include <utility>
 
+#include "background.h"
 #include "core/mesh_ops/runner/operations.h"
 #include "platform/process.h"
 #include "user_settings.h"
@@ -23,10 +21,15 @@ namespace {
 // More lines than this only make the picture darker.
 constexpr std::size_t kMaxMarkedTriangles = 4'000;
 
-const RepairScript& FillHoleScript() {
-  static const RepairScript script = {{"fill_holes"}};
-  return script;
+std::shared_ptr<const RepairScript> Shared(const RepairScript& script) {
+  return std::make_shared<const RepairScript>(script);
 }
+
+std::uint64_t LimitOf(int mib) {
+  return mib > 0 ? static_cast<std::uint64_t>(mib) << 20U : MemoryBudget::kNoLimit;
+}
+
+std::uint64_t UsualLimit() { return LimitOf(UserSettings::Instance().repairMemoryMib()); }
 
 QString InWords(std::string_view text) {
   return QCoreApplication::translate("Operations", std::string(text).c_str());
@@ -54,6 +57,9 @@ RepairTool::~RepairTool() {
   if (work_) {
     work_->progress.Cancel();
   }
+  if (stops_comparing_) {
+    *stops_comparing_ = true;
+  }
 }
 
 void RepairTool::setDocument(DocumentModel* document) {
@@ -68,7 +74,7 @@ void RepairTool::setDocument(DocumentModel* document) {
   if (document_) {
     connect(document_, &DocumentModel::changed, this, &RepairTool::DocumentChanged);
     connect(document_, &DocumentModel::meshesChecked, this, [this] {
-      if (canUndo()) {
+      if (state_ == State::kDone) {
         DescribeResult();
         emit changed();
       }
@@ -81,33 +87,66 @@ void RepairTool::start() {
   if (!document_ || is_working()) {
     return;
   }
-  ObjectRepairRequest request{.objects = {}, .script = &StandardRepair()};
-  const Scene& scene = *document_->scene();
-  if (!document_->selection().empty()) {
-    for (const InstanceId& id : document_->selection_order()) {
-      if (std::ranges::find(request.objects, id.object) == request.objects.end()) {
-        request.objects.push_back(id.object);
-      }
-    }
-  } else {
-    const MeshReports& reports = *document_->reports();
-    const Selection hidden = document_->Hidden(scene);
-    for (const Object& object : scene.objects) {
-      bool is_free = true;
-      for (std::size_t i = 0; i < object.instances.size(); ++i) {
-        is_free &= !object.instances[i].is_locked && !hidden.contains({object.id, i});
-      }
-      const bool is_faulty = std::ranges::any_of(object.parts, [&reports](const Part& part) {
-        const auto report = reports.find(part.mesh);
-        return report == reports.end() || report->second->fault_count() > 0 ||
-               HasCrossings(*report->second);
-      });
-      if (is_free && is_faulty) {
-        request.objects.push_back(object.id);
-      }
+  Begin({.objects = Chosen(true), .script = Shared(StandardRepair())}, tr("Repair"), UsualLimit());
+}
+
+void RepairTool::startScript(const RepairScripts* scripts, int memory_mib) {
+  if (!document_ || scripts == nullptr || !scripts->canRun() || is_working()) {
+    return;
+  }
+  std::vector<ObjectId> objects = Chosen(false);
+  if (!objects.empty()) {
+    Begin({.objects = std::move(objects), .script = Shared(scripts->script())},
+          scripts->is_standard() ? tr("Repair") : scripts->name(), LimitOf(memory_mib));
+  }
+}
+
+void RepairTool::rebuild() {
+  if (!document_ || !canRebuild()) {
+    return;
+  }
+  std::vector<ObjectId> objects;
+  for (const Object& object : document_->scene()->objects) {
+    if (std::ranges::find(request_.objects, object.id) != request_.objects.end() &&
+        IsFaulty(object, false)) {
+      objects.push_back(object.id);
     }
   }
-  Begin(std::move(request));
+  Begin({.objects = std::move(objects), .script = Shared(RebuildRepair())}, tr("Rebuild"), limit_);
+}
+
+std::vector<ObjectId> RepairTool::Chosen(bool only_faulty) const {
+  std::vector<ObjectId> result;
+  if (!document_->selection().empty()) {
+    for (const InstanceId& id : document_->selection_order()) {
+      if (std::ranges::find(result, id.object) == result.end()) {
+        result.push_back(id.object);
+      }
+    }
+    return result;
+  }
+  const Scene& scene = *document_->scene();
+  const Selection hidden = document_->Hidden(scene);
+  for (const Object& object : scene.objects) {
+    bool is_free = true;
+    for (std::size_t i = 0; i < object.instances.size(); ++i) {
+      is_free &= !object.instances[i].is_locked && !hidden.contains({object.id, i});
+    }
+    if (is_free && (!only_faulty || IsFaulty(object, true))) {
+      result.push_back(object.id);
+    }
+  }
+  return result;
+}
+
+bool RepairTool::IsFaulty(const Object& object, bool if_unknown) const {
+  const MeshReports& reports = *document_->reports();
+  return std::ranges::any_of(object.parts, [&](const Part& part) {
+    const auto report = reports.find(part.mesh);
+    return report == reports.end()
+               ? if_unknown
+               : report->second->fault_count() > 0 || HasCrossings(*report->second);
+  });
 }
 
 void RepairTool::startHole(const FaultListModel* faults, int row) {
@@ -116,9 +155,10 @@ void RepairTool::startHole(const FaultListModel* faults, int row) {
   }
   if (auto hole = faults->HoleOf(row)) {
     Begin({.objects = {hole->object},
-           .script = &FillHoleScript(),
+           .script = Shared({{"fill_holes"}}),
            .only_mesh = std::move(hole->mesh),
-           .outline = std::move(hole->outline)});
+           .outline = std::move(hole->outline)},
+          tr("Fill Hole"), UsualLimit());
   }
 }
 
@@ -128,19 +168,18 @@ void RepairTool::startFor(SolidTool* tool) {
   }
   if (const std::optional<ObjectId> object = tool->broken_object()) {
     tool->cancel();
-    Begin({.objects = {*object}, .script = &StandardRepair()});
+    Begin({.objects = {*object}, .script = Shared(StandardRepair())}, tr("Repair"), UsualLimit());
   }
 }
 
-void RepairTool::Begin(ObjectRepairRequest request) {
+void RepairTool::Begin(ObjectRepairRequest request, const QString& title, std::uint64_t limit) {
   Close();
   request_ = std::move(request);
+  title_ = title;
+  has_steps_ = request_.objects.size() > 1 || request_.script->size() > 1;
   subject_ = request_.objects.size() == 1 ? tr("“%1”").arg(NameOf(request_.objects.front()))
                                           : tr("%L1 objects").arg(request_.objects.size());
-  const RepairSettings& settings = UserSettings::Instance().settings().repair;
-  limit_ = settings.memory_limit.mib > 0
-               ? static_cast<std::uint64_t>(settings.memory_limit.mib) << 20U
-               : MemoryBudget::kNoLimit;
+  limit_ = limit;
   const std::uint64_t needed = EstimateMemory(*document_->scene(), request_);
   const std::uint64_t free = FreeMemory();
   if (needed > limit_) {
@@ -148,7 +187,7 @@ void RepairTool::Begin(ObjectRepairRequest request) {
                    .arg(SizeText(needed), SizeText(limit_)),
                tr("If it reaches the limit, it stops and changes nothing. The limit is in the "
                   "settings.")};
-  } else if (settings.warn_about_memory && free > 0 && needed > free) {
+  } else if (UserSettings::Instance().warnAboutRepairMemory() && free > 0 && needed > free) {
     report_ = {
         tr("This repair may need about %1, and %2 is free.").arg(SizeText(needed), SizeText(free)),
         tr("The computer may become slow. You can cancel the repair at any time.")};
@@ -173,22 +212,21 @@ void RepairTool::Run() {
   work_ = work;
   state_ = State::kWorking;
   is_slow_ = false;
+  is_stopping_ = false;
   elapsed_.start();
   timer_.start();
 
-  auto promise = std::make_shared<QPromise<Result>>();
-  promise->future().then(this, [this, work](const Result& result) { Receive(work, result); });
-  promise->start();
-  QThreadPool::globalInstance()->start(
-      [promise, work, scene = document_->scene(), request = request_] {
-        promise->addResult(std::make_shared<const std::variant<ObjectRepair, ObjectRepairError>>(
-            RepairObjects(*scene, request, work->progress, work->memory)));
-        promise->finish();
-      });
+  RunInBackground<Finished>(
+      this,
+      [work, scene = document_->scene(), request = request_] {
+        return std::make_shared<const std::variant<ObjectRepair, ObjectRepairError>>(
+            RepairObjects(*scene, request, work->progress, work->memory));
+      },
+      [this, work](const Finished& result) { Receive(work, result); });
   emit changed();
 }
 
-void RepairTool::Receive(const std::shared_ptr<Work>& work, const Result& result) {
+void RepairTool::Receive(const std::shared_ptr<Work>& work, const Finished& result) {
   if (work != work_) {
     return;
   }
@@ -196,25 +234,29 @@ void RepairTool::Receive(const std::shared_ptr<Work>& work, const Result& result
   if (const auto* error = std::get_if<ObjectRepairError>(result.get())) {
     Fail(*error);
   } else {
-    Finish(std::get<ObjectRepair>(*result));
+    Finish({result, &std::get<ObjectRepair>(*result)});
   }
   emit changed();
   emit pictureChanged();
 }
 
-void RepairTool::Finish(const ObjectRepair& repair) {
+void RepairTool::Finish(const std::shared_ptr<const ObjectRepair>& repair) {
   state_ = State::kDone;
-  has_changed_ = !repair.outcomes.empty();
-  if (!has_changed_) {
-    report_ = {tr("There was nothing to repair.")};
-    return;
+  has_changed_ = !repair->outcomes.empty();
+  was_stopped_ = repair->was_stopped;
+  outcomes_ = {repair, &repair->outcomes};
+  if (has_changed_) {
+    before_ = document_->scene();
+    is_applying_ = true;
+    document_->Apply(title_, repair->scene, document_->selection());
+    is_applying_ = false;
+    AddChangedLines();
   }
-  outcomes_ = repair.outcomes;
-  is_applying_ = true;
-  document_->Apply(request_.only_mesh ? tr("Fill Hole") : tr("Repair"), repair.scene,
-                   document_->selection());
-  is_applying_ = false;
-  for (const auto& [before, outcome] : outcomes_) {
+  DescribeResult();
+}
+
+void RepairTool::AddChangedLines() {
+  for (const auto& [before, outcome] : *outcomes_) {
     std::vector<std::uint32_t> triangles;
     for (std::uint32_t i = 0; i < outcome.sources.size(); ++i) {
       const TriangleSource& source = outcome.sources[i];
@@ -224,17 +266,13 @@ void RepairTool::Finish(const ObjectRepair& repair) {
     }
     AddLines(outcome.mesh, *outcome.mesh, triangles);
   }
-  DescribeResult();
 }
 
 void RepairTool::DescribeResult() {
   report_.clear();
   std::vector<RepairOutcome::Step> steps;
   double largest_move = 0;
-  std::size_t faults = 0;
-  bool has_crossings = false;
-  const MeshReports& reports = *document_->reports();
-  for (const auto& [before, outcome] : outcomes_) {
+  for (const auto& [before, outcome] : *outcomes_) {
     for (const RepairOutcome::Step& step : outcome.steps) {
       const auto same = std::ranges::find(steps, step.operation, &RepairOutcome::Step::operation);
       if (same == steps.end()) {
@@ -244,17 +282,53 @@ void RepairTool::DescribeResult() {
       }
     }
     largest_move = std::max(largest_move, outcome.largest_move_mm);
-    faults += outcome.after.fault_count();
-    // The search for crossings takes longer, and is done when the document has the new mesh.
-    const auto report = reports.find(outcome.mesh);
-    has_crossings |= report != reports.end() && HasCrossings(*report->second);
   }
-  if (faults > 0) {
-    report_.append(tr("Repaired in part. Faults that are left: %L1").arg(faults));
+  // The search for crossings takes longer, and is done when the document has the new mesh. So are
+  // the others, but their numbers are known already.
+  std::size_t faults = 0;
+  bool has_crossings = false;
+  const MeshReports& reports = *document_->reports();
+  for (const Object& object : document_->scene()->objects) {
+    if (std::ranges::find(request_.objects, object.id) == request_.objects.end()) {
+      continue;
+    }
+    for (const Part& part : object.parts) {
+      const auto outcome = std::ranges::find_if(
+          *outcomes_, [&part](const auto& entry) { return entry.second.mesh == part.mesh; });
+      if (request_.only_mesh && part.mesh != request_.only_mesh && outcome == outcomes_->end()) {
+        continue;
+      }
+      const auto report = reports.find(part.mesh);
+      if (report != reports.end()) {
+        has_crossings |= HasCrossings(*report->second);
+        faults += report->second->fault_count() -
+                  (report->second->crossings ? report->second->crossings->lines.size() : 0);
+      } else if (outcome != outcomes_->end()) {
+        faults += outcome->second.after.fault_count();
+      }
+    }
+  }
+  const bool is_rebuilt = std::ranges::any_of(
+      *request_.script, [](const RepairStep& step) { return step.operation == "wrap"; });
+  can_rebuild_ = (faults > 0 || has_crossings) && !is_rebuilt && !request_.only_mesh &&
+                 !was_stopped_ && FindOperation("wrap") != nullptr;
+
+  if (was_stopped_) {
+    report_.append(has_changed_ ? tr("Stopped. What was finished until then is kept.")
+                                : tr("Stopped before anything was changed."));
+  } else if (faults > 0) {
+    report_.append(has_changed_
+                       ? tr("Repaired in part. Faults that are left: %L1").arg(faults)
+                       : tr("Nothing could be repaired. Faults that are left: %L1").arg(faults));
   } else if (has_crossings) {
-    report_.append(tr("Repaired, but some faces still cross each other."));
+    report_.append(has_changed_ ? tr("Repaired, but some faces still cross each other.")
+                                : tr("Nothing could be repaired. Some faces cross each other."));
   } else {
-    report_.append(tr("Repaired."));
+    report_.append(has_changed_ ? tr("Repaired.") : tr("There was nothing to repair."));
+  }
+  if (can_rebuild_) {
+    report_.append(
+        tr("Rebuild makes a new closed surface around it. Fine detail is lost by that."));
   }
   for (const RepairOutcome::Step& step : steps) {
     if (step.fixed > 0) {
@@ -269,12 +343,77 @@ void RepairTool::DescribeResult() {
   }
 }
 
+void RepairTool::setShown(int shown) {
+  if (!canUndo() || shown == shown_ || shown < Result || shown > Original) {
+    return;
+  }
+  shown_ = shown;
+  if (shown_ != Result && !comparison_ && !stops_comparing_) {
+    Compare();
+  }
+  preview_ = shown_ == Original              ? before_
+             : shown_ == Both && comparison_ ? comparison_->scene
+                                             : nullptr;
+  lines_.clear();
+  if (shown_ != Original) {
+    AddChangedLines();
+  }
+  emit changed();
+  emit pictureChanged();
+}
+
+void RepairTool::Compare() {
+  using Compared = std::shared_ptr<const RepairComparison>;
+  const auto stops = std::make_shared<std::atomic<bool>>(false);
+  stops_comparing_ = stops;
+  has_failed_to_compare_ = false;
+  RunInBackground<Compared>(
+      this,
+      [stops, scene = document_->scene(), outcomes = outcomes_] {
+        return CompareRepair(*scene, *outcomes, [&stops] { return stops->load(); });
+      },
+      [this, stops](const Compared& result) {
+        if (stops != stops_comparing_) {
+          return;
+        }
+        stops_comparing_.reset();
+        comparison_ = result;
+        has_failed_to_compare_ = !result;
+        if (shown_ == Both && comparison_) {
+          preview_ = comparison_->scene;
+        }
+        emit changed();
+        emit pictureChanged();
+      });
+}
+
+QString RepairTool::change() const {
+  if (shown_ == Result) {
+    return {};
+  }
+  if (stops_comparing_) {
+    return tr("Measuring how much the shape changed…");
+  }
+  if (has_failed_to_compare_ || !comparison_) {
+    return tr("The change in shape could not be measured.");
+  }
+  const UserSettings& user = UserSettings::Instance();
+  return comparison_->place
+             ? tr("The surface is at most %1 %2 from where it was.")
+                   .arg(
+                       QLocale().toString(comparison_->largest_mm / user.unitMillimeters(), 'g', 3),
+                       user.unitName())
+             : tr("The shape is the same as before.");
+}
+
 void RepairTool::Fail(const ObjectRepairError& failure) {
   using Kind = RepairError::Kind;
   const RepairError& error = failure.error;
   const MeshOperation* operation = FindOperation(error.operation);
-  const QString step = operation != nullptr ? InWords(operation->info().name)
-                                            : QString::fromStdString(error.operation);
+  // The first look at a mesh is before all steps.
+  const QString step = error.operation.empty() ? tr("Checking")
+                       : operation != nullptr  ? InWords(operation->info().name)
+                                               : QString::fromStdString(error.operation);
   const QString nothing_changed = tr("Nothing was changed.");
   state_ = State::kFailed;
   switch (error.kind) {
@@ -304,6 +443,14 @@ void RepairTool::Fail(const ObjectRepairError& failure) {
       break;
   }
   report_ = {tr("The step “%1” didn't work.").arg(step), nothing_changed};
+}
+
+void RepairTool::stopHere() {
+  if (canStopHere()) {
+    is_stopping_ = true;
+    work_->progress.StopHere();
+    emit progressChanged();
+  }
 }
 
 void RepairTool::cancel() {
@@ -337,8 +484,17 @@ void RepairTool::Close() {
   Stop();
   state_ = State::kIdle;
   request_ = {};
-  outcomes_.clear();
+  outcomes_.reset();
+  before_.reset();
   has_changed_ = false;
+  was_stopped_ = false;
+  can_rebuild_ = false;
+  shown_ = Result;
+  if (stops_comparing_) {
+    *stops_comparing_ = true;
+    stops_comparing_.reset();
+  }
+  comparison_.reset();
   report_.clear();
 }
 
@@ -439,6 +595,9 @@ void RepairTool::AddLines(const MeshPtr& in_scene, const Mesh& mesh,
 }
 
 QString RepairTool::step() const {
+  if (is_stopping_) {
+    return tr("Stopping");
+  }
   return status_.doing.empty() ? tr("Checking")
                                : tr("Step %L1 of %L2: %3")
                                      .arg(status_.step + 1)
