@@ -83,6 +83,7 @@ one.
 | Search | Every word must be in the path. Results appear while typing |
 | Related files | Geometry, levels of detail and texture pieces are shown under the file they belong to |
 | Preview | Models with textures, images, and materials as text |
+| Thumbnails | Small pictures in the list, made in the background and [kept for the next time](after-1.0.md#ai-and-the-other-plugins) (GA10) |
 | Add to plate | Puts the model in the document with its textures, ready for repair and baking |
 | Extract | Writes chosen files to a folder, as stored, or with textures as PNG |
 
@@ -113,6 +114,9 @@ An importer answers one request and ends. A browser stays open while its window 
 lists of entries, previews and models. The app draws the window, as it draws every plugin's settings,
 so it looks and works the same for any later archive format. The worker still runs apart from the app,
 under the same limits, and a crash only closes the browser.
+
+Everything the window shows also works without it (GA11), for Python scripts, and for
+[AI after 1.0](after-1.0.md#ai-and-the-other-plugins).
 
 ## Baking into painting
 

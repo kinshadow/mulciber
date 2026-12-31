@@ -99,8 +99,9 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D93 | A rebuilt area is a skin around it and its surroundings, of which only the front is kept and joined by a band | Proposed | Works for any fault inside, and the rest isn't touched. The seam is narrow, so little can go wrong there | Wrapping everything and copying the rest back; moving the outline |
 | D94 | The slicer can be chosen from a list, with a command line that can be edited. Bambu Studio stays the default and the one tested in depth | Owner | Not everyone has a Bambu printer | Only choosing a program, as before |
 | D95 | Sculpting, help from AI, closer work with slicers, and tablets follow after 1.0 as M9 to M12 | Owner; order proposed | 1.0 stays the size it is | |
-| D96 | AI programs get the same tools as the user through a local MCP server in `mulciber-cli`. A chat inside the app comes after it | Proposed | Claude and others can use it at once, with the account the user already has, and without a chat window of our own | A chat window first; a separate connection for each service |
+| D96 | Help from AI starts with a chat window in Mulciber. Claude's own app can use the same tools from outside, through a local MCP server in `mulciber-cli` | Owner; the server proposed | A chat beside the model fits how the owner works. Both ways in share one set of tools and limits | AI from outside first |
 | D97 | The first plugin for a slicer is for OrcaSlicer, and Bambu Studio is used through its command line and files | Proposed | Bambu Studio has no plugins. A changed copy of it would have to be kept up to date, under the AGPL | Our own version of Bambu Studio; waiting |
+| D98 | AI can use the other plugins, above all the archive browser, through the app | Owner; the way proposed | Finding, fetching and assembling game models by hand is slow. Going through the app keeps limits and undo in one place | Plugins that talk to each other |
 
 \* From memory; check before relying on it.
 
