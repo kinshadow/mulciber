@@ -423,9 +423,11 @@ Details are in [`game-assets.md`](game-assets.md).
 | GA4 | Must browse a Star Citizen `.p4k` file: folders, a list that can be sorted, kinds of file, and search in all paths. | M7 | UI test with a made-up archive |
 | GA5 | Must preview models with their textures, and images, before anything is extracted. | M7 | Tests |
 | GA6 | Must add a chosen model to the plate with its textures, and extract chosen files to a folder. | M7 | Tests |
-| GA7 | Must never change a `.p4k` file, and must not unpack more than it shows. | M7 | Tests |
+| GA7 | Must never change a `.p4k` file. Must not write its files to disk unless asked, except for thumbnails (GA10). | M7 | Tests |
 | GA8 | Must list an archive with 1.5 million files within 10 seconds, and answer a search within 0.5 seconds. | M7 | Benchmark |
 | GA9 | Should open ships with their default equipment and paint schemes from the game's database. | After 1.0 | Tests |
+| GA10 | Must show thumbnails of models and images in the browser. They are made in the background, those in sight first, and kept on disk for the next time, also after an update of the game for files that didn't change. The size must have a limit, and a button must delete them. | M7 | Tests; benchmark |
+| GA11 | The browser's plugin interface must give search, thumbnails, facts such as size and triangles, and attachment places without a window, so that scripts and AI can use them. | M7 | Tests |
 | BK1 | Must turn color textures into painting with the project's filaments, or with a chosen number of colors that suit the texture. | M7 | Tests |
 | BK2 | Must turn the shading of normals and normal maps into painting, under a light whose direction and strength can be set, alone or together with color. | M7 | Tests with a known slope |
 | BK3 | Must add triangles only where the painting needs them, down to a chosen smallest detail and up to a chosen number of triangles, and say how much was left out. | M7 | Tests |
@@ -467,6 +469,11 @@ Ideas, limits and levels are in [`after-1.0.md`](after-1.0.md#help-from-ai).
 | AI8 | Must show what a request will cost before it is sent, if the service charges for each, and what was used afterwards. | M10 | UI test |
 | AI9 | Text in a model, such as names and notes, must be treated as data, and must not be able to give AI more rights. | M10 | Tests with such files |
 | AI10 | A shape made by AI must be checked and offered for repair like any other import, in the size the user gives. | M10 | Tests |
+| AI11 | Must have a chat window in the app that knows the selection, shows what AI is doing, can be stopped at any time, and has answers that lead to places on the model. The app must draw it, so that plugins for other AI services need no window. | M10 | UI test with a made-up service |
+| AI12 | AI programs outside must be able to use the same tools through a local MCP server, with the same limits and approvals. It must be off until the user turns it on, and only work within the same computer. | M10 | Tests |
+| AI13 | AI must be able to use other plugins, such as importers, tools, generators and archive browsers, from the description each has anyway. The user must allow each one, and the app must start it as if the user had. | M10 | Test with the example plugins |
+| AI14 | AI must be able to search an archive, see thumbnails and facts of the results, show a choice to the user, and add chosen models to the document. | M10 | Tests with a made-up archive |
+| AI15 | Should put models together by the attachment places in their files, and otherwise by the tools for placing. Must show which of the two was used. | M10 | Tests |
 
 ## After 1.0: working closer with slicers
 
