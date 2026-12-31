@@ -271,7 +271,7 @@ TestCase {
         const [dialog, scripts] = openScripts(window);
         const file = testFiles.url("slow.xml");
         // Wrapping this finely takes far longer than the test in any build, and stops at once.
-        testFiles.write(file, '<mulciberProfile version="1"><repair><script name="Slow"><step operation="fill_holes" version="1"/><step operation="wrap" version="1" precision="0.01"/></script></repair></mulciberProfile>');
+        testFiles.write(file, '<mulciberProfile version="1"><repair><script name="Slow"><step operation="fill_holes" version="1"/><step operation="wrap" version="1" precision="0.15"/></script></repair></mulciberProfile>');
         compare(scripts.importFrom(file), "Added: Slow");
         dialog.close();
         tryCompare(window, "hasOpenDialog", false);
@@ -368,6 +368,9 @@ TestCase {
         verify(tool.rebuildPrecision > 0.0001);
         verify(tool.rebuildPrecision < usual);
         verify(tool.rebuildNote.startsWith("This is the finest"), tool.rebuildNote);
+        // Possible, but more than any computer has free.
+        tool.rebuildPrecision *= 1.5;
+        verify(tool.rebuildNote.includes("is free"), tool.rebuildNote);
         mouseClick(findChild(window, "rebuildAutomatic"));
         fuzzyCompare(tool.rebuildPrecision, usual, 1e-9);
 

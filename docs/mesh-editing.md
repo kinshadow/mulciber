@@ -165,7 +165,8 @@ inside of it goes. Then it shrinks onto the old surface.
   gets a skin as well, so an open shell becomes one with a thin wall, as thick as the precision.
 - A space inside a solid stays if the old surface faces it.
 - Half the precision takes about four times the memory, and longer. The app asks first if the memory may not be
-  enough. The finest one that is possible depends on the area of the part.
+  enough, and the bar says beforehand if it will take long. The finest one that is possible depends on the area
+  of the part, and is far below what most computers can do: about 0.13 mm for a helmet of 30 cm.
 - **Precision** and **Close gaps up to** are in the bar beside **Rebuild**. The precision there is the one that
   will be used, so a finer one than possible goes back to the finest. **Rebuild Again** starts from the shape
   before the last rebuild, so trying several values doesn't add up their losses.
@@ -176,7 +177,8 @@ Measured on four cores, without other work:
 |---|---|---|---|---|
 | Block of 10 cm with a slot | 0.5 mm, chosen by itself | 6 to 13 s | 0.6 GB | 0.02 mm |
 | Scanned helmet of 30 cm, 4.5 million triangles | 1.4 mm, chosen by itself | 75 s | 1.6 GB | 0.8 mm |
-| The same | 1 mm, the finest possible | 8 min | 4.5 GB | 0.34 mm |
+| The same | 1 mm | 8 min | 4.5 GB | 0.34 mm |
+| The same | 0.7 mm | 26 min | 8.4 GB | 0.28 mm |
 
 **When to wrap:** only if the object isn't closed after a repair. A closed surface that still crosses itself in
 places can most likely be printed as it is, with all of its detail, so the bar says that beside **Rebuild**.

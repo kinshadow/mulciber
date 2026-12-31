@@ -121,8 +121,9 @@ class Wrap : public MeshOperation {
   // The precision is twice the step of the grid, and the skin is one step away at first.
   static double StepFor(const Mesh& mesh, double precision_mm) {
     constexpr double kPartOfSize = 1.0 / 200;
-    // Finer ones would need too many triangles.
-    constexpr double kMostStepsAcross = 1000;
+    // Finer ones would have more sides than Side can count. Memory and time end most of them long
+    // before, which the user is told.
+    constexpr double kMostStepsAcross = 8000;
     const double size = Length(mesh.bounds().maximum - mesh.bounds().minimum);
     const double precision = precision_mm > 0 ? precision_mm : size * kPartOfSize;
     return std::max(precision / 2, std::sqrt(AreaOf(mesh)) / kMostStepsAcross);
@@ -496,7 +497,8 @@ class Wrap : public MeshOperation {
       constexpr int kTries = 4;
       for (int i = 0; i < kTries; ++i) {
         context.Check();
-        MeshPtr result = SimplifiedClosed(vertices, triangles, error, is_locked);
+        MeshPtr result = SimplifiedClosed(vertices, triangles, error, is_locked,
+                                          [&context] { context.Check(); });
         if (!result || !CheckMesh(*result).is_solid()) {
           break;
         }

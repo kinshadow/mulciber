@@ -41,10 +41,12 @@ struct LevelOptions {
                                               const std::function<void(double)>& report);
 
 // A closed surface with fewer triangles, each of which is at most about `error_mm` away. Null if
-// nothing is left. Vertices for which `is_locked` isn't 0 stay. It can be empty.
+// nothing is left. Vertices for which `is_locked` isn't 0 stay. It can be empty. `check` is called
+// now and then, and may throw to end the work.
 [[nodiscard]] MeshPtr SimplifiedClosed(std::vector<Vec3f> old_vertices,
                                        std::span<const Triangle> old_triangles, double error_mm,
-                                       std::vector<std::uint8_t> is_locked = {});
+                                       std::vector<std::uint8_t> is_locked = {},
+                                       const std::function<void()>& check = {});
 
 }  // namespace mulciber
 

@@ -94,6 +94,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D88 | Rebuild is still offered for closed objects with crossings, but the bar says that they can most likely be printed as they are | Proposed | A scanned helmet kept all its detail in the normal repair, and lost some in Rebuild without need | Not offering it, though some slicers have trouble with crossings |
 | D89 | Rebuild has its precision and gap in the bar, and a second one starts from the shape before the first | Owner; the second part proposed | Finding a good value takes a few tries, and wrapping a wrapped surface would lose detail each time | Only in repair scripts |
 | D90 | Users can remesh or rebuild a selected area, so that the rest keeps its detail | Owner | Most models have only a few bad places | Only whole parts |
+| D91 | The precision of a rebuild is only limited by what can be counted. The app warns when it needs much memory or time | Owner | Some computers have far more memory than others | A limit that is safe everywhere |
 
 \* From memory; check before relying on it.
 

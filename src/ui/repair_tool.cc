@@ -150,12 +150,24 @@ void RepairTool::DescribeRebuild() {
   const ObjectRepairRequest request = NextRebuild();
   const Scene& scene = is_rebuild_ ? *before_ : *document_->scene();
   used_precision_mm_ = UsedLength(scene, request, "precision");
-  const QString needed = SizeText(EstimateMemory(scene, request));
+  const std::uint64_t bytes = EstimateMemory(scene, request);
+  const std::uint64_t free = FreeMemory();
+  const QString needed = SizeText(bytes);
+  // A rebuild of this size took eight minutes on four cores.
+  constexpr std::uint64_t kLongBytes = 3'000'000'000;
   // Beyond what comes from calculating with a scale.
   constexpr double kClearlyMore = 1.001;
   rebuild_note_ =
       precision_mm_ > 0 && used_precision_mm_ > precision_mm_ * kClearlyMore
           ? tr("This is the finest precision possible here. It needs up to %1.").arg(needed)
+      : free > 0 && bytes > free ? tr("This needs up to %1, but only %2 is free. The computer may "
+                                      "become very slow, or the "
+                                      "rebuild may fail. A coarser precision needs less.")
+                                       .arg(needed, SizeText(free))
+      : bytes > kLongBytes
+          ? tr("This needs up to %1, and may take from many minutes to hours. You can cancel it at "
+               "any time.")
+                .arg(needed)
           : tr("This needs up to %1. A finer precision keeps more detail, but needs more "
                "memory and time.")
                 .arg(needed);

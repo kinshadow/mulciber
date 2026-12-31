@@ -337,7 +337,8 @@ Both change nothing in the document.
   chosen once a step has changed something.
 - If faults are left, the bar offers **Rebuild**, which puts a new surface around those objects. If they are
   closed, it says that they can most likely be printed as they are, with all detail.
-- **Precision** and **Close gaps up to** are beside it, with the memory that these would need. The precision is
+- **Precision** and **Close gaps up to** are beside it, with the memory that these would need, and a warning if
+  that is more than is free or will take long. The precision is
   the one that fits the size until another is typed. **Automatic** goes back to it.
 - After a rebuild, **Rebuild Again** makes another one from the shape before, with other values. It takes the place
   of the last, so there is still one step to undo.

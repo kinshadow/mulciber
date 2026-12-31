@@ -7,6 +7,7 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <limits>
 #include <numeric>
 #include <tuple>
@@ -409,7 +410,8 @@ void Divide(std::span<std::array<std::uint32_t, 3>> triangles, const std::vector
 // The same for a large mesh, whose blocks are simplified at the same time. Each pass over all
 // triangles at once would take very long. The borders between blocks stay for now.
 void SimplifyInBlocks(std::vector<std::uint32_t>& corners, const std::vector<Vec3f>& vertices,
-                      const std::vector<std::uint8_t>& is_locked, double error_mm) {
+                      const std::vector<std::uint8_t>& is_locked, double error_mm,
+                      const std::function<void()>& check) {
   std::vector<std::array<std::uint32_t, 3>> triangles(corners.size() / 3);
   for (std::size_t i = 0; i < triangles.size(); ++i) {
     triangles[i] = {corners[3 * i], corners[3 * i + 1], corners[3 * i + 2]};
@@ -464,7 +466,7 @@ void SimplifyInBlocks(std::vector<std::uint32_t>& corners, const std::vector<Vec
           vertex = used[vertex];
         }
       },
-      [](double /*part*/) {});
+      [&check](double /*part*/) { check(); });
   corners.clear();
   for (const std::vector<std::uint32_t>& result : results) {
     corners.insert(corners.end(), result.begin(), result.end());
@@ -536,7 +538,13 @@ std::vector<Vec3f> MovedToLevel(const SurfaceFinder& surface, std::span<const Ve
 }
 
 MeshPtr SimplifiedClosed(std::vector<Vec3f> old_vertices, std::span<const Triangle> old_triangles,
-                         double error_mm, std::vector<std::uint8_t> is_locked) {
+                         double error_mm, std::vector<std::uint8_t> is_locked,
+                         const std::function<void()>& check) {
+  const auto check_now = [&check] {
+    if (check) {
+      check();
+    }
+  };
   Separate(old_vertices);
   std::vector<std::uint32_t> all;
   all.reserve(old_triangles.size() * 3);
@@ -548,10 +556,12 @@ MeshPtr SimplifiedClosed(std::vector<Vec3f> old_vertices, std::span<const Triang
   is_locked.resize(old_vertices.size());
   std::vector<std::uint32_t> corners;
   for (int i = 0; i < kTries; ++i) {
+    check_now();
     corners = all;
     constexpr std::size_t kMostAtOnce = 200'000;
     if (old_triangles.size() > kMostAtOnce) {
-      SimplifyInBlocks(corners, old_vertices, is_locked, error_mm / 2);
+      SimplifyInBlocks(corners, old_vertices, is_locked, error_mm / 2, check_now);
+      check_now();
       Simplify(corners, old_vertices, is_locked, error_mm / 2, meshopt_SimplifySparse);
     } else {
       Simplify(corners, old_vertices, is_locked, error_mm);
