@@ -185,7 +185,8 @@ this ship":
    then, saving and reloading is the way.
 
 What isn't known yet: whether OrcaSlicer's plugins can replace an object and keep its settings, or only add a new
-one. The same goes for Bambu Studio, other than through a saved project. Mulciber already keeps these settings when it saves one.
+one. The same goes for Bambu Studio, other than through a saved project. Mulciber already keeps these settings when it
+saves one.
 
 ## Tablets and phones
 
