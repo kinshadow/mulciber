@@ -12,14 +12,21 @@ much time goes into it.
 | **M4** | 3D Builder and design tools | First: placing objects against each other, aligning, snapping, screw holes, joining touching objects with their holes, a clear view of where a split will cut, and a toolbar with icons and toggles. Then: text as a primitive and on flat faces, SVG, hollow, simplify, smooth, extrude down, coloring; subtracting from everything at once; tooltips on all buttons | Two halves of a case can be lined up, screwed together and checked for fit. Every "Must" in the comparison table is done |
 | **M4.5** | Clearer interface | Menus and tabs with new groups and names, after a document about them was reviewed; buttons for light or dark and for the object list; a better object list with pictures, a width that can be changed, and marks for states; colors that can be chosen | Every command is where its name says. The list works at any width, down to only pictures. All marks can be told apart by people with the common kinds of color blindness |
 | **M5** | Mesh editing | Mesh editing mode: selection, shells, vertices, extracting, extruding in any direction, partial smoothing and simplifying; advanced repair and scripts; giving thickness to surfaces that aren't closed | A scan with fragments, holes and crossing surfaces can be made printable without another program |
-| **M6** | Python and CAD | Python plugins, tool plugins, STEP, brush, textures; flat outlines made into solids, rounded edges, exact offsets, threads | Both example plugins work on a clean computer |
+| **M6** | Python and CAD | Python plugins, tool plugins, STEP, brush, textures; a choice of slicers with their command lines; flat outlines made into solids, rounded edges, exact offsets, threads | Both example plugins work on a clean computer |
 | **M6.5** | Pictures, text and drawings | Text on curved surfaces; images on objects, ready to be baked in M7; a plugin that makes drawings with measurements | A mug can get a name and a picture, and a bracket can be handed over as a drawing with its sizes |
 | **M7** | Game assets and baking | Plugins that import from Cryengine Converter with textures and normals, browse Star Citizen `.p4k` files, and bake textures and shading into painting | A textured game model can be found, repaired, baked and printed in color, using only Mulciber and Bambu Studio |
 | **M7.5** | Easy to start | A simple mode for new users, chosen at the first start; touchscreens | Someone who has never used a 3D program makes and saves a box with a hole, without help. The same works on a tablet, by touch alone |
 | **M8** | 1.0 | Signed releases for Windows, macOS and Linux, all with updates; interface 1.0 fixed; user guide | The whole release checklist passes on all three |
+| **M9** | Sculpting | A Sculpt tab with the most useful brushes, both sides at once, and triangles that get finer under the brush | A scanned figure gets a new nose and a repaired ear, and prints |
+| **M10** | Help from AI | A way for AI programs to use Mulciber's tools within limits; plugins for Claude and Meshy | "Why won't this print?" gets a right answer that shows the places, and the offered repair works |
+| **M11** | Closer to the slicer | Slicing in the background with Bambu Studio; a plugin for OrcaSlicer | An object goes from the slicer to Mulciber and back in its place with one click each way |
+| **M12** | Tablets and phones | Android, iPadOS, then phones | A project is opened, changed and saved on a tablet with nothing lost |
 
 M1 and M2 come first because keeping Bambu projects whole is the main promise and the largest
 unknown.
+
+M9 to M12 come after 1.0, and are described in [`after-1.0.md`](after-1.0.md). They don't need each other, so their
+order can change.
 
 ### M1: done
 
@@ -200,7 +207,10 @@ Short experiments, before the code that depends on them:
 | S17 | M6.5 | Do outlines and sharp edges of ordinary STL files give a clean drawing, with hidden lines, in a few seconds? DW2 needs it | Draw hidden lines only for small models |
 | S18 | M5 | Can an open surface get an even thickness without crossing itself, by merging corners where it bends tightly? AR22 needs it. Try the distance field from hollowing as well | Allow less thickness there, and show where |
 | S19 | M5 | Can a selected area be rebuilt and joined to the rest without a gap (AR23)? **Yes**, at 58 of 59 places chosen by chance. Wrap the area with a margin around it, keep only the side that continues the rest, and close the narrow seam with new triangles | Say where it doesn't fit, and offer remeshing, or deleting the area and filling the hole |
-| S19 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
+| S20 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
+| S21 | M6 | What do OrcaSlicer, PrusaSlicer and Cura do with our projects, plain 3MF files and STL files, and with a second file while they are open? IO12 needs it | Send an STL |
+| S22 | M10 | Does AI name the right place if it gets pictures with numbered areas? Try 30 questions such as "the left ear" on ten models. AI4 needs it | Let the user point first, and AI only widen or narrow that |
+| S23 | M9 | How large can a mesh be so that a stroke with changing triangles stays smooth? SU5 needs it | Make the area finer before the stroke |
 
 ### Results
 
@@ -359,7 +369,9 @@ holes and pins with radii from 1.5 to 10 mm. Part of the walls and faces that we
 | Q4 | What exactly did 3D Builder do in the rows marked "Recalled"? | M4 | Look at an installed copy, if you still have one |
 | Q5 | Are the performance targets right? | M1 | Measure, then fix them |
 | Q6 | How will Windows releases be signed? It costs money or needs an application | M2 | Preview without, with a note; decide before M8 |
-| Q8 | Which other slicers matter: OrcaSlicer, PrusaSlicer? | M3 | After 1.0, except to open and not lose data |
+| Q8 | Which other slicers matter? | M6 | Answered: any can be chosen (IO9). OrcaSlicer, PrusaSlicer and Cura get a short test, and Bambu Studio a deep one |
+| Q12 | How long does Meshy keep what is sent, who may use the results, and may a plugin like ours use its service? | M10 | Read the terms first. Its manual couldn't be opened while planning |
+| Q13 | Should Mulciber calculate strength itself (finite elements)? | M10 | Start with thin places, layer direction and leverage, which can be explained. Decide after seeing what that misses |
 | Q10 | Should design mode have its own arrangement, so that a model can be put together there while its parts lie flat on the plates? | M3 | One arrangement for now, as PV1 says. Bambu Studio keeps a second one for its assembly view, which could be used for this later |
 | Q9 | Do Star Citizen's terms allow reading its `.p4k` files and printing its models, and should the `p4k` plugin come with the app? | M7 | Read the terms first. Make it a separate download, so that the app itself doesn't depend on the answer |
 | Q11 | Which commands should simple mode show? The owner decides, from a list that is made then. Certain so far: inserting shapes, merging, subtracting and intersecting, and a few ways to look at the model | M7.5 | A short list, tried by a new user |
