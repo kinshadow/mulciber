@@ -800,12 +800,16 @@ TestCase {
     function test_a_narrow_window_has_all_tools_beside_the_tabs() {
         const window = createTemporaryObject(mainComponent, testCase);
         const bar = findChild(window, "mainToolBar");
-        window.width = 1600;
-        tryVerify(() => toolOf(window, "edit.undo").showsName);
-        window.width = window.minimumWidth;
-        tryVerify(() => !toolOf(window, "edit.undo").showsName);
+        const undo = toolOf(window, "edit.undo");
         const last = toolOf(window, "view.show_object_list");
-        tryVerify(() => last.mapToItem(bar, last.width, 0).x <= bar.width);
+        const fits = () => last.mapToItem(bar, last.width, 0).x <= bar.width;
+        window.width = 1600;
+        // Windows makes no window wider than the screen, which may have no room for the names.
+        tryVerify(() => undo.showsName || window.width < 1600);
+        tryVerify(fits);
+        window.width = window.minimumWidth;
+        tryVerify(() => !undo.showsName);
+        tryVerify(fits);
     }
 
     function test_the_toolbar_changes_the_view_style() {
@@ -1030,6 +1034,12 @@ TestCase {
         verify(!isInside(copies));
         bar.show(copies);
         verify(isInside(copies));
+        // Also where the upper row doesn't fit, as with a large font.
+        window.width = 600;
+        showTab(window, "Arrange");
+        for (let i = 0; i < 20 && right.enabled; ++i)
+            mouseClick(right);
+        verify(isInside(right) && isInside(last));
     }
 
     function test_the_object_list_marks_faults_and_selects() {
@@ -1316,18 +1326,24 @@ TestCase {
     function test_saves_before_opening_the_slicer() {
         const window = createTemporaryObject(mainComponent, testCase);
         const model = (findChild(window, "viewport") as Viewport).document;
-        // It exists, but can't be started.
-        const program = testFiles.url("My Slicer.txt");
-        testFiles.write(program, "not a program");
-        Slicer.choose(program);
-        compare(Slicer.name, "My Slicer");
+        const output = testFiles.url("arguments é.txt");
+        Slicer.current = 4;
+        verify(Slicer.isOwn);
+        verify(Slicer.problem !== "");
+        Slicer.commandLine = `"${testFiles.argumentWriter()}" "${testFiles.nativePath(output)}" --a="b c" {file}`;
+        compare(Slicer.problem, "");
+        compare(Slicer.file, Slicer.Project);
         const action = window.windowActions["file.open_in_slicer"];
+        compare(action.text, "Open in mulciber_argument_writer");
+        Slicer.ownName = "My Slicer";
         compare(action.text, "Open in My Slicer");
+        compare((findChild(window, "tool:file.open_in_slicer") as IconButton).text, "Open in My Slicer");
         verify(!action.enabled);
 
         watch(model);
         model.addBox();
-        const file = testFiles.url("for the slicer.3mf");
+        // To a shell, this would be more than a name.
+        const file = testFiles.url("for 'the' $(slicer) & %PATH% 模.3mf");
         model.saveAs(file);
         tryCompare(savedSpy, "count", 1);
         model.addBox();
@@ -1337,12 +1353,79 @@ TestCase {
         dialog.accept();
         tryCompare(savedSpy, "count", 2);
         verify(!model.hasChanges);
-        const message = findChild(window, "messageDialog");
-        tryCompare(message, "opened", true);
-        verify(message.title.includes("My Slicer"));
+        tryVerify(() => testFiles.readText(output) !== "");
+        compare(testFiles.readText(output), "--a=b c\n" + testFiles.nativePath(file) + "\n");
         Slicer.reset();
-        compare(Slicer.chosenPath, "");
+        Slicer.ownName = "";
+        Slicer.current = 0;
         compare(Slicer.name, "Bambu Studio");
+    }
+
+    function test_sends_a_file_of_another_kind_to_the_slicer() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        const output = testFiles.url("arguments of cura.txt");
+        Slicer.current = 3;
+        compare(Slicer.name, "UltiMaker Cura");
+        compare(Slicer.file, Slicer.Stl);
+        Slicer.commandLine = `"${testFiles.argumentWriter()}" "${testFiles.nativePath(output)}" {file}`;
+        model.addBox();
+        const action = window.windowActions["file.open_in_slicer"];
+        compare(action.text, "Open in UltiMaker Cura");
+        action.trigger();
+        tryVerify(() => testFiles.readText(output) !== "");
+        // Nothing was saved, and nothing was asked.
+        verify(model.hasChanges);
+        compare(model.fileName, "");
+        const sent = testFiles.readText(output).trim();
+        verify(sent.endsWith("Untitled.stl"), sent);
+        compare(testFiles.read(testFiles.localUrl(sent)).byteLength, 84 + 12 * 50);
+        verify(findChild(window, "noticeBar").text.includes("UltiMaker Cura"));
+
+        testFiles.remove(output);
+        Slicer.file = Slicer.Plain3mf;
+        verify(Slicer.fileNote.includes("beside"));
+        tryVerify(() => action.enabled);
+        action.trigger();
+        tryVerify(() => testFiles.readText(output) !== "");
+        verify(testFiles.readText(output).trim().endsWith("Untitled.3mf"));
+        Slicer.reset();
+        compare(Slicer.file, Slicer.Stl);
+        Slicer.current = 0;
+    }
+
+    function test_says_why_the_slicer_cannot_be_started() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const model = (findChild(window, "viewport") as Viewport).document;
+        model.addBox();
+        // It exists, but can't be started.
+        const program = testFiles.url("no program.txt");
+        testFiles.write(program, "not a program");
+        Slicer.current = 1;
+        Slicer.chooseProgram(program);
+        compare(Slicer.commandLine, `"${testFiles.nativePath(program)}" {file}`);
+        compare(Slicer.problem, "");
+        Slicer.file = Slicer.Stl;
+        const action = window.windowActions["file.open_in_slicer"];
+        const dialog = findChild(window, "slicerProblemDialog");
+        action.trigger();
+        tryCompare(dialog, "opened", true);
+        verify(dialog.title.includes("OrcaSlicer"));
+        verify(dialog.message.includes("no program.txt"));
+        dialog.reject();
+        tryCompare(dialog, "visible", false);
+
+        Slicer.commandLine = "/no/such/program {file}";
+        action.trigger();
+        tryCompare(dialog, "opened", true);
+        verify(dialog.message.includes("/no/such/program"));
+        // The settings are where that can be changed.
+        dialog.accept();
+        const field = findChild(window, "slicerCommandField");
+        tryCompare(field, "visible", true);
+        compare(field.text, "/no/such/program {file}");
+        Slicer.reset();
+        Slicer.current = 0;
     }
 
     function test_offers_to_load_what_another_program_saved() {

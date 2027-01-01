@@ -253,6 +253,14 @@ void Save(Sketch& s) {
   s.Shape(Sketch::Rectangle(7, 13, 10, 7.5), Fill::kLight);
 }
 
+// A model that is printed in layers, and goes somewhere else.
+void OpenInSlicer(Sketch& s) {
+  s.Shape(Sketch::Rectangle(3, 16.5, 12, 4), Fill::kLight);
+  s.Shape(Sketch::Rectangle(3, 12.5, 12, 4));
+  s.Shape(Sketch::Rectangle(3, 8.5, 12, 4), Fill::kLight);
+  s.Arrow({14, 7}, {21, 3.5});
+}
+
 void Undo(Sketch& s) {
   QPainterPath path(QPointF(6, 8.5));
   path.lineTo(14, 8.5);
@@ -820,6 +828,7 @@ struct Picture {
 constexpr std::array kPictures = {
     Picture{action::kOpen, Open},
     Picture{action::kSave, Save},
+    Picture{action::kOpenInSlicer, OpenInSlicer},
     Picture{action::kAddFiles, AddFiles},
     Picture{action::kUndo, Undo},
     Picture{action::kRedo, Redo},

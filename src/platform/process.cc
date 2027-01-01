@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #else
 #include <unistd.h>
+
+#include <cerrno>
 #ifdef __APPLE__
 #include <mach/mach.h>
 #include <sys/sysctl.h>
@@ -53,6 +55,16 @@ std::FILE* TakeStandardOutput() {
   _setmode(data, _O_BINARY);
   _setmode(_fileno(stdin), _O_BINARY);
   return _fdopen(data, "wb");
+}
+
+void WaitForInputToEnd() {
+  // Not by reading. A library that is loaded meanwhile asks for the type of the input, and that
+  // waits for the one who reads.
+  constexpr DWORD kIntervalMs = 50;
+  const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+  while (PeekNamedPipe(input, nullptr, 0, nullptr, nullptr, nullptr) != 0) {
+    Sleep(kIntervalMs);
+  }
 }
 
 void DisableCrashMessages() {
@@ -131,6 +143,14 @@ std::FILE* TakeStandardOutput() {
     return nullptr;
   }
   return fdopen(data, "wb");
+}
+
+void WaitForInputToEnd() {
+  char ignored = 0;
+  ssize_t count = 0;
+  do {
+    count = read(STDIN_FILENO, &ignored, 1);
+  } while (count > 0 || (count < 0 && errno == EINTR));
 }
 
 // These systems show none for programs without windows.

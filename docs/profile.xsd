@@ -347,20 +347,25 @@
             </xs:choice>
           </xs:complexType>
         </xs:element>
-        <!-- Programs to open models in, if not Bambu Studio. -->
+        <!-- The program that models are opened in. Without `use`, Bambu Studio, or the one called "custom" if
+             it has a command line. -->
         <xs:element name="slicer" minOccurs="0">
           <xs:complexType>
-            <xs:sequence>
-              <xs:element name="path" minOccurs="0" maxOccurs="unbounded">
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+              <!-- The command line, with {file} for the model. Empty if only `send` was changed. -->
+              <xs:element name="command">
                 <xs:complexType>
                   <xs:simpleContent>
                     <xs:extension base="xs:string">
-                      <xs:attribute name="os" use="required">
+                      <xs:attribute name="os" type="System" use="required"/>
+                      <xs:attribute name="slicer" type="Name" use="required"/>
+                      <!-- The saved project, a 3MF without settings for Bambu Studio, or an STL. -->
+                      <xs:attribute name="send">
                         <xs:simpleType>
                           <xs:restriction base="xs:string">
-                            <xs:enumeration value="windows"/>
-                            <xs:enumeration value="macos"/>
-                            <xs:enumeration value="linux"/>
+                            <xs:enumeration value="project"/>
+                            <xs:enumeration value="3mf"/>
+                            <xs:enumeration value="stl"/>
                           </xs:restriction>
                         </xs:simpleType>
                       </xs:attribute>
@@ -368,7 +373,21 @@
                   </xs:simpleContent>
                 </xs:complexType>
               </xs:element>
-            </xs:sequence>
+              <!-- Until 0.2.0: only the program, now a command of "custom". -->
+              <xs:element name="path">
+                <xs:complexType>
+                  <xs:simpleContent>
+                    <xs:extension base="xs:string">
+                      <xs:attribute name="os" type="System" use="required"/>
+                    </xs:extension>
+                  </xs:simpleContent>
+                </xs:complexType>
+              </xs:element>
+            </xs:choice>
+            <!-- bambu-studio, orcaslicer, prusaslicer, cura or custom. -->
+            <xs:attribute name="use" type="Name"/>
+            <!-- What the user calls the one named "custom". -->
+            <xs:attribute name="name" type="xs:string"/>
           </xs:complexType>
         </xs:element>
       </xs:all>
@@ -378,6 +397,14 @@
       <xs:attribute name="sections" type="xs:NMTOKENS"/>
     </xs:complexType>
   </xs:element>
+
+  <xs:simpleType name="System">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="windows"/>
+      <xs:enumeration value="macos"/>
+      <xs:enumeration value="linux"/>
+    </xs:restriction>
+  </xs:simpleType>
 
   <xs:complexType name="Controls">
     <xs:sequence>

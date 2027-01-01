@@ -148,7 +148,12 @@ Settings AllChanged() {
       .snaps_to_grid = true,
       .cutting = {.keeps_painting = false, .surfaces = CutSurfaces::kFilament, .filament = {3}},
       .hole_allowance = {0.35},
-      .slicer_paths = {{"windows", "C:\\Programme\\Slicer é\\slicer.exe"}}};
+      .slicer = {.use = {"custom"},
+                 .own_name = {"Mein Slicer"},
+                 .commands = {{{"linux", "cura"}, {.line = {}, .file = SlicerFile::kProject}},
+                              {{"windows", "custom"},
+                               {.line = "\"C:\\Programme\\Slicer é\\slicer.exe\" {file}",
+                                .file = SlicerFile::kStl}}}}};
 }
 
 TEST_F(ProfileTest, AListWithSomethingElseThanColorsIsNotUsed) {
@@ -197,6 +202,40 @@ TEST_F(ProfileTest, KeepsWhatItDoesNotKnow) {
         "<input>Ctrl+K</input>", "appearance=\"light\"", "showFaults=\"false\""}) {
     EXPECT_NE(text.find(kept), std::string::npos) << kept;
   }
+}
+
+// Until 0.2.0, only the path of a program could be chosen.
+TEST_F(ProfileTest, ReadsThePathOfASlicerAsACommandLine) {
+  WriteProfile(R"(<slicer><path os="windows">C:\My Slicer\a.exe</path>
+<path os="linux">/bin/b</path></slicer>)");
+  const Settings read = MustOpen().settings;
+  EXPECT_EQ(read.slicer.use.text, "");
+  const auto& commands = read.slicer.commands;
+  ASSERT_EQ(commands.size(), 2U);
+  EXPECT_EQ(commands.at({"windows", kOwnSlicer}).line, "\"C:\\My Slicer\\a.exe\" {file}");
+  EXPECT_EQ(commands.at({"linux", kOwnSlicer}), SlicerCommand{"/bin/b {file}"});
+
+  // The one that changes is written in the new way, and the other one stays.
+  Settings changed = read;
+  changed.slicer.commands.at({"linux", kOwnSlicer}).file = SlicerFile::kStl;
+  EXPECT_EQ(MustSave(read, changed).settings, changed);
+  EXPECT_EQ(MustOpen().settings, changed);
+  EXPECT_NE(Read(path()).find("<path os=\"windows\">"), std::string::npos);
+  EXPECT_EQ(Read(path()).find("<path os=\"linux\">"), std::string::npos);
+  MustSave(changed, Settings{});
+  EXPECT_EQ(MustOpen().settings, Settings{});
+}
+
+TEST_F(ProfileTest, WrongSlicersAreLeftOutWithANote) {
+  WriteProfile(
+      R"(<slicer use="Not An ID"><command os="linux" slicer="cura" send="fax">/bin/x {file}</command>
+<command os="linux">/bin/y {file}</command><command os="future" slicer="next" send="3mf"/></slicer>)");
+  const Profile profile = MustOpen();
+  EXPECT_EQ(profile.settings.slicer.use.text, "");
+  EXPECT_EQ(profile.settings.slicer.commands,
+            (decltype(SlicerSettings::commands){{{"future", "next"}, {{}, SlicerFile::kPlain3mf}},
+                                                {{"linux", "cura"}, {"/bin/x {file}"}}}));
+  EXPECT_EQ(profile.notes.size(), 3U);
 }
 
 TEST_F(ProfileTest, WrongScriptsAreLeftOutWithANote) {
@@ -495,7 +534,8 @@ TEST_F(ProfileTest, TellsWhatIsDifferent) {
   Settings changed;
   changed.controls.zoom_speed = 2;
   changed.controls.inputs = {{"view.front", {"2"}}};
-  changed.slicer_paths = {{"linux", "/bin/slicer"}};
+  changed.slicer.use = {"orcaslicer"};
+  changed.slicer.commands = {{{"linux", "custom"}, {"/bin/slicer {file}", SlicerFile::kStl}}};
   changed.plugins.enabled = {{"a.b", false}};
   changed.plugins.to_open = {{"ply", "a.c"}};
   changed.repair.scripts = {{"Mine", {{"stitch", {{"distance", 0.05}}}, {"wrap"}}}};
@@ -504,12 +544,13 @@ TEST_F(ProfileTest, TellsWhatIsDifferent) {
       Differences({}, changed),
       (std::vector<SettingChange>{
           {ProfileSection::kMovement, "controls/zoom/speed", {"1"}, {"2"}},
+          {ProfileSection::kSlicer, "slicer/use", {""}, {"orcaslicer"}},
           {ProfileSection::kInputs, "view.front", {"1"}, {"2"}},
           {ProfileSection::kInputs, "view.right", {"2"}, {}},
           {ProfileSection::kPlugins, "plugin/a.b", {}, {"false"}},
           {ProfileSection::kPlugins, "open/ply", {}, {"a.c"}},
           {ProfileSection::kRepairScripts, "script/Mine", {}, {"stitch distance=0.05", "wrap"}},
-          {ProfileSection::kSlicer, "slicer/linux", {}, {"/bin/slicer"}}}));
+          {ProfileSection::kSlicer, "slicer/linux/custom", {}, {"/bin/slicer {file}", "stl"}}}));
 }
 
 TEST_F(ProfileTest, MergingKeepsTheChangesOfBothSides) {

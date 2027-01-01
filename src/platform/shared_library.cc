@@ -18,6 +18,14 @@ std::string_view PluginSystem() {
 #endif
 }
 
+std::filesystem::path PythonIn(const std::filesystem::path& folder) {
+#ifdef _WIN32
+  return folder / "python.exe";
+#else
+  return folder / "bin" / "python3";
+#endif
+}
+
 #ifdef _WIN32
 
 std::string SharedLibraryName(std::string_view name) { return std::string(name) + ".dll"; }

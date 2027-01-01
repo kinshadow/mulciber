@@ -119,12 +119,26 @@ constexpr std::array kSettings = {
     Word{"updates/channel", QT_TRANSLATE_NOOP("Settings", "Versions")},
     Word{"updates/download", QT_TRANSLATE_NOOP("Settings", "Download updates by itself")},
     Word{"updates/skip", QT_TRANSLATE_NOOP("Settings", "Version to skip")},
-    Word{"slicer/windows", QT_TRANSLATE_NOOP("Settings", "On Windows")},
-    Word{"slicer/macos", QT_TRANSLATE_NOOP("Settings", "On macOS")},
-    Word{"slicer/linux", QT_TRANSLATE_NOOP("Settings", "On Linux")},
+    Word{"slicer/use", QT_TRANSLATE_NOOP("Settings", "Slicer")},
+    Word{"slicer/name", QT_TRANSLATE_NOOP("Settings", "Name of the other program")},
+};
+
+// For the command lines of slicers.
+constexpr std::array kSystems = {
+    Word{"windows", QT_TRANSLATE_NOOP("Settings", "Windows")},
+    Word{"macos", QT_TRANSLATE_NOOP("Settings", "macOS")},
+    Word{"linux", QT_TRANSLATE_NOOP("Settings", "Linux")},
 };
 
 constexpr std::array kValues = {
+    Word{"bambustudio", "Bambu Studio"},
+    Word{"orcaslicer", "OrcaSlicer"},
+    Word{"prusaslicer", "PrusaSlicer"},
+    Word{"cura", "UltiMaker Cura"},
+    Word{kOwnSlicer, QT_TRANSLATE_NOOP("Settings", "another program")},
+    Word{"project", QT_TRANSLATE_NOOP("Settings", "the project")},
+    Word{"3mf", QT_TRANSLATE_NOOP("Settings", "a plain 3MF")},
+    Word{"stl", QT_TRANSLATE_NOOP("Settings", "an STL")},
     Word{"true", QT_TRANSLATE_NOOP("Settings", "yes")},
     Word{"false", QT_TRANSLATE_NOOP("Settings", "no")},
     Word{"system", QT_TRANSLATE_NOOP("Settings", "same as the system")},
@@ -207,7 +221,22 @@ QString NameOfViewColor(const std::string& id) {
   return {};
 }
 
+// Such as "slicer/windows/cura". Nothing if it is something else.
+QString NameOfSlicer(const std::string& id) {
+  constexpr std::string_view kStart = "slicer/";
+  const std::size_t slash = id.find('/', kStart.size());
+  if (!id.starts_with(kStart) || slash == std::string::npos) {
+    return {};
+  }
+  return ProfileTransfer::tr("Starting %1 on %2")
+      .arg(InWords(kValues, id.substr(slash + 1)),
+           InWords(kSystems, id.substr(kStart.size(), slash - kStart.size())));
+}
+
 QString NameOfSetting(const std::string& id) {
+  if (const QString slicer = NameOfSlicer(id); !slicer.isEmpty()) {
+    return slicer;
+  }
   const QString color = NameOfViewColor(id);
   return color.isEmpty() ? InWords(kSettings, id) : color;
 }
@@ -231,7 +260,7 @@ QString InWords(const SettingChange& change) {
                                                               : InWords(kValues, text));
     }
     if (result.empty()) {
-      return change.section == ProfileSection::kSlicer ? ProfileTransfer::tr("Bambu Studio")
+      return change.section == ProfileSection::kSlicer ? ProfileTransfer::tr("the usual one")
                                                        : ProfileTransfer::tr("nothing");
     }
     return result.join(", ");
@@ -325,7 +354,7 @@ bool ProfileTransfer::StartImport(const QUrl& file, const ProfileSections& wante
     return false;
   }
   resets_others_ = true;
-  // The path of a program needs its own yes (CF13).
+  // The command line of a program needs its own yes (CF13, IO11).
   ProfileSections chosen = imported_->sections;
   chosen.erase(ProfileSection::kSlicer);
   Start(Importing, imported_->sections, chosen);

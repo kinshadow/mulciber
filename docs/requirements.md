@@ -403,7 +403,7 @@ Details are in [`plugins.md`](plugins.md).
 |---|---|---|---|
 | PL1 | Must load native plugins through a versioned C interface that doesn't depend on the compiler or on Qt. | M1 | Test plugin written in C, built with each compiler |
 | PL2 | Every importer except 3MF must use the same interface that others get. | M1 | Review |
-| PL3 | Must run Python plugins with a Python that comes with Mulciber. | M6 | Workflow, with no Python installed |
+| PL3 | Must run Python plugins with a Python that comes with Mulciber. | M6 | Test that other Pythons are ignored; workflow |
 | PL4 | A plugin that crashes, hangs or uses too much memory must not harm the open document. | M1 | Tests with plugins that do each |
 | PL5 | Must support importers and exporters. Must support tools that change the selection, from M6, tools that make drawings, from M6.5, and browsers of archives, from M7. | M1; M6; M6.5; M7 | Tests |
 | PL6 | Must list plugins with name, version, author and license, and allow installing, disabling and removing them. | M3 | UI test |

@@ -1,0 +1,12 @@
+{
+  "id": "io.github.kinshadow.bad-python",
+  "name": "Bad Python",
+  "version": "0.1.0",
+  "author": "Mulciber",
+  "license": "Apache-2.0",
+  "interface": "0.3",
+  "kind": "python",
+  "provides": ["importer", "exporter"],
+  "entry": "bad_python",
+  "formats": [{ "name": "Bad Python", "extensions": ["badpy"], "companions": ["txt"] }]
+}

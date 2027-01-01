@@ -45,6 +45,9 @@ class Exporter : public QObject {
   // Writes the selection or everything. The extension tells the format. If it could replace a file
   // that the user hasn't seen, emits replaceQuestion() first.
   Q_INVOKABLE void exportTo(const QUrl& file, bool selection_only);
+  // Writes everything to a new file for a slicer: an STL, or a 3MF without the settings of Bambu
+  // Studio. Ends with exportedForSlicer() or failed().
+  Q_INVOKABLE void exportForSlicer(bool as_stl);
   // Answers replaceQuestion().
   Q_INVOKABLE void continueExport(bool replace);
   Q_INVOKABLE void cancel();
@@ -57,6 +60,8 @@ class Exporter : public QObject {
   void replaceQuestion(const QString& name);
   // `notice` says what was written, and what the file doesn't have.
   void exported(const QString& notice);
+  // `notice` says what the file doesn't have, or is empty.
+  void exportedForSlicer(const QUrl& file, const QString& notice);
   void failed(const QString& message);
 
  private:
@@ -67,6 +72,9 @@ class Exporter : public QObject {
   };
   using Result = std::variant<ExportReport, ExportError>;
 
+  // Shows that a file is being written.
+  void Begin(const std::filesystem::path& path);
+  void End();
   void Start(const Request& request);
   void Finish(const std::filesystem::path& path, const Result& result);
 

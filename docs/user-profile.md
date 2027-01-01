@@ -34,7 +34,7 @@ chose it, with buttons to show the file and to copy its path.
 | Answers remembered for imports, and settings of plugins | The plugins themselves |
 | Which plugins are turned off, and which opens or exports a format | Passwords or keys. Mulciber has none |
 | Update choices | When the last update check was |
-| Path to the slicer, one for each operating system | |
+| Slicer, and a command line for each one and each operating system | |
 
 The right column belongs to one computer, or changes without the user deciding it. It is kept in the
 app's local data folder, and losing it does no harm.
@@ -83,8 +83,8 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
     <action id="view.isometric" /> <!-- No input -->
   </controls>
   <updates check="yes" channel="preview" download="false" skip="0.2.0" />
-  <slicer> <!-- Only if it isn't Bambu Studio in its usual place -->
-    <path os="windows">C:\Program Files\Other Slicer\slicer.exe</path>
+  <slicer use="orcaslicer"> <!-- bambu-studio, orcaslicer, prusaslicer, cura, or custom with a name="…" -->
+    <command os="windows" slicer="orcaslicer" send="stl">"D:\Orca\orca-slicer.exe" {file}</command>
   </slicer>
 </mulciberProfile>
 ```
@@ -93,9 +93,6 @@ These come with the features that need them:
 
 ```xml
   <general units="mm" language="system" />
-  <slicer use="orcaslicer"> <!-- IO9 to IO12; "custom" for the user's own -->
-    <command os="windows" slicer="orcaslicer" send="project">"C:\Program Files\OrcaSlicer\orca-slicer.exe" {file}</command>
-  </slicer>
   <snapping distance="1" angle="15" />
   <plugins>
     <plugin id="io.github.example.foo" enabled="false" />
@@ -157,9 +154,11 @@ inputs are copied, so a later version that changes a preset doesn't change them.
   be imported, so also a `profile.xml` from another computer. Dropping one on the window starts it.
 - What the file doesn't mention in a chosen group gets its default, or stays as it is; the user chooses.
   An input that the file gives to an action is taken from the action that has it.
-- A profile from someone else can hold the path of a program, as the slicer. That group isn't chosen at
+- A profile from someone else can hold a command line, for the slicer. That group isn't chosen at
   first, and has a warning (CF13).
 - **Reset** gives chosen groups their defaults, and shows what would change.
+- Versions up to 0.2.0 wrote the slicer as `<path os="windows">`. It is read as the command line of the slicer
+  `custom`, and replaced when that changes.
 - Elements that this version doesn't know aren't exported or imported. Copying the file keeps them.
 
 ## For developers

@@ -990,20 +990,25 @@ line of text that says what will happen:
 
 - **File → Export** writes everything, and **Export Selection** only what is selected. The chosen type or
   the extension decides the format. The window can be used meanwhile, with a bar for progress and Cancel.
-- **File → Open in Bambu Studio** starts it with the saved file. If there are changes, it asks to save
-  first. When Bambu Studio saves the file, Mulciber offers to load it (DO6).
-- Bambu Studio is looked for in its usual places. Another one, or another program, can be chosen in the
-  settings, separately for each operating system.
-- **Planned for M6** (IO9 to IO12): a list in the settings with Bambu Studio, OrcaSlicer, PrusaSlicer,
-  UltiMaker Cura, and **Other…**. Those that weren't found are marked. Below it are **Command Line**, such as
-  `"C:\Program Files\OrcaSlicer\orca-slicer.exe" {file}`, with **Reset**, and **Send**: the project, a plain 3MF
-  or an STL. The menu and the button then say **Open in OrcaSlicer**.
+- **File → Open in Bambu Studio**, also a button beside Save, starts it with the saved file. If there are
+  changes, it asks to save first. When Bambu Studio saves the file, Mulciber offers to load it (DO6).
+- **Settings → Slicer** has a list with Bambu Studio, OrcaSlicer, PrusaSlicer, UltiMaker Cura and **Other
+  program**, and says which weren't found. The menu and the button then say **Open in OrcaSlicer**. Another
+  program can get a name.
+- **Command line** is what starts it, such as `"C:\Program Files\OrcaSlicer\orca-slicer.exe" {file}`. `{file}` is
+  the model. A note below says what is wrong with it. **Choose Program…** fills it in, and **Reset** goes back to
+  the program that was found. Both are kept for each slicer and operating system. Shells and batch files are
+  refused, as they could take a part of a file's name for a command (IO11).
+- **Send** is the saved project, a plain 3MF, or an STL (IO12). The last two are written to a folder for
+  temporary files, so nothing has to be saved first. Their holes are cut, as other slicers print holes of a
+  project as solid bodies. A message says if something couldn't be passed on.
+- If the slicer can't be started, a message says why, and leads to the settings.
 
 ## Settings
 
 Units, snap steps, controls, appearance (system, light, dark), default plate size, memory
 for undo, memory limit for repairs (off at first), showing repairs on the model,
-path to the slicer, plugins, updates, and language.
+slicer, plugins, updates, and language.
 
 All of it is kept in the [user profile](user-profile.md). A **Profile** page shows which file is in
 use and why, with Export, Import and Reset. A **Plugins** page lists the [plugins](plugins.md) with name,

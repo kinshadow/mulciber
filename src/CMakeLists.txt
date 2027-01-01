@@ -50,7 +50,7 @@ target_link_libraries(
   PUBLIC mulciber_document
   PRIVATE mulciber_view expat fast_float miniz nlohmann_json::nlohmann_json pugixml)
 
-add_core_library(mulciber_profile core/profile/profile.cc)
+add_core_library(mulciber_profile core/profile/command_line.cc core/profile/profile.cc)
 target_link_libraries(
   mulciber_profile
   PUBLIC mulciber_input mulciber_view
@@ -64,7 +64,8 @@ target_link_libraries(mulciber_platform PRIVATE ${CMAKE_DL_LIBS})
 
 # plugins/: finds plugins, and runs them in mulciber_worker.
 add_core_library(mulciber_plugins plugins/export_file.cc plugins/import_file.cc
-                 plugins/plugin_list.cc plugins/plugin_package.cc plugins/worker_process.cc)
+                 plugins/plugin_list.cc plugins/plugin_package.cc plugins/slicer_file.cc
+                 plugins/worker_process.cc)
 target_link_libraries(
   mulciber_plugins
   PUBLIC mulciber_document mulciber_io mulciber_profile Qt6::Core
@@ -72,7 +73,7 @@ target_link_libraries(
 
 # worker/: the program that a plugin runs in. No Qt, so that it starts fast.
 find_package(Threads REQUIRED)
-add_executable(mulciber_worker worker/main.cc)
+add_executable(mulciber_worker worker/main.cc worker/watch.cc)
 target_include_directories(mulciber_worker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(mulciber_worker PROPERTIES AUTOMOC OFF)
 target_link_libraries(mulciber_worker PRIVATE mulciber_platform mulciber_sdk Threads::Threads)
@@ -129,7 +130,7 @@ qt_add_shaders(
 
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
-set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ColorsPage.qml ui/ControlsPage.qml ui/FaceSelectBar.qml ui/GroundDialog.qml ui/IconButton.qml ui/InputDialog.qml ui/Main.qml ui/MainToolBar.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/TryOutPane.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/PresetDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerRow.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/ListEdge.qml ui/RowButton.qml ui/RowPicture.qml ui/StateMark.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
+set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ColorsPage.qml ui/ControlsPage.qml ui/FaceSelectBar.qml ui/GroundDialog.qml ui/IconButton.qml ui/InputDialog.qml ui/Main.qml ui/MainToolBar.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/TryOutPane.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/PresetDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerSettings.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/ListEdge.qml ui/RowButton.qml ui/RowPicture.qml ui/StateMark.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
     ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/HollowBar.qml ui/ThickenBar.qml ui/LineList.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/MeshEnterDialog.qml ui/MeshSaveDialog.qml ui/MeshExtractDialog.qml ui/MeshChangeBar.qml ui/MeshPanel.qml ui/MeshRepairMenu.qml ui/MeshLeaveDialog.qml ui/MeshToolBar.qml ui/NumberField.qml ui/OverhangBar.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/RepairScriptsDialog.qml ui/ScrewBar.qml ui/SectionBar.qml ui/SimplifyBar.qml ui/SmoothBar.qml ui/ExtrudeBar.qml ui/ChoiceButton.qml ui/HelpTip.qml ui/PushButton.qml ui/ColorBar.qml ui/ColorListDialog.qml ui/ColorSwatch.qml ui/TickBox.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc

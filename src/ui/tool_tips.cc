@@ -14,6 +14,10 @@ struct ToolText {
 constexpr std::array kTexts = {
     ToolText{"file.open", QT_TRANSLATE_NOOP("Tips", "Opens a project or a 3D model from a file.")},
     ToolText{"file.save", QT_TRANSLATE_NOOP("Tips", "Saves the document to its file.")},
+    ToolText{"file.open_in_slicer",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Opens the model in the program that prepares it for "
+                               "printing. Settings, Slicer, has others.")},
     ToolText{"edit.undo", QT_TRANSLATE_NOOP("Tips", "Takes back the last change.")},
     ToolText{"edit.redo",
              QT_TRANSLATE_NOOP("Tips", "Makes the change again that was taken back last.")},

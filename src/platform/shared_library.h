@@ -13,6 +13,9 @@ std::string SharedLibraryName(std::string_view name);
 // The folder for this system in the package of a plugin, such as "windows-x64".
 std::string_view PluginSystem();
 
+// The program in a folder that packaging/python/make_python.py made.
+std::filesystem::path PythonIn(const std::filesystem::path& folder);
+
 // Loads a library, and leaves it loaded until the program ends. Returns the address of a function
 // in it, or null if either wasn't found. `path` must be absolute.
 void* LoadFunction(const std::filesystem::path& path, const char* function);

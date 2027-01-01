@@ -185,8 +185,9 @@ std::variant<UnpackedPlugin, Error> UnpackedPlugin::Unpack(const fs::path& packa
     if (!info->fits) {
       return Error::kOtherInterface;
     }
-    if (!fs::is_regular_file(info->library, error)) {
-      return Error::kOtherSystem;
+    if (!fs::is_regular_file(info->entry, error)) {
+      // Files of Python are the same on every system.
+      return info->kind == PluginInfo::Kind::kPython ? Error::kNotAPlugin : Error::kOtherSystem;
     }
     // Asks the disk and not a list that may be old.
     const PluginList list(places);

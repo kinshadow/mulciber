@@ -34,6 +34,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
 | A double click on a file opens it a second time, though the app checks for that | [One app for all files](#one-app-for-all-files) |
+| A button is outside of a narrow window | [A row that pushed another one out of the window](#a-row-that-pushed-another-one-out-of-the-window) |
+| A Python program can't be stopped or watched from inside while a library works | [Python that is busy](#python-that-is-busy) |
 | The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
 | Memory is damaged after an item was destroyed, and the crash comes much later | [Signals during destruction](#signals-during-destruction) |
 | A file is lost or empty after a crash or power cut | [Replacing a file safely](#replacing-a-file-safely) |
@@ -50,6 +52,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
 | Merging what is near shrinks a whole surface to a point | [Near, and near to that](#near-and-near-to-that) |
 | A simplified mesh is refused as not solid, though the one before was fine | [Simplifying that leaves faults](#simplifying-that-leaves-faults) |
+| A hole is right in Bambu Studio, and solid in another slicer | [Holes that others fill](#holes-that-others-fill) |
+| A program that is started with a file opens, but without the file | [A program that was never set up](#a-program-that-was-never-set-up) |
 | An object has another filament in Bambu Studio | [The filament of a lone part](#the-filament-of-a-lone-part) |
 | A reference result differs only on macOS | [Rounding on ARM](#rounding-on-arm) |
 | Smoothing makes a box vanish, or moves parts of a model by many millimeters | [Smoothing counts in triangles](#smoothing-counts-in-triangles) |
@@ -237,6 +241,15 @@ module.
   dialog opens, not when it is answered.
 - **Code:** `askAboutFile` in `src/ui/Main.qml`
 
+### A row that pushed another one out of the window
+
+- **Seen:** in a narrow window with a large font, the button that scrolls the tools was outside of the window. It
+  showed only on the build server for Windows, after the upper row got one more button.
+- **Cause:** a `ColumnLayout` is never narrower than the widest minimum of its rows. So a row that doesn't fit also
+  widens the others.
+- **Fix:** `Layout.minimumWidth: 0` for the upper row.
+- **Code:** `src/ui/MainToolBar.qml`
+
 ## Compilers
 
 ### Errors that only one compiler reports
@@ -248,6 +261,7 @@ module.
 | Apple Clang | An unused lambda capture |
 | Apple Clang | Removed a `malloc` that nobody read, so a test that fills the memory ran forever. Keep the pointer in a `void* volatile` |
 | MSVC | `const auto*` for an iterator of `std::array`. It isn't a pointer there. clang-tidy asks for this spelling, so use a loop instead of keeping the iterator. After it happened twice, `tests/array_iterator_test.py` looks for it |
+| MSVC | A raw string with a backslash, such as `R"(C:\a)"`, inside of a macro such as `EXPECT_EQ`. It takes the backslash for an escape. Put the text in a variable first |
 | MSVC | `near`, `far` and `interface` as names. Windows headers define them |
 | MSVC | Text in the source that isn't ASCII, without `/utf-8` |
 | GCC | Struct members left out of `{.a = 1}`. Give every member a default value |
@@ -398,6 +412,16 @@ in the test, and run measuring programs with `timeout`.
   better if the design is still open. See `SameCopies()` in `src/core/document/organize.cc`.
 
 ## Packaging
+
+### Python that is busy
+
+- **Seen:** nothing in a Python program runs while it is in one long call to a library. So a thread in Python can't
+  watch its memory, or whether it should stop.
+- **Fix:** a small library with threads of its own, which end the program without asking Python.
+- On Windows, such a thread must not wait by reading the standard input. Loading a library, which Python does at any
+  import, asks for the kind of the input, and that waits until the reading ends. Ask again and again with
+  `PeekNamedPipe()` whether the other side is still there.
+- **Code:** `src/worker/watch.cc`, `WaitForInputToEnd()` in `src/platform/process.cc`
 
 ### Packages that miss a part
 
@@ -692,6 +716,21 @@ Qt 6.8.
   lock the corners around them, and simplify the original again. Two or three rounds end with none.
 - A fallback that works hides a fault: print how often it is used while measuring.
 - **Code:** `SimplifiedClosed` in `src/core/geometry/level_surface.cc`
+
+### Holes that others fill
+
+- **Seen:** a box with a hole was a box and a solid cylinder in PrusaSlicer, without a word.
+- **Cause:** Bambu Studio keeps what a part is for, such as a hole, in a file of its own inside the 3MF. Others
+  skip that file and see only another body.
+- **Fix:** give other programs a file with the holes cut. Look at what they made of it, such as the volume, and
+  not only at whether they opened it.
+- **Code:** `WriteForSlicer()` in `src/plugins/slicer_file.cc`
+
+### A program that was never set up
+
+- **Seen:** Cura started with each of our files and showed nothing, as if it couldn't read them.
+- **Cause:** it opens no file at all until a printer was chosen in it. Only its log says so.
+- **Fix:** try another program with a file of its own first, and set it up as a user would. Then judge ours.
 
 ### The filament of a lone part
 

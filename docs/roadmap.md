@@ -111,7 +111,17 @@ order can change.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).
 
-### M5: started
+### M6: started
+
+- **Done:** the experiment S21, and the choice of slicer with its command line and what it gets (IO9 to IO12).
+  A box with a hole was sent from the app to PrusaSlicer on Linux, and arrived with the hole cut.
+- **Done:** importers and exporters in Python, with the Python that comes with Mulciber (PL3, PL5 in part), and an
+  example that reads terrain and writes OFF. A Python plugin opens a small file in 0.1 s.
+- **Nobody has tried** the other slicers on Windows and macOS. Where they are installed there is known only from
+  their installers.
+
+### M5: done
+
 
 - **Done:** the mode for editing the mesh of one part, with a check when leaving (AE2, AE11, AE12). Selecting
   vertices, edges, triangles and shells by clicking, box, region and loop, and growing, shrinking, inverting
@@ -210,7 +220,7 @@ Short experiments, before the code that depends on them:
 | S18 | M5 | Can an open surface get an even thickness without crossing itself? AR22 needs it. **Yes for smooth surfaces and scans with little noise, often not for scans that fold onto themselves,** see below | Allow less thickness there, and show where |
 | S19 | M5 | Can a selected area be rebuilt and joined to the rest without a gap (AR23)? **Yes**, at 58 of 59 places chosen by chance. Wrap the area with a margin around it, keep only the side that continues the rest, and close the narrow seam with new triangles | Say where it doesn't fit, and offer remeshing, or deleting the area and filling the hole |
 | S20 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
-| S21 | M6 | What do OrcaSlicer, PrusaSlicer and Cura do with our projects, plain 3MF files and STL files, and with a second file while they are open? IO12 needs it | Send an STL |
+| S21 | M6 | What do OrcaSlicer, PrusaSlicer and Cura do with our projects, plain 3MF files and STL files, and with a second file while they are open? IO12 needs it. **OrcaSlicer takes projects, the others need plain files**, see below | Send an STL |
 | S22 | M10 | Does AI name the right place if it gets pictures with numbered areas? Try 30 questions such as "the left ear" on ten models. AI4 needs it | Let the user point first, and AI only widen or narrow that |
 | S24 | M7 | How long does a thumbnail of a typical `.p4k` model take, and how much space do 10,000 need? GA10 needs it | Smaller ones, or only for models that were opened |
 | S25 | M10 | Does AI find the right model in an archive by paths and sheets of thumbnails? Try 20 requests | Descriptions made beforehand for chosen folders |
@@ -346,6 +356,19 @@ holes and pins with radii from 1.5 to 10 mm. Part of the walls and faces that we
   exact ones. It is only done when the pointer rests. If rough scans turn out to matter, it should move to
   another thread.
 
+**S21: OrcaSlicer takes projects, the others get plain files.** Tried on Linux with OrcaSlicer 2.5.5, PrusaSlicer
+2.9.8 and UltiMaker Cura 5.14.1:
+
+| | Our project | Plain 3MF | STL | A second file |
+|---|---|---|---|---|
+| OrcaSlicer | Opens with printer, filaments and settings. One note about a setting with another name | Not tried | Not tried | A second window |
+| PrusaSlicer | Loads, but **a hole becomes a solid body** | Keeps its objects, in the middle | Loads | A second program |
+| Cura | Opens | Opens at the edge of the plate, partly outside | Opens in the middle | A second program |
+
+- So PrusaSlicer starts with the plain 3MF and Cura with the STL, and both get a model with its holes cut.
+- Cura opens nothing at all until a printer is set up in it. It looks as if it refused the file.
+- PrusaSlicer was only tried from its command line, as its window couldn't draw here.
+
 **S3: yes, use 4.0.0.** Measured on Linux with 4 processor cores, without oneTBB:
 
 | | 3.5.5 | 4.0.0 |
@@ -372,7 +395,7 @@ holes and pins with radii from 1.5 to 10 mm. Part of the walls and faces that we
 | Repair of bad meshes is never finished | High | Medium | Fixed scope (RE1–RE3, AR1–AR19); say clearly when it fails; wrapping as the last resort |
 | Mesh operations grow into each other | Medium | Medium | MO1–MO8 checked by the workflow, not only by review |
 | Too much for a small project | High | High | Each milestone is useful alone. M4 to M7 can swap or shrink. M4 has two parts, which can be released one after the other. The three parts of M6.5 don't need each other. M7 could also follow 1.0, since plugins can be released on their own |
-| Python makes the package large | Certain | Low | Measure in M6; could be a separate download |
+| Python makes the package large | Certain | Low | Measured: 22 MB more for Windows, 30 MB for Linux. That is fine for one download |
 | Fixing the plugin interface too early | Medium | Medium | Version 0 until M8; our own plugins use it from M1 |
 | A game update changes the `.p4k` or model format | High | Medium | A plugin can be updated without the app. Files from Cryengine Converter are the other way in |
 | Baking makes more triangles than Bambu Studio can handle | Medium | Medium | A limit, and painting inside triangles first (BK3). S10 finds a good limit |

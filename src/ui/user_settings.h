@@ -129,7 +129,7 @@ class UserSettings : public QObject {
   void SetAll(const Settings& settings);
   void SetInputs(const CustomInputs& inputs);
   // For this system. An empty one goes back to the default.
-  void SetSlicerPath(const QString& path);
+  void SetSlicer(const SlicerSettings& slicer);
   void SetPlugins(const PluginSettings& plugins);
   void SetPlates(const PlateSettings& plates);
   void SetRepairScripts(const std::map<std::string, RepairScript, std::less<>>& scripts);

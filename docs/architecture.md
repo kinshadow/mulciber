@@ -19,12 +19,12 @@ src/
 │   └── io/          # 3MF, Bambu projects, zip and XML
 ├── platform/        # memory, loading libraries, starting programs found on the system
 ├── plugins/         # finds plugins, runs workers, checks results
-├── worker/          # the mulciber_worker program
+├── worker/          # the mulciber_worker program, and a library for Python plugins
 ├── cli/             # the mulciber-cli program: converting files without a window
 ├── render/          # the viewport's drawing code
 ├── update/          # finds and downloads updates; the only user of Qt Network
 └── ui/              # QML, view models, tools
-sdk/                 # mulciber_plugin.h and .hpp, later the Python module and examples
+sdk/                 # mulciber_plugin.h and .hpp, the Python module and examples
 plugins/             # stl, obj, assimp, ply, gltf, step, cryengine, p4k, bake
 ```
 
@@ -214,8 +214,8 @@ standard asks.
 | Zstandard* | | BSD | `p4k` plugin | In the plugin |
 | An AES-128 reader, and one for BC1 to BC7 textures (to choose, M7) | | Must fit LI2 | `p4k` and `cryengine` plugins | In the plugin |
 | Open CASCADE | 8.0.2 | LGPL-2.1 with an exception | `step` plugin | Dynamically |
-| nanobind | 3.1.0 | BSD | Python module | In the module |
-| CPython*, NumPy* | | PSF, BSD | Python plugins | Included as files |
+| CPython | 3.14.11, from python-build-standalone 20261215 | PSF | Python plugins | Included as files |
+| NumPy, with OpenBLAS | 2.6.0 | BSD, with a runtime library under GPL-3.0 with an exception that allows this | Python plugins | Included as files |
 | lib3mf | 2.5.0 | BSD | Tests only | Not included |
 | GoogleTest | From the template | BSD | Tests only | Not included |
 
@@ -239,4 +239,4 @@ Manifold 4.0.0 is a new major version. It was compared with 3.5.5, and is the on
 | Benchmark | PE1–PE9. Runs every night, and warns when 20% slower |
 
 The workflow needs a few changes from the template: remove Qt Multimedia, build the plugins, and
-check the package without Python as well as without Qt.
+check the package without Qt, and with its own Python.

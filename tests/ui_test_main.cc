@@ -8,6 +8,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickStyle>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtQuickTest>
@@ -45,6 +46,7 @@ class TestFiles : public QObject {
     QFile file(url.toLocalFile());
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
   }
+  Q_INVOKABLE QString readText(const QUrl& url) const { return QString::fromUtf8(read(url)); }
   // Makes its folder too.
   Q_INVOKABLE void write(const QUrl& url, const QByteArray& contents) const {
     QDir().mkpath(QFileInfo(url.toLocalFile()).path());
@@ -53,6 +55,18 @@ class TestFiles : public QObject {
       qFatal("can't write a test file");
     }
   }
+
+  // A program that stands for a slicer. See tests/ui/argument_writer.cc.
+  Q_INVOKABLE static QString argumentWriter() {
+    return QDir::toNativeSeparators(QStringLiteral(ARGUMENT_WRITER));
+  }
+  // A path as programs get it.
+  Q_INVOKABLE static QString nativePath(const QUrl& url) {
+    return QDir::toNativeSeparators(url.toLocalFile());
+  }
+
+  Q_INVOKABLE static QUrl localUrl(const QString& path) { return QUrl::fromLocalFile(path); }
+  Q_INVOKABLE static void remove(const QUrl& url) { QFile::remove(url.toLocalFile()); }
 
   // What plugins of this build write as their "interface".
   Q_INVOKABLE static QString pluginInterface() {
@@ -186,6 +200,8 @@ class Setup : public QObject {
   void applicationAvailable() {
     // The same as in the app. Windows and macOS would use their own.
     QQuickStyle::setStyle("Fusion");
+    // Not the developer's own folders.
+    QStandardPaths::setTestModeEnabled(true);
     Plugins::Instance().Use({WORKER_PATH, PLUGIN_DIR, files_.path("installed plugins")});
   }
   void qmlEngineAvailable(QQmlEngine* engine) {

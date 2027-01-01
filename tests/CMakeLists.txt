@@ -81,6 +81,7 @@ add_executable(
   core/smooth_objects_test.cc
   core/thicken_objects_test.cc
   core/smooth_test.cc
+  core/command_line_test.cc
   core/slicer_test.cc
   core/update_install_test.cc
   core/view_colors_test.cc
@@ -177,6 +178,13 @@ set_tests_properties(running_app PROPERTIES TIMEOUT 120)
 
 # Runs every tests/qml/tst_*.qml in a real window.
 qt_add_executable(mulciber_ui_tests ui_test_main.cc)
+# Stands for a slicer.
+add_executable(mulciber_argument_writer ui/argument_writer.cc)
+if(MINGW)
+  target_link_options(mulciber_argument_writer PRIVATE -municode)
+endif()
+set_target_properties(mulciber_argument_writer PROPERTIES AUTOMOC OFF)
+set_project_warnings(mulciber_argument_writer)
 target_link_libraries(mulciber_ui_tests PRIVATE mulciber_ui mulciber_uiplugin Qt6::QuickControls2
                                                 Qt6::QuickTest)
 target_include_directories(mulciber_ui_tests PRIVATE ${PROJECT_SOURCE_DIR}/sdk)
@@ -184,9 +192,10 @@ target_compile_definitions(mulciber_ui_tests
                            PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
                                    TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
                                    WORKER_PATH="$<TARGET_FILE:mulciber_worker>"
+                                   ARGUMENT_WRITER="$<TARGET_FILE:mulciber_argument_writer>"
                                    PLUGIN_DIR="$<TARGET_FILE_DIR:stl_plugin>/.."
                                    BAD_PLUGIN_DIR="$<TARGET_FILE_DIR:bad_plugin>")
-add_dependencies(mulciber_ui_tests mulciber_worker assimp_plugin gltf_plugin obj_plugin ply_plugin
+add_dependencies(mulciber_ui_tests mulciber_argument_writer mulciber_worker assimp_plugin gltf_plugin obj_plugin ply_plugin
                  stl_plugin svg_plugin bad_plugin)
 # Each file is a test of its own, so that a slow or hanging one is easy to see. Windows shows none of
 # its output, so it also goes to a file.

@@ -36,12 +36,13 @@
     <action id="view.isometric" />
   </controls>
   <updates check="no" channel="stable" download="true" skip="0.2.0" />
+  <slicer use="custom" name="Mein Slicer">
+    <command os="linux" slicer="cura" send="project" />
+    <command os="windows" slicer="custom" send="stl">"C:\Programme\Slicer é\slicer.exe" {file}</command>
+  </slicer>
   <plugins>
     <plugin id="io.github.example.foo" enabled="false" />
     <open extension="ply" plugin="io.github.example.bar" />
     <export extension="stl" plugin="io.github.example.bar" />
   </plugins>
-  <slicer>
-    <path os="windows">C:\Programme\Slicer é\slicer.exe</path>
-  </slicer>
 </mulciberProfile>

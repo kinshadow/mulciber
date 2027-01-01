@@ -262,7 +262,7 @@ ImportedFile Read(const PluginList& plugins, const std::filesystem::path& path,
   }
   for (const auto& [plugin, lowest_score] : tries) {
     WorkerProcess worker(plugins, *plugin, progress);
-    worker.Start(std::array{std::string("import"), ToUtf8(plugin->library), ToUtf8(path), extension,
+    worker.Start(std::array{std::string("import"), ToUtf8(plugin->entry), ToUtf8(path), extension,
                             std::to_string(lowest_score), std::to_string(memory_limit)});
     if (auto result = Import(worker, progress, ToUtf8(path.stem()), memory_limit).Run()) {
       return *std::move(result);

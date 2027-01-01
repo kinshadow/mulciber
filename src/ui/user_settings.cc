@@ -21,7 +21,6 @@
 #include <variant>
 
 #include "platform/process.h"
-#include "platform/slicer.h"
 
 namespace mulciber {
 namespace {
@@ -271,16 +270,7 @@ void UserSettings::SetInputs(const CustomInputs& inputs) {
   }
 }
 
-void UserSettings::SetSlicerPath(const QString& path) {
-  auto paths = settings_.slicer_paths;
-  const std::string system(SystemName());
-  if (path.isEmpty()) {
-    paths.erase(system);
-  } else {
-    paths[system] = path.toStdString();
-  }
-  Set(settings_.slicer_paths, paths);
-}
+void UserSettings::SetSlicer(const SlicerSettings& slicer) { Set(settings_.slicer, slicer); }
 
 void UserSettings::SetPlugins(const PluginSettings& plugins) { Set(settings_.plugins, plugins); }
 
