@@ -34,6 +34,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
 | A double click on a file opens it a second time, though the app checks for that | [One app for all files](#one-app-for-all-files) |
+| A button is outside of a narrow window | [A row that pushed another one out of the window](#a-row-that-pushed-another-one-out-of-the-window) |
 | A Python program can't be stopped or watched from inside while a library works | [Python that is busy](#python-that-is-busy) |
 | The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
 | Memory is damaged after an item was destroyed, and the crash comes much later | [Signals during destruction](#signals-during-destruction) |
@@ -239,6 +240,15 @@ module.
 - **Fix:** open it with `Qt.callLater()`, check the state again there, and mark it as known when the
   dialog opens, not when it is answered.
 - **Code:** `askAboutFile` in `src/ui/Main.qml`
+
+### A row that pushed another one out of the window
+
+- **Seen:** in a narrow window with a large font, the button that scrolls the tools was outside of the window. It
+  showed only on the build server for Windows, after the upper row got one more button.
+- **Cause:** a `ColumnLayout` is never narrower than the widest minimum of its rows. So a row that doesn't fit also
+  widens the others.
+- **Fix:** `Layout.minimumWidth: 0` for the upper row.
+- **Code:** `src/ui/MainToolBar.qml`
 
 ## Compilers
 

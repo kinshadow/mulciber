@@ -151,8 +151,11 @@ TEST_F(PythonPluginTest, ReadsOnlyNeighborsInsideTheFolder) {
 }
 
 TEST_F(PythonPluginTest, UsesOnlyThePythonOfTheApp) {
-  const fs::path own = Write("json.py", "raise SystemError('the wrong one')").parent_path();
-  const QByteArray folder = QByteArray::fromStdString(own.string());
+  // The variables can't have every name on Windows, so this isn't in the folder of the other files.
+  const fs::path own = folder_ / "other python";
+  fs::create_directories(own);
+  std::ofstream(own / "json.py") << "raise SystemError('the wrong one')";
+  const QByteArray folder = QString::fromStdU16String(own.u16string()).toLocal8Bit();
   ASSERT_TRUE(qputenv("PYTHONPATH", folder) && qputenv("PYTHONHOME", folder));
   const ImportedFile file = FileOf(MisbehaveInPython("environment"));
   qunsetenv("PYTHONPATH");

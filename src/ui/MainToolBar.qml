@@ -97,6 +97,8 @@ ToolBar {
             // Then the tools at the right have no names. The rest is what doesn't change.
             readonly property bool isTooNarrow: openTool.fullWidth + saveTool.fullWidth + tabs.implicitWidth + undoTool.fullWidth + redoTool.fullWidth + duplicateTool.fullWidth + deleteTool.fullWidth + 150 > bar.width
 
+            // Otherwise the lower row becomes as wide as this one needs to be.
+            Layout.minimumWidth: 0
             spacing: 2
 
             LowTool {

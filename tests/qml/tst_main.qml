@@ -800,12 +800,16 @@ TestCase {
     function test_a_narrow_window_has_all_tools_beside_the_tabs() {
         const window = createTemporaryObject(mainComponent, testCase);
         const bar = findChild(window, "mainToolBar");
-        window.width = 1600;
-        tryVerify(() => toolOf(window, "edit.undo").showsName);
-        window.width = window.minimumWidth;
-        tryVerify(() => !toolOf(window, "edit.undo").showsName);
+        const undo = toolOf(window, "edit.undo");
         const last = toolOf(window, "view.show_object_list");
-        tryVerify(() => last.mapToItem(bar, last.width, 0).x <= bar.width);
+        const fits = () => last.mapToItem(bar, last.width, 0).x <= bar.width;
+        window.width = 1600;
+        // Windows makes no window wider than the screen, which may have no room for the names.
+        tryVerify(() => undo.showsName || window.width < 1600);
+        tryVerify(fits);
+        window.width = window.minimumWidth;
+        tryVerify(() => !undo.showsName);
+        tryVerify(fits);
     }
 
     function test_the_toolbar_changes_the_view_style() {
@@ -1030,6 +1034,12 @@ TestCase {
         verify(!isInside(copies));
         bar.show(copies);
         verify(isInside(copies));
+        // Also where the upper row doesn't fit, as with a large font.
+        window.width = 600;
+        showTab(window, "Arrange");
+        for (let i = 0; i < 20 && right.enabled; ++i)
+            mouseClick(right);
+        verify(isInside(right) && isInside(last));
     }
 
     function test_the_object_list_marks_faults_and_selects() {
