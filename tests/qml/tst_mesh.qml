@@ -224,6 +224,8 @@ TestCase {
 
     function test_the_brush_shows_its_size_and_can_be_given_up() {
         const [, view, tool] = make("sphere");
+        // Until it is drawn, a view can lose the pointer again.
+        waitForRendering(view);
         mouseMove(view, 210, 150);
         compare(view.brushCircle.width, 0);
         view.trigger("mesh.brush");
