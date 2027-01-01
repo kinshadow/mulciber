@@ -204,16 +204,20 @@ TEST_P(OperationResultsTest, AreTheSameAsBefore) {
     const auto run =
         GetParam()->Run(*mesh, SelectionFor(*GetParam(), *mesh), SettingsFor(*GetParam()), context);
     const auto* result = std::get_if<OperationResult>(&run);
-    ASSERT_NE(result, nullptr) << name;
-    const Mesh& after = result->mesh ? *result->mesh : *mesh;
-    const Numbers now{.fixed = result->fixed,
-                      .vertices = after.vertices().size(),
-                      .triangles = after.triangles().size(),
-                      .holes = CheckMesh(after).holes.size(),
-                      .volume = VolumeOf(after),
-                      .area = AreaOf(after),
-                      .largest_move = result->largest_move_mm};
-    useful += result->fixed > 0 ? 1 : 0;
+    if (result == nullptr) {
+      // It may refuse a sample if it says where. Then all numbers are 0.
+      ASSERT_FALSE(std::get<OperationError>(run).where.empty()) << name;
+    }
+    const Mesh& after = result != nullptr && result->mesh ? *result->mesh : *mesh;
+    const Numbers now = result == nullptr ? Numbers()
+                                          : Numbers{.fixed = result->fixed,
+                                                    .vertices = after.vertices().size(),
+                                                    .triangles = after.triangles().size(),
+                                                    .holes = CheckMesh(after).holes.size(),
+                                                    .volume = VolumeOf(after),
+                                                    .area = AreaOf(after),
+                                                    .largest_move = result->largest_move_mm};
+    useful += now.fixed > 0 ? 1 : 0;
     const std::string key = std::string(info.id) + ' ' + std::to_string(info.version) + ' ' + name;
     const auto reference = references.find(key);
     if (reference == references.end()) {

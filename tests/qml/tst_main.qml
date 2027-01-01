@@ -512,6 +512,13 @@ TestCase {
         verify(rebuild.isOn);
         mouseClick(rebuild);
         compare(change.mode, MeshChangeTool.Off);
+        const thicken = findChild(bar, "meshTool:mesh.thicken") as IconButton;
+        verify(thicken.usable);
+        mouseClick(thicken);
+        compare(change.mode, MeshChangeTool.Thicken);
+        verify(thicken.isOn);
+        mouseClick(thicken);
+        compare(change.mode, MeshChangeTool.Off);
         const repair = findChild(bar, "meshTool:mesh.repair") as IconButton;
         verify(repair.tip !== "");
         mouseClick(repair);
@@ -522,7 +529,7 @@ TestCase {
             if (item)
                 items.push(item);
         }
-        compare(items.length, 9);
+        compare(items.length, 10);
         verify(items.every(item => item.enabled));
         mouseClick(items.find(item => item.actionId === "mesh.stitch"));
         compare(change.mode, MeshChangeTool.Stitch);

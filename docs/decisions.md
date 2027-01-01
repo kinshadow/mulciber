@@ -102,6 +102,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D96 | Help from AI starts with a chat window in Mulciber. Claude's own app can use the same tools from outside, through a local MCP server in `mulciber-cli` | Owner; the server proposed | A chat beside the model fits how the owner works. Both ways in share one set of tools and limits | AI from outside first |
 | D97 | The first plugin for a slicer is for OrcaSlicer, and Bambu Studio is used through its command line and files | Proposed | Bambu Studio has no plugins. A changed copy of it would have to be kept up to date, under the AGPL | Our own version of Bambu Studio; waiting |
 | D98 | AI can use the other plugins, above all the archive browser, through the app | Owner; the way proposed | Finding, fetching and assembling game models by hand is slow. Going through the app keeps limits and undo in one place | Plugins that talk to each other |
+| D99 | Thicken may cut the old surface where there is no room, but only if the user turns that on | Proposed | Rough scans have places with nothing behind them, and refusing them all would leave only clean models. Everyone else can rely on the old surface staying exactly as it is | Always refuse; always cut |
 
 \* From memory; check before relying on it.
 

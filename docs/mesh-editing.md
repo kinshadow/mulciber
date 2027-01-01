@@ -34,8 +34,7 @@ Requirements: AE (editing), AR (advanced repair) and MO (modules) in
 **So far** there are the mode, selecting except what is marked below, the list of shells with the faults,
 extracting, and changing the mesh: moving, turning, scaling, extruding, lining up, merging, adding faces,
 dividing, simplifying, smoothing and `delete`. Then [stepping through the faults and repairing
-them](#stepping-through-faults) one by one or all together. Of the [operations](#operations), `remesh`, `wrap`
-and `thicken` are still missing.
+them](#stepping-through-faults) one by one or all together, rebuilding, and giving thickness.
 
 ## Selecting
 
@@ -94,7 +93,7 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 | `resolve_intersections` | Cuts surfaces where they cross, and removes the inside | Shells, part | AR7 |
 | `remove_shells` | Removes small, hidden or inside-out shells. So far only specks | Shells, part | AR8 |
 | `wrap` | Builds a new closed skin around everything, or a new surface for an area | Triangles, shells, part | AR9, AR23 |
-| `thicken` | Gives an open surface a thickness, which closes it | Shells, part | AR20 |
+| `thicken` | Gives an open surface a thickness, which closes it | Shells, part | AR20 to AR22 |
 
 **Edges of a partial edit:** `simplify`, `smooth` and `remesh` must leave the outline of the
 selection where it is, so the changed area still joins the rest. Smooth can fade its strength near
@@ -153,6 +152,7 @@ Below the list are the repairs for the chosen kind. All are also in **Modify →
 | **Separate Shared Edges** | Separates edges shared by too many triangles, always in the whole part | Remove walls inside |
 | **Resolve Crossings** | Cuts closed shells where they cross each other or themselves, and keeps only the outside, always in the whole part | |
 | **Rebuild Surface** | Builds a new surface for the [selected area](#rebuilding-an-area), or a closed one around the whole part, for what can't be repaired otherwise | Precision; close gaps up to a width |
+| **Thicken Surface** | [Gives a surface without a back](#giving-thickness) a second side. Takes whole shells | Thickness; direction; other side; cut the surface where there is no room |
 
 - They work on the selection, or on the whole part if nothing is selected. The bar says which.
 - They show the result before it is applied, as the other tools do. Then what was repaired is selected.
@@ -307,16 +307,30 @@ With half of a million triangles selected, simplifying takes about 3 s, and the 
 cavities (facing inwards) from leftover fragments, lists what it will remove, and keeps cavities
 unless told otherwise. That comes in M5. Specks are the exception, see [below](#repair-scripts).
 
-**Giving thickness:** `thicken` is for a surface without a back, such as a mask or a shell from a game. It
-adds a second surface at the chosen distance and sides along the openings. The old triangles stay as they
-are.
+## Giving thickness
+
+**Thicken** is for a surface without a back, such as a mask or a shell from a game. It adds a second surface at
+the chosen distance and sides along the openings. The old triangles stay as they are. It works on the shells
+that have something selected, or on all. Those that are closed are left alone.
 
 - At first the thickness goes to the hollow side, where most of the surface bends towards. There the new
   surface is smaller than the old one, so its corners come closer together, and would cross in tight bends.
-  They are merged before that happens.
-- An arrow shows the direction. **Other side**, an axis, or any direction can be chosen instead.
-- Places that end up thinner than chosen are marked, since there wasn't enough room.
-- It can also be used on whole objects, without entering the mode.
+  They are spread out, and come nearer to the old surface where that isn't enough.
+- An arrow shows the direction. **Other side**, an axis, the direction to the user, or any other can be chosen
+  instead. With a direction, every place moves the same way.
+- Places that end up thinner than chosen are selected, since there wasn't enough room. The bar says how many.
+- If it can't be done, nothing changes, and the places are marked: where surfaces touch already, where a surface
+  runs along the chosen direction, and a strip that is turned over once and so has only one side.
+- A surface that crosses itself already is cut there, as otherwise it couldn't become solid.
+- **Cut the surface where there is no room** is for rough scans, and off at first. Then the old surface is cut
+  where the new one comes through it, and the bar says how many of its triangles that changed. Crossings
+  that the surface had before can be left.
+
+**Limits:** smooth surfaces and scans with little noise work well. A scan that folds onto itself often can't
+be done, even with cutting. Then try it after a repair, with less thickness, or use **Rebuild**. Another
+surface right behind the chosen one, which isn't to get thicker itself, may be crossed if there is no room
+before it. It can't be used on whole objects yet without entering the mode. A scan with 80,000 triangles took
+2 to 18 s.
 
 ## Repair scripts
 

@@ -306,6 +306,26 @@ Pane {
                         onActivated: index => bar.tool.way = index
                         Accessible.name: qsTr("Direction")
                     }
+                }
+
+                RowLayout {
+                    visible: bar.isMoving || bar.isThicken || bar.showsDirection || (bar.isExtrude && (bar.tool.makesTips || bar.tool.isSheet))
+                    spacing: 8
+
+                    Length {
+                        visible: bar.isMoving
+                        text: qsTr("Pull along what is around, up to")
+                        fieldName: "meshChangeReach"
+                        value: bar.tool.reach / bar.millimeters
+                        onEntered: number => bar.tool.reach = number * bar.millimeters
+                    }
+                    Length {
+                        visible: bar.isExtrude && bar.tool.makesTips
+                        text: qsTr("Size of the face around each vertex")
+                        fieldName: "meshChangeTip"
+                        value: bar.tool.tipSize / bar.millimeters
+                        onEntered: number => bar.tool.tipSize = number * bar.millimeters
+                    }
                     Part {
                         text: "X"
                         fieldName: "meshChangeDirectionX"
@@ -324,32 +344,12 @@ Pane {
                         value: bar.tool.directionZ
                         onEntered: number => bar.tool.directionZ = number
                     }
-                }
-
-                RowLayout {
-                    visible: bar.isMoving || bar.isThicken || (bar.isExtrude && (bar.tool.makesTips || bar.tool.isSheet))
-                    spacing: 8
-
-                    Length {
-                        visible: bar.isMoving
-                        text: qsTr("Pull along what is around, up to")
-                        fieldName: "meshChangeReach"
-                        value: bar.tool.reach / bar.millimeters
-                        onEntered: number => bar.tool.reach = number * bar.millimeters
-                    }
-                    Length {
-                        visible: bar.isExtrude && bar.tool.makesTips
-                        text: qsTr("Size of the face around each vertex")
-                        fieldName: "meshChangeTip"
-                        value: bar.tool.tipSize / bar.millimeters
-                        onEntered: number => bar.tool.tipSize = number * bar.millimeters
-                    }
                     TickBox {
                         objectName: "meshMayCut"
                         visible: bar.isThicken
                         focusPolicy: Qt.TabFocus
                         text: qsTr("Cut the surface where there is no room")
-                        tip: qsTr("For rough scans that fold onto themselves. Otherwise the surface stays exactly as it is, or nothing is done.")
+                        tip: qsTr("For rough scans that fold onto themselves. Otherwise the surface is only cut where it crosses itself already.")
                         checked: bar.tool.mayCut
                         onToggled: bar.tool.mayCut = checked
                     }

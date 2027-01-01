@@ -274,6 +274,12 @@ TEST_F(ThickenTest, LeavesClosedAndOtherShellsAlone) {
   EXPECT_FALSE(CheckMesh(*result.mesh).is_solid());
 }
 
+TEST_F(ThickenTest, ClosedShellsThatTouchAlongAnEdgeStayFull) {
+  Shape shape = BoxShape({0, 0, 0}, {10, 10, 10});
+  shape.Add(BoxShape({10, 10, 0}, {20, 20, 10}));
+  EXPECT_EQ(std::get<OperationResult>(Run(*Joined(shape), {{"thickness", 1}})).mesh, nullptr);
+}
+
 TEST_F(ThickenTest, TheThicknessIsInMillimetersInAScaledPart) {
   const Shape sheet = Sheet(2, 2, [](double a, double b) { return Vec3d{a * 2, b * 2, 0}; });
   const OperationResult result =

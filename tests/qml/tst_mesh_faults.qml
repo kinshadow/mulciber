@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import App
 
@@ -37,6 +38,12 @@ TestCase {
     }
 
     Component {
+        id: shellsComponent
+
+        MeshShellModel {}
+    }
+
+    Component {
         id: viewComponent
 
         Viewport {
@@ -68,7 +75,7 @@ TestCase {
     }
 
     // By itself: a box, and a small one without one triangle on its left.
-    function make(file = "two_shells.stl"): var {
+    function make(file = "two_shells.stl") {
         const model = createTemporaryObject(modelComponent, testCase);
         const edit = createTemporaryObject(editComponent, testCase, {
             document: model
@@ -85,7 +92,7 @@ TestCase {
             meshChangeTool: change,
             meshFaults: faults
         });
-        model.open(Qt.resolvedUrl("../data/" + file));
+        model.open(file.toString().includes("/") ? file : Qt.resolvedUrl("../data/" + file));
         tryCompare(model, "objectCount", 1);
         view.trigger("select.all");
         view.trigger("edit.mesh");
@@ -276,6 +283,90 @@ TestCase {
         verify(!change.canApply);
         change.reset();
         change.precision = 0;
+    }
+
+    function test_thickens_what_is_open() {
+        const made = make();
+        const [model, edit, change, faults, view] = [made.model, made.edit, made.change, made.faults, made.view];
+        const bar = createTemporaryObject(barComponent, testCase, {
+            tool: change
+        });
+        faults.choose(0);
+        compare(faults.repairs, ["mesh.fill_holes", "mesh.stitch", "mesh.thicken"]);
+        edit.unselectAll();
+        change.thickness = 0.5;
+        view.trigger("mesh.thicken");
+        waitForPolish(testCase.Window.window);
+        verify(change.isRepair && !change.ignoresSelection);
+        compare(findChild(bar, "meshChangeName").text, "Thicken");
+        compare(findChild(bar, "meshRepairPlace").text, "in the whole part");
+        for (const name of ["meshThickness", "meshThickenWay", "meshOtherSide", "meshMayCut"])
+            verify(findChild(bar, name).visible, name);
+        verify(!findChild(bar, "meshPrecision").visible);
+        tryVerify(() => change.canApply, 20000);
+        compare(change.summary, "Surfaces that become solid: 1.");
+
+        // The other side is as good here, as there is nothing around it.
+        mouseClick(findChild(bar, "meshOtherSide"));
+        verify(change.otherSide && !change.canApply);
+        tryVerify(() => change.canApply, 20000);
+
+        // Along X, the sides that run along it can't get thicker.
+        const way = findChild(bar, "meshThickenWay") as ComboBox;
+        way.activated(1);
+        compare(change.way, MeshChangeTool.X);
+        compare(way.currentIndex, 1);
+        tryVerify(() => !change.isWorking && change.problem !== "", 20000);
+        verify(change.problem.startsWith("This doesn't fit at the marked places, or"));
+        verify(!change.canApply);
+        // A direction needs a length.
+        way.activated(5);
+        compare(change.way, MeshChangeTool.Free);
+
+        way.activated(0);
+        tryVerify(() => change.canApply, 20000);
+        change.apply();
+        compare(model.undoName, "Thicken Surface");
+        tryVerify(() => faults.isChecked && faults.count === 0);
+
+        // Now there is nothing open.
+        edit.unselectAll();
+        view.trigger("mesh.thicken");
+        tryVerify(() => !change.isWorking && change.problem !== "", 20000);
+        verify(change.problem.includes("closed already"));
+        // Not less than nothing.
+        change.thickness = -1;
+        compare(change.thickness, 0.01);
+        change.thickness = 2;
+        bar.destroy();
+        wait(0);
+    }
+
+    // Each selection has its own hollow side. Choosing any direction starts with that.
+    function test_the_direction_to_the_hollow_side_belongs_to_the_selection() {
+        const sheet = corners => "facet normal 0 0 0\nouter loop\n" + corners.map(c => "vertex " + c + "\n").join("") + "endloop\nendfacet\n";
+        const file = testFiles.url("sheets.stl");
+        testFiles.write(file, "solid s\n" + sheet(["0 0 0", "10 0 0", "0 10 0"]) + sheet(["50 0 0", "50 20 0", "50 0 20"]) + "endsolid s\n");
+        const made = make(file);
+        const [edit, change, view] = [made.edit, made.change, made.view];
+        const list = createTemporaryObject(shellsComponent, testCase, {
+            tool: edit
+        });
+        tryCompare(list, "count", 2);
+        const direction = () => {
+            tryVerify(() => change.canApply, 20000);
+            change.way = MeshChangeTool.Free;
+            const found = [change.directionX, change.directionY, change.directionZ].map(Math.round);
+            change.way = MeshChangeTool.Normal;
+            return found.map(Math.abs).join(" ");
+        };
+        list.activate(0, "select.click");
+        view.trigger("mesh.thicken");
+        const first = direction();
+        // While the tool is open.
+        list.activate(1, "select.click");
+        const second = direction();
+        compare([first, second].sort(), ["0 0 1", "1 0 0"]);
     }
 
     function test_says_if_there_is_nothing_to_repair() {

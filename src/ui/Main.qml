@@ -2183,10 +2183,6 @@ ApplicationWindow {
                     actionId: "mesh.smooth"
                 }
                 MeshItem {
-                    text: qsTr("Thic&ken")
-                    actionId: "mesh.thicken"
-                }
-                MeshItem {
                     text: qsTr("E&xtract…")
                     actionId: "mesh.extract"
                 }

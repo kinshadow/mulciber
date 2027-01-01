@@ -77,6 +77,7 @@ void MeshChangeTool::EditChanged() {
   }
   extruded_.reset();
   bounds_.reset();
+  hollow_side_.reset();
   if (!edit_->selection().empty()) {
     extruded_ = mode_ == Mode::Extrude ? FindToExtrude(*elements, edit_->selection(), World())
                                        : ToExtrude();
@@ -771,7 +772,7 @@ void MeshChangeTool::StartWork() {
                 FindHollowSide(*FindPart(*scene, place)->mesh, job.selection.triangles,
                                WorldOf(*scene, place), memory);
           } catch (const std::bad_alloc&) {
-            // Then the operation says so.
+            all.hollow_side.reset();  // Then the operation says so.
           }
         }
         std::vector<std::uint32_t> where;

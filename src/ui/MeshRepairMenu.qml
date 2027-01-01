@@ -70,4 +70,10 @@ ActionMenu {
         view: menu.view
         enabled: menu.isEditing
     }
+    RepairItem {
+        text: qsTr("Thic&ken Surface")
+        actionId: "mesh.thicken"
+        view: menu.view
+        enabled: menu.isEditing
+    }
 }

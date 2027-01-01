@@ -731,10 +731,15 @@ class Thicken : public MeshOperation {
                                const OperationSettings& /*settings*/) const override {
     const std::uint64_t triangles = mesh.triangles().size();
     const std::uint64_t vertices = mesh.vertices().size();
-    return OwnBytes(mesh) + SideTable::EstimateBytes(triangles, vertices) +
-           EstimateShellsBytes(triangles) + 2 * SurfaceFinder::EstimateBytes(2 * triangles) +
-           BoxTree::EstimateBytes(3 * triangles) + EstimateKeepOutsideBytes(3 * triangles) +
-           EstimateResultBytes(3 * vertices, 3 * triangles);
+    const std::uint64_t once =
+        OwnBytes(mesh) + SideTable::EstimateBytes(triangles, vertices) +
+        EstimateShellsBytes(triangles) + 2 * SurfaceFinder::EstimateBytes(2 * triangles) +
+        BoxTree::EstimateBytes(3 * triangles) + EstimateKeepOutsideBytes(3 * triangles) +
+        EstimateResultBytes(3 * vertices, 3 * triangles);
+    // Cutting where it crosses takes up to a fifth more, as measured. Small models can have many
+    // crossings for each triangle.
+    constexpr std::uint64_t kForCrossings = 100'000;
+    return once + once / 4 + kForCrossings;
   }
 
  protected:

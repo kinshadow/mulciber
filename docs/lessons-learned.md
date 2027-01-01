@@ -17,6 +17,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A selected surface looks as if it was painted | [Marking a surface that has colors](#marking-a-surface-that-has-colors) |
 | In dark mode, one can't tell which radio button is on | [Gray buttons in dark mode](#gray-buttons-in-dark-mode) |
 | Rays through a search tree take a thousand times longer than they should | [Empty boxes in a tree](#empty-boxes-in-a-tree) |
+| A surface has no crossings, but parts of it are gone after joining | [What is covered completely crosses nothing](#what-is-covered-completely-crosses-nothing) |
+| Closed shapes that touch along an edge are treated as open | [Touching isn't open](#touching-isnt-open) |
 | Repairing one real file fills the memory, though the app counts only a little | [Lists that only a real file fills](#lists-that-only-a-real-file-fills) |
 | Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
@@ -858,6 +860,25 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   the coarsest model as well as with a dense one.
 - **Code:** `TidySelection()` and `SmallIslands()` in `src/core/mesh_ops/wrap/area.cc`, `RebuildAreaTest` in
   `tests/core/wrap_test.cc`
+
+### What is covered completely crosses nothing
+
+- **Seen:** giving a surface a second side showed no crossings any more, but after resolving, some triangles of
+  the old surface were gone.
+- **Cause:** the check looked for triangles that cross each other. A small triangle that is completely inside the
+  new wall doesn't touch any other, so it was in no pair, though it is not on the outside.
+- **Fix:** also check that every old triangle is still on the outside, and look along a ray from each lost one for what
+  covers it.
+- **Code:** `LostFronts()` and `CoveringFronts()` in `src/core/mesh_ops/thicken/thicken.cc`
+
+### Touching isn't open
+
+- **Seen:** two closed boxes that share an edge got hollowed out, since they counted as open surfaces.
+- **Cause:** an edge with more than two triangles has no clear neighbors, so shells are split there, and each part
+  looked as if it ended there.
+- **Fix:** count the sides of each shell on that edge by their direction. If they cancel each other out, the shell
+  is closed there.
+- **Code:** `FindOpen()` in `src/core/geometry/open_shells.cc`
 
 ### Try the risky part first
 

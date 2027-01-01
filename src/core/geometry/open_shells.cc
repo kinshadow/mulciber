@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <tuple>
 #include <utility>
 
 #include "core/geometry/shells.h"
@@ -64,6 +65,53 @@ bool BendsToFront(const Mesh& mesh, const OpenShells& open, std::span<const Side
   return bend > std::min(kClear * std::sqrt(roughness), kMost * all_bends);
 }
 
+// For each shell, whether it has an edge that isn't closed by the shell itself. FindShells also
+// calls a shell open where it only touches another one along an edge.
+std::vector<std::uint8_t> FindOpen(const Mesh& mesh, const Shells& found,
+                                   std::span<const Side> across, MemoryBudget& memory) {
+  std::vector<std::uint8_t> result(found.shells.size(), 0);
+  struct EdgeSide {
+    std::uint32_t shell;
+    std::uint32_t low;
+    std::uint32_t high;
+    int way;  // 1 from the low vertex to the high one, or -1.
+  };
+  BudgetVector<EdgeSide> sides{BudgetAllocator<EdgeSide>(memory)};
+  for (std::uint32_t side = 0; side < across.size(); ++side) {
+    const std::uint32_t triangle = side / 3;
+    const std::uint32_t shell = found.numbers[triangle];
+    // Nor is there anything to do for a shell without area.
+    if (found.shells[shell].is_closed || !(found.shells[shell].area_mm2 > 0) ||
+        across[side] < kManySides) {
+      continue;
+    }
+    if (across[side] == kNoSide || found.shells[shell].is_one_sided) {
+      result[shell] = 1;
+      continue;
+    }
+    const Triangle& t = mesh.triangles()[triangle];
+    const std::uint32_t from = t.at(side % 3);
+    const std::uint32_t to = t.at((side + 1) % 3);
+    const bool is_up = (from < to) != (found.is_turned[triangle] != 0);
+    sides.push_back({shell, std::min(from, to), std::max(from, to), is_up ? 1 : -1});
+  }
+  std::ranges::sort(
+      sides, {}, [](const EdgeSide& side) { return std::tuple(side.shell, side.low, side.high); });
+  for (std::size_t i = 0; i < sides.size();) {
+    int sum = 0;
+    const EdgeSide& first = sides[i];
+    for (; i < sides.size() && sides[i].shell == first.shell && sides[i].low == first.low &&
+           sides[i].high == first.high;
+         ++i) {
+      sum += sides[i].way;
+    }
+    if (sum != 0) {
+      result[first.shell] = 1;
+    }
+  }
+  return result;
+}
+
 }  // namespace
 
 OpenShells FindOpenShells(const Mesh& mesh, std::span<const Side> across,
@@ -76,13 +124,14 @@ OpenShells FindOpenShells(const Mesh& mesh, std::span<const Side> across,
       is_chosen[found.numbers[triangle]] = 1;
     }
   }
+  const std::vector<std::uint8_t> is_open = FindOpen(mesh, found, across, memory);
   OpenShells result;
   result.shells.assign(found.numbers.begin(), found.numbers.end());
   constexpr auto kNone = std::numeric_limits<std::uint32_t>::max();
   std::vector<std::uint32_t> places(mesh.triangles().size(), kNone);
   for (std::uint32_t i = 0; i < mesh.triangles().size(); ++i) {
     const Shells::Shell& shell = found.shells[found.numbers[i]];
-    if (shell.is_closed || is_chosen[found.numbers[i]] == 0) {
+    if (is_open[found.numbers[i]] == 0 || is_chosen[found.numbers[i]] == 0) {
       continue;
     }
     if (shell.is_one_sided) {

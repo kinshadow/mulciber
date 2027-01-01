@@ -132,8 +132,10 @@ order can change.
 - **Done:** even triangles of a chosen size, for an area or everything (AE10).
 - **Done:** rebuilding only a selected area (AR23), except that the app doesn't show the exact place yet if the area
   can't be joined.
-- **Next:** thickness for open surfaces (AR20 to AR22).
-- **Not yet:** lasso, selecting all faults of a kind, selecting triangles by size, and names for selections.
+- **Done:** thickness for open surfaces, in the mesh mode (AR20 to AR22). Scans that fold onto themselves often
+  can't be done. The app then says where.
+- **Not yet:** lasso, selecting all faults of a kind, selecting triangles by size, and names for selections. Thickness for
+  whole objects without entering the mode.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
 
@@ -205,7 +207,7 @@ Short experiments, before the code that depends on them:
 | S15 | M6.5 | Can text be laid on a rough, curved mesh with letters that keep their size, and stay solid? ME8 needs it | Project it straight onto the surface, which stretches letters on steep places |
 | S16 | M6.5 | Does Bambu Studio open a project that also holds 3MF textures, without a warning and without losing painting? CO8 needs it | Keep the image in a package part of our own |
 | S17 | M6.5 | Do outlines and sharp edges of ordinary STL files give a clean drawing, with hidden lines, in a few seconds? DW2 needs it | Draw hidden lines only for small models |
-| S18 | M5 | Can an open surface get an even thickness without crossing itself, by merging corners where it bends tightly? AR22 needs it. Try the distance field from hollowing as well | Allow less thickness there, and show where |
+| S18 | M5 | Can an open surface get an even thickness without crossing itself? AR22 needs it. **Yes for smooth surfaces and scans with little noise, often not for scans that fold onto themselves,** see below | Allow less thickness there, and show where |
 | S19 | M5 | Can a selected area be rebuilt and joined to the rest without a gap (AR23)? **Yes**, at 58 of 59 places chosen by chance. Wrap the area with a margin around it, keep only the side that continues the rest, and close the narrow seam with new triangles | Say where it doesn't fit, and offer remeshing, or deleting the area and filling the hole |
 | S20 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
 | S21 | M6 | What do OrcaSlicer, PrusaSlicer and Cura do with our projects, plain 3MF files and STL files, and with a second file while they are open? IO12 needs it | Send an STL |
@@ -250,6 +252,20 @@ really took 1.2 GB. Manifold needed about 470 bytes for each triangle, and 600 a
 takes about 0.5 to 1.6 GB for each million squares of its grid, and 1.7 to 1.9 GB are assumed. The first
 real file, a helmet of 4.5 million triangles, took over 6 minutes and 5.9 GB at first, because of 5,900 specks that cross each other. Without the specks it takes 40 s and
 0.7 GB.
+
+**S18: yes, except for folded scans.** Merging corners wasn't needed. Each corner behind the surface first finds
+its own way, and those that would fold are spread out with their neighbors, in an area that grows until it
+is enough. What is still too near comes closer to the old surface.
+
+| Surface | Result |
+|---|---|
+| Bowls, half pipes, open boxes, waves, spirals, a spike, folds and sheets near each other | Solid, no crossings, every old triangle kept |
+| Scan of a bowl with 79,600 triangles and bumps of 0.05 to 0.2 mm, 2 mm thick | The same. Up to 81 triangles had less room. 9 to 17 s |
+| 12 pieces of 20 mm from a real scan, cutting allowed | 9 or 10 became solid. The others were refused with the places |
+| Large pieces of that scan, with 35,000 to 67,000 triangles | Refused with the places |
+
+In the last ones, hundreds of triangles lie less than 0.01 mm from what is behind them. The distance field wasn't
+tried, as it can't keep the old surface exactly. **Rebuild** already works that way.
 
 **S14: yes, with two ways of doing it.** A trial joined pairs of openings, and looked for crossings in
 the result:

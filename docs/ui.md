@@ -735,7 +735,7 @@ width of the object list, and hides with it. Choosing a kind of fault shows the 
 │ Holes: 3                   │
 │ Faces that face the wrong… │
 │ Previous  Hole 1 of 3 Next │
-│ [Fill…]          [Stitch…] │
+│ [Fill…][Stitch…][Thicken…] │
 ```
 
 - Choosing a fault selects it and moves the camera to it.
@@ -750,6 +750,8 @@ width of the object list, and hides with it. Choosing a kind of fault shows the 
 - **Line Up, Merge, Add Faces, Divide, Remesh, Simplify and Smooth** need a selection, and show their result at once. The
   bar at the bottom has their settings, and says how many triangles there are before and after.
 - **Rebuild** works on the selected area, or on the whole part if nothing is selected.
+- **Thicken** works on the selected shells, or on all that are open. An arrow shows to which side they get
+  thicker, and the bar has the [thickness and the direction](mesh-editing.md#giving-thickness).
 - **Repair** opens a list with stepping through the faults and all repairs, as in the menu.
 - **Remesh** starts with the edge length that keeps the number of triangles. One that would make more than 5 million
   goes back to the finest possible. Another selection starts with its usual length again.
