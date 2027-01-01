@@ -79,6 +79,7 @@ class ObjectChangeTool : public QObject {
   const std::vector<ObjectId>& objects() const { return objects_; }
   // For the settings now, or null.
   const ChangedObjects* result() const { return result_.get(); }
+  const std::shared_ptr<const ChangedObjects>& shared_result() const { return result_; }
 
   void timerEvent(QTimerEvent* event) override;
 

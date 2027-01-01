@@ -130,13 +130,12 @@ order can change.
 - **Done:** repair scripts that the user makes and shares (AR10), also on the command line (AR11, AR15), stopping
   with what is finished (AR14), and comparing the result with the original (AR12).
 - **Done:** even triangles of a chosen size, for an area or everything (AE10).
-- **Done:** rebuilding only a selected area (AR23), except that the app doesn't show the exact place yet if the area
-  can't be joined.
-- **Done:** thickness for open surfaces, in the mesh mode (AR20 to AR22). Scans that fold onto themselves often
+- **Done:** rebuilding only a selected area, and showing where it can't be joined (AR23).
+- **Done:** thickness for open surfaces, in the mesh mode and for whole objects (AR20 to AR22). Scans that fold onto themselves often
   can't be done. The app then says where.
 - **Done:** the other ways of selecting: a lasso, all faults of a kind, triangles by size, and names for selections
   (AE3).
-- **Not yet:** thickness for whole objects without entering the mode.
+- **Nobody has tried** slicing what was rebuilt or got a thickness in Bambu Studio.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
 

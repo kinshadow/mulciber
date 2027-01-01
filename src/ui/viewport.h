@@ -45,6 +45,7 @@
 #include "smooth_tool.h"
 #include "solid_tool.h"
 #include "text_tool.h"
+#include "thicken_tool.h"
 #include "work_plane_tool.h"
 
 namespace mulciber {
@@ -87,6 +88,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
                  simplifyToolChanged)
   Q_PROPERTY(
       mulciber::SmoothTool* smoothTool READ smoothTool WRITE setSmoothTool NOTIFY smoothToolChanged)
+  Q_PROPERTY(mulciber::ThickenTool* thickenTool READ thickenTool WRITE setThickenTool NOTIFY
+                 thickenToolChanged)
   Q_PROPERTY(mulciber::ExtrudeTool* extrudeTool READ extrudeTool WRITE setExtrudeTool NOTIFY
                  extrudeToolChanged)
   Q_PROPERTY(mulciber::FaceSelectTool* faceSelectTool READ faceSelectTool WRITE setFaceSelectTool
@@ -192,7 +195,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   SimplifyTool* simplifyTool() const { return simplify_tool_; }
   void setSimplifyTool(SimplifyTool* tool);
   SmoothTool* smoothTool() const { return smooth_tool_; }
+  ThickenTool* thickenTool() const { return thicken_tool_; }
   void setSmoothTool(SmoothTool* tool);
+  void setThickenTool(ThickenTool* tool);
   ExtrudeTool* extrudeTool() const { return extrude_tool_; }
   void setExtrudeTool(ExtrudeTool* tool);
   FaceTool* faceTool() const { return face_tool_; }
@@ -242,6 +247,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
 
   // Moves the camera to where the tool for meshes can't do something, if that is marked.
   Q_INVOKABLE void zoomToMeshProblem();
+  // The same for what gets a thickness.
+  Q_INVOKABLE void zoomToThickenPlaces();
   // Moves the camera to a row of `faults`, if it is in one place.
   Q_INVOKABLE void zoomToFault(const mulciber::FaultListModel* faults, int row);
 
@@ -285,6 +292,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void hollowToolChanged();
   void simplifyToolChanged();
   void smoothToolChanged();
+  void thickenToolChanged();
   void extrudeToolChanged();
   void fitToolChanged();
   void balanceToolChanged();
@@ -374,6 +382,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsHollowing() const { return hollow_tool_ && hollow_tool_->isActive(); }
   bool IsSimplifying() const { return simplify_tool_ && simplify_tool_->isActive(); }
   bool IsSmoothing() const { return smooth_tool_ && smooth_tool_->isActive(); }
+  bool IsThickening() const { return thicken_tool_ && thicken_tool_->isActive(); }
   bool IsExtruding() const { return extrude_tool_ && extrude_tool_->isActive(); }
   bool IsChoosingPlane() const { return work_plane_tool_ && work_plane_tool_->isActive(); }
   bool IsMovingFace() const { return face_tool_ && face_tool_->isActive(); }
@@ -519,6 +528,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<HollowTool> hollow_tool_;
   QPointer<SimplifyTool> simplify_tool_;
   QPointer<SmoothTool> smooth_tool_;
+  QPointer<ThickenTool> thicken_tool_;
   QPointer<ExtrudeTool> extrude_tool_;
   QPointer<FitTool> fit_tool_;
   QPointer<BalanceTool> balance_tool_;

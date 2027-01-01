@@ -380,17 +380,7 @@ void MeshChangeTool::MakeArrow() {
   const Bounds box = edit_->document()->scene()->WorldBounds().value_or(Bounds());
   const Bounds around = bounds_.value_or(box);
   const double length = thickness_ + kPartOfSize * Length(around.maximum - around.minimum);
-  const Matrix4 frame = ScrewToWorld({hollow_side_->place, way});
-  const auto place = [&](double x, double y, double z) {
-    return frame.TransformPoint({x * length, y * length, z * length});
-  };
-  constexpr double kHead = 0.2;
-  constexpr double kHeadWidth = 0.08;
-  arrow_ = {{place(0, 0, 0), place(0, 0, 1)}};
-  for (const auto& [x, y] :
-       {std::pair(1, 0), std::pair(-1, 0), std::pair(0, 1), std::pair(0, -1)}) {
-    arrow_.push_back({place(0, 0, 1), place(x * kHeadWidth, y * kHeadWidth, 1 - kHead)});
-  }
+  arrow_ = ArrowLines(hollow_side_->place, way, length);
 }
 
 QString MeshChangeTool::RepairSummary() const {
@@ -814,18 +804,7 @@ void MeshChangeTool::ForgetLook() {
 
 void MeshChangeTool::MarkProblem(std::shared_ptr<const ElementLook> where) {
   look_ = std::move(where);
-  if (!look_ || look_->facets.empty()) {
-    return;
-  }
-  const Vec3d start = look_->facets.front().front();
-  ProblemPlace place{.bounds = {start, start}, .facing = {}};
-  for (const auto& [a, b, c] : look_->facets) {
-    for (const Vec3d& corner : {a, b, c}) {
-      place.bounds = place.bounds.MergedWith({corner, corner});
-    }
-    place.facing = place.facing + Cross(b - a, c - a);
-  }
-  problem_place_ = place;
+  problem_place_ = look_ ? PlaceAround(look_->facets) : std::nullopt;
 }
 
 void MeshChangeTool::Receive(const std::shared_ptr<SolidProgress>& work, const Result& result) {

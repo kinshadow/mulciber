@@ -33,7 +33,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Insert** | Add files; the ten shapes; text, text on a face; screw hole, hole; copies. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Arrange** | Move, rotate, scale, mirror; settle, lay face, place against, push together, align; snapping, work plane; auto-arrange |
 | **Combine** | Merge, join touching; subtract, subtract from all, intersect, cut holes; group, ungroup, separate pieces |
-| **Modify** | Split, move face, extrude down, hollow; simplify, smooth surface, repair, repair scripts, edit mesh; select faces, color |
+| **Modify** | Split, move face, extrude down, hollow, thicken; simplify, smooth surface, repair, repair scripts, edit mesh; select faces, color |
 | **Check** | Measure, section; overhangs, check fit, center of mass, faults |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; only the selection; view cube |
 | **Paint** (from M6) | Brush, textures and more. Until then, **Color** and **Select Faces** are on the Modify tab |
@@ -520,6 +520,20 @@ before **Apply** makes it one undo step.
 - Colors and painting stay on their triangles. Holes, modifiers and support blockers in an object don't change.
 - What is closed stays closed. Where the surface would pass through itself, it moves less.
 - Open edges stay where they are. Objects that stand on the plate still do.
+
+### Thickening
+
+**Modify → Thicken**, also on the Modify tab, with one or more objects selected. It gives their open surfaces a second
+side, so that they become solid. The view shows the result before **Apply** makes it one undo step.
+
+- **Thickness** is 2 mm at first. It is measured in the first copy of an object, if copies have several sizes.
+- It goes to the hollow side, which arrows show. **Other side** turns that around for all selected objects.
+- What is closed already stays as it is, and so do holes, modifiers and support blockers in an object.
+- Places with less room are marked, and get thinner. **Show Places** moves the view there.
+- If it isn't possible for one of the objects, nothing changes, and the places are marked. Then use less thickness, leave
+  that object out, or let the surface be cut there.
+- Another direction, or only some of the shells, can be chosen in the mesh mode. There are also more
+  [details and limits](mesh-editing.md#giving-thickness).
 
 ### Extruding down
 

@@ -110,6 +110,10 @@ constexpr std::array kTexts = {
     ToolText{"edit.hollow",
              QT_TRANSLATE_NOOP(
                  "Tips", "Leaves only a wall of the selected objects, and can add drain holes.")},
+    ToolText{"edit.thicken",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Gives surfaces that aren't closed a second side, so that the "
+                               "selected objects become solid.")},
     ToolText{"edit.simplify",
              QT_TRANSLATE_NOOP("Tips", "Makes the selected objects of fewer triangles.")},
     ToolText{"edit.smooth",

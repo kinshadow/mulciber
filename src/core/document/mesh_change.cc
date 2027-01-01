@@ -428,28 +428,37 @@ MeshJob ToTurnFaces(const MeshElements& elements, const ElementSet& set) {
           .takes_all = set.empty()};
 }
 
-std::optional<MeshJob> ToThicken(const MeshElements& elements, const ElementSet& set,
-                                 const Matrix4& world, const ThickenRequest& request) {
+std::optional<OperationSettings> ThickenSettings(const Matrix4& world,
+                                                 const ThickenRequest& request) {
   const auto to_mesh = world.Inverse();
   if (!to_mesh) {
     return std::nullopt;
   }
-  MeshJob result{.operation = "thicken",
-                 .selection = ForOperation(elements, elements.TrianglesTouching(set)),
-                 .settings = {{"thickness", request.thickness_mm},
+  OperationSettings result = {{"thickness", request.thickness_mm},
                               {"other_side", request.other_side ? 1 : 0},
-                              {"may_cut", request.may_cut ? 1 : 0}},
-                 .takes_all = set.empty()};
-  AddSizes(result.settings, world);
+                              {"may_cut", request.may_cut ? 1 : 0}};
+  AddSizes(result, world);
   if (request.way) {
     // In millimeters along the axes of the mesh.
     const Vec3d size = SizeOfUnits(world);
     const Vec3d way = to_mesh->TransformVector(*request.way) * (request.other_side ? -1 : 1);
-    result.settings["way_x"] = way.x * size.x;
-    result.settings["way_y"] = way.y * size.y;
-    result.settings["way_z"] = way.z * size.z;
+    result["way_x"] = way.x * size.x;
+    result["way_y"] = way.y * size.y;
+    result["way_z"] = way.z * size.z;
   }
   return result;
+}
+
+std::optional<MeshJob> ToThicken(const MeshElements& elements, const ElementSet& set,
+                                 const Matrix4& world, const ThickenRequest& request) {
+  std::optional<OperationSettings> settings = ThickenSettings(world, request);
+  if (!settings) {
+    return std::nullopt;
+  }
+  return MeshJob{.operation = "thicken",
+                 .selection = ForOperation(elements, elements.TrianglesTouching(set)),
+                 .settings = *std::move(settings),
+                 .takes_all = set.empty()};
 }
 
 std::optional<HollowSide> FindHollowSide(const Mesh& mesh, std::span<const std::uint32_t> triangles,

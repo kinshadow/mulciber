@@ -319,7 +319,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: window.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -865,6 +865,13 @@ ApplicationWindow {
         id: smoothTool
 
         objectName: "smoothTool"
+        document: documentModel
+    }
+
+    ThickenTool {
+        id: thickenTool
+
+        objectName: "thickenTool"
         document: documentModel
     }
 
@@ -2060,6 +2067,15 @@ ApplicationWindow {
                 enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || hollowTool.isActive)
                 onTriggered: viewport.trigger("edit.hollow")
             }
+            ActionItem {
+                objectName: "thickenItem"
+                text: qsTr("Thic&ken…")
+                actionId: "edit.thicken"
+                checkable: true
+                checked: thickenTool.isActive
+                enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || thickenTool.isActive)
+                onTriggered: viewport.trigger("edit.thicken")
+            }
             MenuSeparator {}
             ActionItem {
                 objectName: "simplifyItem"
@@ -2536,6 +2552,7 @@ ApplicationWindow {
             hollowIsOn: hollowTool.isActive
             simplifyIsOn: simplifyTool.isActive
             smoothIsOn: smoothTool.isActive
+            thickenIsOn: thickenTool.isActive
             extrudeIsOn: extrudeTool.isActive
             copiesIsOn: copyTool.isActive
             textIsOn: textTool.isActive
@@ -2653,6 +2670,7 @@ ApplicationWindow {
         hollowTool: hollowTool
         simplifyTool: simplifyTool
         smoothTool: smoothTool
+        thickenTool: thickenTool
         extrudeTool: extrudeTool
         copyTool: copyTool
         workPlaneTool: workPlaneTool
@@ -2906,7 +2924,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !thickenTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -3059,6 +3077,19 @@ ApplicationWindow {
         onEscaped: viewport.forceActiveFocus()
     }
 
+    ThickenBar {
+        id: thickenBar
+
+        objectName: "thickenBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && thickenTool.isActive
+        tool: thickenTool
+        onPlacesShown: viewport.zoomToThickenPlaces()
+        onEscaped: viewport.forceActiveFocus()
+    }
+
     ExtrudeBar {
         id: extrudeBar
 
@@ -3204,6 +3235,7 @@ ApplicationWindow {
             hollowTool.isActive = false;
             simplifyTool.isActive = false;
             smoothTool.isActive = false;
+            thickenTool.isActive = false;
             extrudeTool.isActive = false;
             copyTool.isActive = false;
             workPlaneTool.isActive = false;

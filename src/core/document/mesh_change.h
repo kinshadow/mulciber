@@ -129,6 +129,9 @@ struct ThickenRequest {
   std::optional<Vec3d> way = {};  // In the world. Straight behind the surface if there is none.
   bool may_cut = false;           // The old surface, where there is no room.
 };
+// What the operation needs to know for that. Nothing if the part is flat.
+[[nodiscard]] std::optional<OperationSettings> ThickenSettings(const Matrix4& world,
+                                                               const ThickenRequest& request);
 // A second side for surfaces that aren't closed: for the shells of the selection, or all. Nothing
 // if the part is flat.
 [[nodiscard]] std::optional<MeshJob> ToThicken(const MeshElements& elements, const ElementSet& set,

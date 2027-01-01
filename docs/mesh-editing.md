@@ -230,7 +230,8 @@ part.
   few triangles of what is beside or behind it.
 - Holes in the area are closed as when wrapping everything, but the outline must not end at one. Select what is
   around the hole as well.
-- If it can't be joined, the bar says so. It doesn't show the exact place yet.
+- If it can't be joined, nothing changes, and the places are marked. **Show Places** moves the view there. Only when
+  the whole area is too small for the precision is there no place to show.
 - In narrow places, the seam can leave a few tiny crossings.
 
 | Tried with | Precision | Triangles of the area | Time | Largest move |
@@ -319,7 +320,8 @@ unless told otherwise. That comes in M5. Specks are the exception, see [below](#
 
 **Thicken** is for a surface without a back, such as a mask or a shell from a game. It adds a second surface at
 the chosen distance and sides along the openings. The old triangles stay as they are. It works on the shells
-that have something selected, or on all. Those that are closed are left alone.
+that have something selected, or on all. Those that are closed are left alone. For whole objects, it is also on the
+[Modify tab](ui.md#thickening), with fewer settings.
 
 - At first the thickness goes to the hollow side, where most of the surface bends towards. There the new
   surface is smaller than the old one, so its corners come closer together, and would cross in tight bends.
@@ -328,7 +330,8 @@ that have something selected, or on all. Those that are closed are left alone.
   instead. With a direction, every place moves the same way.
 - Places that end up thinner than chosen are selected, since there wasn't enough room. The bar says how many.
 - If it can't be done, nothing changes, and the places are marked: where surfaces touch already, where a surface
-  runs along the chosen direction, and a strip that is turned over once and so has only one side.
+  runs along the chosen direction, and a strip that is turned over once and so has only one side. **Show Places**
+  moves the view there.
 - A surface that crosses itself already is cut there, as otherwise it couldn't become solid.
 - **Cut the surface where there is no room** is for rough scans, and off at first. Then the old surface is cut
   where the new one comes through it, and the bar says how many of its triangles that changed. Crossings
@@ -337,7 +340,7 @@ that have something selected, or on all. Those that are closed are left alone.
 **Limits:** smooth surfaces and scans with little noise work well. A scan that folds onto itself often can't
 be done, even with cutting. Then try it after a repair, with less thickness, or use **Rebuild**. Another
 surface right behind the chosen one, which isn't to get thicker itself, may be crossed if there is no room
-before it. It can't be used on whole objects yet without entering the mode. A scan with 80,000 triangles took
+before it. A scan with 80,000 triangles took
 2 to 18 s.
 
 ## Repair scripts

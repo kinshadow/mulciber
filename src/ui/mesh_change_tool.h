@@ -15,6 +15,7 @@
 #include "core/document/mesh_edit.h"
 #include "core/view/pick.h"
 #include "mesh_edit_tool.h"
+#include "shown_places.h"
 
 namespace mulciber {
 
@@ -250,12 +251,8 @@ class MeshChangeTool : public QObject {
   const ElementLook& hovered_edge() const { return hovered_edge_; }
   // Lines of an arrow that shows to which side a surface gets thicker. Often empty.
   const std::vector<std::array<Vec3d, 2>>& arrow() const { return arrow_; }
-  // All places where it can't be done, in the world.
-  struct ProblemPlace {
-    Bounds bounds;
-    Vec3d facing;  // From where they are seen best.
-  };
-  const std::optional<ProblemPlace>& problem_place() const { return problem_place_; }
+  // All places where it can't be done.
+  const std::optional<MarkedPlace>& problem_place() const { return problem_place_; }
   bool hasProblemPlace() const { return problem_place_.has_value(); }
 
  signals:
@@ -362,7 +359,7 @@ class MeshChangeTool : public QObject {
   std::shared_ptr<const Shown> shown_;
   std::shared_ptr<const ElementLook> look_;
   QString problem_;
-  std::optional<ProblemPlace> problem_place_;
+  std::optional<MarkedPlace> problem_place_;
 };
 
 }  // namespace mulciber
