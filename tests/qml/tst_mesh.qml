@@ -154,6 +154,109 @@ TestCase {
         compare(model.selectedCount, 0);
     }
 
+    function test_a_lasso_takes_less_than_the_box_around_it() {
+        const [model, view, tool] = make("sphere");
+        drag(view, 150, 100, 250, 200);
+        const inBox = tool.count;
+        verify(inBox > 20, inBox);
+        view.trigger("mesh.lasso");
+        verify(tool.hasLasso);
+        compare(tool.count, inBox);
+        // A diamond with the same width and height.
+        mousePress(view, 200, 100, Qt.LeftButton, Qt.ShiftModifier);
+        for (const [x, y] of [[225, 125], [250, 150], [225, 175], [200, 200], [175, 175], [150, 150], [176, 124]])
+            mouseMove(view, x, y, -1, Qt.LeftButton);
+        verify(view.lasso.length >= 7, view.lasso.length);
+        compare(view.selectionBox, Qt.rect(0, 0, 0, 0));
+        mouseRelease(view, 176, 124, Qt.LeftButton, Qt.ShiftModifier);
+        compare(view.lasso.length, 0);
+        const inLasso = tool.count;
+        verify(inLasso > inBox * 0.25 && inLasso < inBox * 0.7, inLasso);
+        // One step, as with a box.
+        tool.undoSelecting();
+        compare(tool.count, inBox);
+        // A line without an area takes nothing. The other kinds of drags stay as they are.
+        drag(view, 150, 100, 250, 200);
+        compare(tool.count, 0);
+        view.trigger("mesh.lasso");
+        drag(view, 150, 100, 250, 200);
+        compare(tool.count, inBox);
+        compare(model.selectedCount, 0);
+    }
+
+    function test_triangles_are_found_by_their_size() {
+        const [model, view, tool] = make("box");
+        // Of 20 mm, so the sides are 20 and 28.3 mm long.
+        tool.selectTriangles(MeshEditTool.AllSidesShorter, 28);
+        verify(tool.problem !== "" && tool.count === 0);
+        tool.selectTriangles(MeshEditTool.AllSidesShorter, 29);
+        compare(tool.problem, "");
+        compare(tool.count, 12);
+        tool.selectTriangles(MeshEditTool.AnySideLonger, 29);
+        compare(tool.count, 0);
+        tool.kind = MeshEditTool.Vertices;
+        tool.selectTriangles(MeshEditTool.AnySideLonger, 28);
+        compare(tool.summary, "12 triangles");
+        // Together with what is selected.
+        tool.unselectAll();
+        mouseClick(view, 200, 140);
+        tool.isAdding = true;
+        tool.selectTriangles(MeshEditTool.AllSidesShorter, 1);
+        compare(tool.count, 1);
+    }
+
+    function test_a_saved_selection_follows_the_mesh() {
+        const [model, view, tool] = make("box");
+        const asked = createTemporaryObject(spyComponent, testCase, {
+            target: tool,
+            signalName: "saveAsked"
+        });
+        view.trigger("mesh.save_selection");
+        compare(asked.count, 0);
+        tool.reach = MeshEditTool.Flat;
+        mouseClick(view, 200, 140);
+        view.trigger("mesh.save_selection");
+        compare(asked.count, 1);
+        compare(tool.freeName(), "Selection 1");
+        tool.saveSelection("  Top ");
+        verify(tool.isNameUsed("Top"));
+        view.trigger("view.front");
+        mouseClick(view, 200, 140);
+        view.trigger("mesh.edges");
+        tool.saveSelection("Front");
+        compare(tool.saved.map(one => one.name), ["Top", "Front"]);
+        compare(tool.saved.map(one => one.summary), ["2 triangles", "5 edges"]);
+
+        // With the kind that it had.
+        tool.selectSaved(0, "select.click");
+        compare(tool.summary, "2 triangles");
+        tool.selectSaved(1, "select.toggle");
+        compare(tool.summary, "9 edges");
+        tool.undoSelecting();
+        compare(tool.summary, "2 triangles");
+
+        view.trigger("edit.delete");
+        tryVerify(() => !tool.isWorking && tool.saved[0].isEmpty);
+        compare(tool.saved[1].summary, "5 edges");
+        tool.selectSaved(0, "select.click");
+        compare(tool.count, 0);
+        tool.selectSaved(1, "select.click");
+        compare(tool.count, 5);
+        model.undo();
+        tryVerify(() => !tool.isWorking && !tool.saved[0].isEmpty);
+        tool.selectSaved(0, "select.click");
+        compare(tool.summary, "2 triangles");
+
+        // The same name again.
+        tool.selectAll();
+        tool.saveSelection("Top");
+        compare(tool.saved.map(one => one.summary), ["12 triangles", "5 edges"]);
+        tool.removeSaved(0);
+        compare(tool.saved.map(one => one.name), ["Front"]);
+        tool.leaveAsItIs();
+        compare(tool.saved.length, 0);
+    }
+
     function sweep(view: var, fromX: real, toX: real, modifiers: int) {
         mousePress(view, fromX, 150, Qt.LeftButton, modifiers);
         // A single jump leaves no gap.

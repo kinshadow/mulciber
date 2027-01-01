@@ -529,10 +529,49 @@ TestCase {
             if (item)
                 items.push(item);
         }
-        compare(items.length, 10);
+        compare(items.length, 11);
         verify(items.every(item => item.enabled));
         mouseClick(items.find(item => item.actionId === "mesh.stitch"));
         compare(change.mode, MeshChangeTool.Stitch);
+    }
+
+    function test_a_selection_gets_a_name_and_a_lasso_is_shown() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const tool = findChild(window, "meshEditTool") as MeshEditTool;
+        const dialog = findChild(window, "meshSaveDialog");
+        const field = findChild(dialog, "selectionNameField");
+        const line = findChild(window, "lassoLine") as Item;
+        view.trigger("insert.sphere");
+        view.trigger("edit.mesh");
+        tryCompare(findChild(window, "meshEnterDialog"), "opened", true);
+        findChild(window, "meshEnterDialog").accept();
+        tool.enter(false);
+        tryVerify(() => !tool.isWorking);
+        tryCompare(window, "hasOpenDialog", false);
+        waitForPolish(window);
+        mouseClick(findChild(findChild(window, "meshToolBar"), "meshTool:mesh.lasso"));
+        verify(tool.hasLasso);
+        const [x, y] = [view.width / 2, view.height / 2];
+        mousePress(view, x - 60, y - 60, Qt.LeftButton, Qt.ShiftModifier);
+        mouseMove(view, x + 60, y - 60, -1, Qt.LeftButton);
+        mouseMove(view, x + 60, y + 60, -1, Qt.LeftButton);
+        verify(line.visible);
+        mouseRelease(view, x + 60, y + 60, Qt.LeftButton, Qt.ShiftModifier);
+        verify(!line.visible);
+
+        tool.selectAll();
+        view.trigger("mesh.save_selection");
+        tryCompare(dialog, "opened", true);
+        verify(window.hasOpenDialog);
+        compare(field.text, "Selection 1");
+        field.text = "  ";
+        verify(!findChild(dialog, "selectionSaveButton").enabled);
+        field.text = "All of it";
+        mouseClick(findChild(dialog, "selectionSaveButton"));
+        tryCompare(window, "hasOpenDialog", false);
+        compare(tool.saved[0].name, "All of it");
+        verify(tool.isNameUsed("All of it"));
     }
 
     function test_the_brush_has_a_size_and_steps_for_undo() {

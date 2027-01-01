@@ -1286,7 +1286,7 @@ bool Viewport::EditMesh(std::string_view action) {
       change->setMode(change->mode() == static_cast<int>(mode) ? 0 : static_cast<int>(mode));
     }
   };
-  const std::array<std::pair<std::string_view, std::function<void()>>, 38> meanings = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 41> meanings = {
       {{action::kClearSelection,
         [this, &tool, change] {
           if (handle_drag_) {
@@ -1322,6 +1322,14 @@ bool Viewport::EditMesh(std::string_view action) {
        {action::kMeshThicken, [&switch_to] { switch_to(Mode::Thicken); }},
        {action::kMeshNextFault, [this] { StepToFault(1); }},
        {action::kMeshPreviousFault, [this] { StepToFault(-1); }},
+       {action::kMeshAllFaults,
+        [this] {
+          if (mesh_faults_) {
+            mesh_faults_->chooseAll();
+          }
+        }},
+       {action::kMeshLasso, [&tool] { tool.setLasso(!tool.hasLasso()); }},
+       {action::kMeshSaveSelection, [&tool] { tool.askToSave(); }},
        {action::kSelectAll, [&tool] { tool.selectAll(); }},
        {action::kInvertSelection, [&tool] { tool.invert(); }},
        {action::kDelete, [&tool] { tool.deleteSelected(); }},
@@ -1744,7 +1752,9 @@ void Viewport::mouseMoveEvent(QMouseEvent* event) {
   if (!is_same_drag) {
     anchor_ = AnchorFor(press_->drag_action, press_->start);
   }
-  if (press_->drag_action == action::kSelectBox) {
+  if (press_->drag_action == action::kSelectBox && IsEditingMesh() && mesh_edit_tool_->hasLasso()) {
+    DrawLasso(press_->start, event->position());
+  } else if (press_->drag_action == action::kSelectBox) {
     SetSelectionBox(QRectF(press_->start, event->position()).normalized());
   } else {
     MoveByPointer(press_->drag_action, event->position() - press_->position, anchor_);
@@ -1767,6 +1777,8 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   } else if (press.handle) {
     FinishHandleDrag();
     SetHovered(HandleUnder(event->position()));
+  } else if (!lasso_.empty()) {
+    SelectInLasso();
   } else if (press.drag_action == action::kSelectBox && document_ && !IsCombining() &&
              (!IsPointing() || IsMeasuring() || IsEditingMesh())) {
     const double w = std::max(width(), 1.0);
@@ -1777,8 +1789,46 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
                  .bottom = selection_box_.bottom() / h});
   }
   SetSelectionBox({});
+  ForgetLasso();
   anchor_position_.reset();
   MoveBrush(event->position());
+}
+
+void Viewport::DrawLasso(const QPointF& start, const QPointF& position) {
+  constexpr double kSmallestStep = 2;
+  if (lasso_.empty()) {
+    lasso_.push_back(start);
+  }
+  if ((position - lasso_.back()).manhattanLength() >= kSmallestStep) {
+    lasso_.push_back(position);
+    emit lassoChanged();
+  }
+}
+
+void Viewport::ForgetLasso() {
+  if (!lasso_.empty()) {
+    lasso_.clear();
+    emit lassoChanged();
+  }
+}
+
+void Viewport::SelectInLasso() {
+  if (!IsEditingMesh()) {
+    return;
+  }
+  if (mesh_change_tool_ && mesh_change_tool_->isPending()) {
+    mesh_change_tool_->RefuseClick();
+    return;
+  }
+  const double w = std::max(width(), 1.0);
+  const double h = std::max(height(), 1.0);
+  std::vector<ViewSpot> outline;
+  outline.reserve(static_cast<std::size_t>(lasso_.size()));
+  for (const QPointF& point : lasso_) {
+    outline.push_back({.x = point.x() / w, .y = point.y() / h});
+  }
+  mesh_edit_tool_->SelectInside(camera_, AspectRatio(), outline,
+                                section_ ? section_->cut() : std::optional<Cut>());
 }
 
 void Viewport::SelectInBox(const ViewBox& box) {
@@ -1809,6 +1859,7 @@ void Viewport::mouseUngrabEvent() {
   press_.reset();
   CancelHandleDrag();
   SetSelectionBox({});
+  ForgetLasso();
   anchor_position_.reset();
 }
 

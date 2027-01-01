@@ -2,8 +2,10 @@
 #define MULCIBER_CORE_DOCUMENT_CHANGED_OBJECTS_H_
 
 #include <cstddef>
+#include <vector>
 
 #include "core/document/document.h"
+#include "core/geometry/triangle_source.h"
 #include "core/mesh_ops/api/mesh_operation.h"
 
 namespace mulciber {
@@ -20,6 +22,8 @@ struct ChangedObjects {
   // For a single part: as in OperationResult.
   std::size_t short_of = 0;
   std::size_t cut_away = 0;
+  // For a single part: where its triangles come from. Empty if it isn't known.
+  std::vector<TriangleSource> sources = {};
 };
 
 enum class ObjectChangeError {

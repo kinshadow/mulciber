@@ -83,6 +83,7 @@ void MeshFaultModel::Use(std::shared_ptr<const Places> places) {
   if (!places || !places_ || current_ < 0 || current >= places->size() ||
       (*places)[current].elements != (*places_)[current].elements) {
     current_ = -1;
+    is_all_ = false;
   }
   places_ = std::move(places);
   rows_.clear();
@@ -112,6 +113,10 @@ QString MeshFaultModel::currentText() const {
     return {};
   }
   const Row& row = rows_[static_cast<std::size_t>(row_number)];
+  if (is_all_) {
+    //: All faults of one kind are selected, and this is in how many places they are.
+    return tr("All %L1").arg(row.place_count);
+  }
   QString text;
   switch (row.kind) {
     case FaultKind::kHole:
@@ -214,10 +219,36 @@ void MeshFaultModel::choose(int row) {
   }
   const Row& chosen_row = rows_[static_cast<std::size_t>(row)];
   std::size_t place = 0;
-  if (row == currentRow()) {
+  if (row == currentRow() && !is_all_) {
     place = (static_cast<std::size_t>(current_) - chosen_row.first + 1) % chosen_row.place_count;
   }
   Select(chosen_row.first + place);
+}
+
+bool MeshFaultModel::canChooseAll() const {
+  return !rows_.empty() &&
+         rows_[static_cast<std::size_t>(std::max(currentRow(), 0))].place_count > 1;
+}
+
+void MeshFaultModel::chooseAll() {
+  if (rows_.empty() || !tool_) {
+    return;
+  }
+  const Row& row = rows_[static_cast<std::size_t>(std::max(currentRow(), 0))];
+  if (row.place_count == 1) {
+    Select(row.first);
+    return;
+  }
+  std::vector<std::uint32_t> elements;
+  elements.reserve(row.element_count);
+  for (std::size_t i = row.first; i < row.first + row.place_count; ++i) {
+    const std::vector<std::uint32_t>& more = (*places_)[i].elements;
+    elements.insert(elements.end(), more.begin(), more.end());
+  }
+  if (tool_->SelectOnly((*places_)[row.first].element_kind, elements)) {
+    // They look to all sides, so the camera doesn't turn.
+    Show(row.first, true, {});
+  }
 }
 
 void MeshFaultModel::step(int count) {
@@ -226,7 +257,8 @@ void MeshFaultModel::step(int count) {
   }
   const auto size = static_cast<int>(places_->size());
   // The first step backward goes to the last one.
-  const int from = current_ < 0 && count < 0 ? 0 : current_;
+  // From all of a kind, it goes to the first of them, or to the one before.
+  const int from = current_ < 0 && count < 0 ? 0 : is_all_ && count > 0 ? current_ - 1 : current_;
   Select(static_cast<std::size_t>(((from + count) % size + size) % size));
 }
 
@@ -235,10 +267,15 @@ void MeshFaultModel::Select(std::size_t place) {
   if (!tool_ || !tool_->SelectOnly(fault.element_kind, fault.elements)) {
     return;
   }
+  Show(place, false, fault.facing);
+}
+
+void MeshFaultModel::Show(std::size_t place, bool is_all, const Vec3d& facing) {
   current_ = static_cast<int>(place);
+  is_all_ = is_all;
   emit dataChanged(index(0), index(count() - 1), {kIsCurrent});
   emit changed();
-  emit chosen(WorldOf(*tool_->document()->scene(), tool_->place()).TransformVector(fault.facing));
+  emit chosen(WorldOf(*tool_->document()->scene(), tool_->place()).TransformVector(facing));
 }
 
 }  // namespace mulciber

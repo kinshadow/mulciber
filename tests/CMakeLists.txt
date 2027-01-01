@@ -67,6 +67,7 @@ add_executable(
   core/mesh_edit_test.cc
   core/mesh_extract_test.cc
   core/mesh_change_test.cc
+  core/saved_selection_test.cc
     core/pull_mesh_test.cc
     core/shape_mesh_test.cc
   core/shell_facts_test.cc

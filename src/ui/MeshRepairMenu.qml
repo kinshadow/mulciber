@@ -27,6 +27,12 @@ ActionMenu {
         view: menu.view
         enabled: menu.isEditing
     }
+    RepairItem {
+        text: qsTr("&All Faults of This Kind")
+        actionId: "mesh.all_faults"
+        view: menu.view
+        enabled: menu.isEditing
+    }
     MenuSeparator {}
     RepairItem {
         text: qsTr("&Stitch Open Edges")

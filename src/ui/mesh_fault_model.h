@@ -28,6 +28,8 @@ class MeshFaultModel : public QAbstractListModel {
   Q_PROPERTY(int currentRow READ currentRow NOTIFY changed)
   // Which one that is, such as "Hole 2 of 3". Empty if there is none.
   Q_PROPERTY(QString currentText READ currentText NOTIFY changed)
+  // That kind, or the first one if none was chosen, has more than one place.
+  Q_PROPERTY(bool canChooseAll READ canChooseAll NOTIFY changed)
   // Actions that repair this kind of fault, or the first one if none was chosen.
   Q_PROPERTY(QStringList repairs READ repairs NOTIFY changed)
 
@@ -46,6 +48,7 @@ class MeshFaultModel : public QAbstractListModel {
   bool isChecked() const { return places_ != nullptr; }
   int currentRow() const;
   QString currentText() const;
+  bool canChooseAll() const;
   QStringList repairs() const;
   int rowCount(const QModelIndex& parent) const override;
   QVariant data(const QModelIndex& index, int role) const override;
@@ -53,6 +56,8 @@ class MeshFaultModel : public QAbstractListModel {
 
   // Selects the first place of this kind, or the next one if one was chosen already.
   Q_INVOKABLE void choose(int row);
+  // Selects all places of the kind that was chosen last, or of the first one.
+  Q_INVOKABLE void chooseAll();
   // Goes on by so many places, and from the last one to the first.
   Q_INVOKABLE void step(int count);
 
@@ -74,6 +79,8 @@ class MeshFaultModel : public QAbstractListModel {
   void Learn();
   void Use(std::shared_ptr<const Places> places);
   void Select(std::size_t place);
+  // After selecting: shows that, and moves the camera.
+  void Show(std::size_t place, bool is_all, const Vec3d& facing);
 
   QPointer<MeshEditTool> tool_;
   QPointer<DocumentModel> document_;  // Whose checks we listen to.
@@ -83,7 +90,8 @@ class MeshFaultModel : public QAbstractListModel {
   std::shared_ptr<const std::vector<ShellFacts>> shells_;
   std::shared_ptr<const Places> places_;  // Null while they are unknown.
   std::vector<Row> rows_;
-  int current_ = -1;  // In the list of places.
+  int current_ = -1;     // In the list of places.
+  bool is_all_ = false;  // All places of this kind are selected, and `current_` is the first.
 };
 
 }  // namespace mulciber

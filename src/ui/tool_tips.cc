@@ -141,6 +141,9 @@ constexpr std::array kTexts = {
     ToolText{"mesh.shells", QT_TRANSLATE_NOOP("Tips", "Selects whole pieces that hang together.")},
     ToolText{"mesh.brush",
              QT_TRANSLATE_NOOP("Tips", "Selects what you sweep over with the button held.")},
+    ToolText{"mesh.lasso",
+             QT_TRANSLATE_NOOP(
+                 "Tips", "The drag that puts a box around something draws a free line instead.")},
     ToolText{"mesh.grow", QT_TRANSLATE_NOOP("Tips", "Adds what is right beside the selection.")},
     ToolText{"mesh.shrink", QT_TRANSLATE_NOOP("Tips", "Takes the rim of the selection away.")},
     ToolText{"mesh.connected",

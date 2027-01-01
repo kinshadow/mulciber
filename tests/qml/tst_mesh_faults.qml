@@ -57,6 +57,12 @@ TestCase {
     }
 
     Component {
+        id: spyComponent
+
+        SignalSpy {}
+    }
+
+    Component {
         id: barComponent
 
         MeshChangeBar {
@@ -367,6 +373,92 @@ TestCase {
         list.activate(1, "select.click");
         const second = direction();
         compare([first, second].sort(), ["0 0 1", "1 0 0"]);
+    }
+
+    function test_selects_all_faults_of_a_kind() {
+        const made = make();
+        const [edit, faults, view] = [made.edit, made.faults, made.view];
+        verify(!faults.canChooseAll);
+        view.trigger("mesh.all_faults");
+        compare(faults.currentText, "Hole 1 of 1");
+        compare(edit.summary, "3 edges");
+        makeSecondHole(made);
+        const panel = createTemporaryObject(panelComponent, testCase, {
+            tool: edit,
+            document: made.model,
+            faults: faults
+        });
+        panel.actionChosen.connect(action => view.trigger(action));
+        waitForPolish(testCase.Window.window);
+        const button = findChild(panel, "allFaults");
+        verify(button.visible);
+        mouseClick(button);
+        compare(faults.currentText, "All 2");
+        compare(edit.summary, "6 edges");
+        // From there, it goes on with single ones.
+        view.trigger("mesh.next_fault");
+        compare(faults.currentText, "Hole 1 of 2");
+        compare(edit.summary, "3 edges");
+        view.trigger("mesh.all_faults");
+        view.trigger("mesh.previous_fault");
+        compare(faults.currentText, "Hole 2 of 2");
+        view.trigger("mesh.all_faults");
+        faults.choose(0);
+        compare(faults.currentText, "Hole 1 of 2");
+
+        view.trigger("mesh.all_faults");
+        view.trigger("mesh.fill_holes");
+        tryVerify(() => made.change.canApply);
+        made.change.apply();
+        tryVerify(() => faults.isChecked && faults.count === 0);
+        panel.destroy();
+        wait(0);
+    }
+
+    function test_the_panel_finds_triangles_and_keeps_names() {
+        const made = make("two_shells.stl");
+        const edit = made.edit;
+        const panel = createTemporaryObject(panelComponent, testCase, {
+            tool: edit,
+            document: made.model,
+            faults: made.faults
+        });
+        const save = createTemporaryObject(spyComponent, testCase, {
+            target: panel,
+            signalName: "actionChosen"
+        });
+        const button = findChild(panel, "saveSelection");
+        const list = findChild(panel, "savedList");
+        verify(!button.enabled && !list.visible);
+        const kinds = findChild(panel, "shellKind");
+        // The small box has sides of 2 mm.
+        kinds.currentIndex = 4;
+        const field = findChild(panel, "shellLimit");
+        field.limit = 3;
+        waitForPolish(testCase.Window.window);
+        verify(field.visible);
+        mouseClick(findChild(panel, "selectShellsButton"));
+        compare(edit.summary, "11 triangles");
+        kinds.currentIndex = 5;
+        waitForPolish(testCase.Window.window);
+        mouseClick(findChild(panel, "selectShellsButton"));
+        compare(edit.summary, "12 triangles");
+        waitForPolish(testCase.Window.window);
+        mouseClick(button);
+        compare(save.count, 1);
+        compare(save.signalArguments[0][0], "mesh.save_selection");
+        edit.saveSelection("Large");
+        edit.unselectAll();
+        tryCompare(list, "count", 1);
+        verify(list.visible);
+        waitForPolish(testCase.Window.window);
+        mouseClick(list.itemAtIndex(0), 20, 10);
+        compare(edit.summary, "12 triangles");
+        mouseClick(findChild(list.itemAtIndex(0), "removeSaved0"));
+        tryCompare(list, "count", 0);
+        compare(edit.summary, "12 triangles");
+        panel.destroy();
+        wait(0);
     }
 
     function test_says_if_there_is_nothing_to_repair() {

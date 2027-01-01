@@ -708,7 +708,7 @@ tabs:
 ```
 │ Editing mesh: Bracket / body              Selected: 3 triangles  ↶ ↷ [Done] │
 │ [Vertices] [Edges] [Triangles] [Shells] │ Select: ◉ One ○ Flat ○ Smooth ○ Brush │
-│ ☐ Keep Adding  ☐ Hidden Too │ [Grow] [Shrink] [Connected] [Invert]
+│ ☐ Keep Adding  ☐ Hidden Too  [Lasso] │ [Grow] [Shrink] [Connected] [Invert]
 │ [Move] [Rotate] [Scale] [Extrude] │ [Line Up] [Merge] [Add Faces] [Divide]
 │ [Remesh] [Simplify] [Smooth] │ [Extract…] [Delete]
 ```
@@ -720,6 +720,9 @@ many of these are selected to show each, the triangles between them are marked.
 With **Brush**, a circle at the pointer shows what a sweep touches, and a number beside the choice says how wide
 it is in the view. So zooming in makes the brush finer. A drag that starts beside the mesh turns the view as
 usual, and Escape during a sweep gives it up. There is no circle over a handle, which is dragged as always.
+
+**Lasso** is on or off, and works with all of these. While it is on, the drag that puts a box around something
+draws a free line instead.
 
 Later, with more tools:
 
@@ -735,10 +738,14 @@ width of the object list, and hides with it. Choosing a kind of fault shows the 
 │ Holes: 3                   │
 │ Faces that face the wrong… │
 │ Previous  Hole 1 of 3 Next │
+│ [Select All of This Kind]  │
 │ [Fill…][Stitch…][Thicken…] │
 ```
 
 - Choosing a fault selects it and moves the camera to it.
+- Between the shells and the faults is a list of what to select by size, and **Saved Selections**. **Save…** asks
+  for a name. A click on a name selects that again, and Ctrl+click adds it. A name whose triangles were all deleted
+  stays in the list, dimmed, as Undo may bring them back.
 - Tools work as described above, with preview, Apply and Cancel. Their forms are made from each
   operation's own description, so all look alike.
 - Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop

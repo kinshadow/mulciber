@@ -307,7 +307,7 @@ which took the keyboard.
 |---|---|
 | Looking at a row of a list | `tryVerify(() => list.itemAtIndex(1) !== null)` |
 | Pressing keys | `tryVerify(() => window.activeFocusItem !== null)` |
-| Clicking something that has just appeared | `waitForPolish(window)`. `waitForItemPolished(item)` ignores the layouts inside it, and a button can still move: here by 174 pixels, so a click was lost on macOS |
+| Clicking something that has just appeared | `waitForPolish(window)`. `waitForItemPolished(item)` ignores the layouts inside it, and a button can still move: here by 174 pixels, so a click was lost on macOS. Also before the third of several quick clicks: without a picture in between, it was lost every time on one size of screen, and never on another |
 | Comparing pictures | `item.update()` and then `waitForRendering(item)`, which waits for the *next* picture. Without the update, it fails if the last one was already drawn, as after waiting for something else |
 | Clicking something that is only there while work goes on | Work that takes far longer than the test in *any* build, and that the click ends. 300,000 triangles were enough in a debug build, but were done before the button appeared in the optimized one that CI uses |
 

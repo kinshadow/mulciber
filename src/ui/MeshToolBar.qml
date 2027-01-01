@@ -99,6 +99,8 @@ ToolBar {
                         if (bar.tool.reach === MeshEditTool.Brush && sweep !== "")
                             return qsTr("Sweep over the surface: %1").arg(sweep);
                         const box = Controls.inputTexts["select.box"] ?? "";
+                        if (bar.tool.hasLasso && box !== "")
+                            return qsTr("Click something, or draw a line around it: %1").arg(box);
                         return box !== "" ? qsTr("Click something, or put a box around it: %1").arg(box) : qsTr("Click something.");
                     }
                 }
@@ -259,7 +261,7 @@ ToolBar {
                     height: 25
                     focusPolicy: Qt.TabFocus
                     text: qsTr("Keep Adding")
-                    tip: qsTr("What you click or put in a box is added to the selection. The brush always adds.")
+                    tip: qsTr("What you click or put in a box or a lasso is added to the selection. The brush always adds.")
                     checked: bar.tool.isAdding
                     onToggled: bar.tool.isAdding = checked
                 }
@@ -268,10 +270,18 @@ ToolBar {
                     height: 25
                     focusPolicy: Qt.TabFocus
                     text: qsTr("Hidden Too")
-                    tip: qsTr("A box or the brush also selects what is behind the surface.")
+                    tip: qsTr("A box, a lasso or the brush also selects what is behind the surface.")
                     checked: bar.tool.takesHidden
                     onToggled: bar.tool.takesHidden = checked
                 }
+            }
+            Tool {
+                actionId: "mesh.lasso"
+                text: qsTr("Lasso")
+                isToggle: true
+                isOn: bar.tool.hasLasso
+                need: bar.needsPart
+                usable: bar.tool.isEditing
             }
             Gap {
                 height: 50

@@ -92,7 +92,7 @@ ApplicationWindow {
     }
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || repairScriptsDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || meshExtractDialog.visible || colorBar.hasOpenDialog
+    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || repairScriptsDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || meshExtractDialog.visible || meshSaveDialog.visible || colorBar.hasOpenDialog
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -801,6 +801,7 @@ ApplicationWindow {
         onAsked: meshEnterDialog.open()
         onBrokenFound: meshLeaveDialog.open()
         onExtractAsked: meshExtractDialog.open()
+        onSaveAsked: meshSaveDialog.open()
     }
 
     MeshChangeTool {
@@ -821,6 +822,13 @@ ApplicationWindow {
         id: meshExtractDialog
 
         objectName: "meshExtractDialog"
+        tool: meshEditTool
+    }
+
+    MeshSaveDialog {
+        id: meshSaveDialog
+
+        objectName: "meshSaveDialog"
         tool: meshEditTool
     }
 
@@ -2115,7 +2123,7 @@ ApplicationWindow {
                 MenuSeparator {}
                 Menu {
                     objectName: "meshBrushMenu"
-                    title: qsTr("&Brush")
+                    title: qsTr("&Brush and Lasso")
 
                     MeshItem {
                         text: qsTr("&Use the Brush")
@@ -2130,6 +2138,12 @@ ApplicationWindow {
                     MeshItem {
                         text: qsTr("&Smaller")
                         actionId: "mesh.brush_smaller"
+                    }
+                    MeshItem {
+                        text: qsTr("&Lasso Instead of a Box")
+                        actionId: "mesh.lasso"
+                        checkable: true
+                        checked: meshEditTool.hasLasso
                     }
                 }
                 Menu {
@@ -2147,6 +2161,11 @@ ApplicationWindow {
                     MeshItem {
                         text: qsTr("All &Connected")
                         actionId: "mesh.connected"
+                    }
+                    MeshItem {
+                        text: qsTr("Sa&ve…")
+                        actionId: "mesh.save_selection"
+                        enabled: meshEditTool.isEditing && meshEditTool.count > 0
                     }
                 }
                 MenuSeparator {}
@@ -2724,6 +2743,15 @@ ApplicationWindow {
             visible: width > 0 || height > 0
             color: Qt.alpha(ViewColors.selection, 0.2)
             border.color: ViewColors.selection
+        }
+
+        LineItem {
+            objectName: "lassoLine"
+            anchors.fill: viewport
+            visible: viewport.lasso.length > 1
+            points: viewport.lasso
+            color: ViewColors.selection
+            rimColor: ViewColors.background
         }
 
         // Two rings, so that one of them can be seen on any color.

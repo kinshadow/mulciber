@@ -134,8 +134,9 @@ order can change.
   can't be joined.
 - **Done:** thickness for open surfaces, in the mesh mode (AR20 to AR22). Scans that fold onto themselves often
   can't be done. The app then says where.
-- **Not yet:** lasso, selecting all faults of a kind, selecting triangles by size, and names for selections. Thickness for
-  whole objects without entering the mode.
+- **Done:** the other ways of selecting: a lasso, all faults of a kind, triangles by size, and names for selections
+  (AE3).
+- **Not yet:** thickness for whole objects without entering the mode.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
 

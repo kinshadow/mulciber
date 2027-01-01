@@ -122,6 +122,7 @@ std::variant<ChangedObjects, ObjectChangeError> WithOperation(
     result.fixed = done.fixed;
     result.short_of = done.short_of;
     result.cut_away = done.cut_away;
+    result.sources = done.sources;
     result.change_mm = done.largest_move_mm * LargestScale(*object, part);
     return result;
   } catch (const std::bad_alloc&) {
