@@ -858,6 +858,7 @@ constexpr std::array kPictures = {
     Picture{action::kSplit, Split},
     Picture{action::kMoveFace, MoveFace},
     Picture{action::kHollow, Hollow},
+    Picture{action::kThicken, MeshThicken},
     Picture{action::kSimplify, Simplify},
     Picture{action::kSmooth, Smooth},
     Picture{action::kExtrudeDown, ExtrudeDown},

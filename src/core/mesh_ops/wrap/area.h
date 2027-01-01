@@ -37,7 +37,7 @@ class Area {
   bool is_separate() const { return outlines_.empty(); }
 
   // What lies over the area and a bit beyond, of a skin around surroundings(). Fails if it reaches
-  // the back of the rest, as through a hole.
+  // the back of the rest, as through a hole, and says where.
   Skin FrontOf(const Skin& skin, const SurfaceFinder& surroundings) const;
 
   // Without the triangles near the outline and beyond it. The numbers of the vertices stay.
@@ -49,7 +49,7 @@ class Area {
     // Which ones the first triangles were. They are the same as before.
     std::vector<std::uint32_t> old;
   };
-  // Puts it in the place of the area. Fails if an outline is left over.
+  // Puts it in the place of the area. Fails if an outline is left over, and says where.
   Joined JoinedWith(const Mesh& skin) const;
 
  private:
@@ -71,6 +71,7 @@ class Area {
   void TidySelection();
   void LeaveNarrowPieces();
   std::vector<std::uint32_t> SmallIslands() const;
+  [[noreturn]] void FailAt(std::vector<Vec3d> places) const;
   void FindOutlines();
   void TakeSurroundings(double margin);
 

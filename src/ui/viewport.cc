@@ -660,6 +660,25 @@ void Viewport::setSmoothTool(SmoothTool* tool) {
   emit smoothToolChanged();
 }
 
+void Viewport::setThickenTool(ThickenTool* tool) {
+  if (tool == thicken_tool_) {
+    return;
+  }
+  if (thicken_tool_) {
+    disconnect(thicken_tool_, nullptr, this, nullptr);
+  }
+  thicken_tool_ = tool;
+  if (thicken_tool_) {
+    connect(thicken_tool_, &ThickenTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit thickenToolChanged();
+}
+
 void Viewport::setExtrudeTool(ExtrudeTool* tool) {
   if (tool == extrude_tool_) {
     return;
@@ -1184,6 +1203,20 @@ void Viewport::zoomToRepairChange() {
   }
 }
 
+void Viewport::zoomToMeshProblem() {
+  if (const auto place = mesh_change_tool_ ? mesh_change_tool_->problem_place() : std::nullopt) {
+    camera_.TurnToSee(place->facing);
+    FitAround(place->bounds);
+  }
+}
+
+void Viewport::zoomToThickenPlaces() {
+  if (const auto place = thicken_tool_ ? thicken_tool_->marked_place() : std::nullopt) {
+    camera_.TurnToSee(place->facing);
+    FitAround(place->bounds);
+  }
+}
+
 void Viewport::FitAround(const Bounds& bounds) {
   const double margin = std::max(Length(bounds.size()), 0.5);
   const Vec3d around{margin, margin, margin};
@@ -1244,6 +1277,9 @@ void Viewport::StopPointing() {
   }
   if (smooth_tool_) {
     smooth_tool_->setActive(false);
+  }
+  if (thicken_tool_) {
+    thicken_tool_->setActive(false);
   }
   if (extrude_tool_) {
     extrude_tool_->setActive(false);
@@ -1460,6 +1496,8 @@ void Viewport::trigger(const QString& action) {
       simplify_tool_->setActive(false);
     } else if (IsSmoothing()) {
       smooth_tool_->setActive(false);
+    } else if (IsThickening()) {
+      thicken_tool_->setActive(false);
     } else if (IsExtruding()) {
       extrude_tool_->setActive(false);
     } else if (IsMeasuring()) {
@@ -1487,7 +1525,7 @@ void Viewport::trigger(const QString& action) {
       action::kJoin,        action::kMoveFace, action::kMakeCopies,      action::kWorkPlane,
       action::kTextOnFace,  action::kHollow,   action::kSimplify,        action::kSmooth,
       action::kExtrudeDown, action::kColor,    action::kSubtractFromAll, action::kSelectFaces,
-      action::kEditMesh};
+      action::kEditMesh,    action::kThicken};
   if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
     if (repair_tool_->is_working()) {
       return;
@@ -1570,6 +1608,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kSmooth) {
     SwitchPointing(smooth_tool_.data());
+    return;
+  }
+  if (id == action::kThicken) {
+    SwitchPointing(thicken_tool_.data());
     return;
   }
   if (id == action::kExtrudeDown) {
@@ -2994,6 +3036,15 @@ ViewportFrame Viewport::frame() const {
   if (IsSimplifying()) {
     if (const ScenePtr preview = simplify_tool_->preview()) {
       result.scene = preview;
+    }
+  }
+  if (IsThickening()) {
+    if (const ScenePtr preview = thicken_tool_->preview()) {
+      result.scene = preview;
+    }
+    result.outlines.push_back({thicken_tool_->arrows(), active_handle_color_});
+    if (const auto marked = thicken_tool_->marked()) {
+      result.highlights.push_back({marked, selection_color_, thicken_tool_->marked_border()});
     }
   }
   if (IsSmoothing()) {

@@ -189,6 +189,7 @@ inline constexpr std::string_view kSplit = "edit.split";
 inline constexpr std::string_view kMoveFace = "edit.move_face";
 inline constexpr std::string_view kColor = "edit.color";
 inline constexpr std::string_view kHollow = "edit.hollow";
+inline constexpr std::string_view kThicken = "edit.thicken";
 inline constexpr std::string_view kSimplify = "edit.simplify";
 inline constexpr std::string_view kSmooth = "edit.smooth";
 inline constexpr std::string_view kExtrudeDown = "edit.extrude_down";

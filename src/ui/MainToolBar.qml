@@ -20,6 +20,7 @@ ToolBar {
     required property bool hollowIsOn
     required property bool simplifyIsOn
     required property bool smoothIsOn
+    required property bool thickenIsOn
     required property bool extrudeIsOn
     required property bool copiesIsOn
     required property bool workPlaneIsOn
@@ -546,6 +547,14 @@ ToolBar {
                             isToggle: true
                             isOn: bar.hollowIsOn
                             usable: bar.hasSelection || bar.hollowIsOn
+                            need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.thicken"
+                            text: qsTr("Thicken")
+                            isToggle: true
+                            isOn: bar.thickenIsOn
+                            usable: bar.hasSelection || bar.thickenIsOn
                             need: bar.needsSelection
                         }
                         Gap {}

@@ -15,6 +15,7 @@
 #include "core/document/mesh_edit.h"
 #include "core/view/pick.h"
 #include "mesh_edit_tool.h"
+#include "shown_places.h"
 
 namespace mulciber {
 
@@ -101,6 +102,8 @@ class MeshChangeTool : public QObject {
   Q_PROPERTY(bool canApply READ canApply NOTIFY changed)
   // Why nothing is shown. Often empty.
   Q_PROPERTY(QString problem READ problem NOTIFY changed)
+  // The places where it can't be done are marked.
+  Q_PROPERTY(bool hasProblemPlace READ hasProblemPlace NOTIFY changed)
 
  public:
   // QML needs a capital at the start. The first ones after Off are in the order of ArrangeTool.
@@ -248,6 +251,9 @@ class MeshChangeTool : public QObject {
   const ElementLook& hovered_edge() const { return hovered_edge_; }
   // Lines of an arrow that shows to which side a surface gets thicker. Often empty.
   const std::vector<std::array<Vec3d, 2>>& arrow() const { return arrow_; }
+  // All places where it can't be done.
+  const std::optional<MarkedPlace>& problem_place() const { return problem_place_; }
+  bool hasProblemPlace() const { return problem_place_.has_value(); }
 
  signals:
   void editChanged();
@@ -292,6 +298,9 @@ class MeshChangeTool : public QObject {
   QString ThickenSummary() const;
   QString FailureText(const Failure& failure) const;
   void MakeArrow();
+  void ForgetLook();
+  // Marks where it can't be done, or nothing if that isn't known.
+  void MarkProblem(std::shared_ptr<const ElementLook> where);
   void StopWork();
   void StartWork();
   void Receive(const std::shared_ptr<SolidProgress>& work, const Result& result);
@@ -350,6 +359,7 @@ class MeshChangeTool : public QObject {
   std::shared_ptr<const Shown> shown_;
   std::shared_ptr<const ElementLook> look_;
   QString problem_;
+  std::optional<MarkedPlace> problem_place_;
 };
 
 }  // namespace mulciber

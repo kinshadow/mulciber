@@ -2758,6 +2758,32 @@ TestCase {
         compare(view.document.selectedCount, 2);
     }
 
+    function test_thickens_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "thickenBar");
+        const tool = findChild(window, "thickenTool");
+        const item = findChild(window, "thickenItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("edit.hollow");
+        showTab(window, "Modify");
+        clickTool(window, toolOf(window, "edit.thicken"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "hollowTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        tryVerify(() => tool.summary.includes("closed already"));
+        waitForItemPolished(bar);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive && !bar.visible);
+        compare(view.document.selectedCount, 1);
+    }
+
     function test_extrudes_objects_down() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

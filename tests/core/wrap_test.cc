@@ -310,5 +310,41 @@ TEST_F(RebuildAreaTest, SaysIfItCannotBeJoined) {
   EXPECT_EQ(std::get<OperationError>(run).kind, OperationError::Kind::kFailed);
 }
 
+// An area that ends at an open edge, and one from which the skin gets in through a hole.
+TEST_F(RebuildAreaTest, SaysWhereItCannotBeJoined) {
+  const MeshPtr ball = MakeSphere(20, 90, 45);
+  const auto without = [&](const std::function<bool(const Vec3d&)>& is_left_out) {
+    std::vector<Triangle> triangles;
+    const std::vector<std::uint32_t> out = Chosen(*ball, is_left_out);
+    for (std::uint32_t i = 0; i < ball->triangles().size(); ++i) {
+      if (!std::ranges::binary_search(out, i)) {
+        triangles.push_back(ball->triangles()[i]);
+      }
+    }
+    return std::get<MeshPtr>(
+        Mesh::Create({ball->vertices().begin(), ball->vertices().end()}, std::move(triangles)));
+  };
+  const Vec3d hole{20, 0, 20};
+  const auto is_hole = [&hole](const Vec3d& p) { return Length(p - hole) < 6; };
+  const MeshPtr open = without(is_hole);
+  const std::vector<std::uint32_t> beside =
+      Chosen(*open, [](const Vec3d& p) { return p.x > 12 && p.y > 0; });
+  const std::vector<std::uint32_t> around =
+      Chosen(*open, [&hole](const Vec3d& p) { return Length(p - hole) < 11; });
+  for (const std::vector<std::uint32_t>& area : {beside, around}) {
+    const auto run = Run(*open, area, {{"precision", 0.8}});
+    ASSERT_TRUE(std::holds_alternative<OperationError>(run));
+    const OperationError& error = std::get<OperationError>(run);
+    EXPECT_EQ(error.kind, OperationError::Kind::kFailed);
+    ASSERT_FALSE(error.where.empty());
+    EXPECT_LT(error.where.size(), open->triangles().size() / 10);
+    for (const std::uint32_t triangle : error.where) {
+      ASSERT_LT(triangle, open->triangles().size());
+      const Vec3d corner = ToDouble(open->vertices()[open->triangles()[triangle][0]]);
+      EXPECT_LT(Length(corner - hole), 14);
+    }
+  }
+}
+
 }  // namespace
 }  // namespace mulciber

@@ -79,6 +79,7 @@ add_executable(
   core/simplify_objects_test.cc
   core/simplify_test.cc
   core/smooth_objects_test.cc
+  core/thicken_objects_test.cc
   core/smooth_test.cc
   core/slicer_test.cc
   core/update_install_test.cc
