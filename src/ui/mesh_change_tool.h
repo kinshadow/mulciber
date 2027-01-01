@@ -62,6 +62,10 @@ class MeshChangeTool : public QObject {
   Q_PROPERTY(double mergeDistance READ mergeDistance WRITE setMergeDistance NOTIFY changed)
   // For Divide: how often each edge is divided into halves.
   Q_PROPERTY(int times READ times WRITE setTimes NOTIFY changed)
+  // For Remesh: how long the edges become, and whether sharp ones stay. Set to 0, the length is the
+  // one that keeps the number of triangles. Shows the one that is used.
+  Q_PROPERTY(double edgeLength READ edgeLength WRITE setEdgeLength NOTIFY changed)
+  Q_PROPERTY(bool keepsSharp READ keepsSharp WRITE setKeepsSharp NOTIFY changed)
   // For Simplify: how many of the triangles stay, in percent, and how far the surface may move.
   Q_PROPERTY(double keptPercent READ keptPercent WRITE setKeptPercent NOTIFY changed)
   Q_PROPERTY(double largestChange READ largestChange WRITE setLargestChange NOTIFY changed)
@@ -105,6 +109,7 @@ class MeshChangeTool : public QObject {
     Merge,
     AddFaces,
     Divide,
+    Remesh,
     Simplify,
     Smooth,
     // The repairs.
@@ -172,6 +177,10 @@ class MeshChangeTool : public QObject {
   void setKeptPercent(double percent);
   double largestChange() const { return largest_change_; }
   void setLargestChange(double millimeters);
+  double edgeLength() const { return used_edge_length_; }
+  void setEdgeLength(double millimeters);
+  bool keepsSharp() const { return keeps_sharp_; }
+  void setKeepsSharp(bool keeps);
   int strength() const { return strength_; }
   void setStrength(int percent);
   double precision() const { return precision_; }
@@ -179,7 +188,7 @@ class MeshChangeTool : public QObject {
   double widestGap() const { return widest_gap_; }
   void setWidestGap(double millimeters);
   bool isRepair() const { return mode_ > Mode::Smooth; }
-  bool ignoresSelection() const { return mode_ >= Mode::RemoveFaulty; }
+  bool ignoresSelection() const { return mode_ >= Mode::RemoveFaulty && mode_ != Mode::Wrap; }
   double stitchDistance() const { return stitch_distance_; }
   void setStitchDistance(double millimeters);
   double longestHole() const { return longest_hole_; }
@@ -287,6 +296,9 @@ class MeshChangeTool : public QObject {
   bool merges_all_ = true;
   double merge_distance_ = 0.1;
   int times_ = 1;
+  double edge_length_ = 0;
+  double used_edge_length_ = 0;
+  bool keeps_sharp_ = true;
   double kept_percent_ = 50;
   double largest_change_ = 0.1;
   int strength_ = 25;

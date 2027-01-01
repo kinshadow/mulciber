@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <span>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -12,12 +14,22 @@
 #include "core/geometry/mesh_check.h"
 #include "core/geometry/primitives.h"
 #include "core/geometry/surface_finder.h"
+#include "core/mesh_ops/api/mesh_operation.h"
 #include "core/mesh_ops/runner/operations.h"
 #include "core/mesh_ops/runner/repair.h"
 #include "mesh_shapes.h"
 
 namespace mulciber {
 namespace {
+
+class PlainContext : public OperationContext {
+ public:
+  using OperationContext::OperationContext;
+  bool is_canceled() const override { return false; }
+  void ReportProgress(double /*fraction*/) override {}
+  void ReportArea(std::span<const std::uint32_t> /*triangles*/) override {}
+  void SetLibraryWork(const LibraryWork* /*work*/) override {}
+};
 
 class WrapTest : public testing::Test {
  protected:
@@ -177,6 +189,125 @@ TEST_F(WrapTest, ASheetGetsAThickness) {
   // It is as thick as the precision.
   EXPECT_NEAR(wrapped->bounds().maximum.z - wrapped->bounds().minimum.z, 1, 0.1);
   EXPECT_NEAR(VolumeOf(*wrapped), 400, 80);
+}
+
+// Only for the triangles that `is_selected` says yes to, by their middle.
+class RebuildAreaTest : public WrapTest {
+ protected:
+  static std::vector<std::uint32_t> Chosen(const Mesh& mesh,
+                                           const std::function<bool(const Vec3d&)>& is_selected) {
+    std::vector<std::uint32_t> result;
+    for (std::uint32_t i = 0; i < mesh.triangles().size(); ++i) {
+      Vec3d middle;
+      for (const std::uint32_t corner : mesh.triangles()[i]) {
+        middle = middle + ToDouble(mesh.vertices()[corner]) * (1.0 / 3);
+      }
+      if (is_selected(middle)) {
+        result.push_back(i);
+      }
+    }
+    return result;
+  }
+
+  static std::variant<OperationResult, OperationError> Run(const Mesh& mesh,
+                                                           std::vector<std::uint32_t> triangles,
+                                                           const OperationSettings& settings) {
+    MemoryBudget memory;
+    PlainContext context(memory);
+    return FindOperation("wrap")->Run(mesh, {.triangles = std::move(triangles)}, settings, context);
+  }
+
+  // Closed, without crossings, and the rest is as it was.
+  static OperationResult Rebuilt(const Mesh& mesh, const std::vector<std::uint32_t>& triangles,
+                                 double precision, double gap = 0) {
+    auto run = Run(mesh, triangles, {{"precision", precision}, {"gap", gap}});
+    if (!std::holds_alternative<OperationResult>(run)) {
+      ADD_FAILURE() << "couldn't be rebuilt";
+      return {};
+    }
+    OperationResult result = std::get<OperationResult>(std::move(run));
+    EXPECT_TRUE(CheckMesh(*result.mesh).is_solid());
+    EXPECT_TRUE(FindCrossings(*result.mesh)->lines.empty());
+    std::vector<std::uint8_t> is_selected(mesh.triangles().size());
+    for (const std::uint32_t triangle : triangles) {
+      is_selected[triangle] = 1;
+    }
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < result.sources.size(); ++i) {
+      const auto& [triangle, is_changed] = result.sources[i];
+      if (is_changed) {
+        continue;
+      }
+      EXPECT_EQ(is_selected[triangle], 0);
+      ++kept;
+      for (std::size_t k = 0; k < 3; ++k) {
+        EXPECT_EQ(result.mesh->vertices()[result.mesh->triangles()[i].at(k)],
+                  mesh.vertices()[mesh.triangles()[triangle].at(k)]);
+      }
+    }
+    // Some beside a crooked outline may go along.
+    EXPECT_GE(static_cast<double>(kept),
+              0.98 * static_cast<double>(mesh.triangles().size() - triangles.size()));
+    EXPECT_EQ(result.selected.triangles.size(), result.sources.size() - kept);
+    return result;
+  }
+};
+
+TEST_F(RebuildAreaTest, TheRestStaysAsItIs) {
+  const MeshPtr ball = MakeSphere(20, 90, 45);
+  const std::vector<std::uint32_t> top = Chosen(*ball, [](const Vec3d& p) { return p.z > 32; });
+  const std::vector<std::uint32_t> belt =
+      Chosen(*ball, [](const Vec3d& p) { return p.z > 12 && p.z < 28; });
+  for (const std::vector<std::uint32_t>& area : {top, belt}) {
+    const OperationResult result = Rebuilt(*ball, area, 0.8);
+    ASSERT_TRUE(result.mesh);
+    EXPECT_NEAR(VolumeOf(*result.mesh), VolumeOf(*ball), VolumeOf(*ball) * 0.003);
+    EXPECT_LT(result.largest_move_mm, 0.2);
+  }
+}
+
+TEST_F(RebuildAreaTest, EdgesInTheAreaStaySharp) {
+  const MeshPtr box = BoxShape({0, 0, 0}, {30, 20, 10}).ToMesh();
+  // The top and one side.
+  const OperationResult result = Rebuilt(*box, {2, 3, 4, 5}, 0.5);
+  ASSERT_TRUE(result.mesh);
+  EXPECT_NEAR(VolumeOf(*result.mesh), 6000, 6);
+  EXPECT_LT(Farthest(*box, *result.mesh), 0.1);
+}
+
+TEST_F(RebuildAreaTest, FaultsInTheAreaAreGone) {
+  // A bar in the top of a box, which is left open, and doubled triangles.
+  Shape shape = BoxShape({0, 0, 0}, {30, 20, 10});
+  const Shape bar = BoxShape({10, 5, 5}, {20, 15, 15});
+  const auto count = static_cast<std::uint32_t>(shape.vertices.size());
+  shape.vertices.insert(shape.vertices.end(), bar.vertices.begin(), bar.vertices.end());
+  for (const Triangle& t : bar.triangles) {
+    shape.triangles.push_back({t[0] + count, t[1] + count, t[2] + count});
+  }
+  shape.triangles.push_back(shape.triangles[2]);
+  shape.triangles.push_back(shape.triangles[14]);
+  const MeshPtr mesh = shape.ToMesh();
+  std::vector<std::uint32_t> area = {2, 3};
+  for (std::uint32_t i = 12; i < mesh->triangles().size(); ++i) {
+    area.push_back(i);
+  }
+  const OperationResult result = Rebuilt(*mesh, area, 0.5);
+  ASSERT_TRUE(result.mesh);
+  EXPECT_NEAR(VolumeOf(*result.mesh), 6500, 20);
+}
+
+TEST_F(RebuildAreaTest, AThinWallKeepsItsOtherSide) {
+  const MeshPtr wall = BoxShape({0, 0, 0}, {30, 20, 0.6F}).ToMesh();
+  const OperationResult result = Rebuilt(*wall, {2, 3}, 1);
+  ASSERT_TRUE(result.mesh);
+  EXPECT_NEAR(VolumeOf(*result.mesh), 360, 10);
+}
+
+TEST_F(RebuildAreaTest, SaysIfItCannotBeJoined) {
+  const MeshPtr box = BoxShape({0, 0, 0}, {30, 20, 10}).ToMesh();
+  const auto run = Run(*box, {2}, {{"precision", 60}});
+  ASSERT_TRUE(std::holds_alternative<OperationError>(run));
+  EXPECT_EQ(std::get<OperationError>(run).kind, OperationError::Kind::kFailed);
 }
 
 }  // namespace

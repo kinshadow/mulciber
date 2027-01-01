@@ -27,6 +27,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Right after start, or after one toolbar replaces another, everything below is drawn or clicked in the wrong place | [Heights that come late](#heights-that-come-late) |
 | Creating a window or changing a shortcut gets slower with every new command, and UI tests run into their time limit | [Lists that every button asks for](#lists-that-every-button-asks-for) |
 | All tests pass, and the run ends at its time limit | [One time limit for all window tests](#one-time-limit-for-all-window-tests) |
+| Two surfaces that touch without being joined can't be changed, or are welded together | [Corners in the same place](#corners-in-the-same-place) |
 | Something that is shown while the pointer is on it disappears at once | [Entering before leaving](#entering-before-leaving) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
@@ -61,6 +62,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Builds cost too much, or stop each other | [Builds that are paid for](#builds-that-are-paid-for) |
 | Holes and flat faces are recognized in some files and not in others that look the same | [Shapes in files with few digits](#shapes-in-files-with-few-digits) |
 | A step works in the app but not alone, and all tests pass | [Look at results before storing them as right](#look-at-results-before-storing-them-as-right) |
+| A tool changes large faces that weren't selected, but only in simple models | [Rules made for small triangles](#rules-made-for-small-triangles) |
 
 ## Input
 
@@ -834,6 +836,28 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   others. The result depends on the order, so keep the order fixed. Test with an even grid that is finer
   than the distance.
 - **Code:** `src/core/mesh_ops/merge_vertices/merge_vertices.cc`, `tests/core/shape_mesh_test.cc`
+
+### Corners in the same place
+
+- **Seen:** on a repaired model, making even triangles changed nearly nothing in some areas, and took minutes.
+- **Cause:** STL files have no numbers for corners, so corners in the same place count as one. But the repair had
+  separated surfaces that only touch, by giving each its own corners there. Taking these for one again made edges
+  with four triangles, which must not be changed.
+- **Fix:** look at the edges in both ways, and use the numbers of the mesh if that gives fewer edges without
+  exactly two triangles.
+- **Code:** `NumbersForEdges()` in `src/core/geometry/joined_vertices.cc`, `CheckMesh()` in `src/core/geometry/mesh_check.cc`
+
+### Rules made for small triangles
+
+- **Seen:** rebuilding an area worked at every place of a dense scan. In a box, the sides beside the area were
+  rebuilt too, though they weren't selected.
+- **Cause:** to get a smooth outline, triangles with two edges in the area were added to it. In a scan these are
+  tiny. In a box, one is half of a side. Areas that count as small beside the precision had the same problem: with
+  a coarse one, everything was small.
+- **Fix:** measure in millimeters and in relation to the area, not by how triangles lie to each other. Test with
+  the coarsest model as well as with a dense one.
+- **Code:** `TidySelection()` and `SmallIslands()` in `src/core/mesh_ops/wrap/area.cc`, `RebuildAreaTest` in
+  `tests/core/wrap_test.cc`
 
 ### Try the risky part first
 

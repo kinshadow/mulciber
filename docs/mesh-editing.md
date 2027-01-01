@@ -93,12 +93,31 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 | `split_shared` | Separates edges and vertices shared by too many triangles | Part | AR6 |
 | `resolve_intersections` | Cuts surfaces where they cross, and removes the inside | Shells, part | AR7 |
 | `remove_shells` | Removes small, hidden or inside-out shells. So far only specks | Shells, part | AR8 |
-| `wrap` | Builds a new closed skin around everything | Part | AR9 |
+| `wrap` | Builds a new closed skin around everything, or a new surface for an area | Triangles, shells, part | AR9, AR23 |
 | `thicken` | Gives an open surface a thickness, which closes it | Shells, part | AR20 |
 
 **Edges of a partial edit:** `simplify`, `smooth` and `remesh` must leave the outline of the
 selection where it is, so the changed area still joins the rest. Smooth can fade its strength near
 the outline.
+
+**Remesh** makes triangles of one size, for an area or for everything. That suits surfaces with needles, or with
+far more triangles than they need. It repeats four steps: dividing long edges, joining short ones, turning edges
+so that about six triangles meet at each corner, and moving corners to the middle of their neighbors on the old
+surface.
+
+- Long edges of the outline are divided too, and with them the triangles outside. Those keep their shape.
+- What is much finer than the new triangles is thinned out first. The corners that stand out most stay.
+- **Keep sharp edges** keeps those over 35° that are at least three edge lengths long. In a rough scan nearly
+  every bump is that sharp, so it should be off there.
+- Lines between colors stay as they are, with the triangles beside them.
+- It doesn't repair: open edges, crossings and edges shared by too many triangles stay. Where a surface is
+  crumpled into itself, it can't become even. That is what [rebuilding an area](#rebuilding-an-area) is for.
+
+| Tried with | Edge length | Triangles | Time | Largest move |
+|---|---|---|---|---|
+| Ball of 40 mm | 1 mm | 358,800 to 11,320 | 1.2 s | 0.02 mm |
+| The same with bumps of 0.1 mm, sharp edges off | 1 mm | 358,800 to 11,344 | 1.2 s | 0.18 mm |
+| Machined part | 0.5 mm | 224 to 154,390 | 2.7 s | 0.05 mm |
 
 ## The list of shells
 
@@ -133,7 +152,7 @@ Below the list are the repairs for the chosen kind. All are also in **Modify →
 | **Remove Double and Flat Faces** | Removes double and zero-area triangles | |
 | **Separate Shared Edges** | Separates edges shared by too many triangles, always in the whole part | Remove walls inside |
 | **Resolve Crossings** | Cuts closed shells where they cross each other or themselves, and keeps only the outside, always in the whole part | |
-| **Wrap in a New Surface** | Builds a new closed surface around the whole part, for what can't be repaired otherwise | Precision; close gaps up to a width |
+| **Rebuild Surface** | Builds a new surface for the [selected area](#rebuilding-an-area), or a closed one around the whole part, for what can't be repaired otherwise | Precision; close gaps up to a width |
 
 - They work on the selection, or on the whole part if nothing is selected. The bar says which.
 - They show the result before it is applied, as the other tools do. Then what was repaired is selected.
@@ -182,6 +201,39 @@ Measured on four cores, without other work:
 
 **When to wrap:** only if the object isn't closed after a repair. A closed surface that still crosses itself in
 places can most likely be printed as it is, with all of its detail, so the bar says that beside **Rebuild**.
+
+## Rebuilding an area
+
+Most models have only a few bad places. With triangles or shells selected, **Rebuild Surface** wraps only these.
+The rest stays exactly as it is, so it loses no detail, and a much finer precision is possible than for the whole
+part.
+
+1. The area is wrapped together with a margin of what is around it, so that the skin is closed.
+2. Of the skin, only the side counts that goes on from the front of the rest. If it also reaches the back, as
+   through a wide hole, it can't be told what is outside, and nothing is changed.
+3. The skin goes back to the old surface, and is cut off three quarters of a step before the outline. A step is
+   half the precision.
+4. A band of triangles joins it to the outline. Where it crosses something, its new corners are evened out.
+5. Every edge is checked. If one doesn't have exactly two triangles, nothing is changed.
+
+- **Precision** at 0 is a 200th of the size of the area, not of the part.
+- Triangles smaller than the precision go along with the area if they are in it like an island, or make its
+  outline jagged. Pieces of the selection that are too narrow stay as they are. Selecting a place often takes a
+  few triangles of what is beside or behind it.
+- Holes in the area are closed as when wrapping everything, but the outline must not end at one. Select what is
+  around the hole as well.
+- If it can't be joined, the bar says so. It doesn't show the exact place yet.
+- In narrow places, the seam can leave a few tiny crossings.
+
+| Tried with | Precision | Triangles of the area | Time | Largest move |
+|---|---|---|---|---|
+| The crumpled place around two holes of a scanned helmet, 28 mm wide | 0.5 mm | 695,045 to 6,500 | 8 s | 0.21 mm |
+| The same | 0.3 mm | 695,045 to 10,800 | 14 s | 0.16 mm |
+| 59 places of a rebuilt helmet, chosen by chance, 20 to 60 mm wide | 0.15 to 2 mm | | 2 to 59 s | the precision |
+
+Of the 59, 58 were joined, all without a fault, and one was refused. 44 of them got at most 50 new crossings, and
+the worst 383. A ball of 120 mm around the crumpled place was refused as well: it also took surfaces hidden inside
+the helmet, where a skin has no room.
 
 ## Extracting
 

@@ -1,11 +1,12 @@
-// The operations that change how a mesh is divided where it is selected: merge_vertices, add_faces
-// and subdivide, and also smooth and simplify for an area.
+// The operations that change how a mesh is divided where it is selected: merge_vertices, add_faces,
+// subdivide and remesh, and also smooth and simplify for an area.
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <set>
 #include <span>
 #include <string_view>
@@ -13,6 +14,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/geometry/crossings.h"
 #include "core/geometry/mesh_check.h"
 #include "core/geometry/primitives.h"
 #include "core/mesh_ops/runner/operations.h"
@@ -36,7 +38,7 @@ OperationResult Take(std::string_view operation, const Mesh& mesh, const MeshSel
   PlainContext context(memory);
   auto run = FindOperation(operation)->Run(mesh, selection, settings, context);
   EXPECT_TRUE(std::holds_alternative<OperationResult>(run));
-  EXPECT_LE(memory.peak(), FindOperation(operation)->EstimateMemory(mesh, {}) + 20'000);
+  EXPECT_LE(memory.peak(), FindOperation(operation)->EstimateMemory(mesh, settings) + 20'000);
   return std::get<OperationResult>(std::move(run));
 }
 
@@ -50,6 +52,8 @@ double AreaOf(const Mesh& mesh) {
   }
   return area;
 }
+
+bool HasCrossings(const Mesh& mesh) { return !FindCrossings(mesh, {})->lines.empty(); }
 
 #define NEEDS(operation)                                   \
   if (FindOperation(operation) == nullptr) {               \
@@ -134,6 +138,140 @@ TEST(MergeVerticesTest, FindsTheSameAsLookingAtAllPairs) {
   const OperationResult result = Take("merge_vertices", *mesh, all, {{"distance", kDistance}});
   ASSERT_TRUE(result.mesh);
   EXPECT_EQ(result.fixed, static_cast<std::size_t>(std::ranges::count(is_gone, true)));
+}
+
+// How even each of these triangles is, from 0 for flat ones to 1.
+std::vector<double> QualitiesOf(const Mesh& mesh, std::span<const std::uint32_t> triangles) {
+  std::vector<double> result;
+  for (const std::uint32_t triangle : triangles) {
+    const Triangle& t = mesh.triangles()[triangle];
+    const Vec3d a = ToDouble(mesh.vertices()[t[0]]);
+    const Vec3d b = ToDouble(mesh.vertices()[t[1]]);
+    const Vec3d c = ToDouble(mesh.vertices()[t[2]]);
+    const double sides = Dot(b - a, b - a) + Dot(c - b, c - b) + Dot(a - c, a - c);
+    result.push_back(2 * std::sqrt(3.0) * Length(Cross(b - a, c - a)) / sides);
+  }
+  std::ranges::sort(result);
+  return result;
+}
+
+std::vector<std::uint32_t> AllOf(const Mesh& mesh) {
+  std::vector<std::uint32_t> result(mesh.triangles().size());
+  std::iota(result.begin(), result.end(), 0U);
+  return result;
+}
+
+double EvenCount(double area, double length) {
+  return area / (std::sqrt(3.0) / 4 * length * length);
+}
+
+TEST(RemeshTest, ABoxKeepsItsEdges) {
+  NEEDS("remesh");
+  for (const MeshPtr& mesh : {Box().ToMesh(), TakenApart(Box()).ToMesh()}) {
+    const OperationResult result = Take("remesh", *mesh, {}, {{"length", 2}});
+    ASSERT_TRUE(result.mesh);
+    EXPECT_TRUE(CheckMesh(*result.mesh).is_solid());
+    EXPECT_NEAR(VolumeOf(*result.mesh), 6000, 1e-2);
+    EXPECT_LT(result.largest_move_mm, 1e-5);
+    const double wanted = EvenCount(2200, 2);
+    EXPECT_NEAR(static_cast<double>(result.mesh->triangles().size()), wanted, wanted * 0.15);
+    const std::vector<double> qualities = QualitiesOf(*result.mesh, AllOf(*result.mesh));
+    EXPECT_GT(qualities[0], 0.4);
+    EXPECT_GT(qualities[qualities.size() / 10], 0.8);
+  }
+}
+
+TEST(RemeshTest, WhatIsNotSelectedKeepsItsShape) {
+  NEEDS("remesh");
+  const MeshPtr mesh = Box().ToMesh();
+  const OperationResult result = Take("remesh", *mesh, {.triangles = {2, 3}}, {{"length", 2}});
+  ASSERT_TRUE(result.mesh);
+  EXPECT_TRUE(CheckMesh(*result.mesh).is_solid());
+  EXPECT_NEAR(VolumeOf(*result.mesh), 6000, 1e-2);
+  std::vector<std::uint32_t> top;
+  for (std::uint32_t i = 0; i < result.sources.size(); ++i) {
+    const std::uint32_t source = result.sources[i].triangle;
+    if (source == 2 || source == 3) {
+      top.push_back(i);
+      for (const std::uint32_t corner : result.mesh->triangles()[i]) {
+        EXPECT_EQ(result.mesh->vertices()[corner].z, 30);
+      }
+    }
+  }
+  const double wanted = EvenCount(200, 2);
+  EXPECT_NEAR(static_cast<double>(top.size()), wanted, wanted * 0.3);
+  EXPECT_GT(QualitiesOf(*result.mesh, top)[0], 0.4);
+  // The bottom has no edge with it.
+  EXPECT_EQ(std::ranges::count(result.sources, TriangleSource{0, false}), 1);
+  EXPECT_EQ(std::ranges::count(result.sources, TriangleSource{1, false}), 1);
+}
+
+TEST(RemeshTest, DenseTrianglesBecomeEvenOnes) {
+  NEEDS("remesh");
+  constexpr double kRadius = 20;
+  // At its poles, a ball has needles that are a hundred times as long as they are wide.
+  const MeshPtr ball = MakeSphere(kRadius, 300, 150);
+  std::vector<Vec3f> vertices(ball->vertices().begin(), ball->vertices().end());
+  std::uint32_t random = 1;
+  for (Vec3f& p : vertices) {
+    random = random * 1'664'525U + 1'013'904'223U;
+    const double way = 1 + 0.001 * (static_cast<double>((random >> 8U) % 1000) / 500 - 1);
+    const Vec3d middle{0, 0, kRadius};
+    p = ToFloat(middle + (ToDouble(p) - middle) * way);
+  }
+  auto rough =
+      Mesh::Create(std::move(vertices), {ball->triangles().begin(), ball->triangles().end()});
+  for (const auto& [mesh, keeps_sharp] :
+       {std::pair(ball, 1), std::pair(std::get<MeshPtr>(std::move(rough)), 0)}) {
+    const OperationResult result =
+        Take("remesh", *mesh, {}, {{"length", 2}, {"keeps_sharp", keeps_sharp}});
+    ASSERT_TRUE(result.mesh);
+    EXPECT_TRUE(CheckMesh(*result.mesh).is_solid());
+    EXPECT_FALSE(HasCrossings(*result.mesh));
+    EXPECT_LT(result.largest_move_mm, 0.12);
+    const double wanted = EvenCount(AreaOf(*ball), 2);
+    EXPECT_NEAR(static_cast<double>(result.mesh->triangles().size()), wanted, wanted * 0.15);
+    const std::vector<double> qualities = QualitiesOf(*result.mesh, AllOf(*result.mesh));
+    EXPECT_GT(qualities[qualities.size() / 100], 0.7);
+  }
+}
+
+TEST(RemeshTest, NothingSmallIsFoldedFlat) {
+  NEEDS("remesh");
+  Shape crumb;
+  crumb.vertices = {{0, 0, 0}, {0.1F, 0, 0}, {0, 0.1F, 0}, {0, 0, 0.1F}};
+  crumb.triangles = {{0, 2, 1}, {0, 1, 3}, {1, 2, 3}, {2, 0, 3}};
+  const OperationResult result = Take("remesh", *crumb.ToMesh(), {}, {{"length", 5}});
+  ASSERT_TRUE(result.mesh);
+  EXPECT_TRUE(CheckMesh(*result.mesh).is_solid());
+}
+
+TEST(RemeshTest, SurfacesThatTouchDoNotHoldEachOther) {
+  NEEDS("remesh");
+  // Two boxes with a common edge, which have corners of their own there.
+  Shape both = Box();
+  const auto count = static_cast<std::uint32_t>(both.vertices.size());
+  const Shape other = BoxShape({10, 20, 0}, {20, 40, 30});
+  both.vertices.insert(both.vertices.end(), other.vertices.begin(), other.vertices.end());
+  for (const Triangle& t : other.triangles) {
+    both.triangles.push_back({t[0] + count, t[1] + count, t[2] + count});
+  }
+  const OperationResult result = Take("remesh", *both.ToMesh(), {}, {{"length", 3}});
+  ASSERT_TRUE(result.mesh);
+  EXPECT_TRUE(CheckMesh(*result.mesh).is_solid());
+  EXPECT_NEAR(VolumeOf(*result.mesh), 12000, 1e-1);
+}
+
+TEST(RemeshTest, TooManyTrianglesAreRefused) {
+  NEEDS("remesh");
+  const MeshPtr mesh = Box().ToMesh();
+  MemoryBudget memory(1'000'000);
+  PlainContext context(memory);
+  for (const double length : {0.01, 0.0001}) {
+    const auto run = FindOperation("remesh")->Run(*mesh, {}, {{"length", length}}, context);
+    ASSERT_TRUE(std::holds_alternative<OperationError>(run));
+    EXPECT_EQ(std::get<OperationError>(run).kind, OperationError::Kind::kOutOfMemory);
+  }
 }
 
 TEST(SubdivideTest, NothingComesApartAndNothingMoves) {

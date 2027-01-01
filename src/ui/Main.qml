@@ -2171,6 +2171,10 @@ ApplicationWindow {
                     actionId: "mesh.divide"
                 }
                 MeshItem {
+                    text: qsTr("Remes&h")
+                    actionId: "mesh.remesh"
+                }
+                MeshItem {
                     text: qsTr("Sim&plify")
                     actionId: "mesh.simplify"
                 }
@@ -2183,47 +2187,10 @@ ApplicationWindow {
                     actionId: "mesh.extract"
                 }
                 MenuSeparator {}
-                Menu {
+                MeshRepairMenu {
                     objectName: "meshRepairMenu"
-                    title: qsTr("&Repair")
-
-                    MeshItem {
-                        text: qsTr("&Next Fault")
-                        actionId: "mesh.next_fault"
-                    }
-                    MeshItem {
-                        text: qsTr("&Previous Fault")
-                        actionId: "mesh.previous_fault"
-                    }
-                    MenuSeparator {}
-                    MeshItem {
-                        text: qsTr("&Stitch Open Edges")
-                        actionId: "mesh.stitch"
-                    }
-                    MeshItem {
-                        text: qsTr("&Fill Holes")
-                        actionId: "mesh.fill_holes"
-                    }
-                    MeshItem {
-                        text: qsTr("&Turn Faces Over")
-                        actionId: "mesh.turn_faces"
-                    }
-                    MeshItem {
-                        text: qsTr("&Remove Double and Flat Faces")
-                        actionId: "mesh.remove_faulty"
-                    }
-                    MeshItem {
-                        text: qsTr("S&eparate Shared Edges")
-                        actionId: "mesh.split_shared"
-                    }
-                    MeshItem {
-                        text: qsTr("Resolve &Crossings")
-                        actionId: "mesh.resolve_crossings"
-                    }
-                    MeshItem {
-                        text: qsTr("&Wrap in a New Surface")
-                        actionId: "mesh.wrap"
-                    }
+                    view: viewport
+                    isEditing: meshEditTool.isEditing
                 }
                 MeshItem {
                     text: qsTr("&Done")

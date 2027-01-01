@@ -322,6 +322,48 @@ MeshJob ToDivide(const MeshElements& elements, const ElementSet& set, int times)
           .settings = {{"times", times}}};
 }
 
+double EdgeLengthFor(const MeshElements& elements, const ElementSet& set, double scale,
+                     double wanted_mm) {
+  const std::vector<std::uint32_t> triangles =
+      elements.Converted(set, ElementKind::kTriangle).Elements();
+  double area = 0;
+  for (const std::uint32_t triangle : triangles) {
+    const Triangle& t = elements.triangles()[triangle];
+    const Vec3d corner = ToDouble(elements.Position(t[0]));
+    area += Length(Cross(ToDouble(elements.Position(t[1])) - corner,
+                         ToDouble(elements.Position(t[2])) - corner)) /
+            2;
+  }
+  // Of a triangle with three sides of length 1.
+  const double even_area = std::sqrt(3.0) / 4;
+  const auto length_for = [&](double count) { return scale * std::sqrt(area / count / even_area); };
+  constexpr double kMostTriangles = 5'000'000;
+  return wanted_mm > 0 ? std::max(wanted_mm, length_for(kMostTriangles))
+                       : length_for(std::max(1.0, static_cast<double>(triangles.size())));
+}
+
+MeshJob ToRemesh(const Part& part, const MeshElements& elements, const ElementSet& set,
+                 double scale, double length_mm, bool keeps_sharp) {
+  MeshJob result{.operation = "remesh", .selection = {}, .settings = {}};
+  result.selection.triangles =
+      WithoutColorBorders(part, elements.Converted(set, ElementKind::kTriangle).Elements());
+  result.settings = {{"length", scale > 0 ? length_mm / scale : 0},
+                     {"keeps_sharp", keeps_sharp ? 1 : 0}};
+  return result;
+}
+
+MeshJob ToRebuild(const MeshElements& elements, const ElementSet& set, double scale,
+                  double precision_mm, double gap_mm) {
+  MeshJob result{.operation = "wrap", .selection = {}, .settings = {}, .takes_all = set.empty()};
+  if (!set.empty()) {
+    result.selection.triangles = elements.Converted(set, ElementKind::kTriangle).Elements();
+  }
+  if (scale > 0) {
+    result.settings = {{"precision", precision_mm / scale}, {"gap", gap_mm / scale}};
+  }
+  return result;
+}
+
 MeshJob ToSimplify(const Part& part, const MeshElements& elements, const ElementSet& set,
                    double scale, const AreaSimplifyRequest& request) {
   MeshJob result{.operation = "simplify", .selection = {}, .settings = {}};

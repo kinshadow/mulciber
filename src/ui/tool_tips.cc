@@ -161,11 +161,20 @@ constexpr std::array kTexts = {
     ToolText{
         "mesh.divide",
         QT_TRANSLATE_NOOP("Tips", "Makes four triangles of each. The surface stays where it is.")},
+    ToolText{
+        "mesh.remesh",
+        QT_TRANSLATE_NOOP("Tips", "Makes triangles of one size and shape. The outline stays.")},
     ToolText{"mesh.simplify",
              QT_TRANSLATE_NOOP("Tips",
                                "Makes fewer triangles of the selected ones. The outline stays.")},
     ToolText{"mesh.smooth",
              QT_TRANSLATE_NOOP("Tips", "Evens out the selected surface. The outline stays.")},
+    ToolText{"mesh.wrap", QT_TRANSLATE_NOOP(
+                              "Tips",
+                              "Builds a new surface for what is selected, for places that can't be "
+                              "repaired otherwise. With nothing selected, for the whole part.")},
+    ToolText{"mesh.repair",
+             QT_TRANSLATE_NOOP("Tips", "Goes through the faults of the mesh, and repairs them.")},
     ToolText{"select.invert",
              QT_TRANSLATE_NOOP("Tips", "Selects what isn't selected, and nothing else.")},
     ToolText{"edit.delete", QT_TRANSLATE_NOOP("Tips", "Deletes what is selected.")},

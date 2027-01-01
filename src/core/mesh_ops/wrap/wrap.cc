@@ -23,22 +23,19 @@
 #include "core/geometry/surface_finder.h"
 #include "core/geometry/surface_rays.h"
 #include "core/mesh_ops/api/mesh_operation.h"
+#include "core/mesh_ops/wrap/area.h"
 #include "core/mesh_ops/wrap/inner_edges.h"
 
 namespace mulciber {
 namespace {
-
-// A closed skin that is still at some distance from the old surface.
-struct Skin {
-  std::vector<Vec3f> vertices;
-  std::vector<Triangle> triangles;
-};
 
 // Builds a new closed surface around everything, and then lets it shrink onto the old one.
 //
 // First comes the surface at a small distance from the old one, on both sides. What is found inside
 // of a solid is left out. Where there is enough behind the skin, it goes all the way back to the
 // old surface. Otherwise it stays, so that a sheet without a thickness gets one.
+//
+// With selected triangles, only these are replaced. See Area.
 class Wrap : public MeshOperation {
  public:
   const OperationInfo& info() const override {
@@ -69,9 +66,19 @@ class Wrap : public MeshOperation {
   }
 
  protected:
-  OperationResult DoRun(const Mesh& mesh, const MeshSelection& /*selection*/,
+  OperationResult DoRun(const Mesh& mesh, const MeshSelection& selection,
                         const OperationSettings& settings,
                         OperationContext& context) const override {
+    if (selection.empty()) {
+      return RunOnAll(mesh, settings, context);
+    }
+    return selection.triangles.empty() ? OperationResult()
+                                       : RunOnArea(mesh, selection.triangles, settings, context);
+  }
+
+ private:
+  OperationResult RunOnAll(const Mesh& mesh, const OperationSettings& settings,
+                           OperationContext& context) const {
     const double step = StepFor(mesh, Setting(settings, "precision"));
     if (mesh.triangles().empty() || step <= 0) {
       return {};
@@ -111,7 +118,72 @@ class Wrap : public MeshOperation {
     return WithSources(*result, old, 3 * step, report(0.9, 1), context);
   }
 
- private:
+  OperationResult RunOnArea(const Mesh& mesh, const std::vector<std::uint32_t>& selected,
+                            const OperationSettings& settings, OperationContext& context) const {
+    const MeshPtr own = PartOf(mesh, selected);
+    const double step = StepFor(*own, Setting(settings, "precision"));
+    const double gap = Setting(settings, "gap");
+    if (step <= 0) {
+      return {};
+    }
+    const Area area(mesh, selected, step, 8 * step + gap, context);
+    const Mesh& around = area.surroundings();
+    const MemoryClaim claim(context.memory(),
+                            SurfaceFinder::EstimateBytes(around.triangles().size()) +
+                                SkinBytes(around, step, kBuildingBytes));
+    const auto report = [&context](double from, double to) {
+      return [&context, from, to](double part) {
+        context.ReportProgress(from + (to - from) * part);
+        context.Check();
+      };
+    };
+    const SurfaceFinder old(around);
+    Skin skin = gap > 2 * step ? ClosedOver(old, around.bounds(), std::max(gap / 2, 2 * step), step,
+                                            report(0, 0.3), report(0.3, 0.6), context)
+                               : Around(old, around.bounds(), step, step, report(0, 0.6));
+    KeepOuter(skin, old, context);
+    if (skin.triangles.empty()) {
+      throw OperationFailure(OperationError::Kind::kFailed);
+    }
+    if (!area.is_separate()) {
+      skin = area.FrontOf(skin, old);
+    }
+    const MemoryClaim shrinking(context.memory(), SkinBytes(around, step, kShrinkingBytes));
+    std::vector<Footing> footings;
+    std::vector<Vec3f> shrunk = Shrunk(skin, old, step, footings, report(0.6, 0.75));
+    Skin sharp{std::move(shrunk), skin.triangles};
+    const std::vector<Vec3f> bevel =
+        ReachIntoEdges(sharp.vertices, sharp.triangles, footings, old, step, context);
+    if (!area.is_separate()) {
+      sharp = area.Cut(std::move(sharp), old);
+    }
+    const MeshPtr patch = Finish(skin, std::move(sharp), bevel, step, MostErrorFor(*own, step),
+                                 context, !area.is_separate());
+    context.Check();
+    if (!patch) {
+      throw OperationFailure(OperationError::Kind::kFailed);
+    }
+    const Area::Joined joined = area.JoinedWith(*patch);
+    return WithSources(mesh, joined, report(0.9, 1), context);
+  }
+
+  static MeshPtr PartOf(const Mesh& mesh, const std::vector<std::uint32_t>& triangles) {
+    std::vector<Vec3f> vertices;
+    std::vector<Triangle> own;
+    for (const std::uint32_t triangle : triangles) {
+      const auto first = static_cast<std::uint32_t>(vertices.size());
+      for (const std::uint32_t corner : mesh.triangles()[triangle]) {
+        vertices.push_back(mesh.vertices()[corner]);
+      }
+      own.push_back({first, first + 1, first + 2});
+    }
+    auto result = Mesh::Create(std::move(vertices), std::move(own));
+    if (!std::holds_alternative<MeshPtr>(result)) {
+      throw OperationFailure(OperationError::Kind::kFailed);
+    }
+    return std::get<MeshPtr>(std::move(result));
+  }
+
   // For each square of the grid that the skin goes through, as measured. FindShells() claims its
   // own.
   static constexpr double kBuildingBytes = 700;
@@ -351,14 +423,15 @@ class Wrap : public MeshOperation {
   // With fewer triangles, if that works. Null if none of it is closed. `bevel` has the places that
   // the last vertices had before they were moved into edges.
   static MeshPtr Finish(const Skin& skin, Skin shrunk, const std::vector<Vec3f>& bevel, double step,
-                        double most_mm, OperationContext& context) {
+                        double most_mm, OperationContext& context, bool is_open = false) {
     MeshPtr best;
     std::size_t fewest = std::numeric_limits<std::size_t>::max();
     // The places where nothing is simplified.
     std::vector<std::uint8_t> is_kept(shrunk.vertices.size());
     constexpr int kTries = 4;
     for (int i = 0; i < kTries; ++i) {
-      const MeshPtr result = Simplest(shrunk.vertices, shrunk.triangles, is_kept, most_mm, context);
+      const MeshPtr result =
+          Simplest(shrunk.vertices, shrunk.triangles, is_kept, most_mm, context, is_open);
       const std::optional<Crossings> crossings =
           result ? CrossingsOf(*result, context) : std::nullopt;
       if (!crossings) {
@@ -378,7 +451,8 @@ class Wrap : public MeshOperation {
         is_kept[vertex] |= is_near[vertex];
       }
     }
-    return best ? best : Simplest(skin.vertices, skin.triangles, {}, most_mm, context);
+    // At its distance, an open skin wouldn't fit to what is around it.
+    return best || is_open ? best : Simplest(skin.vertices, skin.triangles, {}, most_mm, context);
   }
 
   // In narrow corners, the skin can fold over itself on its way back. First, vertices in edges are
@@ -490,16 +564,16 @@ class Wrap : public MeshOperation {
   static MeshPtr Simplest(const std::vector<Vec3f>& vertices,
                           const std::vector<Triangle>& triangles,
                           const std::vector<std::uint8_t>& is_kept, double error_mm,
-                          OperationContext& context) {
+                          OperationContext& context, bool is_open = false) {
     const SurfaceFinder skin(vertices, triangles);
     for (const double error : {error_mm, error_mm / 2, error_mm / 4, 0.0}) {
       std::vector<std::uint8_t> is_locked = is_kept;
       constexpr int kTries = 4;
       for (int i = 0; i < kTries; ++i) {
         context.Check();
-        MeshPtr result = SimplifiedClosed(vertices, triangles, error, is_locked,
-                                          [&context] { context.Check(); });
-        if (!result || !CheckMesh(*result).is_solid()) {
+        MeshPtr result = SimplifiedClosed(
+            vertices, triangles, error, is_locked, [&context] { context.Check(); }, is_open);
+        if (!result || !IsWhole(*result, is_open)) {
           break;
         }
         const std::vector<Box> flaps = FindFlaps(*result, skin, 8 * error_mm, context);
@@ -514,6 +588,13 @@ class Wrap : public MeshOperation {
       }
     }
     return nullptr;
+  }
+
+  static bool IsWhole(const Mesh& mesh, bool is_open) {
+    const MeshReport report = CheckMesh(mesh);
+    return is_open ? report.crowded_edges.empty() && report.misfacing_edges == 0 &&
+                         report.duplicate_faces == 0
+                   : report.is_solid();
   }
 
   // Around the corners of triangles that are farther from a skin than `most_mm`. Simplifying looks
@@ -631,6 +712,37 @@ class Wrap : public MeshOperation {
         }
       }
     }
+  }
+
+  // What isn't in the area stays what it was.
+  static OperationResult WithSources(const Mesh& mesh, const Area::Joined& joined,
+                                     const std::function<void(double)>& report,
+                                     OperationContext& context) {
+    const SurfaceFinder old(mesh);
+    std::vector<std::uint32_t> added(joined.triangles.size() - joined.old.size());
+    std::iota(added.begin(), added.end(), static_cast<std::uint32_t>(joined.old.size()));
+    std::vector<TriangleSource> sources(joined.triangles.size());
+    std::vector<double> distances(joined.triangles.size());
+    ForEachInParallel(
+        sources.size(),
+        [&](std::size_t i) {
+          if (i < joined.old.size()) {
+            sources[i] = {joined.old[i], false};
+            return;
+          }
+          const Triangle& t = joined.triangles[i];
+          const Vec3d middle = (ToDouble(joined.vertices[t[0]]) + ToDouble(joined.vertices[t[1]]) +
+                                ToDouble(joined.vertices[t[2]])) *
+                               (1.0 / 3);
+          const NearestPlace nearest = old.NearestTo(middle);
+          distances[i] = nearest.distance;
+          sources[i] = {nearest.facet, true};
+        },
+        report);
+    OperationResult result = MakeOperationResult(joined.vertices, joined.triangles, sources, 1,
+                                                 context, {.triangles = added});
+    result.largest_move_mm = std::ranges::max(distances);
+    return result;
   }
 
   // Each new triangle takes the color of what it is nearest to.

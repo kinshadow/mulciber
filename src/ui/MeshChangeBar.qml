@@ -101,7 +101,7 @@ Pane {
                         objectName: "meshChangeName"
                         font.bold: true
                         // In the order of MeshChangeTool.Mode.
-                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Simplify"), qsTr("Smooth"), qsTr("Stitch open edges"), qsTr("Fill holes"), qsTr("Turn faces over"), qsTr("Remove double and flat faces"), qsTr("Separate shared edges"), qsTr("Resolve crossings"), qsTr("Wrap")][bar.tool.mode]
+                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Remesh"), qsTr("Simplify"), qsTr("Smooth"), qsTr("Stitch open edges"), qsTr("Fill holes"), qsTr("Turn faces over"), qsTr("Remove double and flat faces"), qsTr("Separate shared edges"), qsTr("Resolve crossings"), qsTr("Rebuild")][bar.tool.mode]
                     }
                     Label {
                         objectName: "meshRepairPlace"
@@ -217,6 +217,22 @@ Pane {
                         value: bar.tool.times
                         unit: qsTr("times")
                         onEntered: number => bar.tool.times = Math.round(number)
+                    }
+                    Length {
+                        visible: bar.tool.mode === MeshChangeTool.Remesh
+                        text: qsTr("Edge length")
+                        fieldName: "meshEdgeLength"
+                        value: bar.tool.edgeLength / bar.millimeters
+                        onEntered: number => bar.tool.edgeLength = number * bar.millimeters
+                    }
+                    TickBox {
+                        objectName: "meshKeepsSharp"
+                        visible: bar.tool.mode === MeshChangeTool.Remesh
+                        focusPolicy: Qt.TabFocus
+                        text: qsTr("Keep sharp edges")
+                        tip: qsTr("Turn this off for rough scans, where every bump would count as sharp.")
+                        checked: bar.tool.keepsSharp
+                        onToggled: bar.tool.keepsSharp = checked
                     }
                     Number {
                         mode: MeshChangeTool.Simplify

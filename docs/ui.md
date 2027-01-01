@@ -710,7 +710,7 @@ tabs:
 │ [Vertices] [Edges] [Triangles] [Shells] │ Select: ◉ One ○ Flat ○ Smooth ○ Brush │
 │ ☐ Keep Adding  ☐ Hidden Too │ [Grow] [Shrink] [Connected] [Invert]
 │ [Move] [Rotate] [Scale] [Extrude] │ [Line Up] [Merge] [Add Faces] [Divide]
-│ [Simplify] [Smooth] │ [Extract…] [Delete]
+│ [Remesh] [Simplify] [Smooth] │ [Extract…] [Delete]
 ```
 
 The edges of the part are shown, up to a million triangles. Selected triangles look as in
@@ -747,8 +747,12 @@ width of the object list, and hides with it. Choosing a kind of fault shows the 
 - **Move, Rotate, Scale and Extrude** show handles on the selection, and a bar at the bottom with the same in
   numbers. A second press of the button or key hides them. For **Extrude**, the arrow sets the distance, and its
   two rings the direction. The bar also has the other [directions](mesh-editing.md#operations).
-- **Line Up, Merge, Add Faces, Divide, Simplify and Smooth** need a selection, and show their result at once. The
+- **Line Up, Merge, Add Faces, Divide, Remesh, Simplify and Smooth** need a selection, and show their result at once. The
   bar at the bottom has their settings, and says how many triangles there are before and after.
+- **Rebuild** works on the selected area, or on the whole part if nothing is selected.
+- **Repair** opens a list with stepping through the faults and all repairs, as in the menu.
+- **Remesh** starts with the edge length that keeps the number of triangles. One that would make more than 5 million
+  goes back to the finest possible. Another selection starts with its usual length again.
 - **Modify → While Editing a Mesh → Repair** has the repairs too. They work on the selection or, without one, on the whole part.
 - Escape goes back one step at a time: first the numbers, then the handles, then the selection.
 

@@ -202,6 +202,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kMeshMerge, ActionKind::kOnce},
     ActionInfo{action::kMeshAddFaces, ActionKind::kOnce},
     ActionInfo{action::kMeshDivide, ActionKind::kOnce},
+    ActionInfo{action::kMeshRemesh, ActionKind::kOnce},
     ActionInfo{action::kMeshSimplify, ActionKind::kOnce},
     ActionInfo{action::kMeshSmooth, ActionKind::kOnce},
     ActionInfo{action::kMeshNextFault, ActionKind::kOnce},

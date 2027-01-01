@@ -347,7 +347,7 @@ Item {
                             "mesh.remove_faulty": qsTr("Remove…"),
                             "mesh.split_shared": qsTr("Separate…"),
                             "mesh.resolve_crossings": qsTr("Resolve…"),
-                            "mesh.wrap": qsTr("Wrap…")
+                            "mesh.wrap": qsTr("Rebuild…")
                         })[modelData]
                     tip: ({
                             "mesh.fill_holes": qsTr("Closes the selected holes, or all if nothing is selected."),
@@ -356,7 +356,7 @@ Item {
                             "mesh.remove_faulty": qsTr("Removes double faces and those without area, in the whole part."),
                             "mesh.split_shared": qsTr("Separates edges that more than two faces share, in the whole part."),
                             "mesh.resolve_crossings": qsTr("Cuts closed shells where they cross, and keeps only the outside."),
-                            "mesh.wrap": qsTr("Builds a new closed surface around everything, for what can't be repaired otherwise. Small details are lost.")
+                            "mesh.wrap": qsTr("Builds a new surface for what is selected, or around the whole part if nothing is, for what can't be repaired otherwise. Details smaller than the precision are lost.")
                         })[modelData]
                     need: qsTr("Wait until the last change is done.")
                     onClicked: panel.actionChosen(modelData)

@@ -320,7 +320,7 @@ ToolBar {
             }
             Repeater {
                 // In the order of MeshChangeTool.Mode, after Extrude.
-                model: [["mesh.line_up", qsTr("Line Up")], ["mesh.merge", qsTr("Merge")], ["mesh.add_faces", qsTr("Add Faces")], ["mesh.divide", qsTr("Divide")], ["mesh.simplify", qsTr("Simplify")], ["mesh.smooth", qsTr("Smooth")]]
+                model: [["mesh.line_up", qsTr("Line Up")], ["mesh.merge", qsTr("Merge")], ["mesh.add_faces", qsTr("Add Faces")], ["mesh.divide", qsTr("Divide")], ["mesh.remesh", qsTr("Remesh")], ["mesh.simplify", qsTr("Simplify")], ["mesh.smooth", qsTr("Smooth")]]
 
                 Tool {
                     required property var modelData
@@ -331,6 +331,33 @@ ToolBar {
                     isToggle: true
                     isOn: bar.changeTool.mode === MeshChangeTool.LineUp + index
                     usable: bar.hasSelection || isOn
+                }
+            }
+            Gap {
+                height: 50
+            }
+            Tool {
+                actionId: "mesh.wrap"
+                text: qsTr("Rebuild")
+                isToggle: true
+                isOn: bar.changeTool.mode === MeshChangeTool.Wrap
+                // With nothing selected, it takes the whole part.
+                need: bar.needsPart
+                usable: bar.canSelect || isOn
+            }
+            Tool {
+                actionId: "mesh.repair"
+                text: qsTr("Repair")
+                need: bar.needsPart
+                usable: bar.tool.isEditing
+                menu: repairMenu
+
+                MeshRepairMenu {
+                    id: repairMenu
+
+                    objectName: "toolRepairMenu"
+                    view: bar.view
+                    isEditing: bar.tool.isEditing
                 }
             }
             Gap {

@@ -95,6 +95,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D89 | Rebuild has its precision and gap in the bar, and a second one starts from the shape before the first | Owner; the second part proposed | Finding a good value takes a few tries, and wrapping a wrapped surface would lose detail each time | Only in repair scripts |
 | D90 | Users can remesh or rebuild a selected area, so that the rest keeps its detail | Owner | Most models have only a few bad places | Only whole parts |
 | D91 | The precision of a rebuild is only limited by what can be counted. The app warns when it needs much memory or time | Owner | Some computers have far more memory than others | A limit that is safe everywhere |
+| D92 | Remeshing divides, joins and turns edges and evens out corners, instead of laying a new grid over the surface | Proposed | The outline and sharp edges stay exactly, and nothing opens. A grid would need a seam to the rest | A new surface from a grid, as for wrapping |
+| D93 | A rebuilt area is a skin around it and its surroundings, of which only the front is kept and joined by a band | Proposed | Works for any fault inside, and the rest isn't touched. The seam is narrow, so little can go wrong there | Wrapping everything and copying the rest back; moving the outline |
 
 \* From memory; check before relying on it.
 

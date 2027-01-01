@@ -16,6 +16,7 @@ set(MULCIBER_MESH_OPERATIONS
     merge_vertices
     add_faces
     subdivide
+    remesh
     wrap
     CACHE STRING "The mesh operations to build")
 
@@ -30,7 +31,7 @@ set(more_files_of_simplify simplify/edge_joiner.cc)
 set(more_files_of_fill_holes fill_holes/curved_patch.cc)
 set(more_files_of_resolve_intersections resolve_intersections/self_crossings.cc
     resolve_intersections/tidy_cuts.cc)
-set(more_files_of_wrap wrap/inner_edges.cc)
+set(more_files_of_wrap wrap/area.cc wrap/inner_edges.cc)
 
 set(OPERATION_DECLARATIONS "")
 set(OPERATION_ENTRIES "")

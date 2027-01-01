@@ -488,6 +488,46 @@ TestCase {
         verify(!bar.visible);
     }
 
+    function test_the_mesh_toolbar_rebuilds_and_repairs() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const tool = findChild(window, "meshEditTool") as MeshEditTool;
+        const change = findChild(window, "meshChangeTool") as MeshChangeTool;
+        const bar = findChild(window, "meshToolBar") as MeshToolBar;
+        view.trigger("insert.box");
+        view.trigger("edit.mesh");
+        tryCompare(findChild(window, "meshEnterDialog"), "opened", true);
+        findChild(window, "meshEnterDialog").accept();
+        tool.enter(false);
+        tryVerify(() => !tool.isWorking);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        tryCompare(window, "hasOpenDialog", false);
+        verify(waitForPolish(window));
+        const rebuild = findChild(bar, "meshTool:mesh.wrap") as IconButton;
+        verify(rebuild.usable);
+        verify(rebuild.tip !== "");
+        mouseClick(rebuild);
+        compare(change.mode, MeshChangeTool.Wrap);
+        verify(rebuild.isOn);
+        mouseClick(rebuild);
+        compare(change.mode, MeshChangeTool.Off);
+        const repair = findChild(bar, "meshTool:mesh.repair") as IconButton;
+        verify(repair.tip !== "");
+        mouseClick(repair);
+        tryCompare(repair.menu, "opened", true);
+        const items = [];
+        for (let i = 0; i < repair.menu.count; ++i) {
+            const item = repair.menu.itemAt(i) as ActionItem;
+            if (item)
+                items.push(item);
+        }
+        compare(items.length, 9);
+        verify(items.every(item => item.enabled));
+        mouseClick(items.find(item => item.actionId === "mesh.stitch"));
+        compare(change.mode, MeshChangeTool.Stitch);
+    }
+
     function test_the_brush_has_a_size_and_steps_for_undo() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

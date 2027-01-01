@@ -368,6 +368,16 @@ std::vector<std::uint32_t> FindFaults(std::span<const std::uint32_t> corners) {
   return result;
 }
 
+// The two ends of each edge, the smaller number first, and all sorted.
+std::vector<std::array<std::uint32_t, 2>> PairsOf(std::span<const std::uint32_t> ends) {
+  std::vector<std::array<std::uint32_t, 2>> result;
+  for (std::size_t i = 0; i + 1 < ends.size(); i += 2) {
+    result.push_back({std::min(ends[i], ends[i + 1]), std::max(ends[i], ends[i + 1])});
+  }
+  std::ranges::sort(result);
+  return result;
+}
+
 // Leaves out triangles as long as the surface moves by at most `error_mm`.
 void Simplify(std::vector<std::uint32_t>& corners, const std::vector<Vec3f>& vertices,
               const std::vector<std::uint8_t>& is_locked, double error_mm,
@@ -539,7 +549,7 @@ std::vector<Vec3f> MovedToLevel(const SurfaceFinder& surface, std::span<const Ve
 
 MeshPtr SimplifiedClosed(std::vector<Vec3f> old_vertices, std::span<const Triangle> old_triangles,
                          double error_mm, std::vector<std::uint8_t> is_locked,
-                         const std::function<void()>& check) {
+                         const std::function<void()>& check, bool may_be_open) {
   const auto check_now = [&check] {
     if (check) {
       check();
@@ -550,6 +560,15 @@ MeshPtr SimplifiedClosed(std::vector<Vec3f> old_vertices, std::span<const Triang
   all.reserve(old_triangles.size() * 3);
   for (const Triangle& t : old_triangles) {
     all.insert(all.end(), t.begin(), t.end());
+  }
+  // The edge of an open surface stays as it is.
+  std::vector<std::array<std::uint32_t, 2>> open_edges;
+  if (may_be_open) {
+    open_edges = PairsOf(FindFaults(all));
+    is_locked.resize(old_vertices.size());
+    for (const auto& [from, to] : open_edges) {
+      is_locked[from] = is_locked[to] = 1;
+    }
   }
   // A few places may come out with edges that have too many triangles. These are left as they were.
   constexpr int kTries = 6;
@@ -566,15 +585,18 @@ MeshPtr SimplifiedClosed(std::vector<Vec3f> old_vertices, std::span<const Triang
     } else {
       Simplify(corners, old_vertices, is_locked, error_mm);
     }
-    const std::vector<std::uint32_t> faults = FindFaults(corners);
+    std::vector<std::array<std::uint32_t, 2>> faults = PairsOf(FindFaults(corners));
+    std::erase_if(faults, [&open_edges](const std::array<std::uint32_t, 2>& edge) {
+      return std::ranges::binary_search(open_edges, edge);
+    });
     if (faults.empty()) {
       break;
     }
     // With what is around them.
     constexpr int kRings = 2;
     std::vector<std::uint8_t> is_near(old_vertices.size());
-    for (const std::uint32_t vertex : faults) {
-      is_near[vertex] = 1;
+    for (const auto& [from, to] : faults) {
+      is_near[from] = is_near[to] = 1;
     }
     for (int ring = 0; ring < kRings; ++ring) {
       std::vector<std::uint8_t> next = is_near;
