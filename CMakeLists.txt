@@ -30,11 +30,13 @@ option(MULCIBER_UPDATES "Look for new versions, if the user agrees. Off for pack
 
 include(cmake/CompilerWarnings.cmake)
 include(cmake/Dependencies.cmake)
+include(cmake/Python.cmake)
 include(cmake/Licenses.cmake)
 include(cmake/Tooling.cmake)
 
 add_subdirectory(src)
 add_subdirectory(plugins)
+add_subdirectory(sdk/python)
 add_subdirectory(tools)
 
 include(CTest)

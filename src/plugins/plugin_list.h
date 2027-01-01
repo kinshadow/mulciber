@@ -22,6 +22,8 @@ struct PluginInfo {
     std::vector<std::string> companions;
   };
 
+  enum class Kind { kNative, kPython };
+
   std::string id;
   std::string name;
   std::string version;
@@ -30,8 +32,10 @@ struct PluginInfo {
   std::vector<Format> formats;
   bool imports = false;
   bool exports = false;
+  Kind kind = Kind::kNative;
   std::filesystem::path folder;
-  std::filesystem::path library;
+  // What the worker loads: a library, or the __init__.py of a Python package.
+  std::filesystem::path entry;
   bool is_included = false;  // Comes with the app, so it can't be removed.
   bool is_enabled = true;
   // False if it needs another version of the interface.
@@ -52,6 +56,8 @@ struct PluginPlaces {
   std::filesystem::path included;  // Has a folder for each plugin.
   // The same, for those that the user installed. Not made if it is missing, and may be empty.
   std::filesystem::path installed = {};
+  // The Python that runs those that are written in it.
+  std::filesystem::path python = {};
 
   // Beside the app, and in the user's data. Needs a QCoreApplication.
   static PluginPlaces Standard();
@@ -76,6 +82,7 @@ class PluginList {
                       Observer observer = {});
 
   const std::filesystem::path& worker() const { return worker_; }
+  const std::filesystem::path& python() const { return python_; }
   // Those that can be used. Included ones come first, and then they are sorted by ID.
   const std::vector<PluginInfo>& plugins() const { return plugins_; }
   // Also those that are turned off, or don't fit.
@@ -90,6 +97,7 @@ class PluginList {
 
  private:
   std::filesystem::path worker_;
+  std::filesystem::path python_;
   std::vector<PluginInfo> plugins_;
   std::vector<PluginInfo> all_;
   PluginSettings settings_;

@@ -1,0 +1,15 @@
+{
+  "id": "io.github.kinshadow.example.height-map",
+  "name": "Height map example",
+  "version": "0.1.0",
+  "author": "Mulciber",
+  "license": "Apache-2.0",
+  "interface": "0.3",
+  "kind": "python",
+  "provides": ["importer", "exporter"],
+  "entry": "height_map",
+  "formats": [
+    { "name": "Height map", "extensions": ["asc"] },
+    { "name": "OFF", "extensions": ["off"] }
+  ]
+}

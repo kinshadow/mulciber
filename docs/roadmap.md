@@ -115,6 +115,8 @@ order can change.
 
 - **Done:** the experiment S21, and the choice of slicer with its command line and what it gets (IO9 to IO12).
   A box with a hole was sent from the app to PrusaSlicer on Linux, and arrived with the hole cut.
+- **Done:** importers and exporters in Python, with the Python that comes with Mulciber (PL3, PL5 in part), and an
+  example that reads terrain and writes OFF. A Python plugin opens a small file in 0.1 s.
 - **Nobody has tried** the other slicers on Windows and macOS. Where they are installed there is known only from
   their installers.
 
@@ -393,7 +395,7 @@ holes and pins with radii from 1.5 to 10 mm. Part of the walls and faces that we
 | Repair of bad meshes is never finished | High | Medium | Fixed scope (RE1–RE3, AR1–AR19); say clearly when it fails; wrapping as the last resort |
 | Mesh operations grow into each other | Medium | Medium | MO1–MO8 checked by the workflow, not only by review |
 | Too much for a small project | High | High | Each milestone is useful alone. M4 to M7 can swap or shrink. M4 has two parts, which can be released one after the other. The three parts of M6.5 don't need each other. M7 could also follow 1.0, since plugins can be released on their own |
-| Python makes the package large | Certain | Low | Measure in M6; could be a separate download |
+| Python makes the package large | Certain | Low | Measured: 22 MB more for Windows, 30 MB for Linux. That is fine for one download |
 | Fixing the plugin interface too early | Medium | Medium | Version 0 until M8; our own plugins use it from M1 |
 | A game update changes the `.p4k` or model format | High | Medium | A plugin can be updated without the app. Files from Cryengine Converter are the other way in |
 | Baking makes more triangles than Bambu Studio can handle | Medium | Medium | A limit, and painting inside triangles first (BK3). S10 finds a good limit |

@@ -46,8 +46,7 @@ std::string Manifest(std::string_view id, std::string_view version = "1.0",
 class PluginPackageTest : public ImportTest {
  protected:
   PluginPackageTest() {
-    places_ = {Utf8Path(WORKER_PATH), folder_ / "plugins",
-               folder_ / Utf8Path("data é") / "plugins"};
+    places_.installed = folder_ / Utf8Path("data é") / "plugins";
     fs::remove_all(folder_ / "plugins" / "bad");
     const std::string library = SharedLibraryName("bad");
     std::ifstream file(Utf8Path(BAD_PLUGIN_DIR) / library, std::ios::binary);
@@ -87,7 +86,6 @@ class PluginPackageTest : public ImportTest {
     return error ? 0 : std::distance(begin(entries), end(entries));
   }
 
-  PluginPlaces places_;
   std::string library_part_;
   std::string library_;
 };

@@ -11,6 +11,10 @@ namespace {
 
 using Kind = LoadError::Kind;
 
+QString ToText(const std::filesystem::path& path) {
+  return QString::fromStdU16String(path.u16string());
+}
+
 }  // namespace
 
 std::string ToUtf8(const std::filesystem::path& path) {
@@ -32,7 +36,13 @@ std::uint64_t DefaultMemoryLimit() {
 WorkerProcess::WorkerProcess(const PluginList& plugins, const PluginInfo& plugin,
                              LoadProgress& progress)
     : plugins_(plugins), plugin_(plugin), progress_(progress) {
-  process_.setProgram(QString::fromStdU16String(plugins.worker().u16string()));
+  if (plugin.kind == PluginInfo::Kind::kPython) {
+    process_.setProgram(ToText(plugins.python()));
+    // Ignores the user's own Python and its settings, and writes nothing beside the plugin.
+    process_.setArguments({"-I", "-B", "-X", "utf8", "-m", "mulciber._worker"});
+  } else {
+    process_.setProgram(ToText(plugins.worker()));
+  }
 }
 
 void WorkerProcess::Start(std::span<const std::string> fields) {

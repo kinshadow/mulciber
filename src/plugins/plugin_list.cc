@@ -55,6 +55,13 @@ bool IsExtension(std::string_view extension) {
          extension.find_first_not_of(kAllowed) == std::string_view::npos;
 }
 
+// Such as "height_map". It is a part of Python code.
+bool IsModuleName(std::string_view name) {
+  constexpr std::string_view kAllowed = "abcdefghijklmnopqrstuvwxyz0123456789_";
+  return !name.empty() && name.find_first_not_of(kAllowed) == std::string_view::npos &&
+         (name.front() < '0' || name.front() > '9');
+}
+
 std::optional<PluginInfo::Format> ReadFormat(const QJsonObject& object) {
   PluginInfo::Format result;
   // Parentheses have a meaning in lists of formats.
@@ -108,15 +115,24 @@ std::optional<PluginInfo> ReadPluginInfo(const std::filesystem::path& folder, bo
                   .imports = false,
                   .exports = false,
                   .folder = folder,
-                  .library = {},
+                  .entry = {},
                   .is_included = is_included};
   if (!IsId(info.id) || info.name.empty() || entry.empty() ||
       entry.find_first_of("/\\:.") != std::string::npos) {
     return std::nullopt;
   }
-  info.fits = text("interface").toStdString() == version && text("kind") == "native";
-  const std::filesystem::path binaries = is_included ? folder : folder / "bin" / PluginSystem();
-  info.library = binaries / ToPath(QString::fromStdString(SharedLibraryName(entry)));
+  info.fits = text("interface").toStdString() == version;
+  if (text("kind") == "python") {
+    if (!IsModuleName(entry)) {
+      return std::nullopt;
+    }
+    info.kind = PluginInfo::Kind::kPython;
+    info.entry = folder / "python" / entry / "__init__.py";
+  } else {
+    info.fits = info.fits && text("kind") == "native";
+    const std::filesystem::path binaries = is_included ? folder : folder / "bin" / PluginSystem();
+    info.entry = binaries / ToPath(QString::fromStdString(SharedLibraryName(entry)));
+  }
   const QJsonArray provides = root.value(QLatin1StringView("provides")).toArray();
   info.imports = provides.contains(QLatin1StringView("importer"));
   info.exports = provides.contains(QLatin1StringView("exporter"));
@@ -148,18 +164,24 @@ PluginPlaces PluginPlaces::Standard() {
   std::filesystem::path worker = app / "mulciber_worker";
   worker += ToPath(QCoreApplication::applicationFilePath()).extension();
   // In a macOS app, only programs may be beside the app.
+  std::error_code error;
   const std::filesystem::path in_bundle = app.parent_path() / "Resources" / "plugins";
+  const bool is_in_bundle = std::filesystem::is_directory(in_bundle, error);
+  const std::filesystem::path python =
+      is_in_bundle ? app.parent_path() / "Resources" / "python" : app / "mulciber_python";
   // The same for every program of Mulciber, whatever its name is.
   const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-  std::error_code error;
-  return {worker,
-          std::filesystem::is_directory(in_bundle, error) ? in_bundle : app / "mulciber_plugins",
+  return {worker, is_in_bundle ? in_bundle : app / "mulciber_plugins",
           data.isEmpty() ? std::filesystem::path()
-                         : ToPath(data) / "io.github.kinshadow" / "mulciber" / "plugins"};
+                         : ToPath(data) / "io.github.kinshadow" / "mulciber" / "plugins",
+          PythonIn(python)};
 }
 
 PluginList::PluginList(const PluginPlaces& places, PluginSettings settings, Observer observer)
-    : worker_(places.worker), settings_(std::move(settings)), observer_(std::move(observer)) {
+    : worker_(places.worker),
+      python_(places.python),
+      settings_(std::move(settings)),
+      observer_(std::move(observer)) {
   for (const bool is_included : {true, false}) {
     const std::filesystem::path& root = is_included ? places.included : places.installed;
     std::error_code error;

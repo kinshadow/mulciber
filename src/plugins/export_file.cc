@@ -307,9 +307,8 @@ ExportReport Export(const PluginList& plugins, const Scene& scene, const Selecti
     }
   }
   WorkerProcess worker(plugins, *plugin, progress);
-  worker.Start(std::array{std::string("export"), ToUtf8(plugin->library),
-                          ToUtf8(destination.stem()), extension, std::string("0"),
-                          std::to_string(DefaultMemoryLimit())});
+  worker.Start(std::array{std::string("export"), ToUtf8(plugin->entry), ToUtf8(destination.stem()),
+                          extension, std::string("0"), std::to_string(DefaultMemoryLimit())});
   constexpr double kSending = 0.3;
   Sender(worker, printed, selection, progress).Run(kSending, report);
   Receiver(worker, progress, *plugin->FormatToWrite(extension), destination).Run(kSending, report);

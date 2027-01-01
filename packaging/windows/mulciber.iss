@@ -61,6 +61,7 @@ Name: openwith; Description: "Offer Mulciber under ""Open with"" for 3MF, STL, O
 [InstallDelete]
 ; What an earlier version had there and this one may not have. Only in a folder that has Mulciber.
 Type: filesandordirs; Name: "{app}\bin\mulciber_plugins"; Check: HasEarlierVersion
+Type: filesandordirs; Name: "{app}\bin\mulciber_python"; Check: HasEarlierVersion
 Type: filesandordirs; Name: "{app}\licenses"; Check: HasEarlierVersion
 Type: filesandordirs; Name: "{app}\plugins"; Check: HasEarlierVersion
 Type: filesandordirs; Name: "{app}\qml"; Check: HasEarlierVersion

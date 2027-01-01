@@ -2,9 +2,7 @@
 // plugins/worker_protocol.h.
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <charconv>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -17,7 +15,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -25,6 +22,7 @@
 #include "platform/process.h"
 #include "platform/shared_library.h"
 #include "plugins/worker_protocol.h"
+#include "worker/watch.h"
 
 // One part to export, as the app sent it.
 struct ReceivedPart {
@@ -53,7 +51,6 @@ struct MulciberJob {
 namespace mulciber {
 namespace {
 
-std::atomic_bool canceled = false;
 std::FILE* output = nullptr;
 
 struct Request {
@@ -137,27 +134,6 @@ bool ReadObjects(MulciberJob& job) {
       return false;
     }
   }
-}
-
-// Ends this program at once, without waiting for other threads or for a plugin.
-[[noreturn]] void EndNow(int code) { std::_Exit(code); }
-
-// The app closes our input to cancel. That also happens if the app itself ends.
-void WatchInput() {
-  constexpr std::chrono::seconds kTimeToStop{2};
-  while (std::fgetc(stdin) != EOF) {
-  }
-  canceled = true;
-  std::this_thread::sleep_for(kTimeToStop);
-  EndNow(kExitCanceled);
-}
-
-void WatchMemory(std::uint64_t limit) {
-  constexpr std::chrono::milliseconds kInterval{20};
-  while (MemoryInUse() <= limit) {
-    std::this_thread::sleep_for(kInterval);
-  }
-  EndNow(kExitTooMuchMemory);
 }
 
 template <typename Item>
@@ -309,7 +285,7 @@ MulciberStatus AddPart(MulciberJob* job, const MulciberPart* part) {
 std::int32_t ReportProgress(MulciberJob* /*job*/, double fraction) {
   Send(MessageType::kProgress, {BytesOf(fraction)});
   std::fflush(output);
-  return canceled ? 1 : 0;
+  return IsCanceled() ? 1 : 0;
 }
 
 void AddWarning(MulciberJob* /*job*/, MulciberString text) {
@@ -421,7 +397,7 @@ int Run() {
     std::fputs("mulciber_worker is started by Mulciber, and does nothing by itself.\n", stderr);
     return EXIT_FAILURE;
   }
-  std::thread(WatchMemory, request->memory_limit).detach();
+  WatchMemory(request->memory_limit);
 
   const auto finish = [](MulciberStatus status, std::string_view message) {
     Send(MessageType::kDone, {BytesOf(status), BytesOf(message)});
@@ -452,9 +428,7 @@ int Run() {
           : importer == nullptr || importer->struct_size < sizeof(MulciberImporter)) {
     return kExitBadPlugin;
   }
-  // Not before the library is loaded. On Windows, that can wait forever while another thread reads
-  // the input.
-  std::thread(WatchInput).detach();
+  WatchInput();
   if (request->is_export) {
     return finish(exporter->export_file(&job, ToPlain(request->extension)), job.error);
   }

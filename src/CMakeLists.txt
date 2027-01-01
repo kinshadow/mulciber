@@ -73,7 +73,7 @@ target_link_libraries(
 
 # worker/: the program that a plugin runs in. No Qt, so that it starts fast.
 find_package(Threads REQUIRED)
-add_executable(mulciber_worker worker/main.cc)
+add_executable(mulciber_worker worker/main.cc worker/watch.cc)
 target_include_directories(mulciber_worker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(mulciber_worker PROPERTIES AUTOMOC OFF)
 target_link_libraries(mulciber_worker PRIVATE mulciber_platform mulciber_sdk Threads::Threads)

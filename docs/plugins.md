@@ -33,8 +33,8 @@ mulciber (app)  ── request, cancel ─────────────�
 ```
 
 - A worker loads one native plugin, handles one request, and ends. A browser's worker instead stays
-  until its window is closed. Starting it takes a few
-  milliseconds. Python takes longer to start, so those workers may be kept for a short while (M6).
+  until its window is closed. Starting it takes a few milliseconds. For a Python plugin, the worker is the
+  Python that comes with Mulciber. It starts in less than 0.1 s on Linux, so none has to be kept running.
 - Results come through a pipe, not shared memory. They are copied and checked anyway, and nothing is
   left behind after a crash. A file with a million triangles takes 0.1 s (STL) or 0.4 s (OBJ) in all.
 - Cancel asks first, and ends the worker after 2 seconds. The worker also ends if the app does.
@@ -102,12 +102,38 @@ interface.
 
 ## Python interface
 
-- Mulciber comes with its own CPython and NumPy, in a private folder. It ignores any Python that is
-  installed, and variables such as `PYTHONPATH` (PL3).
-- The `mulciber` module has the same abilities as the C interface. Meshes are NumPy arrays that
-  share memory with the host, so they aren't copied.
-- Plugins include any other pure-Python packages they need. Mulciber doesn't run `pip`. Packages
-  with compiled code work only if the plugin has them for each platform.
+- Mulciber comes with its own CPython 3.14 and NumPy, in a private folder. It ignores any Python that is
+  installed, and variables such as `PYTHONPATH` (PL3). It adds 22 MB to the download for Windows. Tkinter, pip and the
+  tests of Python aren't in it.
+- [`sdk/python/mulciber/__init__.py`](../sdk/python/mulciber/__init__.py) is the reference. The module `mulciber`
+  has the same abilities as the C interface. Meshes are NumPy arrays.
+- The package has a folder `python` with a folder that is named like `entry`, and in that an `__init__.py`. Its name
+  can't be that of a module of Python, such as `json`. Code can also be in more files beside it.
+- Plugins include any other pure-Python packages they need, in the same folder `python`. Mulciber doesn't run `pip`.
+  Packages with compiled code work only if the plugin has them for each platform.
+- An exception ends the import or export, and the user sees its text. If it isn't one of `mulciber`'s own, such as
+  `mb.Damaged`, the text also has its kind, the file and the line.
+
+```python
+import mulciber as mb
+
+@mb.importer  # Or @mb.importer(probe=...), with a function that looks at the first bytes.
+def read(file, scene, job):
+    vertices, triangles = ...  # From file.read() or file.text().
+    scene.add_object("Name").add_part(vertices, triangles, color=(255, 0, 0))
+
+@mb.exporter
+def write(file, model, job):
+    for number, part in enumerate(model.parts):
+        file.write(part.vertices[part.triangles])
+        job.progress(number / len(model.parts))  # Also ends the export if the user canceled.
+```
+
+[`sdk/examples/python/height_map`](../sdk/examples/python/height_map) is a complete plugin. It reads terrain from `.asc`
+files as a solid, and writes OFF. Pack what is in the folder as a `.zip`, and change the extension to
+`.mulciberplugin`.
+
+**Next in M6**, not working yet: tools, and geometry from the app.
 
 ```python
 import mulciber as mb
@@ -210,4 +236,4 @@ document.
 
 `tests/plugins/` has plugins that behave badly on purpose: one crashes, one never returns, one uses
 all the memory, one returns wrong indices, one asks for a file outside the folder. They are one
-library, in plain C, which proves that the header is really C.
+library, in plain C, which proves that the header is really C. Another one does the same in Python.

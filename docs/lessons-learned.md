@@ -34,6 +34,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
 | A double click on a file opens it a second time, though the app checks for that | [One app for all files](#one-app-for-all-files) |
+| A Python program can't be stopped or watched from inside while a library works | [Python that is busy](#python-that-is-busy) |
 | The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
 | Memory is damaged after an item was destroyed, and the crash comes much later | [Signals during destruction](#signals-during-destruction) |
 | A file is lost or empty after a crash or power cut | [Replacing a file safely](#replacing-a-file-safely) |
@@ -400,6 +401,16 @@ in the test, and run measuring programs with `timeout`.
   better if the design is still open. See `SameCopies()` in `src/core/document/organize.cc`.
 
 ## Packaging
+
+### Python that is busy
+
+- **Seen:** nothing in a Python program runs while it is in one long call to a library. So a thread in Python can't
+  watch its memory, or whether it should stop.
+- **Fix:** a small library with threads of its own, which end the program without asking Python.
+- On Windows, such a thread must not wait by reading the standard input. Loading a library, which Python does at any
+  import, asks for the kind of the input, and that waits until the reading ends. Ask again and again with
+  `PeekNamedPipe()` whether the other side is still there.
+- **Code:** `src/worker/watch.cc`, `WaitForInputToEnd()` in `src/platform/process.cc`
 
 ### Packages that miss a part
 

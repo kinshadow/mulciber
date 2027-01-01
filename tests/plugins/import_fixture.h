@@ -10,6 +10,7 @@
 #include <string_view>
 #include <variant>
 
+#include "platform/shared_library.h"
 #include "plugins/import_file.h"
 
 namespace mulciber {
@@ -32,7 +33,8 @@ class ImportTest : public testing::Test {
       std::filesystem::copy(Utf8Path(PLUGIN_DIR) / name, plugins / name);
     }
     std::filesystem::copy(Utf8Path(BAD_PLUGIN_DIR), plugins / "bad");
-    plugins_ = PluginList({Utf8Path(WORKER_PATH), plugins});
+    places_ = {Utf8Path(WORKER_PATH), plugins, {}, PythonIn(Utf8Path(PYTHON_DIR))};
+    plugins_ = PluginList(places_);
   }
 
   // In a folder of its own, with a name that isn't English.
@@ -70,6 +72,7 @@ class ImportTest : public testing::Test {
 
   QTemporaryDir files_;
   std::filesystem::path folder_;
+  PluginPlaces places_;
   PluginList plugins_;
   LoadProgress progress_;
 };

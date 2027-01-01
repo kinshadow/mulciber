@@ -21,6 +21,10 @@ std::uint64_t MemoryInUse();
 // ends. Returns null if it fails.
 std::FILE* TakeStandardOutput();
 
+// Waits until whoever writes to the standard input has closed it, or is gone. Call it only after
+// everything in it was read. Meanwhile, others can load libraries.
+void WaitForInputToEnd();
+
 // Ends quietly after a crash, instead of showing a message from the system.
 void DisableCrashMessages();
 
