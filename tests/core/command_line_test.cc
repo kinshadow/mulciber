@@ -26,13 +26,14 @@ void ExpectProblem(std::string_view text, Problem problem) {
 }
 
 TEST(CommandLineTest, SplitsAtSpacesOutsideOfQuotes) {
-  EXPECT_EQ(MustRead(R"("C:\Program Files\OrcaSlicer\orca-slicer.exe" {file})"),
-            (CommandLine{R"(C:\Program Files\OrcaSlicer\orca-slicer.exe)", {"{file}"}}));
+  // MSVC misreads raw strings with a backslash inside of a macro.
+  const std::string program = "C:\\Program Files\\OrcaSlicer\\orca-slicer.exe";
+  EXPECT_EQ(MustRead('"' + program + "\" {file}"), (CommandLine{program, {"{file}"}}));
   EXPECT_EQ(MustRead("  flatpak\trun  com.example.App --name=\"a b\" \"\" {file}\n"),
             (CommandLine{"flatpak", {"run", "com.example.App", "--name=a b", "", "{file}"}}));
   // Nothing else is special.
-  EXPECT_EQ(MustRead(R"(/a\b $HOME * 'x y' ; {file} "1""2")"),
-            (CommandLine{"/a\\b", {"$HOME", "*", "'x", "y'", ";", "{file}", "1\"2"}}));
+  const CommandLine plain = MustRead(R"(/a\b $HOME * 'x y' ; {file} "1""2")");
+  EXPECT_EQ(plain, (CommandLine{"/a\\b", {"$HOME", "*", "'x", "y'", ";", "{file}", "1\"2"}}));
 }
 
 TEST(CommandLineTest, SaysWhatIsWrong) {
