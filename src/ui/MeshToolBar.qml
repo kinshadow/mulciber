@@ -337,6 +337,33 @@ ToolBar {
                 height: 50
             }
             Tool {
+                actionId: "mesh.wrap"
+                text: qsTr("Rebuild")
+                isToggle: true
+                isOn: bar.changeTool.mode === MeshChangeTool.Wrap
+                // With nothing selected, it takes the whole part.
+                need: bar.needsPart
+                usable: bar.canSelect || isOn
+            }
+            Tool {
+                actionId: "mesh.repair"
+                text: qsTr("Repair")
+                need: bar.needsPart
+                usable: bar.tool.isEditing
+                menu: repairMenu
+
+                MeshRepairMenu {
+                    id: repairMenu
+
+                    objectName: "toolRepairMenu"
+                    view: bar.view
+                    isEditing: bar.tool.isEditing
+                }
+            }
+            Gap {
+                height: 50
+            }
+            Tool {
                 actionId: "mesh.extract"
                 text: qsTr("Extract…")
             }

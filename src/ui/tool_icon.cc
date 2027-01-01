@@ -625,6 +625,16 @@ void MeshRemesh(Sketch& s) {
   s.Polygon({{2, 20}, {8.7, 5}, {15.3, 20}}, Fill::kLight);
   s.Polygon({{8.7, 5}, {22, 5}, {15.3, 20}}, Fill::kFull);
 }
+void MeshRebuild(Sketch& s) {
+  // A new skin over a crumpled surface.
+  s.Line({{3, 20}, {6, 14.5}, {9, 18}, {12, 12.5}, {15, 18}, {18, 14.5}, {21, 20}});
+  QPainterPath skin(QPointF(2, 16));
+  skin.cubicTo(5, 2, 19, 2, 22, 16);
+  skin.lineTo(19, 11.5);
+  skin.cubicTo(16, 7, 8, 7, 5, 11.5);
+  skin.closeSubpath();
+  s.Shape(skin, Fill::kFull);
+}
 void InvertSelection(Sketch& s) {
   // What was empty is full.
   s.Polygon({{3, 3}, {21, 3}, {21, 21}, {3, 21}}, Fill::kFull);
@@ -859,6 +869,7 @@ constexpr std::array kPictures = {
     Picture{action::kMeshAddFaces, MeshAddFaces},
     Picture{action::kMeshDivide, MeshDivide},
     Picture{action::kMeshRemesh, MeshRemesh},
+    Picture{action::kMeshWrap, MeshRebuild},
     Picture{action::kMeshSimplify, Simplify},
     Picture{action::kMeshSmooth, Smooth},
     Picture{action::kInvertSelection, InvertSelection},
@@ -884,6 +895,7 @@ constexpr std::array kPictures = {
     Picture{"holes", AsHole},
     Picture{"mirror", Mirror},
     Picture{"push", Push},
+    Picture{"mesh.repair", Repair},
     Picture{"align", Align},
     Picture{"perspective", Perspective},
     Picture{"orthographic", Orthographic},
