@@ -160,20 +160,23 @@ Item {
             Layout.leftMargin: 8
             Layout.rightMargin: 8
             Layout.topMargin: 8
-            visible: panel.isWide && shells.count > 1
+            visible: panel.isWide
             focusPolicy: Qt.TabFocus
-            // In the order of MeshEditTool.ShellKind.
-            model: [qsTr("Shells smaller than"), qsTr("Shells hidden inside others"), qsTr("Cavities"), qsTr("Shells that are inside out")]
-            Accessible.name: qsTr("Which shells to select")
+            readonly property int shellKinds: 4
+            readonly property bool isForShells: currentIndex < shellKinds
+
+            // In the order of MeshEditTool.ShellKind, and then of MeshEditTool.TriangleKind.
+            model: [qsTr("Shells smaller than"), qsTr("Shells hidden inside others"), qsTr("Cavities"), qsTr("Shells that are inside out"), qsTr("Triangles with sides below"), qsTr("Triangles with a side above")]
+            Accessible.name: qsTr("What to select")
         }
         RowLayout {
             Layout.margins: 8
-            visible: panel.isWide && shells.count > 1
+            visible: panel.isWide
 
             FocusScope {
                 id: limits
 
-                visible: shellKind.currentIndex === MeshEditTool.Small
+                visible: shellKind.currentIndex === MeshEditTool.Small || !shellKind.isForShells
                 implicitWidth: limitField.implicitWidth
                 implicitHeight: limitField.implicitHeight
 
@@ -185,7 +188,7 @@ Item {
                     property real limit: 1
 
                     implicitWidth: 56
-                    name: qsTr("Largest size of small shells")
+                    name: shellKind.isForShells ? qsTr("Largest size of small shells") : qsTr("Length of the sides")
                     value: limit
                     onEntered: number => limit = number
                     onEscaped: panel.escaped()
@@ -201,9 +204,15 @@ Item {
                 focusPolicy: Qt.TabFocus
                 enabled: shells.isKnown && !panel.tool.isWorking
                 text: qsTr("Select")
-                tip: qsTr("Selects all such shells, so that you can look at them first, and then delete them. Small ones have a width, depth and height below the number.")
+                tip: shellKind.isForShells ? qsTr("Selects all such shells, so that you can look at them first, and then delete them. Small ones have a width, depth and height below the number.") : qsTr("Selects all such triangles, for example to simplify the small ones or to divide the large ones.")
                 need: qsTr("Wait until the shells are known.")
-                onClicked: panel.tool.selectShells(shellKind.currentIndex, limitField.limit * UserSettings.unitMillimeters)
+                onClicked: {
+                    const limit = limitField.limit * UserSettings.unitMillimeters;
+                    if (shellKind.isForShells)
+                        panel.tool.selectShells(shellKind.currentIndex, limit);
+                    else
+                        panel.tool.selectTriangles(shellKind.currentIndex - shellKind.shellKinds, limit);
+                }
             }
         }
         PushButton {
@@ -219,6 +228,107 @@ Item {
             tip: qsTr("Makes an object or a part of what is selected, in the same place.")
             need: qsTr("Wait until the last change is done.")
             onClicked: panel.extractChosen()
+        }
+
+        RowLayout {
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            visible: panel.isWide
+
+            Label {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                font.bold: true
+                text: qsTr("Saved Selections")
+            }
+            ActionButton {
+                objectName: "saveSelection"
+                actionId: "mesh.save_selection"
+                focusPolicy: Qt.TabFocus
+                enabled: panel.tool.count > 0 && !panel.tool.isWorking
+                text: qsTr("Save…")
+                tip: qsTr("Gives a name to what is selected, so that you can select it again with a click. Kept until you leave the mesh.")
+                need: qsTr("Select something first.")
+                onClicked: panel.actionChosen(actionId)
+            }
+        }
+        ListView {
+            id: savedList
+
+            objectName: "savedList"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(contentHeight, 120)
+            visible: panel.isWide && count > 0
+            clip: true
+            activeFocusOnTab: true
+            boundsBehavior: Flickable.StopAtBounds
+            Accessible.role: Accessible.List
+            Accessible.name: qsTr("Saved selections")
+            Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.NoModifier && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+            ScrollBar.vertical: ScrollBar {}
+            model: panel.tool.saved
+
+            delegate: ItemDelegate {
+                id: savedRow
+
+                required property int index
+                required property var modelData
+
+                objectName: "savedRow" + index
+                width: ListView.view.width
+                leftPadding: 8
+                rightPadding: 8
+                topPadding: 3
+                bottomPadding: 3
+                Accessible.name: [modelData.name, modelData.summary].join(". ")
+                onClicked: {
+                    ListView.view.currentIndex = index;
+                    panel.tool.selectSaved(index, Controls.clickAction());
+                }
+
+                HelpTip {
+                    text: savedRow.modelData.isEmpty ? qsTr("Undo may bring it back.") : qsTr("Selects this again.")
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: savedRow.ListView.isCurrentItem && savedRow.ListView.view.activeFocus
+                    color: "transparent"
+                    border.width: 2
+                    border.color: savedRow.palette.highlight
+                }
+
+                contentItem: RowLayout {
+                    spacing: 8
+                    opacity: savedRow.modelData.isEmpty ? 0.6 : 1
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            text: savedRow.modelData.name
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            opacity: 0.8
+                            font.pixelSize: 11
+                            text: savedRow.modelData.summary
+                        }
+                    }
+                    RowButton {
+                        objectName: "removeSaved" + savedRow.index
+                        tip: qsTr("Forget this name")
+                        picture: RowPicture.Bin
+                        color: savedRow.palette.text
+                        onClicked: panel.tool.removeSaved(savedRow.index)
+                    }
+                }
+            }
         }
 
         Label {
@@ -323,6 +433,21 @@ Item {
                 onClicked: panel.actionChosen(actionId)
             }
         }
+        PushButton {
+            objectName: "allFaults"
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.bottomMargin: 8
+            visible: panel.isWide && panel.faults.canChooseAll
+            focusPolicy: Qt.TabFocus
+            actionId: "mesh.all_faults"
+            enabled: !panel.tool.isWorking
+            text: qsTr("Select All of This Kind")
+            tip: qsTr("Selects every place with this kind of fault, and shows them all.")
+            need: qsTr("Wait until the last change is done.")
+            onClicked: panel.actionChosen(actionId)
+        }
         RowLayout {
             Layout.leftMargin: 8
             Layout.rightMargin: 8
@@ -343,6 +468,7 @@ Item {
                     text: ({
                             "mesh.fill_holes": qsTr("Fill…"),
                             "mesh.stitch": qsTr("Stitch…"),
+                            "mesh.thicken": qsTr("Thicken…"),
                             "mesh.turn_faces": qsTr("Turn Over…"),
                             "mesh.remove_faulty": qsTr("Remove…"),
                             "mesh.split_shared": qsTr("Separate…"),
@@ -351,6 +477,7 @@ Item {
                         })[modelData]
                     tip: ({
                             "mesh.fill_holes": qsTr("Closes the selected holes, or all if nothing is selected."),
+                            "mesh.thicken": qsTr("Makes a solid of a surface that isn't meant to be closed, with a second side behind it."),
                             "mesh.stitch": qsTr("Joins open edges that are near to each other."),
                             "mesh.turn_faces": qsTr("Turns the selected faces over. If nothing is selected, turns those that face the wrong way."),
                             "mesh.remove_faulty": qsTr("Removes double faces and those without area, in the whole part."),

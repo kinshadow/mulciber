@@ -153,6 +153,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // The box that is being dragged to select what is in it. Empty if there is none.
   Q_PROPERTY(QRectF selectionBox READ selectionBox NOTIFY selectionBoxChanged)
   // Around the brush for selecting in a mesh. Empty if there is none.
+  // The free line that is drawn instead of the box, in points. Often empty.
+  Q_PROPERTY(QList<QPointF> lasso READ lasso NOTIFY lassoChanged)
   Q_PROPERTY(QRectF brushCircle READ brushCircle NOTIFY brushCircleChanged)
 
  public:
@@ -251,6 +253,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_INVOKABLE QPointF handlePosition(int handle) const;
 
   QRectF selectionBox() const { return selection_box_; }
+  const QList<QPointF>& lasso() const { return lasso_; }
   QRectF brushCircle() const { return brush_circle_; }
 
   // Does an action from Controls::viewActions.
@@ -295,6 +298,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void colorsChanged();
   void showFaultsChanged();
   void selectionBoxChanged();
+  void lassoChanged();
   void brushCircleChanged();
   void arrangeToolChanged();
   void proportionalChanged();
@@ -468,6 +472,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsHelper(const PickHit& hit) const;
   void Click(const Press& press);
   void SetSelectionBox(const QRectF& box);
+  // Goes on with the line from `start`, or starts it.
+  void DrawLasso(const QPointF& start, const QPointF& position);
+  void ForgetLasso();
+  void SelectInLasso();
   void FitTo(const Bounds& bounds);
   // With some of what is around it, so that it can be recognized.
   void FitAround(const Bounds& bounds);
@@ -522,6 +530,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Camera camera_;
   std::optional<Press> press_;
   QRectF selection_box_;
+  QList<QPointF> lasso_;
   QRectF brush_circle_;
   std::optional<QPointF> brush_position_;  // Of the pointer, if it is over the view.
   QMetaObject::Connection shown_connection_;

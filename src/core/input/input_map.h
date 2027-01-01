@@ -103,6 +103,9 @@ inline constexpr std::string_view kMeshBrushSmaller = "mesh.brush_smaller";
 inline constexpr std::string_view kMeshBrushAdd = "mesh.brush_add";
 inline constexpr std::string_view kMeshBrushRemove = "mesh.brush_remove";
 inline constexpr std::string_view kMeshBrushSize = "mesh.brush_size";
+// Draws a free line instead of a box.
+inline constexpr std::string_view kMeshLasso = "mesh.lasso";
+inline constexpr std::string_view kMeshSaveSelection = "mesh.save_selection";
 inline constexpr std::string_view kMeshGrow = "mesh.grow";
 inline constexpr std::string_view kMeshShrink = "mesh.shrink";
 inline constexpr std::string_view kMeshConnected = "mesh.connected";
@@ -117,6 +120,7 @@ inline constexpr std::string_view kMeshSimplify = "mesh.simplify";
 inline constexpr std::string_view kMeshSmooth = "mesh.smooth";
 inline constexpr std::string_view kMeshNextFault = "mesh.next_fault";
 inline constexpr std::string_view kMeshPreviousFault = "mesh.previous_fault";
+inline constexpr std::string_view kMeshAllFaults = "mesh.all_faults";
 inline constexpr std::string_view kMeshStitch = "mesh.stitch";
 inline constexpr std::string_view kMeshFillHoles = "mesh.fill_holes";
 inline constexpr std::string_view kMeshTurnFaces = "mesh.turn_faces";
@@ -124,6 +128,7 @@ inline constexpr std::string_view kMeshRemoveFaulty = "mesh.remove_faulty";
 inline constexpr std::string_view kMeshSplitShared = "mesh.split_shared";
 inline constexpr std::string_view kMeshResolve = "mesh.resolve_crossings";
 inline constexpr std::string_view kMeshWrap = "mesh.wrap";
+inline constexpr std::string_view kMeshThicken = "mesh.thicken";
 inline constexpr std::string_view kMeshLeave = "mesh.leave";
 
 inline constexpr std::string_view kMoveTool = "arrange.move";

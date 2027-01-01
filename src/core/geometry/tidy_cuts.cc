@@ -1,4 +1,4 @@
-#include "core/mesh_ops/resolve_intersections/tidy_cuts.h"
+#include "core/geometry/tidy_cuts.h"
 
 #include <algorithm>
 #include <array>

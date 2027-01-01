@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <new>
 #include <utility>
 
 #include "background.h"
@@ -76,6 +77,7 @@ void MeshChangeTool::EditChanged() {
   }
   extruded_.reset();
   bounds_.reset();
+  hollow_side_.reset();
   if (!edit_->selection().empty()) {
     extruded_ = mode_ == Mode::Extrude ? FindToExtrude(*elements, edit_->selection(), World())
                                        : ToExtrude();
@@ -90,7 +92,7 @@ void MeshChangeTool::EditChanged() {
 
 void MeshChangeTool::setMode(int mode) {
   const auto chosen = static_cast<Mode>(mode);
-  if (chosen == mode_ || mode < 0 || mode > static_cast<int>(Mode::Wrap) ||
+  if (chosen == mode_ || mode < 0 || mode > static_cast<int>(Mode::Thicken) ||
       (chosen != Mode::Off && (!edit_ || !edit_->isEditing()))) {
     return;
   }
@@ -104,6 +106,10 @@ void MeshChangeTool::setMode(int mode) {
   base_.reset();
   problem_.clear();
   edge_length_ = 0;  // Another selection has other triangles.
+  other_side_ = false;
+  may_cut_ = false;
+  hollow_side_.reset();
+  arrow_.clear();
   extruded_.reset();
   bounds_.reset();
   seen_selection_ = -1;
@@ -311,7 +317,76 @@ void MeshChangeTool::setFilling(int filling) {
   }
 }
 
+void MeshChangeTool::setThickness(double millimeters) {
+  constexpr double kThinnestMm = 0.01;
+  constexpr double kThickestMm = 1000;
+  if (std::isfinite(millimeters)) {
+    Set(thickness_, std::clamp(millimeters, kThinnestMm, kThickestMm));
+  }
+}
+
+void MeshChangeTool::setOtherSide(bool other_side) { Set(other_side_, other_side); }
+void MeshChangeTool::setMayCut(bool may_cut) { Set(may_cut_, may_cut); }
+
 void MeshChangeTool::setRemovesWalls(bool removes_walls) { Set(removes_walls_, removes_walls); }
+
+QString MeshChangeTool::ThickenSummary() const {
+  const ChangedObjects& objects = shown_->objects;
+  QString text = tr("Surfaces that become solid: %L1.").arg(objects.fixed);
+  if (objects.short_of > 0) {
+    text += ' ' + tr("There is less room behind %L1 triangles, so it is thinner there. They are "
+                     "marked.")
+                      .arg(objects.short_of);
+  }
+  if (objects.cut_away > 0) {
+    text += ' ' + tr("Triangles of the old surface that are cut: %L1.").arg(objects.cut_away);
+  }
+  return text;
+}
+
+QString MeshChangeTool::FailureText(const Failure& failure) const {
+  if (failure.error == ObjectChangeError::kFailed) {
+    if (mode_ == Mode::Wrap && !edit_->selection().empty()) {
+      return tr(
+          "The new surface doesn't fit to what is around the area. Select a bit more "
+          "around it, or use a finer precision.");
+    }
+    if (mode_ == Mode::Thicken && failure.where) {
+      return way_ == Way::Normal
+                 ? tr("This doesn't fit at the marked places. Use less, the other side, or let the "
+                      "surface be cut there. Repairing it first can help too.")
+                 : tr("This doesn't fit at the marked places, or the surface runs along this "
+                      "direction there. Use less, or another direction.");
+    }
+  }
+  return MeshEditTool::ProblemText(failure.error);
+}
+
+void MeshChangeTool::MakeArrow() {
+  arrow_.clear();
+  if (mode_ != Mode::Thicken || !hollow_side_) {
+    return;
+  }
+  const Vec3d way = Direction() * (other_side_ ? -1 : 1);
+  if (IsNothing(way)) {
+    return;
+  }
+  constexpr double kPartOfSize = 0.15;
+  const Bounds box = edit_->document()->scene()->WorldBounds().value_or(Bounds());
+  const Bounds around = bounds_.value_or(box);
+  const double length = thickness_ + kPartOfSize * Length(around.maximum - around.minimum);
+  const Matrix4 frame = ScrewToWorld({hollow_side_->place, way});
+  const auto place = [&](double x, double y, double z) {
+    return frame.TransformPoint({x * length, y * length, z * length});
+  };
+  constexpr double kHead = 0.2;
+  constexpr double kHeadWidth = 0.08;
+  arrow_ = {{place(0, 0, 0), place(0, 0, 1)}};
+  for (const auto& [x, y] :
+       {std::pair(1, 0), std::pair(-1, 0), std::pair(0, 1), std::pair(0, -1)}) {
+    arrow_.push_back({place(0, 0, 1), place(x * kHeadWidth, y * kHeadWidth, 1 - kHead)});
+  }
+}
 
 QString MeshChangeTool::RepairSummary() const {
   const std::size_t count = shown_->objects.fixed;
@@ -330,6 +405,8 @@ QString MeshChangeTool::RepairSummary() const {
       return tr("Edges that are separated: %L1.").arg(count);
     case Mode::ResolveCrossings:
       return tr("Shells that are cut, or joined with another: %L1.").arg(count);
+    case Mode::Thicken:
+      return ThickenSummary();
     default: {
       if (const std::size_t area = shown_->objects.selected.triangles.size(); area > 0) {
         return tr("Triangles of the new area: %L1. It is up to %2 away from the old one.")
@@ -367,6 +444,10 @@ QString MeshChangeTool::NothingToRepair() const {
     case Mode::ResolveCrossings:
       return tr(
           "There is no crossing between closed shells. Fill holes first, or rebuild the surface.");
+    case Mode::Thicken:
+      return has_selection
+                 ? tr("The selected shells are closed already, so they have no open side.")
+                 : tr("All shells are closed already, so there is no surface to thicken.");
     default:
       return has_selection ? tr("Select triangles or shells, or nothing to rebuild the whole part.")
                            : tr("There is nothing to rebuild.");
@@ -442,7 +523,9 @@ Matrix4 MeshChangeTool::Axes() const {
 }
 
 Vec3d MeshChangeTool::Direction() const {
-  const Vec3d normal = extruded_ ? extruded_->normal : Vec3d{0, 0, 1};
+  const Vec3d normal = mode_ == Mode::Thicken && hollow_side_ ? hollow_side_->direction
+                       : extruded_                            ? extruded_->normal
+                                                              : Vec3d{0, 0, 1};
   switch (way_) {
     case Way::X:
       return Axes().TransformVector({1, 0, 0});
@@ -475,6 +558,8 @@ bool MeshChangeTool::isPending() const {
     case Mode::Move:
     case Mode::Rotate:
       return drag_ || !IsNothing(amounts_);
+    case Mode::Thicken:
+      return !IsNothing(Direction());
     default:
       return true;
   }
@@ -533,7 +618,8 @@ void MeshChangeTool::Update() {
     look_.reset();
     base_.reset();
     problem_.clear();
-    if (mode_ == Mode::Extrude && way_ == Way::Free && IsNothing(free_way_)) {
+    if ((mode_ == Mode::Extrude || mode_ == Mode::Thicken) && way_ == Way::Free &&
+        IsNothing(free_way_)) {
       problem_ = tr("Type another direction than 0, 0, 0.");
     }
   } else if (running_ && mode_ <= Mode::Extrude) {
@@ -546,6 +632,7 @@ void MeshChangeTool::Update() {
     StartWork();
     applies_when_ready_ = applies && running_;
   }
+  MakeArrow();
   emit changed();
 }
 
@@ -641,6 +728,12 @@ std::optional<MeshJob> MeshChangeTool::MakeJob() {
           .operation = "resolve_intersections", .selection = {}, .settings = {}, .takes_all = true};
     case Mode::Wrap:
       return ToRebuild(elements, selection, scale(), precision_, widest_gap_);
+    case Mode::Thicken:
+      return ToThicken(elements, selection, world,
+                       {.thickness_mm = thickness_,
+                        .other_side = other_side_,
+                        .way = way_ == Way::Normal ? std::nullopt : std::optional(Direction()),
+                        .may_cut = may_cut_});
     default:
       return by_moving(drag_ ? *drag_ : ChangeByNumbers(), reach_);
   }
@@ -669,12 +762,32 @@ void MeshChangeTool::StartWork() {
       [work, scene = base_, place = edit_->place(), job = *std::move(job),
        // What a repair has done is best seen as triangles.
        kind = isRepair() ? ElementKind::kTriangle : edit_->selection().kind(),
+       finds_hollow_side = mode_ == Mode::Thicken && !hollow_side_,
        finds_look = !running_moves_alike_]() -> Result {
         MemoryBudget memory;
-        auto done =
-            WithOperation(*scene, place, job.operation, job.selection, job.settings, *work, memory);
+        Result all;
+        if (finds_hollow_side) {
+          try {
+            all.hollow_side =
+                FindHollowSide(*FindPart(*scene, place)->mesh, job.selection.triangles,
+                               WorldOf(*scene, place), memory);
+          } catch (const std::bad_alloc&) {
+            all.hollow_side.reset();  // Then the operation says so.
+          }
+        }
+        std::vector<std::uint32_t> where;
+        auto done = WithOperation(*scene, place, job.operation, job.selection, job.settings, *work,
+                                  memory, &where);
         if (const auto* error = std::get_if<ObjectChangeError>(&done)) {
-          return *error;
+          Failure failure{.error = *error, .where = nullptr};
+          if (!where.empty()) {
+            const MeshElements elements(FindPart(*scene, place)->mesh);
+            failure.where = std::make_shared<const ElementLook>(
+                LookOf(elements, FromOperation(elements, {.triangles = where}, kind),
+                       WorldOf(*scene, place)));
+          }
+          all.done = std::move(failure);
+          return all;
         }
         Shown result{.objects = std::get<ChangedObjects>(std::move(done)), .look = nullptr};
         if (finds_look && result.objects.is_changed) {
@@ -683,7 +796,8 @@ void MeshChangeTool::StartWork() {
               LookOf(elements, FromOperation(elements, result.objects.selected, kind),
                      WorldOf(result.objects.scene, place)));
         }
-        return std::make_shared<const Shown>(std::move(result));
+        all.done = std::make_shared<const Shown>(std::move(result));
+        return all;
       },
       [this, work](const Result& result) { Receive(work, result); });
 }
@@ -698,13 +812,14 @@ void MeshChangeTool::Receive(const std::shared_ptr<SolidProgress>& work, const R
   problem_.clear();
   shown_.reset();
   look_.reset();
-  if (const auto* error = std::get_if<ObjectChangeError>(&result)) {
-    problem_ =
-        mode_ == Mode::Wrap && *error == ObjectChangeError::kFailed && !edit_->selection().empty()
-            ? tr("The new surface doesn't fit to what is around the area. Select a bit more "
-                 "around it, or use a finer precision.")
-            : MeshEditTool::ProblemText(*error);
-  } else if (const auto& done = std::get<std::shared_ptr<const Shown>>(result);
+  if (result.hollow_side) {
+    hollow_side_ = result.hollow_side;
+  }
+  MakeArrow();
+  if (const auto* failure = std::get_if<Failure>(&result.done)) {
+    problem_ = FailureText(*failure);
+    look_ = failure->where;
+  } else if (const auto& done = std::get<std::shared_ptr<const Shown>>(result.done);
              done->objects.is_changed) {
     shown_ = done;
     look_ = done->look;
@@ -749,8 +864,8 @@ void MeshChangeTool::Commit() {
                             tr("Divide %1"), tr("Remesh %1"), tr("Simplify %1"), tr("Smooth %1"),
                             tr("Stitch Open Edges"), tr("Fill Holes"), tr("Turn Faces"),
                             tr("Remove Faulty Triangles"), tr("Separate Shared Edges"),
-                            tr("Resolve Crossings"), tr("Rebuild Surface")};
-  static_assert(names.size() == static_cast<std::size_t>(Mode::Wrap) + 1);
+                            tr("Resolve Crossings"), tr("Rebuild Surface"), tr("Thicken Surface")};
+  static_assert(names.size() == static_cast<std::size_t>(Mode::Thicken) + 1);
   const QString& name = names.at(static_cast<std::size_t>(mode_));
   const QString step = isRepair() ? name : name.arg(edit_->summary());
   const bool was_repair = isRepair();

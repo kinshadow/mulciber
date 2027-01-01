@@ -17,6 +17,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A selected surface looks as if it was painted | [Marking a surface that has colors](#marking-a-surface-that-has-colors) |
 | In dark mode, one can't tell which radio button is on | [Gray buttons in dark mode](#gray-buttons-in-dark-mode) |
 | Rays through a search tree take a thousand times longer than they should | [Empty boxes in a tree](#empty-boxes-in-a-tree) |
+| A surface has no crossings, but parts of it are gone after joining | [What is covered completely crosses nothing](#what-is-covered-completely-crosses-nothing) |
+| Closed shapes that touch along an edge are treated as open | [Touching isn't open](#touching-isnt-open) |
 | Repairing one real file fills the memory, though the app counts only a little | [Lists that only a real file fills](#lists-that-only-a-real-file-fills) |
 | Something that can be dragged on one system can't on another | [Handles that lie on each other](#handles-that-lie-on-each-other) |
 | Only the build on a Mac fails | [Errors that only one compiler reports](#errors-that-only-one-compiler-reports) |
@@ -305,7 +307,7 @@ which took the keyboard.
 |---|---|
 | Looking at a row of a list | `tryVerify(() => list.itemAtIndex(1) !== null)` |
 | Pressing keys | `tryVerify(() => window.activeFocusItem !== null)` |
-| Clicking something that has just appeared | `waitForPolish(window)`. `waitForItemPolished(item)` ignores the layouts inside it, and a button can still move: here by 174 pixels, so a click was lost on macOS |
+| Clicking something that has just appeared | `waitForPolish(window)`. `waitForItemPolished(item)` ignores the layouts inside it, and a button can still move: here by 174 pixels, so a click was lost on macOS. Also before the third of several quick clicks: without a picture in between, it was lost every time on one size of screen, and never on another |
 | Comparing pictures | `item.update()` and then `waitForRendering(item)`, which waits for the *next* picture. Without the update, it fails if the last one was already drawn, as after waiting for something else |
 | Clicking something that is only there while work goes on | Work that takes far longer than the test in *any* build, and that the click ends. 300,000 triangles were enough in a debug build, but were done before the button appeared in the optimized one that CI uses |
 
@@ -677,7 +679,7 @@ Qt 6.8.
   grows with what is *found*, not only for what grows with the size of the mesh. The repair now takes 50 s and
   0.6 GB.
 - An operation that becomes part of Standard must be tried with the largest and worst real files first.
-- **Code:** `FindCuts` in `src/core/mesh_ops/resolve_intersections/self_crossings.cc`
+- **Code:** `FindCuts` in `src/core/geometry/outer_surface.cc`
 
 ### Simplifying that leaves faults
 
@@ -858,6 +860,25 @@ Builds on macOS and Windows cost minutes in a private repository, as this one wa
   the coarsest model as well as with a dense one.
 - **Code:** `TidySelection()` and `SmallIslands()` in `src/core/mesh_ops/wrap/area.cc`, `RebuildAreaTest` in
   `tests/core/wrap_test.cc`
+
+### What is covered completely crosses nothing
+
+- **Seen:** giving a surface a second side showed no crossings any more, but after resolving, some triangles of
+  the old surface were gone.
+- **Cause:** the check looked for triangles that cross each other. A small triangle that is completely inside the
+  new wall doesn't touch any other, so it was in no pair, though it is not on the outside.
+- **Fix:** also check that every old triangle is still on the outside, and look along a ray from each lost one for what
+  covers it.
+- **Code:** `LostFronts()` and `CoveringFronts()` in `src/core/mesh_ops/thicken/thicken.cc`
+
+### Touching isn't open
+
+- **Seen:** two closed boxes that share an edge got hollowed out, since they counted as open surfaces.
+- **Cause:** an edge with more than two triangles has no clear neighbors, so shells are split there, and each part
+  looked as if it ended there.
+- **Fix:** count the sides of each shell on that edge by their direction. If they cancel each other out, the shell
+  is closed there.
+- **Code:** `FindOpen()` in `src/core/geometry/open_shells.cc`
 
 ### Try the risky part first
 

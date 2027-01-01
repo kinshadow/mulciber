@@ -2,6 +2,7 @@
 
 #include <QElapsedTimer>
 #include <QLocale>
+#include <QVariantMap>
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -10,6 +11,7 @@
 #include "core/document/mesh_change.h"
 #include "core/document/part_edit.h"
 #include "core/geometry/mesh_check.h"
+#include "core/input/input_map.h"
 
 namespace mulciber {
 
@@ -140,6 +142,11 @@ void MeshEditTool::End() {
   LearnShells();
   problem_.clear();
   remembered_.clear();
+  saved_.clear();
+  saved_known_.reset();
+  sources_.reset();
+  sources_mesh_.reset();
+  emit savedChanged();
   ForgetSteps();
   steps_scene_.reset();
   brush_.reset();
@@ -238,11 +245,34 @@ void MeshEditTool::Learn() {
   brush_place_ = {};
   selection_ = {};
   ++selection_number_;
-  RunInBackground<std::shared_ptr<const Known>>(
-      this, [mesh = mesh_] { return std::make_shared<const Known>(mesh); },
-      [this, mesh = mesh_](const std::shared_ptr<const Known>& known) {
+  // They count only for the step from the mesh that the saved ones are about.
+  const auto sources = sources_mesh_.lock() == mesh_ ? sources_ : nullptr;
+  sources_.reset();
+  sources_mesh_.reset();
+  RunInBackground<Learned>(
+      this,
+      [mesh = mesh_, saved = saved_, before = saved_known_, sources]() -> Learned {
+        const auto known = std::make_shared<const Known>(mesh);
+        if (!before || saved.empty()) {
+          return {.known = known, .saved = {}};
+        }
+        return {.known = known,
+                .saved =
+                    CarriedOver(saved, before->elements, known->elements,
+                                sources ? std::span(*sources) : std::span<const TriangleSource>())};
+      },
+      [this, mesh = mesh_](const Learned& learned) {
         if (mesh == mesh_) {
-          known_ = known;
+          known_ = learned.known;
+          saved_known_ = known_;
+          for (SavedSelection& saved : saved_) {
+            // Some may have been removed meanwhile.
+            const auto carried = std::ranges::find(learned.saved, saved.id, &SavedSelection::id);
+            if (carried != learned.saved.end()) {
+              saved = *carried;
+            }
+          }
+          emit savedChanged();
           const auto found = std::ranges::find_if(
               remembered_, [&mesh](const auto& entry) { return entry.first.lock() == mesh; });
           LearnShells();
@@ -271,6 +301,13 @@ void MeshEditTool::Commit(const QString& step, const ChangedObjects& changed) {
   if (const Part* const part = FindPart(changed.scene, place_);
       part != nullptr && !changed.selected.empty()) {
     Remember(part->mesh, changed.selected);
+  }
+  // Only right if the saved ones are about the mesh that was changed.
+  if (const Part* const part = FindPart(changed.scene, place_);
+      part != nullptr && !saved_.empty() && known_ && saved_known_ == known_ &&
+      !changed.sources.empty()) {
+    sources_mesh_ = part->mesh;
+    sources_ = std::make_shared<const std::vector<TriangleSource>>(changed.sources);
   }
   document_->CommitPreview(step, changed.scene);
 }
@@ -428,9 +465,12 @@ QString MeshEditTool::summary() const {
   if (selection_.empty()) {
     return {};
   }
-  const int count = this->count();
-  const QString number = QLocale().toString(count);
-  switch (kind_) {
+  return CountText(kind_, selection_.count());
+}
+
+QString MeshEditTool::CountText(ElementKind kind, std::size_t count) {
+  const QString number = QLocale().toString(static_cast<qulonglong>(count));
+  switch (kind) {
     case ElementKind::kVertex:
       return count == 1 ? tr("1 vertex") : tr("%1 vertices").arg(number);
     case ElementKind::kEdge:
@@ -541,8 +581,21 @@ void MeshEditTool::SelectInside(const Camera& camera, double aspect_ratio, const
     return;
   }
   problem_.clear();
-  ElementSet found = ElementsInside(known_->elements, kind_, WorldOf(*document_->scene(), place_),
-                                    camera, aspect_ratio, box, takes_hidden_, cut);
+  UseFound(ElementsInside(known_->elements, kind_, WorldOf(*document_->scene(), place_), camera,
+                          aspect_ratio, box, takes_hidden_, cut));
+}
+
+void MeshEditTool::SelectInside(const Camera& camera, double aspect_ratio,
+                                std::span<const ViewSpot> outline, const std::optional<Cut>& cut) {
+  if (!CanSelect()) {
+    return;
+  }
+  problem_.clear();
+  UseFound(ElementsWithin(known_->elements, kind_, WorldOf(*document_->scene(), place_), camera,
+                          aspect_ratio, outline, takes_hidden_, cut));
+}
+
+void MeshEditTool::UseFound(ElementSet found) {
   if (is_adding_) {
     for (const std::uint32_t element : selection_.Elements()) {
       found.Set(element, true);
@@ -815,6 +868,110 @@ void MeshEditTool::selectShells(int kind, double millimeters) {
   }
   problem_ = found.empty() ? tr("There is no such shell.") : QString();
   Use(std::move(found));
+}
+
+void MeshEditTool::selectTriangles(int kind, double millimeters) {
+  if (!CanSelect()) {
+    return;
+  }
+  setKind(static_cast<int>(ElementKind::kTriangle));
+  const MeshElements& elements = known_->elements;
+  const Matrix4 world = WorldOf(*document_->scene(), place_);
+  ElementSet found = elements.None(kind_);
+  for (std::uint32_t i = 0; i < found.size(); ++i) {
+    const auto [a, b, c] = elements.triangles()[i];
+    const auto side = [&](std::uint32_t from, std::uint32_t to) {
+      return Length(world.TransformVector(ToDouble(elements.Position(to)) -
+                                          ToDouble(elements.Position(from))));
+    };
+    const double longest = std::max({side(a, b), side(b, c), side(c, a)});
+    found.Set(i, static_cast<TriangleKind>(kind) == TriangleKind::AllSidesShorter
+                     ? longest < millimeters
+                     : longest > millimeters);
+  }
+  problem_ = found.empty() ? tr("There is no such triangle.") : QString();
+  UseFound(std::move(found));
+}
+
+QVariantList MeshEditTool::saved() const {
+  QVariantList result;
+  for (const SavedSelection& saved : saved_) {
+    const bool is_empty = saved.elements.empty();
+    result.push_back(QVariantMap{
+        {"name", QString::fromStdString(saved.name)},
+        {"summary", is_empty ? tr("Nothing of it is in the mesh now")
+                             : CountText(saved.elements.kind(), saved.elements.count())},
+        {"isEmpty", is_empty}});
+  }
+  return result;
+}
+
+void MeshEditTool::askToSave() {
+  if (CanSelect() && !selection_.empty()) {
+    FinishSweep();
+    emit saveAsked();
+  }
+}
+
+bool MeshEditTool::isNameUsed(const QString& name) const {
+  return std::ranges::find(saved_, name.trimmed().toStdString(), &SavedSelection::name) !=
+         saved_.end();
+}
+
+QString MeshEditTool::freeName() const {
+  for (int i = 1;; ++i) {
+    //: The name that a saved selection gets unless the user enters another.
+    QString name = tr("Selection %L1").arg(i);
+    if (!isNameUsed(name)) {
+      return name;
+    }
+  }
+}
+
+void MeshEditTool::saveSelection(const QString& name) {
+  const std::string wanted = name.trimmed().toStdString();
+  if (!CanSelect() || selection_.empty() || wanted.empty()) {
+    return;
+  }
+  FinishSweep();
+  const SavedSelection next{.id = next_saved_id_++, .name = wanted, .elements = selection_};
+  saved_known_ = known_;
+  const auto found = std::ranges::find(saved_, wanted, &SavedSelection::name);
+  if (found != saved_.end()) {
+    *found = next;
+  } else {
+    saved_.push_back(next);
+  }
+  emit savedChanged();
+}
+
+void MeshEditTool::selectSaved(int row, const QString& action) {
+  if (!CanSelect() || row < 0 || row >= static_cast<int>(saved_.size())) {
+    return;
+  }
+  ElementSet found = saved_[static_cast<std::size_t>(row)].elements;
+  if (found.empty()) {
+    return;
+  }
+  FinishSweep();
+  problem_.clear();
+  ForgetHovered();
+  if (is_adding_ || action.toStdString() == action::kToggleSelected) {
+    for (const std::uint32_t element :
+         known_->elements.Converted(selection_, found.kind()).Elements()) {
+      found.Set(element, true);
+    }
+  }
+  // As one step, instead of another one for the kind.
+  kind_ = found.kind();
+  Use(std::move(found));
+}
+
+void MeshEditTool::removeSaved(int row) {
+  if (row >= 0 && row < static_cast<int>(saved_.size())) {
+    saved_.erase(saved_.begin() + row);
+    emit savedChanged();
+  }
 }
 
 ElementSet MeshEditTool::ToExtract() const {

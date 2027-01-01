@@ -93,6 +93,9 @@ These come with the features that need them:
 
 ```xml
   <general units="mm" language="system" />
+  <slicer use="orcaslicer"> <!-- IO9 to IO12; "custom" for the user's own -->
+    <command os="windows" slicer="orcaslicer" send="project">"C:\Program Files\OrcaSlicer\orca-slicer.exe" {file}</command>
+  </slicer>
   <snapping distance="1" angle="15" />
   <plugins>
     <plugin id="io.github.example.foo" enabled="false" />

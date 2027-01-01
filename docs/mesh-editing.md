@@ -31,11 +31,10 @@ Requirements: AE (editing), AR (advanced repair) and MO (modules) in
   afterwards. The mode also ends, without a question, when another tool is started or an object is selected or
   inserted.
 
-**So far** there are the mode, selecting except what is marked below, the list of shells with the faults,
+**So far** there are the mode, selecting, the list of shells with the faults,
 extracting, and changing the mesh: moving, turning, scaling, extruding, lining up, merging, adding faces,
 dividing, simplifying, smoothing and `delete`. Then [stepping through the faults and repairing
-them](#stepping-through-faults) one by one or all together. Of the [operations](#operations), `remesh`, `wrap`
-and `thicken` are still missing.
+them](#stepping-through-faults) one by one or all together, rebuilding, and giving thickness.
 
 ## Selecting
 
@@ -43,24 +42,31 @@ Four kinds, switched with the keys 1 to 4 while in the mode: vertex, edge, trian
 
 | Way | Selects |
 |---|---|
-| Click, Ctrl+click, box; later lasso | What is under the pointer, or completely inside the box. **Hidden Too** includes what is behind. **Keep Adding** keeps what was selected before |
+| Click, Ctrl+click, box, lasso | What is under the pointer, or completely inside the box or the line. **Hidden Too** includes what is behind. **Keep Adding** keeps what was selected before |
 | Brush | Everything that a circle touches on its way over the surface, also if only partly. It adds to the selection, or takes away from it. **Hidden Too** works as with a box |
 | Flat region, smooth region | Neighbors up to a chosen angle |
 | Connected | The whole shell |
 | Edge loop | The outline of a hole, or a sharp edge (over 30°) up to the next corner |
 | Grow, shrink, invert | From the current selection |
-| By fault | One [place](#stepping-through-faults) at a time. Later all of one kind |
-| By size | Shells whose width, depth and height are all under a chosen size. Later triangles too |
+| By fault | One [place](#stepping-through-faults) at a time, or all of one kind |
+| By size | Shells whose width, depth and height are all under a chosen size. Triangles whose sides are all shorter than a length, or that have a longer one |
 | Convert | From one kind to another, such as triangles to their vertices |
 
 Going to a larger kind keeps only what is completely selected, so two corners make an edge and three a
 triangle. A shell is selected if any of it is. Vertices at the same place count as one.
 
-Later, a selection can be saved under a name until the mode is left.
+**The lasso** is a free line that is drawn with the same drag as the box. Its end is connected to its start. What
+it goes around twice is inside too. An edge or a triangle counts only if the line doesn't cross it, so nothing is
+taken between the legs of a U.
+
+**Names:** a selection can be saved under a name until the mode is left. It follows the changes: what was moved,
+divided or smoothed still belongs to it, and what was deleted is gone from it. New faces, such as those that fill
+a hole, don't belong to it. After undoing it is what it was before. If a change doesn't say where its triangles
+come from, as with extracting, only what is still in the same place is found again.
 
 **What a box sees** is found by drawing the part into a small picture of distances, without the graphics
 card. Something hidden by less than about a thousandth of the box may be taken as well. With a million
-triangles, no way of selecting takes more than 0.1 s (PE8), and looking at the mesh on entering takes 0.15 s.
+triangles, each way of selecting takes at most about 0.1 s (PE8), and looking at the mesh on entering takes 0.15 s.
 
 **The brush** draws the same small picture once for each view, at the start of a sweep, and keeps it for the
 next ones from there. With a million triangles that takes about 0.1 s, and each movement afterwards less than
@@ -94,7 +100,7 @@ Each row is one module (see below). **On** says what it accepts; "part" means ev
 | `resolve_intersections` | Cuts surfaces where they cross, and removes the inside | Shells, part | AR7 |
 | `remove_shells` | Removes small, hidden or inside-out shells. So far only specks | Shells, part | AR8 |
 | `wrap` | Builds a new closed skin around everything, or a new surface for an area | Triangles, shells, part | AR9, AR23 |
-| `thicken` | Gives an open surface a thickness, which closes it | Shells, part | AR20 |
+| `thicken` | Gives an open surface a thickness, which closes it | Shells, part | AR20 to AR22 |
 
 **Edges of a partial edit:** `simplify`, `smooth` and `remesh` must leave the outline of the
 selection where it is, so the changed area still joins the rest. Smooth can fade its strength near
@@ -136,7 +142,8 @@ triangles, faces that face opposite ways, double faces, or inside out. Below are
 
 The list of faults has a row for each kind, with its count. A click on a row, **Next** (N) or **Previous**
 (Shift+N) selects a fault and moves the view there. If it could only be seen from behind, the view turns too.
-After the last one comes the first.
+After the last one comes the first. **Select All of This Kind** takes every place of the kind together, so that
+they can be repaired or looked at in one step.
 
 - Faults of a kind that touch each other are one place. A strip of a hundred flipped triangles is one step.
 - A hole selects its edges, a shell that is inside out itself, and the others their triangles or edges.
@@ -153,6 +160,7 @@ Below the list are the repairs for the chosen kind. All are also in **Modify →
 | **Separate Shared Edges** | Separates edges shared by too many triangles, always in the whole part | Remove walls inside |
 | **Resolve Crossings** | Cuts closed shells where they cross each other or themselves, and keeps only the outside, always in the whole part | |
 | **Rebuild Surface** | Builds a new surface for the [selected area](#rebuilding-an-area), or a closed one around the whole part, for what can't be repaired otherwise | Precision; close gaps up to a width |
+| **Thicken Surface** | [Gives a surface without a back](#giving-thickness) a second side. Takes whole shells | Thickness; direction; other side; cut the surface where there is no room |
 
 - They work on the selection, or on the whole part if nothing is selected. The bar says which.
 - They show the result before it is applied, as the other tools do. Then what was repaired is selected.
@@ -307,16 +315,30 @@ With half of a million triangles selected, simplifying takes about 3 s, and the 
 cavities (facing inwards) from leftover fragments, lists what it will remove, and keeps cavities
 unless told otherwise. That comes in M5. Specks are the exception, see [below](#repair-scripts).
 
-**Giving thickness:** `thicken` is for a surface without a back, such as a mask or a shell from a game. It
-adds a second surface at the chosen distance and sides along the openings. The old triangles stay as they
-are.
+## Giving thickness
+
+**Thicken** is for a surface without a back, such as a mask or a shell from a game. It adds a second surface at
+the chosen distance and sides along the openings. The old triangles stay as they are. It works on the shells
+that have something selected, or on all. Those that are closed are left alone.
 
 - At first the thickness goes to the hollow side, where most of the surface bends towards. There the new
   surface is smaller than the old one, so its corners come closer together, and would cross in tight bends.
-  They are merged before that happens.
-- An arrow shows the direction. **Other side**, an axis, or any direction can be chosen instead.
-- Places that end up thinner than chosen are marked, since there wasn't enough room.
-- It can also be used on whole objects, without entering the mode.
+  They are spread out, and come nearer to the old surface where that isn't enough.
+- An arrow shows the direction. **Other side**, an axis, the direction to the user, or any other can be chosen
+  instead. With a direction, every place moves the same way.
+- Places that end up thinner than chosen are selected, since there wasn't enough room. The bar says how many.
+- If it can't be done, nothing changes, and the places are marked: where surfaces touch already, where a surface
+  runs along the chosen direction, and a strip that is turned over once and so has only one side.
+- A surface that crosses itself already is cut there, as otherwise it couldn't become solid.
+- **Cut the surface where there is no room** is for rough scans, and off at first. Then the old surface is cut
+  where the new one comes through it, and the bar says how many of its triangles that changed. Crossings
+  that the surface had before can be left.
+
+**Limits:** smooth surfaces and scans with little noise work well. A scan that folds onto itself often can't
+be done, even with cutting. Then try it after a repair, with less thickness, or use **Rebuild**. Another
+surface right behind the chosen one, which isn't to get thicker itself, may be crossed if there is no room
+before it. It can't be used on whole objects yet without entering the mode. A scan with 80,000 triangles took
+2 to 18 s.
 
 ## Repair scripts
 

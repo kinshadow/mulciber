@@ -2,11 +2,15 @@
 #define MULCIBER_CORE_DOCUMENT_MESH_CHANGE_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include "core/document/document.h"
+#include "core/geometry/memory_budget.h"
 #include "core/geometry/mesh_elements.h"
+#include "core/geometry/open_shells.h"
 #include "core/geometry/vector.h"
 #include "core/mesh_ops/api/mesh_operation.h"
 
@@ -118,6 +122,22 @@ enum class HoleFilling { kFlat, kMiddle, kCurved };
                                   double longest_mm, HoleFilling filling);
 // Turns the selected triangles over. Without a selection, those that face the wrong way.
 [[nodiscard]] MeshJob ToTurnFaces(const MeshElements& elements, const ElementSet& set);
+
+struct ThickenRequest {
+  double thickness_mm = 2;
+  bool other_side = false;        // Than the hollow one, or than where `way` goes.
+  std::optional<Vec3d> way = {};  // In the world. Straight behind the surface if there is none.
+  bool may_cut = false;           // The old surface, where there is no room.
+};
+// A second side for surfaces that aren't closed: for the shells of the selection, or all. Nothing
+// if the part is flat.
+[[nodiscard]] std::optional<MeshJob> ToThicken(const MeshElements& elements, const ElementSet& set,
+                                               const Matrix4& world, const ThickenRequest& request);
+// For showing where that goes without a way: a place on these shells and the direction there, in
+// the world. Nothing if they are closed. May run out of memory.
+[[nodiscard]] std::optional<HollowSide> FindHollowSide(const Mesh& mesh,
+                                                       std::span<const std::uint32_t> triangles,
+                                                       const Matrix4& world, MemoryBudget& memory);
 
 }  // namespace mulciber
 

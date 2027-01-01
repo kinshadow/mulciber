@@ -574,6 +574,10 @@ void MeshBrushSmaller(Sketch& s) {
             Fill::kLight);
   s.Line({{9, 12}, {15, 12}});
 }
+void MeshLasso(Sketch& s) {
+  s.Polygon({{12, 3}, {18, 4}, {22, 9}, {19, 14}, {12, 16}, {5, 14}, {2, 9}, {6, 4}}, Fill::kLight);
+  s.Line({{7, 15}, {9, 18}, {6, 22}});
+}
 void MeshShrink(Sketch& s) {
   s.Polygon({{12, 9}, {15, 12}, {12, 15}, {9, 12}}, Fill::kFull);
   s.Arrow({12, 1.5}, {12, 8});
@@ -634,6 +638,17 @@ void MeshRebuild(Sketch& s) {
   skin.cubicTo(16, 7, 8, 7, 5, 11.5);
   skin.closeSubpath();
   s.Shape(skin, Fill::kFull);
+}
+void MeshThicken(Sketch& s) {
+  // A bowed surface with a new side behind it.
+  QPainterPath wall(QPointF(2, 9));
+  wall.cubicTo(8, 2, 16, 2, 22, 9);
+  wall.lineTo(18.5, 13);
+  wall.cubicTo(14, 8, 10, 8, 5.5, 13);
+  wall.closeSubpath();
+  s.Shape(wall, Fill::kFull);
+  s.Line({{12, 12.5}, {12, 21}});
+  s.Line({{9, 18}, {12, 21}, {15, 18}});
 }
 void InvertSelection(Sketch& s) {
   // What was empty is full.
@@ -862,6 +877,7 @@ constexpr std::array kPictures = {
     Picture{action::kMeshBrushBigger, MeshBrushBigger},
     Picture{action::kMeshBrushSmaller, MeshBrushSmaller},
     Picture{action::kMeshConnected, MeshConnected},
+    Picture{action::kMeshLasso, MeshLasso},
     Picture{action::kMeshExtract, MeshExtract},
     Picture{action::kMeshExtrude, MeshExtrude},
     Picture{action::kMeshLineUp, MeshLineUp},
@@ -870,6 +886,7 @@ constexpr std::array kPictures = {
     Picture{action::kMeshDivide, MeshDivide},
     Picture{action::kMeshRemesh, MeshRemesh},
     Picture{action::kMeshWrap, MeshRebuild},
+    Picture{action::kMeshThicken, MeshThicken},
     Picture{action::kMeshSimplify, Simplify},
     Picture{action::kMeshSmooth, Smooth},
     Picture{action::kInvertSelection, InvertSelection},

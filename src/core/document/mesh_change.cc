@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "core/document/simplify_objects.h"
+#include "core/geometry/joined_vertices.h"
+#include "core/geometry/sides.h"
 #include "core/geometry/surface_fit.h"
 
 namespace mulciber {
@@ -424,6 +426,53 @@ MeshJob ToTurnFaces(const MeshElements& elements, const ElementSet& set) {
           .selection = ForOperation(elements, elements.Converted(set, ElementKind::kTriangle)),
           .settings = {},
           .takes_all = set.empty()};
+}
+
+std::optional<MeshJob> ToThicken(const MeshElements& elements, const ElementSet& set,
+                                 const Matrix4& world, const ThickenRequest& request) {
+  const auto to_mesh = world.Inverse();
+  if (!to_mesh) {
+    return std::nullopt;
+  }
+  MeshJob result{.operation = "thicken",
+                 .selection = ForOperation(elements, elements.TrianglesTouching(set)),
+                 .settings = {{"thickness", request.thickness_mm},
+                              {"other_side", request.other_side ? 1 : 0},
+                              {"may_cut", request.may_cut ? 1 : 0}},
+                 .takes_all = set.empty()};
+  AddSizes(result.settings, world);
+  if (request.way) {
+    // In millimeters along the axes of the mesh.
+    const Vec3d size = SizeOfUnits(world);
+    const Vec3d way = to_mesh->TransformVector(*request.way) * (request.other_side ? -1 : 1);
+    result.settings["way_x"] = way.x * size.x;
+    result.settings["way_y"] = way.y * size.y;
+    result.settings["way_z"] = way.z * size.z;
+  }
+  return result;
+}
+
+std::optional<HollowSide> FindHollowSide(const Mesh& mesh, std::span<const std::uint32_t> triangles,
+                                         const Matrix4& world, MemoryBudget& memory) {
+  const MeshPtr joined = WithJoinedVertices(mesh, memory);
+  const Mesh& used = joined ? *joined : mesh;
+  const BudgetVector<Side> across =
+      SideTable(used.triangles(), used.vertices().size(), memory).Across(memory);
+  const OpenShells open =
+      FindOpenShells(used, across, triangles, SizeOfUnits(world), memory, [] {});
+  const auto to_mesh = world.Inverse();
+  if (open.triangles.empty() || !to_mesh) {
+    return std::nullopt;
+  }
+  HollowSide result = HollowSideOf(used, open);
+  result.place = world.TransformPoint(result.place);
+  // It is square to the surface, and has to stay so if the part is stretched.
+  const Vec3d& d = result.direction;
+  const auto along = [&](std::size_t axis) {
+    return to_mesh->at(0, axis) * d.x + to_mesh->at(1, axis) * d.y + to_mesh->at(2, axis) * d.z;
+  };
+  result.direction = Normalized({along(0), along(1), along(2)});
+  return result;
 }
 
 }  // namespace mulciber

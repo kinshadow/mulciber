@@ -325,7 +325,7 @@ Works on the triangles of one part. The normal tools above act on whole objects.
 | AR19 | The model must be free to orbit and zoom during a repair. Showing the repair must not make it more than 10% slower, and must be possible to turn off. | M3 | Benchmark |
 | AR20 | Must give a surface that isn't closed a chosen thickness, so that it becomes a closed solid. The old surface must stay exactly as it is, and only gets a second one behind it and sides along its openings. | M5 | Property test: solid, and every old triangle still there |
 | AR21 | For AR20, must suggest a direction: to the hollow side, since such surfaces are mostly the outside of something. Must show it on the model, and allow the other side, along an axis, or any direction. | M5 | Tests on bowls, half pipes and open boxes, facing in and out |
-| AR22 | What AR20 adds must not cross the old surface or itself. Where there isn't enough room, must merge or simplify the new corners, and show where the result is thinner than chosen. If that isn't possible, must say where and change nothing. | M5 | Property test on tight bends, folds and surfaces near each other: no crossings |
+| AR22 | What AR20 adds must not cross the old surface or itself. Where there isn't enough room, must merge or simplify the new corners, and show where the result is thinner than chosen. If that isn't possible, must say where and change nothing, unless the user allows cutting the old surface there. A surface that crosses itself already may always be cut there. | M5 | Property test on tight bends, folds and surfaces near each other: no crossings |
 | AR23 | Should rebuild only the selected area of a part, and join it to the rest, which must stay exactly as it is. If that isn't possible, must say where, and change nothing. | M5 | Tests: nothing outside the selection moves; image comparison |
 
 ## Independent mesh operations
@@ -373,6 +373,10 @@ ME2, RE3) in the normal tools, which use the same modules.
 | IO6 | Must convert files from the command line without opening a window. | M3 | Tests |
 | IO7 | Must open the current model in Bambu Studio, or another program the user chooses, when it is installed. | M2 | Release checklist |
 | IO8 | Must offer to repeat an import with other settings when a file is opened wrongly. | M3 | UI test |
+| IO9 | Must let the user choose the slicer from a list: Bambu Studio (the default), OrcaSlicer, PrusaSlicer, UltiMaker Cura, and one the user defines by name and program. Must say which of them were found. The menu, the button and their tooltips must name the chosen one. | M6 | UI test |
+| IO10 | Must show the command line that starts the slicer, and allow changing and resetting it, for each slicer and operating system. `{file}` stands for the model. | M6 | Tests with a test program that writes down what it gets |
+| IO11 | Must start the program directly and never through a shell, so that nothing in a file's name can run as a command. A command line from someone else's profile must not be taken over unless the user chooses it. | M6 | Tests with unusual file names; UI test |
+| IO12 | Must let the user choose what a slicer gets: the project, a 3MF without the settings for Bambu Studio, or an STL. Must start with what is known to work for each. | M6 | Release checklist: Bambu Studio in depth; the others open one model |
 
 ## Bambu Studio projects
 
@@ -419,9 +423,11 @@ Details are in [`game-assets.md`](game-assets.md).
 | GA4 | Must browse a Star Citizen `.p4k` file: folders, a list that can be sorted, kinds of file, and search in all paths. | M7 | UI test with a made-up archive |
 | GA5 | Must preview models with their textures, and images, before anything is extracted. | M7 | Tests |
 | GA6 | Must add a chosen model to the plate with its textures, and extract chosen files to a folder. | M7 | Tests |
-| GA7 | Must never change a `.p4k` file, and must not unpack more than it shows. | M7 | Tests |
+| GA7 | Must never change a `.p4k` file. Must not write its files to disk unless asked, except for thumbnails (GA10). | M7 | Tests |
 | GA8 | Must list an archive with 1.5 million files within 10 seconds, and answer a search within 0.5 seconds. | M7 | Benchmark |
 | GA9 | Should open ships with their default equipment and paint schemes from the game's database. | After 1.0 | Tests |
+| GA10 | Must show thumbnails of models and images in the browser. They are made in the background, those in sight first, and kept on disk for the next time, also after an update of the game for files that didn't change. The size must have a limit, and a button must delete them. | M7 | Tests; benchmark |
+| GA11 | The browser's plugin interface must give search, thumbnails, facts such as size and triangles, and attachment places without a window, so that scripts and AI can use them. | M7 | Tests |
 | BK1 | Must turn color textures into painting with the project's filaments, or with a chosen number of colors that suit the texture. | M7 | Tests |
 | BK2 | Must turn the shading of normals and normal maps into painting, under a light whose direction and strength can be set, alone or together with color. | M7 | Tests with a known slope |
 | BK3 | Must add triangles only where the painting needs them, down to a chosen smallest detail and up to a chosen number of triangles, and say how much was left out. | M7 | Tests |
@@ -430,6 +436,63 @@ Details are in [`game-assets.md`](game-assets.md).
 | BK6 | Must show a preview, progress and the expected number of triangles, allow canceling, and be one undo step. | M7 | UI test |
 | BK7 | Should bake from one object onto another, such as from a textured original onto its repaired or wrapped copy. | M7 | Tests |
 | BK8 | Should mix two filaments in a fine pattern for shades in between. | M7 | Image comparison |
+
+## After 1.0: sculpting
+
+Reasons, and the survey behind it, are in [`after-1.0.md`](after-1.0.md#sculpting).
+
+| ID | Requirement | Due | Checked by |
+|---|---|---|---|
+| SU1 | Must have a Sculpt tab of its own, for one part at a time. Must show the brush on the surface, with size and strength that can also be typed. | M9 | UI test |
+| SU2 | Must have brushes that add or carve, build up like clay, smooth, move, flatten, inflate, and pinch or crease. A held key must turn each around, and another must smooth. | M9 | Tests of shape and volume |
+| SU3 | Must change only the selected area, if there is one, and must have a brush that protects areas. | M9 | Tests |
+| SU4 | Must sculpt on both sides of a plane at once. | M9 | Tests |
+| SU5 | Must be able to make triangles finer under the brush where they are needed, with a limit the user can set. | M9 | Tests |
+| SU6 | Must make each stroke one undo step, and keep colors and painting. | M9 | Tests |
+| SU7 | Must be able to keep the flat bottom flat. On leaving, must check the part, as mesh editing mode does (AE2). | M9 | Tests |
+| SU8 | Should use the pressure of a pen. | M9 | Release checklist |
+| SU9 | Should have brushes that drag out horns, stamp a picture, and pull a surface to another object. | After M9 | Tests |
+
+## After 1.0: help from AI
+
+Ideas, limits and levels are in [`after-1.0.md`](after-1.0.md#help-from-ai).
+
+| ID | Requirement | Due | Checked by |
+|---|---|---|---|
+| AI1 | AI must only come through plugins, which aren't installed at first. Without one, nothing in the app may mention, ask for or contact an AI service. | M10 | Test that records all requests |
+| AI2 | Must let the user limit what AI can see and change: the selection (objects, parts or faces), chosen objects, or everything. The app must enforce it, not the plugin or the AI. | M10 | Tests that try to go beyond it |
+| AI3 | Before anything is sent for the first time, must show what it is and to whom. Must be able to show it for each request. | M10 | UI test |
+| AI4 | AI must be able to select objects, parts, faces and faults, and to show a place. A selection it makes must be an ordinary one that every tool can use. | M10 | Tests |
+| AI5 | Changes by AI must use the same tools as the user's, show a preview, and wait for approval, unless the user has allowed them for this session. A request must be one undo step. | M10 | Tests |
+| AI6 | Sizes, faults, fit and strength must be calculated by the app. An answer must show which numbers were calculated, and which are the AI's opinion. | M10 | Review; tests |
+| AI7 | Keys must be kept in the system's store for passwords, never in the profile, a document or a log. | M10 | Tests |
+| AI8 | Must show what a request will cost before it is sent, if the service charges for each, and what was used afterwards. | M10 | UI test |
+| AI9 | Text in a model, such as names and notes, must be treated as data, and must not be able to give AI more rights. | M10 | Tests with such files |
+| AI10 | A shape made by AI must be checked and offered for repair like any other import, in the size the user gives. | M10 | Tests |
+| AI11 | Must have a chat window in the app that knows the selection, shows what AI is doing, can be stopped at any time, and has answers that lead to places on the model. The app must draw it, so that plugins for other AI services need no window. | M10 | UI test with a made-up service |
+| AI12 | AI programs outside must be able to use the same tools through a local MCP server, with the same limits and approvals. It must be off until the user turns it on, and only work within the same computer. | M10 | Tests |
+| AI13 | AI must be able to use other plugins, such as importers, tools, generators and archive browsers, from the description each has anyway. The user must allow each one, and the app must start it as if the user had. | M10 | Test with the example plugins |
+| AI14 | AI must be able to search an archive, see thumbnails and facts of the results, show a choice to the user, and add chosen models to the document. | M10 | Tests with a made-up archive |
+| AI15 | Should put models together by the attachment places in their files, and otherwise by the tools for placing. Must show which of the two was used. | M10 | Tests |
+
+## After 1.0: working closer with slicers
+
+What is possible is in [`after-1.0.md`](after-1.0.md#working-closer-with-slicers).
+
+| ID | Requirement | Due | Checked by |
+|---|---|---|---|
+| SL1 | Should let an installed Bambu Studio slice a plate in the background, and show its warnings, time and filament. Must leave the document as it is. | M11 | Tests with recorded output; release checklist |
+| SL2 | Should have a plugin for slicers that allow one, starting with OrcaSlicer, which opens the selected object in Mulciber and takes the changed one back in its place, with its settings. | M11 | Release checklist |
+| SL3 | The connection must be off until the user turns it on, and must only work within the same computer. | M11 | Tests |
+
+## After 1.0: phones and tablets
+
+| ID | Requirement | Due | Checked by |
+|---|---|---|---|
+| MB1 | Should run on Android and iPadOS tablets, and later on phones, with the same documents. | M12 | Test set |
+| MB2 | Must keep all data of a Bambu project there too, also for features that are missing on the device. | M12 | Test set |
+| MB3 | Must open files from other apps and pass them on, the way each system does it. | M12 | Release checklist |
+| MB4 | Must keep unsaved work if the system ends the app in the background. | M12 | Tests |
 
 ## Drawings
 

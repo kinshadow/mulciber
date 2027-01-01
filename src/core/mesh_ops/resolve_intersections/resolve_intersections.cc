@@ -10,10 +10,10 @@
 
 #include "core/geometry/box_tree.h"
 #include "core/geometry/crossings.h"
+#include "core/geometry/outer_surface.h"
 #include "core/geometry/shells.h"
 #include "core/geometry/sides.h"
 #include "core/mesh_ops/api/mesh_operation.h"
-#include "core/mesh_ops/resolve_intersections/self_crossings.h"
 
 namespace mulciber {
 namespace {
@@ -159,8 +159,9 @@ class ResolveIntersections : public MeshOperation {
     for (std::size_t start = 0; start < order.size();) {
       const std::uint32_t shell = found.numbers[order[start]];
       const std::size_t count = found.shells[shell].triangle_count;
-      const auto surface = KeepOutside(mesh, std::span(order).subspan(start, count),
-                                       found.shells[shell].volume_mm3 < 0, context);
+      const auto surface =
+          KeepOutside(mesh, std::span(order).subspan(start, count),
+                      found.shells[shell].volume_mm3 < 0, memory, [&context] { context.Check(); });
       start += count;
       if (!surface || std::ranges::none_of(surface->sources, &TriangleSource::is_changed)) {
         crosses[shell] = 0;

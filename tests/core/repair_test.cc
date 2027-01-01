@@ -538,8 +538,11 @@ TEST_P(OperationContractTest, GivesACompleteResultAndChangesNothingElse) {
       EXPECT_LT(triangle, triangles.size());
     }
     if (const auto* error = std::get_if<OperationError>(&run)) {
-      // One mesh consists only of faults.
-      EXPECT_EQ(error->kind, OperationError::Kind::kNothingLeft);
+      // One mesh consists only of faults. Otherwise, it has to say where it isn't possible.
+      if (error->kind != OperationError::Kind::kNothingLeft) {
+        EXPECT_EQ(error->kind, OperationError::Kind::kFailed);
+        EXPECT_FALSE(error->where.empty());
+      }
       continue;
     }
     const auto& result = std::get<OperationResult>(run);

@@ -12,14 +12,21 @@ much time goes into it.
 | **M4** | 3D Builder and design tools | First: placing objects against each other, aligning, snapping, screw holes, joining touching objects with their holes, a clear view of where a split will cut, and a toolbar with icons and toggles. Then: text as a primitive and on flat faces, SVG, hollow, simplify, smooth, extrude down, coloring; subtracting from everything at once; tooltips on all buttons | Two halves of a case can be lined up, screwed together and checked for fit. Every "Must" in the comparison table is done |
 | **M4.5** | Clearer interface | Menus and tabs with new groups and names, after a document about them was reviewed; buttons for light or dark and for the object list; a better object list with pictures, a width that can be changed, and marks for states; colors that can be chosen | Every command is where its name says. The list works at any width, down to only pictures. All marks can be told apart by people with the common kinds of color blindness |
 | **M5** | Mesh editing | Mesh editing mode: selection, shells, vertices, extracting, extruding in any direction, partial smoothing and simplifying; advanced repair and scripts; giving thickness to surfaces that aren't closed | A scan with fragments, holes and crossing surfaces can be made printable without another program |
-| **M6** | Python and CAD | Python plugins, tool plugins, STEP, brush, textures; flat outlines made into solids, rounded edges, exact offsets, threads | Both example plugins work on a clean computer |
+| **M6** | Python and CAD | Python plugins, tool plugins, STEP, brush, textures; a choice of slicers with their command lines; flat outlines made into solids, rounded edges, exact offsets, threads | Both example plugins work on a clean computer |
 | **M6.5** | Pictures, text and drawings | Text on curved surfaces; images on objects, ready to be baked in M7; a plugin that makes drawings with measurements | A mug can get a name and a picture, and a bracket can be handed over as a drawing with its sizes |
 | **M7** | Game assets and baking | Plugins that import from Cryengine Converter with textures and normals, browse Star Citizen `.p4k` files, and bake textures and shading into painting | A textured game model can be found, repaired, baked and printed in color, using only Mulciber and Bambu Studio |
 | **M7.5** | Easy to start | A simple mode for new users, chosen at the first start; touchscreens | Someone who has never used a 3D program makes and saves a box with a hole, without help. The same works on a tablet, by touch alone |
 | **M8** | 1.0 | Signed releases for Windows, macOS and Linux, all with updates; interface 1.0 fixed; user guide | The whole release checklist passes on all three |
+| **M9** | Sculpting | A Sculpt tab with the most useful brushes, both sides at once, and triangles that get finer under the brush | A scanned figure gets a new nose and a repaired ear, and prints |
+| **M10** | Help from AI | A chat in the app with limits the user sets, which can also use other plugins; plugins for Claude and Meshy; Claude's own app using Mulciber | "Why won't this print?" gets a right answer that shows the places, and the offered repair works. A game model is found, fetched and put together by asking |
+| **M11** | Closer to the slicer | Slicing in the background with Bambu Studio; a plugin for OrcaSlicer | An object goes from the slicer to Mulciber and back in its place with one click each way |
+| **M12** | Tablets and phones | Android, iPadOS, then phones | A project is opened, changed and saved on a tablet with nothing lost |
 
 M1 and M2 come first because keeping Bambu projects whole is the main promise and the largest
 unknown.
+
+M9 to M12 come after 1.0, and are described in [`after-1.0.md`](after-1.0.md). They don't need each other, so their
+order can change.
 
 ### M1: done
 
@@ -125,8 +132,11 @@ unknown.
 - **Done:** even triangles of a chosen size, for an area or everything (AE10).
 - **Done:** rebuilding only a selected area (AR23), except that the app doesn't show the exact place yet if the area
   can't be joined.
-- **Next:** thickness for open surfaces (AR20 to AR22).
-- **Not yet:** lasso, selecting all faults of a kind, selecting triangles by size, and names for selections.
+- **Done:** thickness for open surfaces, in the mesh mode (AR20 to AR22). Scans that fold onto themselves often
+  can't be done. The app then says where.
+- **Done:** the other ways of selecting: a lasso, all faults of a kind, triangles by size, and names for selections
+  (AE3).
+- **Not yet:** thickness for whole objects without entering the mode.
 
 ### M4.5: done, and released with M3 and M4 as 0.2.0 on 30 December 2026
 
@@ -189,7 +199,7 @@ Short experiments, before the code that depends on them:
 | S6 | M3 | Can crossing surfaces inside one shell be resolved exactly, or only by wrapping? **Exactly, if two parts of it pass through each other.** Not folds, see below | Offer wrapping for those, and say that detail is lost |
 | S7 | M3 | How close are the memory estimates for Manifold and wrapping to what is measured? | Larger margin, or run those steps in the worker |
 | S8 | M1 | Can a trackpad and a mouse wheel be told apart on all three platforms? | Rely on the "Scrolling means" setting |
-| S9 | M7 | Do real files from Cryengine Converter and a real `.p4k` match what [`game-assets.md`](game-assets.md) says? | Change the plan before building. Import only glTF |
+| S9 | M7 | Do real files from Cryengine Converter and a real `.p4k` match what [`game-assets.md`](game-assets.md) says, and do they hold the places where parts are attached (AI15)? | Change the plan before building. Import only glTF |
 | S10 | M7 | How deep can painting split a triangle, and how many painted triangles stay usable in Bambu Studio? | Add triangles to the mesh instead, with a lower limit |
 | S11 | M3 | Can an endless grid with labels stay free of flicker from 1 mm to 1 km, on each graphics API? **Yes with OpenGL:** over 80 zoom steps, lines always cover about 3 % of the view, and never change by 1 % of it from one step to the next. The builds test it on the other systems | Draw a large grid that moves with the view |
 | S12 | M4 | How well can flat faces, round holes and cylinders be recognized in meshes, also in rough ones? DT3, DT5, DT8 and BO10 need it. **Well, up to 0.01 mm of roughness,** see below | Let the user mark the edge of the hole |
@@ -198,9 +208,14 @@ Short experiments, before the code that depends on them:
 | S15 | M6.5 | Can text be laid on a rough, curved mesh with letters that keep their size, and stay solid? ME8 needs it | Project it straight onto the surface, which stretches letters on steep places |
 | S16 | M6.5 | Does Bambu Studio open a project that also holds 3MF textures, without a warning and without losing painting? CO8 needs it | Keep the image in a package part of our own |
 | S17 | M6.5 | Do outlines and sharp edges of ordinary STL files give a clean drawing, with hidden lines, in a few seconds? DW2 needs it | Draw hidden lines only for small models |
-| S18 | M5 | Can an open surface get an even thickness without crossing itself, by merging corners where it bends tightly? AR22 needs it. Try the distance field from hollowing as well | Allow less thickness there, and show where |
+| S18 | M5 | Can an open surface get an even thickness without crossing itself? AR22 needs it. **Yes for smooth surfaces and scans with little noise, often not for scans that fold onto themselves,** see below | Allow less thickness there, and show where |
 | S19 | M5 | Can a selected area be rebuilt and joined to the rest without a gap (AR23)? **Yes**, at 58 of 59 places chosen by chance. Wrap the area with a margin around it, keep only the side that continues the rest, and close the narrow seam with new triangles | Say where it doesn't fit, and offer remeshing, or deleting the area and filling the hole |
-| S19 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
+| S20 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
+| S21 | M6 | What do OrcaSlicer, PrusaSlicer and Cura do with our projects, plain 3MF files and STL files, and with a second file while they are open? IO12 needs it | Send an STL |
+| S22 | M10 | Does AI name the right place if it gets pictures with numbered areas? Try 30 questions such as "the left ear" on ten models. AI4 needs it | Let the user point first, and AI only widen or narrow that |
+| S24 | M7 | How long does a thumbnail of a typical `.p4k` model take, and how much space do 10,000 need? GA10 needs it | Smaller ones, or only for models that were opened |
+| S25 | M10 | Does AI find the right model in an archive by paths and sheets of thumbnails? Try 20 requests | Descriptions made beforehand for chosen folders |
+| S23 | M9 | How large can a mesh be so that a stroke with changing triangles stays smooth? SU5 needs it | Make the area finer before the stroke |
 
 ### Results
 
@@ -238,6 +253,20 @@ really took 1.2 GB. Manifold needed about 470 bytes for each triangle, and 600 a
 takes about 0.5 to 1.6 GB for each million squares of its grid, and 1.7 to 1.9 GB are assumed. The first
 real file, a helmet of 4.5 million triangles, took over 6 minutes and 5.9 GB at first, because of 5,900 specks that cross each other. Without the specks it takes 40 s and
 0.7 GB.
+
+**S18: yes, except for folded scans.** Merging corners wasn't needed. Each corner behind the surface first finds
+its own way, and those that would fold are spread out with their neighbors, in an area that grows until it
+is enough. What is still too near comes closer to the old surface.
+
+| Surface | Result |
+|---|---|
+| Bowls, half pipes, open boxes, waves, spirals, a spike, folds and sheets near each other | Solid, no crossings, every old triangle kept |
+| Scan of a bowl with 79,600 triangles and bumps of 0.05 to 0.2 mm, 2 mm thick | The same. Up to 81 triangles had less room. 9 to 17 s |
+| 12 pieces of 20 mm from a real scan, cutting allowed | 9 or 10 became solid. The others were refused with the places |
+| Large pieces of that scan, with 35,000 to 67,000 triangles | Refused with the places |
+
+In the last ones, hundreds of triangles lie less than 0.01 mm from what is behind them. The distance field wasn't
+tried, as it can't keep the old surface exactly. **Rebuild** already works that way.
 
 **S14: yes, with two ways of doing it.** A trial joined pairs of openings, and looked for crossings in
 the result:
@@ -359,7 +388,9 @@ holes and pins with radii from 1.5 to 10 mm. Part of the walls and faces that we
 | Q4 | What exactly did 3D Builder do in the rows marked "Recalled"? | M4 | Look at an installed copy, if you still have one |
 | Q5 | Are the performance targets right? | M1 | Measure, then fix them |
 | Q6 | How will Windows releases be signed? It costs money or needs an application | M2 | Preview without, with a note; decide before M8 |
-| Q8 | Which other slicers matter: OrcaSlicer, PrusaSlicer? | M3 | After 1.0, except to open and not lose data |
+| Q8 | Which other slicers matter? | M6 | Answered: any can be chosen (IO9). OrcaSlicer, PrusaSlicer and Cura get a short test, and Bambu Studio a deep one |
+| Q12 | How long does Meshy keep what is sent, who may use the results, and may a plugin like ours use its service? | M10 | Read the terms first. Its manual couldn't be opened while planning |
+| Q13 | Should Mulciber calculate strength itself (finite elements)? | M10 | Start with thin places, layer direction and leverage, which can be explained. Decide after seeing what that misses |
 | Q10 | Should design mode have its own arrangement, so that a model can be put together there while its parts lie flat on the plates? | M3 | One arrangement for now, as PV1 says. Bambu Studio keeps a second one for its assembly view, which could be used for this later |
 | Q9 | Do Star Citizen's terms allow reading its `.p4k` files and printing its models, and should the `p4k` plugin come with the app? | M7 | Read the terms first. Make it a separate download, so that the app itself doesn't depend on the answer |
 | Q11 | Which commands should simple mode show? The owner decides, from a list that is made then. Certain so far: inserting shapes, merging, subtracting and intersecting, and a few ways to look at the model | M7.5 | A short list, tried by a new user |

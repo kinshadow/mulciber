@@ -2,10 +2,12 @@
 #define MULCIBER_CORE_VIEW_ELEMENT_BOX_H_
 
 #include <optional>
+#include <span>
 
 #include "core/geometry/mesh_elements.h"
 #include "core/geometry/vector.h"
 #include "core/view/camera.h"
+#include "core/view/element_brush.h"
 #include "core/view/pick.h"
 #include "core/view/tilted_plane.h"
 
@@ -20,6 +22,13 @@ namespace mulciber {
                                         const Matrix4& world, const Camera& camera,
                                         double aspect_ratio, const ViewBox& box, bool is_through,
                                         const std::optional<Cut>& cut = {});
+
+// The same for what is completely inside a line that the user drew. Its places are measured as in
+// Camera::RayThrough(), and the last one is connected to the first.
+[[nodiscard]] ElementSet ElementsWithin(const MeshElements& elements, ElementKind kind,
+                                        const Matrix4& world, const Camera& camera,
+                                        double aspect_ratio, std::span<const ViewSpot> outline,
+                                        bool is_through, const std::optional<Cut>& cut = {});
 
 }  // namespace mulciber
 

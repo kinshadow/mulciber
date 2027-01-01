@@ -708,7 +708,7 @@ tabs:
 ```
 │ Editing mesh: Bracket / body              Selected: 3 triangles  ↶ ↷ [Done] │
 │ [Vertices] [Edges] [Triangles] [Shells] │ Select: ◉ One ○ Flat ○ Smooth ○ Brush │
-│ ☐ Keep Adding  ☐ Hidden Too │ [Grow] [Shrink] [Connected] [Invert]
+│ ☐ Keep Adding  ☐ Hidden Too  [Lasso] │ [Grow] [Shrink] [Connected] [Invert]
 │ [Move] [Rotate] [Scale] [Extrude] │ [Line Up] [Merge] [Add Faces] [Divide]
 │ [Remesh] [Simplify] [Smooth] │ [Extract…] [Delete]
 ```
@@ -720,6 +720,9 @@ many of these are selected to show each, the triangles between them are marked.
 With **Brush**, a circle at the pointer shows what a sweep touches, and a number beside the choice says how wide
 it is in the view. So zooming in makes the brush finer. A drag that starts beside the mesh turns the view as
 usual, and Escape during a sweep gives it up. There is no circle over a handle, which is dragged as always.
+
+**Lasso** is on or off, and works with all of these. While it is on, the drag that puts a box around something
+draws a free line instead.
 
 Later, with more tools:
 
@@ -735,10 +738,14 @@ width of the object list, and hides with it. Choosing a kind of fault shows the 
 │ Holes: 3                   │
 │ Faces that face the wrong… │
 │ Previous  Hole 1 of 3 Next │
-│ [Fill…]          [Stitch…] │
+│ [Select All of This Kind]  │
+│ [Fill…][Stitch…][Thicken…] │
 ```
 
 - Choosing a fault selects it and moves the camera to it.
+- Between the shells and the faults is a list of what to select by size, and **Saved Selections**. **Save…** asks
+  for a name. A click on a name selects that again, and Ctrl+click adds it. A name whose triangles were all deleted
+  stays in the list, dimmed, as Undo may bring them back.
 - Tools work as described above, with preview, Apply and Cancel. Their forms are made from each
   operation's own description, so all look alike.
 - Next, Previous and the fault list give keyboard users a way to every fault. Grow, shrink and loop
@@ -750,6 +757,8 @@ width of the object list, and hides with it. Choosing a kind of fault shows the 
 - **Line Up, Merge, Add Faces, Divide, Remesh, Simplify and Smooth** need a selection, and show their result at once. The
   bar at the bottom has their settings, and says how many triangles there are before and after.
 - **Rebuild** works on the selected area, or on the whole part if nothing is selected.
+- **Thicken** works on the selected shells, or on all that are open. An arrow shows to which side they get
+  thicker, and the bar has the [thickness and the direction](mesh-editing.md#giving-thickness).
 - **Repair** opens a list with stepping through the faults and all repairs, as in the menu.
 - **Remesh** starts with the edge length that keeps the number of triangles. One that would make more than 5 million
   goes back to the finest possible. Another selection starts with its usual length again.
@@ -971,6 +980,10 @@ line of text that says what will happen:
   first. When Bambu Studio saves the file, Mulciber offers to load it (DO6).
 - Bambu Studio is looked for in its usual places. Another one, or another program, can be chosen in the
   settings, separately for each operating system.
+- **Planned for M6** (IO9 to IO12): a list in the settings with Bambu Studio, OrcaSlicer, PrusaSlicer,
+  UltiMaker Cura, and **Other…**. Those that weren't found are marked. Below it are **Command Line**, such as
+  `"C:\Program Files\OrcaSlicer\orca-slicer.exe" {file}`, with **Reset**, and **Send**: the project, a plain 3MF
+  or an STL. The menu and the button then say **Open in OrcaSlicer**.
 
 ## Settings
 
