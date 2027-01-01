@@ -57,7 +57,7 @@ void MeshChangeTool::EditChanged() {
     if (extruded_ || running_) {
       StopWork();
       shown_.reset();
-      look_.reset();
+      ForgetLook();
       extruded_.reset();
       bounds_.reset();
       hovered_edge_ = {};
@@ -86,7 +86,7 @@ void MeshChangeTool::EditChanged() {
   // Even while the old one is being worked on, as that is about something else.
   StopWork();
   shown_.reset();
-  look_.reset();
+  ForgetLook();
   Update();
 }
 
@@ -102,7 +102,7 @@ void MeshChangeTool::setMode(int mode) {
   edge_way_.reset();
   hovered_edge_ = {};
   shown_.reset();
-  look_.reset();
+  ForgetLook();
   base_.reset();
   problem_.clear();
   edge_length_ = 0;  // Another selection has other triangles.
@@ -346,6 +346,11 @@ QString MeshChangeTool::ThickenSummary() const {
 
 QString MeshChangeTool::FailureText(const Failure& failure) const {
   if (failure.error == ObjectChangeError::kFailed) {
+    if (mode_ == Mode::Wrap && failure.where) {
+      return tr(
+          "The new surface doesn't fit to what is around the area at the marked places. Select a "
+          "bit more there, or use a finer precision.");
+    }
     if (mode_ == Mode::Wrap && !edit_->selection().empty()) {
       return tr(
           "The new surface doesn't fit to what is around the area. Select a bit more "
@@ -615,7 +620,7 @@ void MeshChangeTool::Update() {
   if (!isPending()) {
     StopWork();
     shown_.reset();
-    look_.reset();
+    ForgetLook();
     base_.reset();
     problem_.clear();
     if ((mode_ == Mode::Extrude || mode_ == Mode::Thicken) && way_ == Way::Free &&
@@ -750,7 +755,7 @@ void MeshChangeTool::StartWork() {
   }
   if (job->selection.empty() && !job->takes_all) {
     shown_.reset();
-    look_.reset();
+    ForgetLook();
     problem_ = NothingToDo();
     return;
   }
@@ -782,9 +787,9 @@ void MeshChangeTool::StartWork() {
           Failure failure{.error = *error, .where = nullptr};
           if (!where.empty()) {
             const MeshElements elements(FindPart(*scene, place)->mesh);
-            failure.where = std::make_shared<const ElementLook>(
-                LookOf(elements, FromOperation(elements, {.triangles = where}, kind),
-                       WorldOf(*scene, place)));
+            failure.where = std::make_shared<const ElementLook>(LookOf(
+                elements, FromOperation(elements, {.triangles = where}, ElementKind::kTriangle),
+                WorldOf(*scene, place)));
           }
           all.done = std::move(failure);
           return all;
@@ -802,6 +807,27 @@ void MeshChangeTool::StartWork() {
       [this, work](const Result& result) { Receive(work, result); });
 }
 
+void MeshChangeTool::ForgetLook() {
+  look_.reset();
+  problem_place_.reset();
+}
+
+void MeshChangeTool::MarkProblem(std::shared_ptr<const ElementLook> where) {
+  look_ = std::move(where);
+  if (!look_ || look_->facets.empty()) {
+    return;
+  }
+  const Vec3d start = look_->facets.front().front();
+  ProblemPlace place{.bounds = {start, start}, .facing = {}};
+  for (const auto& [a, b, c] : look_->facets) {
+    for (const Vec3d& corner : {a, b, c}) {
+      place.bounds = place.bounds.MergedWith({corner, corner});
+    }
+    place.facing = place.facing + Cross(b - a, c - a);
+  }
+  problem_place_ = place;
+}
+
 void MeshChangeTool::Receive(const std::shared_ptr<SolidProgress>& work, const Result& result) {
   if (work != running_) {
     return;
@@ -811,14 +837,14 @@ void MeshChangeTool::Receive(const std::shared_ptr<SolidProgress>& work, const R
   StopWork();
   problem_.clear();
   shown_.reset();
-  look_.reset();
+  ForgetLook();
   if (result.hollow_side) {
     hollow_side_ = result.hollow_side;
   }
   MakeArrow();
   if (const auto* failure = std::get_if<Failure>(&result.done)) {
     problem_ = FailureText(*failure);
-    look_ = failure->where;
+    MarkProblem(failure->where);
   } else if (const auto& done = std::get<std::shared_ptr<const Shown>>(result.done);
              done->objects.is_changed) {
     shown_ = done;
@@ -871,7 +897,7 @@ void MeshChangeTool::Commit() {
   const bool was_repair = isRepair();
   ClearNumbers();
   shown_.reset();
-  look_.reset();
+  ForgetLook();
   base_.reset();
   if (mode_ > Mode::Extrude) {
     setMode(static_cast<int>(Mode::Off));

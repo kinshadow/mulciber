@@ -12,6 +12,8 @@ Pane {
 
     // The user is done with the keyboard here.
     signal escaped
+    // The user wants to see where it can't be done.
+    signal problemShown
 
     // True while a number is being typed, so that keys belong to it.
     readonly property bool hasKeyboard: numbers.activeFocus
@@ -392,6 +394,14 @@ Pane {
                         return qsTr("Drag the arrow, or type how far. The rings turn it.");
                     return qsTr("Drag a handle, or type numbers and press Apply.");
                 }
+            }
+            PushButton {
+                objectName: "meshChangeShow"
+                visible: bar.tool.hasProblemPlace
+                focusPolicy: Qt.TabFocus
+                text: qsTr("Show Places")
+                tip: qsTr("Moves the view to the marked places.")
+                onClicked: bar.problemShown()
             }
             PushButton {
                 objectName: "meshChangeCancel"

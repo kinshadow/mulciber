@@ -240,6 +240,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   // a plate, or else in the middle of the view.
   Q_INVOKABLE QPointF spotAt(const QPointF& position) const;
 
+  // Moves the camera to where the tool for meshes can't do something, if that is marked.
+  Q_INVOKABLE void zoomToMeshProblem();
   // Moves the camera to a row of `faults`, if it is in one place.
   Q_INVOKABLE void zoomToFault(const mulciber::FaultListModel* faults, int row);
 

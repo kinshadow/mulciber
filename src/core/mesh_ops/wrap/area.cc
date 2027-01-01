@@ -310,8 +310,10 @@ void AddBand(const std::vector<Triangle>& band, const Loop& outline, const Loop&
   }
 }
 
-// Whether each edge has exactly one triangle on each side, where the outlines are what is around.
-bool FitsInto(std::span<const Triangle> triangles, const std::vector<Loop>& outlines) {
+// The edges that don't have exactly one triangle on each side, where the outlines are what is
+// around.
+std::vector<Edge> EdgesThatDoNotFit(std::span<const Triangle> triangles,
+                                    const std::vector<Loop>& outlines) {
   std::vector<std::uint64_t> all = KeysOf(triangles);
   for (const Loop& loop : outlines) {
     for (std::size_t i = 0; i < loop.size(); ++i) {
@@ -319,11 +321,15 @@ bool FitsInto(std::span<const Triangle> triangles, const std::vector<Loop>& outl
     }
   }
   std::ranges::sort(all);
-  return std::ranges::adjacent_find(all) == all.end() &&
-         std::ranges::all_of(all, [&all](std::uint64_t key) {
-           return std::ranges::binary_search(
-               all, KeyOf(static_cast<std::uint32_t>(key), static_cast<std::uint32_t>(key >> 32U)));
-         });
+  std::vector<Edge> result;
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    const auto from = static_cast<std::uint32_t>(all[i] >> 32U);
+    const auto to = static_cast<std::uint32_t>(all[i]);
+    if ((i > 0 && all[i] == all[i - 1]) || !std::ranges::binary_search(all, KeyOf(to, from))) {
+      result.push_back({from, to});
+    }
+  }
+  return result;
 }
 
 // Moves some vertices towards the middle of their neighbors.
@@ -546,6 +552,21 @@ std::vector<std::uint32_t> Area::SmallIslands() const {
   return result;
 }
 
+// Says at which triangles of the mesh it can't be done: those nearest to these places.
+void Area::FailAt(std::vector<Vec3d> places) const {
+  constexpr std::size_t kMost = 2000;
+  const std::size_t every = std::max<std::size_t>(places.size() / kMost, 1);
+  const MemoryClaim claim(context_.memory(), SurfaceFinder::EstimateBytes(triangles_.size()));
+  const SurfaceFinder finder(mesh_);
+  std::vector<std::uint32_t> where;
+  for (std::size_t i = 0; i < places.size(); i += every) {
+    where.push_back(finder.NearestTo(places[i]).facet);
+  }
+  std::ranges::sort(where);
+  where.erase(std::ranges::unique(where).begin(), where.end());
+  throw OperationFailure(OperationError::Kind::kFailed, std::move(where));
+}
+
 void Area::FindOutlines() {
   pieces_ = PiecesOf(across_, [this](std::uint32_t i) { return IsSelected(i); }, piece_count_);
   // The edges of the area, in either direction, each with one of its triangles.
@@ -598,7 +619,8 @@ void Area::FindOutlines() {
       for (int i = 0; beside_area(side) == kNone; ++i) {
         side = across[side];
         if (side >= kManySides || i > kMostAround) {
-          Fail();  // It ends at the edge of a hole.
+          // It ends at the edge of a hole.
+          FailAt({ToDouble(mesh_.vertices()[from])});
         }
         side = next_of(side);
       }
@@ -679,11 +701,13 @@ void Area::TakeSurroundings(double margin) {
 Skin Area::FrontOf(const Skin& skin, const SurfaceFinder& surroundings) const {
   enum class Place : std::uint8_t { kUnclear, kArea, kFront, kBack };
   std::vector<Place> places(skin.triangles.size());
+  std::vector<Vec3d> nearest_places(places.size());
   ForEachInParallel(
       places.size(),
       [&](std::size_t i) {
         const Vec3d middle = MiddleOf(skin.vertices, skin.triangles[i]);
         const NearestPlace nearest = surroundings.NearestTo(middle);
+        nearest_places[i] = nearest.point;
         if (is_area_[nearest.facet] != 0) {
           places[i] = Place::kArea;
           return;
@@ -754,7 +778,15 @@ Skin Area::FrontOf(const Skin& skin, const SurfaceFinder& surroundings) const {
       if (sizes[pieces[i]] < kSmallestPiece) {
         continue;
       }
-      Fail();
+      std::vector<Vec3d> wrong;
+      for (std::size_t side = 0; side < across.size(); ++side) {
+        const Side other = across[side];
+        if (pieces[side / 3] == pieces[i] && other < kManySides &&
+            places[other / 3] == Place::kBack) {
+          wrong.push_back(nearest_places[other / 3]);
+        }
+      }
+      FailAt(std::move(wrong));
     }
     is_kept[i] = 1;
     has_any = true;
@@ -1082,7 +1114,7 @@ Area::Joined Area::JoinedWith(const Mesh& skin) const {
       // Bits that are smaller than a step.
       const Loop& alone = outline.empty() ? opening : outline;
       if (LengthOf(PlacesOf(alone, result.vertices)) > kLongestAlone * step_) {
-        Fail();
+        FailAt(PlacesOf(alone, result.vertices));
       }
       const auto middle = static_cast<std::uint32_t>(result.vertices.size());
       Vec3d sum;
@@ -1095,19 +1127,27 @@ Area::Joined Area::JoinedWith(const Mesh& skin) const {
     }
     const std::uint64_t cells = std::uint64_t{outline.size()} * opening.size();
     if (cells > kMaxBridgeCells) {
-      Fail();
+      FailAt(PlacesOf(outline, result.vertices));
     }
     const MemoryClaim claim(context_.memory(), cells * 3);
     const auto band =
         BridgeOutlines(PlacesOf(outline, result.vertices), PlacesOf(opening, result.vertices));
     context_.Check();
     if (!band) {
-      Fail();
+      FailAt(PlacesOf(outline, result.vertices));
     }
     AddBand(*band, outline, opening, result.vertices, added);
   }
-  if (added.empty() || !FitsInto(added, joined)) {
+  if (added.empty()) {
     Fail();
+  }
+  if (const std::vector<Edge> wrong = EdgesThatDoNotFit(added, joined); !wrong.empty()) {
+    std::vector<Vec3d> places;
+    places.reserve(wrong.size());
+    for (const auto& [from, to] : wrong) {
+      places.push_back((ToDouble(result.vertices[from]) + ToDouble(result.vertices[to])) * 0.5);
+    }
+    FailAt(std::move(places));
   }
   Untangle(result.vertices, first, added);
   for (std::uint32_t i = 0; i < pieces_.size(); ++i) {

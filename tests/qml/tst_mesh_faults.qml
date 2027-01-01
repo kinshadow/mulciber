@@ -324,6 +324,20 @@ TestCase {
         compare(way.currentIndex, 1);
         tryVerify(() => !change.isWorking && change.problem !== "", 20000);
         verify(change.problem.startsWith("This doesn't fit at the marked places, or"));
+        // The view can go there.
+        const show = findChild(bar, "meshChangeShow");
+        verify(change.hasProblemPlace && show.visible);
+        const shown = createTemporaryObject(spyComponent, testCase, {
+            target: bar,
+            signalName: "problemShown"
+        });
+        waitForPolish(testCase.Window.window);
+        mouseClick(show);
+        compare(shown.count, 1);
+        waitForRendering(view);
+        const before = grabImage(testCase);
+        view.zoomToMeshProblem();
+        tryVerify(() => !grabImage(testCase).equals(before));
         verify(!change.canApply);
         // A direction needs a length.
         way.activated(5);
@@ -331,6 +345,7 @@ TestCase {
 
         way.activated(0);
         tryVerify(() => change.canApply, 20000);
+        verify(!change.hasProblemPlace && !show.visible);
         change.apply();
         compare(model.undoName, "Thicken Surface");
         tryVerify(() => faults.isChecked && faults.count === 0);

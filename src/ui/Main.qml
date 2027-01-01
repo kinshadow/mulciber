@@ -2994,6 +2994,7 @@ ApplicationWindow {
         visible: window.viewportAvailable && meshChangeTool.mode !== MeshChangeTool.Off
         tool: meshChangeTool
         onEscaped: viewport.forceActiveFocus()
+        onProblemShown: viewport.zoomToMeshProblem()
     }
 
     ColorBar {

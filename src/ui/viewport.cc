@@ -1184,6 +1184,13 @@ void Viewport::zoomToRepairChange() {
   }
 }
 
+void Viewport::zoomToMeshProblem() {
+  if (mesh_change_tool_ && mesh_change_tool_->problem_place()) {
+    camera_.TurnToSee(mesh_change_tool_->problem_place()->facing);
+    FitAround(mesh_change_tool_->problem_place()->bounds);
+  }
+}
+
 void Viewport::FitAround(const Bounds& bounds) {
   const double margin = std::max(Length(bounds.size()), 0.5);
   const Vec3d around{margin, margin, margin};
