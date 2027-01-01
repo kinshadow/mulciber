@@ -134,8 +134,8 @@ jobs:
               convert_with_python "$HOME/Library/Application Support" "$(dirname "$app")/mulciber-cli"
               ;;
           esac
-          # Every license text (LI4).
-          texts=$(find "$RUNNER_TEMP/package" -path '*/licenses/*.txt' | wc -l)
+          # Every license text (LI4). NumPy also has a folder with that name.
+          texts=$(find "$RUNNER_TEMP/package" -path '*/licenses/*.txt' -not -path '*/site-packages/*' | wc -l)
           test "$texts" -eq "$(ls build/release/licenses/*.txt | wc -l)"
 
       # From the unpacked .zip, so that both have the same files.
