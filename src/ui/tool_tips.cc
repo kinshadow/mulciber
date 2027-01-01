@@ -71,6 +71,7 @@ constexpr std::array kTexts = {
     ToolText{"push",
              QT_TRANSLATE_NOOP("Tips",
                                "Moves the selection in one direction until it touches something.")},
+    ToolText{"plugin_tools", QT_TRANSLATE_NOOP("Tips", "Has the tools of your plugins.")},
     ToolText{"align",
              QT_TRANSLATE_NOOP(
                  "Tips",

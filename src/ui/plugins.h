@@ -10,6 +10,8 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "core/profile/settings.h"
 #include "plugins/plugin_list.h"
@@ -25,16 +27,25 @@ class Plugins : public QObject {
   Q_OBJECT
   QML_ELEMENT
   QML_SINGLETON
-  // Each has: id, name, version, author, license, formats, isIncluded, isEnabled, fits.
+  // Each has: id, name, version, author, license, abilities, isIncluded, isEnabled, fits.
   Q_PROPERTY(QVariantList items READ items NOTIFY changed)
   // What several plugins can do. Each has: isExport, extension, names, ids. The first is in use.
   Q_PROPERTY(QVariantList contests READ contests NOTIFY changed)
+  // The tools of those in use. Each has: actionId, name, about, needsSelection.
+  Q_PROPERTY(QVariantList tools READ tools NOTIFY changed)
   // What the user is asked about, as in `items`, and also: earlierVersion.
   Q_PROPERTY(QVariantMap offered READ offered NOTIFY offeredChanged)
   // True while a file is looked at.
   Q_PROPERTY(bool isUnpacking READ isUnpacking NOTIFY isUnpackingChanged)
 
  public:
+  // A tool, and the action that starts it.
+  struct FoundTool {
+    std::string action;
+    const PluginInfo* plugin = nullptr;
+    const PluginInfo::Tool* tool = nullptr;
+  };
+
   static Plugins& Instance();
   static Plugins* create(QQmlEngine* engine, QJSEngine* script_engine);
 
@@ -42,7 +53,12 @@ class Plugins : public QObject {
   // Never null. Threads may keep it.
   const PluginListPtr& list() const { return list_; }
 
+  // Of the plugins in use. Good until changed().
+  std::vector<FoundTool> AllTools() const;
+  std::optional<FoundTool> FindTool(std::string_view action) const;
+
   QVariantList items() const;
+  QVariantList tools() const;
   QVariantList contests() const;
   QVariantMap offered() const;
   bool isUnpacking() const { return is_unpacking_; }

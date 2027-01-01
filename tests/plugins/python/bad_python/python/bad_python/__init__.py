@@ -125,3 +125,74 @@ def write(file, model, job):
          "parts": [[part.name, part.vertices.tolist(), part.triangles.tolist(), part.color,
                     None if part.corner_colors is None else part.corner_colors.tolist()]
                    for part in item.parts]} for item in model.objects]))
+
+
+@mb.tool
+def check(selection, settings, job):
+    job.warn(json.dumps(vars(settings)))
+    job.warn(json.dumps({
+        "filaments": selection.filaments, "selected": [part.name for part in selection.parts],
+        "objects": [[item.name, [[part.name, part.role, part.filament, part.bounds[0].tolist(),
+                                  part.bounds[1].tolist()] for part in item.parts]]
+                    for item in selection.objects]}))
+
+
+@mb.tool
+def act(selection, settings, job):
+    action = settings.action
+    misbehave(action, job)
+    if action == "add":
+        new = selection.add_object("New é")
+        new.add_part(CORNERS, FACES, name="Corner", color=(1, 2, 3))
+        selection.add_object().add_part(mb.solid.box(10, 20, 30).moved(50))
+    elif action == "drill":
+        part = selection.parts[0]
+        middle = (part.bounds[0] + part.bounds[1]) / 2
+        part.replace(part.solid - mb.solid.cylinder(2, 100).moved(middle[0], middle[1], -50))
+    elif action == "paint top":
+        part = selection.parts[0]
+        normals = np.cross(*(part.vertices[part.triangles[:, k]] - part.vertices[part.triangles[:, 0]]
+                             for k in (1, 2)))
+        part.paint(np.where(normals[:, 2] > 0, 2, 0))
+    elif action == "remove everything":
+        for part in selection.parts:
+            part.remove()
+    elif action == "empty":
+        for part in selection.parts:
+            part.replace(part.solid - part.solid)
+    elif action == "no filament":
+        selection.parts[0].paint(np.full(len(selection.parts[0].triangles), 9))
+    elif action == "open mesh":
+        part = selection.parts[0]
+        part.replace(mb.solid.Solid(part.vertices, part.triangles[1:]) - mb.solid.box(1, 1, 1))
+    elif action == "many":
+        while True:
+            selection.add_object()
+    elif action == "solids":
+        solids(job)
+
+
+def solids(job):
+    """Says what the app's geometry gives."""
+    cube = mb.solid.box(10, 10, 10)
+    half = cube.moved(5)
+    above, below = cube.split((0, 0, 4), (0, 0, 2))
+    empty = cube & cube.moved(100)
+    shapes = [mb.solid.cylinder(10, 5), mb.solid.cone(10, 5), mb.solid.sphere(10), mb.solid.tube(10, 5, 1)]
+    problems = []
+    for wrong in (lambda: mb.solid.box(0, 1, 1), lambda: mb.solid.box(float("nan"), 1, 1),
+                  lambda: cube.rotated("w", 1), lambda: cube.split((0, 0, 0), (0, 0, 0)),
+                  lambda: cube - mb.solid.Solid([[0, 0, float("inf")]] * 3, [[0, 1, 2]]),
+                  lambda: cube - mb.solid.Solid(CORNERS, FACES + 9)):
+        try:
+            wrong()
+            problems.append("nothing")
+        except ValueError as error:
+            problems.append(str(error))
+    job.warn(json.dumps({
+        "sum": (cube + half).volume, "difference": (cube - half).volume, "common": (cube & half).volume,
+        "several": (cube - [half, cube.moved(-5)]).volume,
+        "above": above.volume, "below": below.volume, "empty": [empty.is_empty, empty.volume],
+        "mirrored": (cube.scaled(-1, 1, 2) + half).volume,
+        "turned": [round(float(x), 4) for x in cube.moved(5).rotated("z", 90).bounds[1]],
+        "shapes": [shape.volume for shape in shapes], "problems": problems}))

@@ -99,12 +99,17 @@ jobs:
             test -s "$RUNNER_TEMP/hill.glb"
             rm -r "$1/io.github.kinshadow"
           }
+          # The app's geometry for Python plugins, which is a library of its own.
+          check_solids() {
+            "$1" -I -c 'import mulciber as mb; assert abs((mb.solid.box(2, 2, 2) - mb.solid.box(1, 1, 9)).volume - 6) < 1e-3'
+          }
           case "$RUNNER_OS" in
             Linux)
               tar xzf build/release/Mulciber-*.tar.gz -C "$RUNNER_TEMP/package"
               xvfb-run -a "$RUNNER_TEMP"/package/*/bin/mulciber --self-check tests/data/box.stl
               "$RUNNER_TEMP"/package/*/bin/mulciber-cli convert tests/data/box.stl "$RUNNER_TEMP/box.glb"
               convert_with_python "$HOME/.local/share" "$RUNNER_TEMP"/package/*/bin/mulciber-cli
+              check_solids "$RUNNER_TEMP"/package/*/bin/mulciber_python/bin/python3
               ;;
             Windows)
               archive="$PWD/$(ls build/release/Mulciber-*.zip)"
@@ -114,6 +119,7 @@ jobs:
               "$RUNNER_TEMP"/package/*/bin/mulciber.exe --self-check tests/data/box.stl | cat
               "$RUNNER_TEMP"/package/*/bin/mulciber-cli.exe convert tests/data/box.stl "$RUNNER_TEMP/box.glb"
               convert_with_python "$(cygpath "$LOCALAPPDATA")" "$RUNNER_TEMP"/package/*/bin/mulciber-cli.exe
+              check_solids "$RUNNER_TEMP"/package/*/bin/mulciber_python/python.exe
               ;;
             macOS)
               hdiutil attach build/release/Mulciber-*.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
@@ -128,10 +134,12 @@ jobs:
               "$app" --self-check tests/data/box.stl
               "$(dirname "$app")/mulciber-cli" convert tests/data/box.stl "$RUNNER_TEMP/box.glb"
               python="$RUNNER_TEMP/package/mulciber.app/Contents/Resources/python"
-              for file in bin/python3 lib/python3.14/site-packages/mulciber/_native.dylib; do
+              module=lib/python3.14/site-packages/mulciber
+              for file in bin/python3 "$module/_native.dylib" "$module/_solid.dylib"; do
                 lipo "$python/$file" -verify_arch arm64 x86_64
               done
               convert_with_python "$HOME/Library/Application Support" "$(dirname "$app")/mulciber-cli"
+              check_solids "$python/bin/python3"
               ;;
           esac
           # Every license text (LI4). NumPy also has a folder with that name.

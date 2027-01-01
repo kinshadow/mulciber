@@ -194,9 +194,12 @@ target_compile_definitions(mulciber_ui_tests
                                    WORKER_PATH="$<TARGET_FILE:mulciber_worker>"
                                    ARGUMENT_WRITER="$<TARGET_FILE:mulciber_argument_writer>"
                                    PLUGIN_DIR="$<TARGET_FILE_DIR:stl_plugin>/.."
+                                   EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/sdk/examples"
+                                   PYTHON_DIR="${MULCIBER_PYTHON_DIR}"
+                                   HAS_PYTHON_SOLIDS=$<TARGET_EXISTS:mulciber_python_solid>
                                    BAD_PLUGIN_DIR="$<TARGET_FILE_DIR:bad_plugin>")
 add_dependencies(mulciber_ui_tests mulciber_argument_writer mulciber_worker assimp_plugin gltf_plugin obj_plugin ply_plugin
-                 stl_plugin svg_plugin bad_plugin)
+                 stl_plugin svg_plugin bad_plugin mulciber_python)
 # Each file is a test of its own, so that a slow or hanging one is easy to see. Windows shows none of
 # its output, so it also goes to a file.
 file(GLOB ui_test_files CONFIGURE_DEPENDS qml/tst_*.qml)

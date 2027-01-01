@@ -29,7 +29,7 @@ chose it, with buttons to show the file and to copy its path.
 | In the profile | Not in the profile |
 |---|---|
 | Units, snapping, painting when cutting, colors to choose from, plates (default and own sizes, use, looks), ground, appearance, language | Recent files |
-| Controls: only what differs from the defaults, and saved sets | Window size and position |
+| Controls: only what differs from the defaults, also for tools of plugins, and saved sets | Window size and position |
 | Repair scripts the user made; memory limit | Recovery copies, logs, caches |
 | Answers remembered for imports, and settings of plugins | The plugins themselves |
 | Which plugins are turned off, and which opens or exports a format | Passwords or keys. Mulciber has none |

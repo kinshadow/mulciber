@@ -13,6 +13,11 @@ Version 0: anything may change until version 1.0.
         for part in model.parts:
             file.write(...)
 
+    @mb.tool  # plugin.json has a tool with the ID "drill", and its settings.
+    def drill(selection, settings, job):
+        for part in selection.parts:
+            part.replace(part.solid - mb.solid.cylinder(settings.diameter, 100))
+
 Meshes are NumPy arrays: vertices with 3 numbers each, in millimeters and with z up, and triangles
 with the numbers of 3 vertices each, counterclockwise when seen from outside. Colors are red, green,
 blue and, if needed, alpha, from 0 to 255.
@@ -24,6 +29,7 @@ nowhere the user sees. Say what went wrong with an exception, such as Damaged("T
 from __future__ import annotations
 
 import io
+import types
 from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
@@ -31,12 +37,13 @@ import numpy as np
 
 __all__ = [
     "Canceled", "CannotRead", "Damaged", "ExportFile", "ImportFile", "Job", "Model", "ModelObject",
-    "ModelPart", "PluginError", "Scene", "SceneObject", "Unsupported", "exporter", "importer",
+    "ModelPart", "PluginError", "Scene", "SceneObject", "SelectedObject", "SelectedPart", "Selection",
+    "Unsupported", "exporter", "importer", "solid", "tool",
 ]
 
 
 class PluginError(Exception):
-    """Ends the import or export. The user sees its text."""
+    """Ends what is running. The user sees its text."""
 
     status = 1
 
@@ -76,12 +83,17 @@ class Host(Protocol):
 
 # The kinds of messages to the app. See src/plugins/worker_protocol.h.
 _UNIT, _UP, _OBJECT, _COPY, _PART, _PROGRESS, _WARNING, _WRITE, _COMPANION = range(1, 10)
+_REPLACE, _REMOVE = 12, 13
+# What the slicer does with a part, by the numbers that the app uses.
+ROLES = ("solid", "hole", "modifier", "support blocker", "support enforcer")
 _UPS = ("z", "y", "x", "-z", "-y", "-x")
 _MAX_COUNT = 2**32 - 1
 
 PART_HEADER = np.dtype([
-    ("object", "u4"), ("has_color", "u1"), ("has_corner_colors", "u1"), ("unused", "u1", 2),
-    ("color", "u1", 4), ("name_length", "u4"), ("vertex_count", "u8"), ("triangle_count", "u8"),
+    ("object", "u4"), ("has_color", "u1"), ("has_corner_colors", "u1"), ("role", "u1"),
+    ("is_selected", "u1"), ("color", "u1", 4), ("name_length", "u4"), ("vertex_count", "u8"),
+    ("triangle_count", "u8"), ("replaces", "u4"), ("filament", "u4"), ("has_triangle_filaments", "u4"),
+    ("unused", "u4"),
 ])
 
 
@@ -106,6 +118,48 @@ def _color(values: Any) -> np.ndarray:
     return _rows([color], 4, np.uint8, "colors")[0]
 
 
+def _send_part(host: Host, kind: int, vertices: Any, triangles: Any, *, name: str = "",
+               color: Sequence[int] | None = None, corner_colors: Any = None,
+               triangle_filaments: Any = None, **numbers: int) -> None:
+    """`numbers` are those of the header. In place of a mesh, `vertices` can be a solid."""
+    if triangles is None:
+        vertices, triangles = vertices.vertices, vertices.triangles
+    points = _rows(vertices, 3, np.float32, "vertices")
+    faces = _rows(triangles, 3, np.uint32, "triangles")
+    if max(len(points), len(faces)) > _MAX_COUNT:
+        raise ValueError("the mesh is too large")
+    if len(faces) and faces.max() >= len(points):
+        raise ValueError("a triangle has a vertex that doesn't exist")
+    header = np.zeros((), PART_HEADER)
+    for field, number in numbers.items():
+        header[field] = number
+    header["vertex_count"] = len(points)
+    header["triangle_count"] = len(faces)
+    if color is not None:
+        header["has_color"] = 1
+        header["color"] = _color(color)
+    corners: Any = b""
+    if corner_colors is not None:
+        corners = np.asarray(corner_colors)
+        if corners.ndim != 3 or corners.shape[:2] != (len(faces), 3):
+            raise ValueError("corner_colors need a color for each corner of each triangle")
+        corners = corners.reshape(-1, corners.shape[2])
+        if corners.shape[1] == 3:
+            corners = np.column_stack([corners, np.full(len(corners), 255)])
+        corners = _rows(corners, 4, np.uint8, "corner_colors")
+        header["has_corner_colors"] = 1
+    filaments: Any = b""
+    if triangle_filaments is not None:
+        filaments = np.asarray(triangle_filaments)
+        if filaments.shape != (len(faces),):
+            raise ValueError("triangle_filaments need a number for each triangle")
+        filaments = _rows(filaments.reshape(-1, 1), 1, np.uint32, "triangle_filaments")
+        header["has_triangle_filaments"] = 1
+    text = name.encode()
+    header["name_length"] = len(text)
+    host.send(kind, header.tobytes(), text, points, faces, corners, filaments)
+
+
 class Job:
     """What is running now."""
 
@@ -120,7 +174,7 @@ class Job:
             raise Canceled
 
     def warn(self, text: str) -> None:
-        """Something that the user should know, although it was read or written."""
+        """Something that the user should know, although it worked."""
         self._host.send(_WARNING, text.encode())
 
 
@@ -161,33 +215,9 @@ class SceneObject:
         `corner_colors` has a color for each corner of each triangle, with the shape (triangles, 3, 3)
         or (triangles, 3, 4). A triangle whose corners all have an alpha of 0 gets `color`.
         """
-        points = _rows(vertices, 3, np.float32, "vertices")
-        faces = _rows(triangles, 3, np.uint32, "triangles")
-        if max(len(points), len(faces)) > _MAX_COUNT:
-            raise ValueError("the mesh is too large")
-        if len(faces) and faces.max() >= len(points):
-            raise ValueError("a triangle has a vertex that doesn't exist")
-        header = np.zeros((), PART_HEADER)
-        header["object"] = self._number
-        header["vertex_count"] = len(points)
-        header["triangle_count"] = len(faces)
-        if color is not None:
-            header["has_color"] = 1
-            header["color"] = _color(color)
-        corners: Any = b""
-        if corner_colors is not None:
-            corners = np.asarray(corner_colors)
-            if corners.ndim != 3 or corners.shape[:2] != (len(faces), 3):
-                raise ValueError("corner_colors need a color for each corner of each triangle")
-            corners = corners.reshape(-1, corners.shape[2])
-            if corners.shape[1] == 3:
-                corners = np.column_stack([corners, np.full(len(corners), 255)])
-            corners = _rows(corners, 4, np.uint8, "corner_colors")
-            header["has_corner_colors"] = 1
-        text = name.encode()
-        header["name_length"] = len(text)
         self._scene._has_geometry = True
-        self._scene._host.send(_PART, header.tobytes(), text, points, faces, corners)
+        _send_part(self._scene._host, _PART, vertices, triangles, name=name, color=color,
+                   corner_colors=corner_colors, object=self._number)
 
     def add_copy(self, transform: Any) -> None:
         """Shows the object at one more place, without storing its meshes again.
@@ -284,16 +314,135 @@ class ExportFile:
                         data.encode() if isinstance(data, str) else data)
 
 
+class _Filaments:
+    """Checks the numbers of filaments, which count from 1 as in the app."""
+
+    def __init__(self, count: int):
+        self._count = count
+
+    def check(self, number: int | None) -> int:
+        if number is None:
+            return 0
+        if not 1 <= number <= self._count:
+            raise ValueError(f"there is no filament {number}")
+        return int(number)
+
+    def check_all(self, numbers: Any) -> np.ndarray | None:
+        if numbers is None:
+            return None
+        array = np.asarray(numbers)
+        if array.size and (array.min() < 0 or array.max() > self._count):
+            raise ValueError("triangle_filaments have a filament that doesn't exist")
+        return array
+
+
+class SelectedPart(ModelPart):
+    """A part that a tool can change. The arrays can't be changed; give new ones to replace()."""
+
+    def __init__(self, host: Host, number: int, filaments: _Filaments, role: str,
+                 filament: int | None, is_selected: bool, *mesh: Any):
+        super().__init__(*mesh)
+        self.role = role  # One of ROLES.
+        self.filament = filament  # Counted from 1, or None.
+        self.is_selected = is_selected  # False if the user chose only other parts of the object.
+        self._host = host
+        self._number = number
+        self._filaments = filaments
+
+    @property
+    def solid(self) -> solid.Solid:
+        """Its mesh, to be combined with others."""
+        return solid.Solid(self.vertices, self.triangles)
+
+    @property
+    def bounds(self) -> tuple[np.ndarray, np.ndarray]:
+        """The lowest and the highest x, y and z."""
+        return self.vertices.min(axis=0), self.vertices.max(axis=0)
+
+    def replace(self, vertices: Any, triangles: Any = None, *,
+                triangle_filaments: Any = None) -> None:
+        """Gives it another mesh, or a solid: `part.replace(part.solid - hole)`.
+
+        It keeps its name, role and filament. The app carries over colors and painting, except for
+        triangles that have a number in `triangle_filaments`: that of a filament, or 0 for none. An
+        empty mesh removes the part.
+        """
+        _send_part(self._host, _REPLACE, vertices, triangles, replaces=self._number,
+                   triangle_filaments=self._filaments.check_all(triangle_filaments))
+
+    def paint(self, triangle_filaments: Any) -> None:
+        """Paints its triangles: a filament for each, or 0 for those that stay as they are."""
+        self.replace(self.vertices, self.triangles, triangle_filaments=triangle_filaments)
+
+    def remove(self) -> None:
+        self._host.send(_REMOVE, np.uint64(self._number).tobytes())
+
+
+class SelectedObject:
+    """An object that a tool can change, or that it adds.
+
+    An object with several copies is there once, where one of them is. All copies change with it.
+    """
+
+    def __init__(self, host: Host, number: int, filaments: _Filaments, name: str):
+        self.name = name
+        self.parts: list[SelectedPart] = []
+        self._host = host
+        self._number = number
+        self._filaments = filaments
+
+    def add_part(self, vertices: Any, triangles: Any = None, *, name: str = "", role: str = "solid",
+                 filament: int | None = None, color: Sequence[int] | None = None,
+                 corner_colors: Any = None, triangle_filaments: Any = None) -> None:
+        """Adds a mesh or a solid, where it should be in the world."""
+        if role not in ROLES:
+            raise ValueError(f"the role must be one of {', '.join(ROLES)}")
+        _send_part(self._host, _PART, vertices, triangles, name=name, color=color,
+                   corner_colors=corner_colors,
+                   triangle_filaments=self._filaments.check_all(triangle_filaments),
+                   object=self._number, role=ROLES.index(role),
+                   filament=self._filaments.check(filament))
+
+
+class Selection:
+    """What a tool works on."""
+
+    def __init__(self, host: Host, filaments: list[tuple[int, int, int, int]]):
+        self.objects: list[SelectedObject] = []
+        # The colors of the filaments in the document. filaments[0] is filament 1.
+        self.filaments = filaments
+        self._host = host
+        self._checked = _Filaments(len(filaments))
+        self._added = 0
+
+    @property
+    def parts(self) -> list[SelectedPart]:
+        """Those of all objects, or only the one that the user chose."""
+        return [part for item in self.objects for part in item.parts if part.is_selected]
+
+    def add_object(self, name: str = "") -> SelectedObject:
+        """Starts a new object. Without a name, it gets that of the tool.
+
+        If nothing was selected, the app puts all new objects together where there is room.
+        """
+        self._host.send(_OBJECT, name.encode())
+        self._added += 1
+        return SelectedObject(self._host, len(self.objects) + self._added - 1, self._checked, name)
+
+
 Importer = Callable[[ImportFile, Scene, Job], None]
 Exporter = Callable[[ExportFile, Model, Job], None]
 # Gets the first bytes of the file, at most 64 KiB, and its extension in lower case.
 Probe = Callable[[bytes, str], int]
+# The settings have the values as attributes, by their IDs in plugin.json.
+Tool = Callable[[Selection, types.SimpleNamespace, Job], None]
 
 
 class _Registered:
     importer: Importer | None = None
     probe: Probe | None = None
     exporter: Exporter | None = None
+    tools: dict[str, Tool] = {}
 
 
 def importer(function: Importer | None = None, *, probe: Probe | None = None) -> Any:
@@ -313,3 +462,12 @@ def exporter(function: Exporter) -> Exporter:
     """Marks the function that writes a file."""
     _Registered.exporter = function
     return function
+
+
+def tool(function: Tool) -> Tool:
+    """Marks a function that changes the selection. Its name is the ID of the tool in plugin.json."""
+    _Registered.tools[function.__name__] = function
+    return function
+
+
+from . import solid  # noqa: E402 - it needs what is above

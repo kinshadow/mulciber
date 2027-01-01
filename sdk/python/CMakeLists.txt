@@ -55,9 +55,35 @@ set_target_properties(
              VISIBILITY_INLINES_HIDDEN ON
              LIBRARY_OUTPUT_DIRECTORY "${packages}/mulciber")
 add_dependencies(mulciber_python_native mulciber_python_files)
+set(libraries mulciber_python_native)
 
-set(module_files ${CMAKE_CURRENT_SOURCE_DIR}/mulciber/__init__.py
-                 ${CMAKE_CURRENT_SOURCE_DIR}/mulciber/_worker.py)
+# The app's geometry. Uses our libraries, so there is none with the sanitizer.
+if(NOT CMAKE_CXX_FLAGS MATCHES "-fsanitize")
+  add_library(mulciber_python_solid MODULE ${PROJECT_SOURCE_DIR}/src/worker/python_solid.cc)
+  target_link_libraries(mulciber_python_solid PRIVATE mulciber_geometry mulciber_sdk)
+  set_project_warnings(mulciber_python_solid)
+  set_target_properties(
+    mulciber_python_solid
+    PROPERTIES OUTPUT_NAME _solid
+               PREFIX ""
+               SUFFIX "${CMAKE_SHARED_LIBRARY_SUFFIX}"
+               AUTOMOC OFF
+               C_VISIBILITY_PRESET hidden
+               CXX_VISIBILITY_PRESET hidden
+               VISIBILITY_INLINES_HIDDEN ON
+               LIBRARY_OUTPUT_DIRECTORY "${packages}/mulciber")
+  if(UNIX AND NOT APPLE)
+    # Nothing of the geometry is visible outside.
+    target_link_options(mulciber_python_solid PRIVATE -Wl,--exclude-libs,ALL)
+  endif()
+  add_dependencies(mulciber_python_solid mulciber_python_files)
+  list(APPEND libraries mulciber_python_solid)
+endif()
+
+set(module_files "")
+foreach(name IN ITEMS __init__ _library _worker solid)
+  list(APPEND module_files ${CMAKE_CURRENT_SOURCE_DIR}/mulciber/${name}.py)
+endforeach()
 set(module_stamp ${CMAKE_CURRENT_BINARY_DIR}/module.stamp)
 add_custom_command(
   OUTPUT ${module_stamp}
@@ -66,7 +92,7 @@ add_custom_command(
   COMMAND "${folder}/${program}" -I -m compileall -q -f --invalidation-mode unchecked-hash
           "${packages}/mulciber"
   COMMAND ${CMAKE_COMMAND} -E touch ${module_stamp}
-  DEPENDS ${module_files} ${stamp} mulciber_python_native
+  DEPENDS ${module_files} ${stamp} ${libraries}
   COMMENT "Adding the module for Python plugins"
   VERBATIM)
 add_custom_target(mulciber_python ALL DEPENDS ${module_stamp})

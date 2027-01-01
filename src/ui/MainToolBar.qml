@@ -19,6 +19,7 @@ ToolBar {
     required property bool faceSelectIsOn
     required property bool hollowIsOn
     required property bool simplifyIsOn
+    required property bool pluginToolIsOn
     required property bool smoothIsOn
     required property bool thickenIsOn
     required property bool extrudeIsOn
@@ -612,6 +613,28 @@ ToolBar {
                             isOn: bar.colorIsOn
                             usable: bar.hasObjects
                             need: bar.needsObject
+                        }
+                        Gap {
+                            visible: pluginTools.visible
+                        }
+                        Tool {
+                            id: pluginTools
+
+                            actionId: "plugin_tools"
+                            text: qsTr("Plugin Tools")
+                            visible: Plugins.tools.length > 0
+                            isToggle: true
+                            isOn: bar.pluginToolIsOn
+                            usable: bar.view.visible
+                            menu: pluginMenu
+
+                            PluginMenu {
+                                id: pluginMenu
+
+                                objectName: "toolPluginMenu"
+                                hasSelection: bar.hasSelection
+                                onActionChosen: id => bar.actionChosen(id)
+                            }
                         }
                     }
 

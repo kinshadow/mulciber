@@ -17,7 +17,7 @@
 
 namespace mulciber_sdk {
 
-// Throw it to end an import or export. `what()` is shown to the user.
+// Throw it to end what is running. `what()` is shown to the user.
 class PluginError : public std::exception {
  public:
   explicit PluginError(MulciberStatus status, std::string message = {})
@@ -42,9 +42,14 @@ struct Part {
   std::span<const std::uint32_t> triangles;       // 3 for each triangle.
   const std::uint8_t* color = nullptr;            // 4 values, or null.
   std::span<const std::uint8_t> corner_colors{};  // 12 for each triangle, or none.
+  // Only for tools. See MulciberPart.
+  MulciberRole role = MULCIBER_ROLE_SOLID;
+  bool is_selected = false;
+  std::uint32_t filament = 0;                           // Counted from 1, or 0 for none.
+  std::span<const std::uint32_t> triangle_filaments{};  // One for each triangle, or none.
 };
 
-// An import or export, with errors as exceptions.
+// An import, export or tool, with errors as exceptions.
 class Job {
  public:
   Job(const MulciberHost& host, MulciberJob* job) : host_(host), job_(job) {}
@@ -77,16 +82,7 @@ class Job {
   }
 
   void AddPart(std::uint32_t object, const Part& part) const {
-    const MulciberPart plain{
-        .struct_size = sizeof(MulciberPart),
-        .object = object,
-        .name = ToString(part.name),
-        .positions = part.positions.data(),
-        .vertex_count = part.positions.size() / 3,
-        .triangles = part.triangles.data(),
-        .triangle_count = part.triangles.size() / 3,
-        .color = part.color,
-        .corner_colors = part.corner_colors.empty() ? nullptr : part.corner_colors.data()};
+    const MulciberPart plain = ToPlain(object, part);
     Check(host_.add_part(job_, &plain));
   }
 
@@ -102,7 +98,7 @@ class Job {
     }
   }
 
-  // For exports.
+  // For exports and tools.
   std::string_view file_name() const { return ToView(host_.file_name(job_)); }
   std::uint32_t object_count() const { return host_.object_count(job_); }
   std::string_view ObjectName(std::uint32_t object) const {
@@ -117,12 +113,16 @@ class Job {
     object = plain.object;
     const auto vertices = static_cast<std::size_t>(plain.vertex_count);
     const auto triangles = static_cast<std::size_t>(plain.triangle_count);
-    return {.name = ToView(plain.name),
-            .positions = {plain.positions, vertices * 3},
-            .triangles = {plain.triangles, triangles * 3},
-            .color = plain.color,
-            .corner_colors = {plain.corner_colors,
-                              plain.corner_colors != nullptr ? triangles * 12 : 0}};
+    return {
+        .name = ToView(plain.name),
+        .positions = {plain.positions, vertices * 3},
+        .triangles = {plain.triangles, triangles * 3},
+        .color = plain.color,
+        .corner_colors = {plain.corner_colors, plain.corner_colors != nullptr ? triangles * 12 : 0},
+        .role = plain.role,
+        .is_selected = plain.is_selected != 0,
+        .filament = plain.filament,
+        .triangle_filaments = {}};
   }
   void Write(std::string_view data) const {
     Check(host_.write_file(job_, data.data(), data.size()));
@@ -131,9 +131,52 @@ class Job {
     Check(host_.write_companion(job_, ToString(extension), data.data(), data.size()));
   }
 
+  // For tools. A number, a switch as 0 or 1, or a filament.
+  double GetNumber(std::string_view setting) const {
+    double value = 0;
+    Check(host_.get_number(job_, ToString(setting), &value));
+    return value;
+  }
+  // A text, the ID of a choice, or a color such as "#ff8000".
+  std::string_view GetText(std::string_view setting) const {
+    MulciberString value{};
+    Check(host_.get_text(job_, ToString(setting), &value));
+    return ToView(value);
+  }
+  std::uint32_t filament_count() const { return host_.filament_count(job_); }
+  // Counted from 1.
+  std::array<std::uint8_t, 4> GetFilament(std::uint32_t number) const {
+    std::array<std::uint8_t, 4> color{};
+    Check(host_.get_filament(job_, number, color.data()));
+    return color;
+  }
+  // Changes the mesh and the painting. See MulciberHost::replace_part.
+  void ReplacePart(std::uint32_t number, const Part& part) const {
+    const MulciberPart plain = ToPlain(0, part);
+    Check(host_.replace_part(job_, number, &plain));
+  }
+  void RemovePart(std::uint32_t number) const { Check(host_.remove_part(job_, number)); }
+
   void AddWarning(std::string_view text) const { host_.add_warning(job_, ToString(text)); }
 
  private:
+  static MulciberPart ToPlain(std::uint32_t object, const Part& part) {
+    return {.struct_size = sizeof(MulciberPart),
+            .object = object,
+            .name = ToString(part.name),
+            .positions = part.positions.data(),
+            .vertex_count = part.positions.size() / 3,
+            .triangles = part.triangles.data(),
+            .triangle_count = part.triangles.size() / 3,
+            .color = part.color,
+            .corner_colors = part.corner_colors.empty() ? nullptr : part.corner_colors.data(),
+            .role = part.role,
+            .is_selected = 0,
+            .filament = part.filament,
+            .triangle_filaments =
+                part.triangle_filaments.empty() ? nullptr : part.triangle_filaments.data()};
+  }
+
   static void Check(MulciberStatus status) {
     if (status != MULCIBER_OK) {
       throw PluginError(status);

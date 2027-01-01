@@ -43,7 +43,7 @@ void ObjectChangeTool::setActive(bool active) {
 }
 
 void ObjectChangeTool::Restart() {
-  if (!is_active_ && objects_.empty()) {
+  if (!is_active_ && objects_.empty() && !worksWithoutObjects()) {
     return;
   }
   StopWork();
@@ -55,7 +55,7 @@ void ObjectChangeTool::Restart() {
     for (const InstanceId& copy : document_->selection()) {
       objects.insert(copy.object);
     }
-    if (objects.empty()) {
+    if (objects.empty() && !worksWithoutObjects()) {
       problem_ = tr("Select one or more objects.");
     }
     objects_.assign(objects.begin(), objects.end());
@@ -93,7 +93,7 @@ void ObjectChangeTool::timerEvent(QTimerEvent* /*event*/) {
 void ObjectChangeTool::Start() {
   StopWork();
   result_.reset();
-  if (objects_.empty()) {
+  if (!is_active_ || (objects_.empty() && !worksWithoutObjects())) {
     return;
   }
   problem_.clear();
@@ -121,6 +121,8 @@ void ObjectChangeTool::Receive(const std::shared_ptr<SolidProgress>& work, const
   StopWork();
   if (const auto* error = std::get_if<ObjectChangeError>(&result)) {
     problem_ = TextOf(*error);
+  } else if (const auto* text = std::get_if<QString>(&result)) {
+    problem_ = *text;
   } else {
     result_ = std::get<std::shared_ptr<const ChangedObjects>>(result);
   }
@@ -132,10 +134,15 @@ ScenePtr ObjectChangeTool::preview() const {
 }
 
 void ObjectChangeTool::apply() {
-  if (const ScenePtr result = preview()) {
+  if (canApply()) {
+    const std::shared_ptr<const ChangedObjects> result = result_;
     setActive(false);
-    document_->CommitPreview(name(), *result);
+    Commit(*result);
   }
+}
+
+void ObjectChangeTool::Commit(const ChangedObjects& result) {
+  document_->CommitPreview(name(), result.scene);
 }
 
 }  // namespace mulciber

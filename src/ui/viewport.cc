@@ -622,6 +622,25 @@ void Viewport::setHollowTool(HollowTool* tool) {
   emit hollowToolChanged();
 }
 
+void Viewport::setPluginTool(PluginTool* tool) {
+  if (tool == plugin_tool_) {
+    return;
+  }
+  if (plugin_tool_) {
+    disconnect(plugin_tool_, nullptr, this, nullptr);
+  }
+  plugin_tool_ = tool;
+  if (plugin_tool_) {
+    connect(plugin_tool_, &PluginTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit pluginToolChanged();
+}
+
 void Viewport::setSimplifyTool(SimplifyTool* tool) {
   if (tool == simplify_tool_) {
     return;
@@ -1275,6 +1294,9 @@ void Viewport::StopPointing() {
   if (simplify_tool_) {
     simplify_tool_->setActive(false);
   }
+  if (plugin_tool_) {
+    plugin_tool_->setActive(false);
+  }
   if (smooth_tool_) {
     smooth_tool_->setActive(false);
   }
@@ -1302,6 +1324,19 @@ void Viewport::SwitchPointing(Tool* tool) {
   }
   hovered_.reset();
   tool->setActive(is_starting);
+}
+
+void Viewport::SwitchPluginTool(const QString& action) {
+  if (!plugin_tool_) {
+    return;
+  }
+  // Another tool of a plugin replaces this one.
+  const bool is_running = plugin_tool_->isActive() && plugin_tool_->action() == action;
+  if (!is_running && !plugin_tool_->Choose(action)) {
+    return;
+  }
+  plugin_tool_->SetTarget(MiddleOnPlate());
+  SwitchPointing(plugin_tool_.data());
 }
 
 void Viewport::StepToFault(int count) {
@@ -1494,6 +1529,8 @@ void Viewport::trigger(const QString& action) {
       hollow_tool_->setActive(false);
     } else if (IsSimplifying()) {
       simplify_tool_->setActive(false);
+    } else if (IsUsingPlugin()) {
+      plugin_tool_->setActive(false);
     } else if (IsSmoothing()) {
       smooth_tool_->setActive(false);
     } else if (IsThickening()) {
@@ -1526,7 +1563,8 @@ void Viewport::trigger(const QString& action) {
       action::kTextOnFace,  action::kHollow,   action::kSimplify,        action::kSmooth,
       action::kExtrudeDown, action::kColor,    action::kSubtractFromAll, action::kSelectFaces,
       action::kEditMesh,    action::kThicken};
-  if (IsRepairing() && std::ranges::find(kToolActions, id) != kToolActions.end()) {
+  if (IsRepairing() &&
+      (IsPluginTool(id) || std::ranges::find(kToolActions, id) != kToolActions.end())) {
     if (repair_tool_->is_working()) {
       return;
     }
@@ -1600,6 +1638,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kHollow) {
     SwitchPointing(hollow_tool_.data());
+    return;
+  }
+  if (IsPluginTool(id)) {
+    SwitchPluginTool(action);
     return;
   }
   if (id == action::kSimplify) {
@@ -3030,6 +3072,11 @@ ViewportFrame Viewport::frame() const {
       AddFeature(result, *hovered, active_handle_color_);
     }
     if (const ScenePtr& preview = hollow_tool_->preview()) {
+      result.scene = preview;
+    }
+  }
+  if (IsUsingPlugin()) {
+    if (const ScenePtr preview = plugin_tool_->preview()) {
       result.scene = preview;
     }
   }

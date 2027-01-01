@@ -203,7 +203,8 @@ constexpr MulciberPlugin kPlugin{.struct_size = sizeof(MulciberPlugin),
                                  .interface_major = MULCIBER_INTERFACE_MAJOR,
                                  .interface_minor = MULCIBER_INTERFACE_MINOR,
                                  .importer = &kImporter,
-                                 .exporter = nullptr};
+                                 .exporter = nullptr,
+                                 .tools = nullptr};
 
 }  // namespace
 

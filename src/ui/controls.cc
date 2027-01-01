@@ -88,30 +88,44 @@ bool IsKey(std::string_view input) {
 
 const InputMap& Map() { return UserSettings::Instance().input_map(); }
 
+// Of the tools of plugins, only those that have inputs.
+std::vector<std::string_view> ActionsWithInputs() {
+  std::vector<std::string_view> result;
+  for (const ActionInfo& action : AllActions()) {
+    result.push_back(action.id);
+  }
+  for (const auto& [action, inputs] : UserSettings::Instance().settings().controls.inputs) {
+    if (IsPluginTool(action)) {
+      result.emplace_back(action);
+    }
+  }
+  return result;
+}
+
 QVariantMap Shortcuts(bool is_editing_mesh) {
   QVariantMap result;
-  for (const ActionInfo& action : AllActions()) {
+  for (const std::string_view action : ActionsWithInputs()) {
     QVariantList inputs;
-    if (action.kind == ActionKind::kOnce) {
-      for (const std::string& input : Map().InputsFor(action.id)) {
-        if (IsKey(input) && Map().ActionFor(input, is_editing_mesh) == action.id) {
+    if (KindOf(action) == ActionKind::kOnce) {
+      for (const std::string& input : Map().InputsFor(action)) {
+        if (IsKey(input) && Map().ActionFor(input, is_editing_mesh) == action) {
           inputs.append(QString::fromStdString(input));
         }
       }
     }
-    result.insert(ToQString(action.id), inputs);
+    result.insert(ToQString(action), inputs);
   }
   return result;
 }
 
 QVariantMap InputTexts() {
   QVariantMap result;
-  for (const ActionInfo& action : AllActions()) {
-    const std::vector<std::string> inputs = Map().InputsFor(action.id);
+  for (const std::string_view action : ActionsWithInputs()) {
+    const std::vector<std::string> inputs = Map().InputsFor(action);
     // A key is the quickest to read.
     const auto key = std::ranges::find_if(inputs, IsKey);
     const auto shown = key != inputs.end() ? key : inputs.begin();
-    result.insert(ToQString(action.id),
+    result.insert(ToQString(action),
                   shown != inputs.end() ? Controls::Describe(*shown) : QString());
   }
   return result;

@@ -15,7 +15,7 @@
 
 #include "core/io/project_writer.h"
 #include "core/io/replacement_file.h"
-#include "core/view/colored_surface.h"
+#include "plugins/part_message.h"
 #include "plugins/worker_process.h"
 
 namespace mulciber {
@@ -103,7 +103,10 @@ class Sender {
     ForEachCopy([&](const Object& object, const Instance& instance) {
       worker_.Send(MessageType::kObject, {std::as_bytes(std::span(object.name))});
       for (const Part& part : object.parts) {
-        SendPart(part, scene_.WorldTransform(instance) * part.transform, number, report);
+        const bool is_exact =
+            SendPart(worker_, part, scene_.WorldTransform(instance) * part.transform,
+                     scene_.filaments, {.object = number});
+        report.has_approximate_paint = report.has_approximate_paint || !is_exact;
       }
       ++number;
       progress_.fraction = share * number / static_cast<double>(total);
@@ -123,58 +126,10 @@ class Sender {
     }
   }
 
-  void SendPart(const Part& part, const Matrix4& to_world, std::uint32_t object,
-                ExportReport& report) {
-    const Mesh& mesh = *part.mesh;
-    vertices_.clear();
-    for (const Vec3f& vertex : mesh.vertices()) {
-      const Vec3f moved = ToFloat(to_world.TransformPoint(ToDouble(vertex)));
-      if (!std::isfinite(moved.x) || !std::isfinite(moved.y) || !std::isfinite(moved.z)) {
-        throw ExportFailure(Kind::kFailed);
-      }
-      vertices_.push_back(moved);
-    }
-    const bool has_colors = part.surface && !part.surface->empty();
-    CornerColors colors;
-    if (has_colors) {
-      // Whatever has no color of its own gets that of the part.
-      colors = MakeCornerColors(mesh, *part.surface, scene_.filaments, Color{0, 0, 0, 0});
-      report.has_approximate_paint = report.has_approximate_paint || colors.is_approximate;
-    }
-    triangles_.assign(mesh.triangles().begin(), mesh.triangles().end());
-    // Mirroring turns a mesh inside out, unless the order of its corners changes too.
-    if (Dot(Cross(to_world.TransformVector({1, 0, 0}), to_world.TransformVector({0, 1, 0})),
-            to_world.TransformVector({0, 0, 1})) < 0) {
-      for (std::size_t i = 0; i < triangles_.size(); ++i) {
-        std::swap(triangles_[i][1], triangles_[i][2]);
-        if (has_colors) {
-          std::swap(colors.triangles[i][1], colors.triangles[i][2]);
-        }
-      }
-    }
-    PartHeader header{.object = object,
-                      .has_color = part.color ? std::uint8_t{1} : std::uint8_t{0},
-                      .has_corner_colors = has_colors ? std::uint8_t{1} : std::uint8_t{0},
-                      .name_length = static_cast<std::uint32_t>(part.name.size()),
-                      .vertex_count = vertices_.size(),
-                      .triangle_count = triangles_.size()};
-    if (part.color) {
-      header.color = {part.color->red, part.color->green, part.color->blue, part.color->alpha};
-    }
-    static_assert(sizeof(Color) == 4 && sizeof(Vec3f) == 12 && sizeof(Triangle) == 12);
-    worker_.Send(
-        MessageType::kPart,
-        {std::as_bytes(std::span(&header, 1)), std::as_bytes(std::span(part.name)),
-         std::as_bytes(std::span(vertices_)), std::as_bytes(std::span(triangles_)),
-         has_colors ? std::as_bytes(std::span(colors.triangles)) : std::span<const std::byte>()});
-  }
-
   WorkerProcess& worker_;
   const Scene& scene_;
   const Selection& selection_;
   LoadProgress& progress_;
-  std::vector<Vec3f> vertices_;
-  std::vector<Triangle> triangles_;
 };
 
 std::filesystem::path CompanionPath(const std::filesystem::path& destination,
@@ -306,7 +261,7 @@ ExportReport Export(const PluginList& plugins, const Scene& scene, const Selecti
       report.left_out_parts = true;
     }
   }
-  WorkerProcess worker(plugins, *plugin, progress);
+  WorkerProcess worker(plugins, *plugin, [&progress] { return progress.canceled.load(); });
   worker.Start(std::array{std::string("export"), ToUtf8(plugin->entry), ToUtf8(destination.stem()),
                           extension, std::string("0"), std::to_string(DefaultMemoryLimit())});
   constexpr double kSending = 0.3;

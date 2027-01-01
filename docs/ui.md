@@ -491,6 +491,24 @@ takes from less than a second to about half a minute. **Apply** makes it one und
 - All copies of the object change. If they have other sizes, the wall is that thick in the selected one.
   The object must be closed.
 
+### Tools of plugins
+
+**Modify → Tools of Plugins**, and **Plugin Tools** on the Modify tab if there are any. A bar at the bottom of the view has
+the name of the tool, what it does, its settings, and what comes out:
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Drill a Grid of Holes                                        │
+│ Drills holes at equal distances, from above and through …    │
+│ Shape [Round ▾]  Width [5.00] mm  Wall between [3.00] mm     │
+│ Changed objects: 1.                       [Cancel]  [Apply]  │
+└──────────────────────────────────────────────────────────────┘
+```
+
+The view shows the result while the settings change. They stay until the app is closed. If the plugin stops or can't do
+it, the bar says so, and nothing is changed. New objects are selected after **Apply**. What tools may do is in
+[`plugins.md`](plugins.md#what-tools-may-do).
+
 ### Simplifying
 
 **Modify → Simplify**, also on the Modify tab, with one or more objects selected. The view shows the result
@@ -1012,7 +1030,7 @@ slicer, plugins, updates, and language.
 
 All of it is kept in the [user profile](user-profile.md). A **Profile** page shows which file is in
 use and why, with Export, Import and Reset. A **Plugins** page lists the [plugins](plugins.md) with name,
-version, author, license and formats, with a box to turn each off. Those that the user installed can be
+version, author, license, formats and tools, with a box to turn each off. Those that the user installed can be
 removed. **Install…** asks first, with a warning (PL7).
 
 ## Accessibility

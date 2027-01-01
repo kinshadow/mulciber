@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 #define MULCIBER_INTERFACE_MAJOR 0
-#define MULCIBER_INTERFACE_MINOR 3
+#define MULCIBER_INTERFACE_MINOR 4
 
 #if defined(_WIN32)
 #define MULCIBER_EXPORT __declspec(dllexport)
@@ -51,22 +51,32 @@ enum {
   MULCIBER_UP_MINUS_X = 5
 };
 
+/* What the slicer does with a part. */
+typedef int32_t MulciberRole;
+enum {
+  MULCIBER_ROLE_SOLID = 0,
+  MULCIBER_ROLE_HOLE = 1,
+  MULCIBER_ROLE_MODIFIER = 2,
+  MULCIBER_ROLE_SUPPORT_BLOCKER = 3,
+  MULCIBER_ROLE_SUPPORT_ENFORCER = 4
+};
+
 /* Not ended by a zero. `data` may be NULL if `length` is 0. */
 typedef struct MulciberString {
   const char* data;
   uint64_t length;
 } MulciberString;
 
-/* One import or export. Only valid until import_file() or export_file() returns. */
+/* One import, export or run of a tool. Only valid until import_file() and so on return. */
 typedef struct MulciberJob MulciberJob;
 
 /*
  * A mesh. The host copies everything before add_part() returns. What get_part() gives stays valid
- * until export_file() returns.
+ * until export_file() or run_tool() returns. Set everything that isn't used to 0.
  */
 typedef struct MulciberPart {
   uint32_t struct_size;
-  uint32_t object;        /* From add_object(), or counted from 0 in an export. */
+  uint32_t object;        /* From add_object(), or counted from 0 if the app gave it. */
   MulciberString name;    /* May be empty. */
   const float* positions; /* x, y and z of each vertex. z is up, unless set_up() was called. */
   uint64_t vertex_count;
@@ -78,6 +88,17 @@ typedef struct MulciberPart {
    * of 0 gets the color above.
    */
   const uint8_t* corner_colors;
+
+  /* Only for tools, since 0.4. */
+  MulciberRole role;
+  int32_t is_selected; /* 0 if the user chose only other parts of the object. */
+  /* The filament it is printed with, counted from 1, or 0 for none. */
+  uint32_t filament;
+  /*
+   * Only for what a tool gives: a filament for each triangle, counted from 1. Triangles with a 0
+   * keep what they had, or have the one of the part. NULL if that is so for all.
+   */
+  const uint32_t* triangle_filaments;
 } MulciberPart;
 
 /* What a plugin can ask the app to do. Stays valid as long as the plugin is loaded. */
@@ -143,6 +164,28 @@ typedef struct MulciberHost {
    * x' = m[0] * x + m[1] * y + m[2] * z + m[3], and so on. It may also be mirrored.
    */
   MulciberStatus (*add_copy)(MulciberJob* job, uint32_t object, const double* transform);
+
+  /*
+   * For tools, since 0.4. object_count(), object_name(), part_count() and get_part() give what is
+   * selected, with all parts of each object, in millimeters and where it is in the world. An object
+   * with several copies is given once, and all of its copies change with it.
+   *
+   * add_part() can add to these objects, and to new ones from add_object(), whose numbers follow.
+   */
+  /* A number, a switch as 0 or 1, or a filament, counted from 1. */
+  MulciberStatus (*get_number)(MulciberJob* job, MulciberString setting, double* value);
+  /* A text, the ID of a choice, or a color such as "#ff8000". */
+  MulciberStatus (*get_text)(MulciberJob* job, MulciberString setting, MulciberString* value);
+  uint32_t (*filament_count)(MulciberJob* job);
+  /* Red, green, blue and alpha of a filament, counted from 1. */
+  MulciberStatus (*get_filament)(MulciberJob* job, uint32_t number, uint8_t* color);
+  /*
+   * Gives a part from get_part() another mesh, or the same one with other painting. It keeps its
+   * name, role and filament. The app carries over colors and painting where triangle_filaments has
+   * nothing, and ignores the other fields.
+   */
+  MulciberStatus (*replace_part)(MulciberJob* job, uint32_t number, const MulciberPart* part);
+  MulciberStatus (*remove_part)(MulciberJob* job, uint32_t number);
 } MulciberHost;
 
 typedef struct MulciberProbe {
@@ -166,12 +209,19 @@ typedef struct MulciberExporter {
   MulciberStatus (*export_file)(MulciberJob* job, MulciberString extension);
 } MulciberExporter;
 
+typedef struct MulciberTools {
+  uint32_t struct_size;
+  /* `tool` is its ID in plugin.json. Nothing changes unless it returns MULCIBER_OK. */
+  MulciberStatus (*run_tool)(MulciberJob* job, MulciberString tool);
+} MulciberTools;
+
 typedef struct MulciberPlugin {
   uint32_t struct_size;
   uint32_t interface_major; /* MULCIBER_INTERFACE_MAJOR and _MINOR. */
   uint32_t interface_minor;
   const MulciberImporter* importer; /* NULL if it has none. */
   const MulciberExporter* exporter; /* The same. */
+  const MulciberTools* tools;       /* The same. */
 } MulciberPlugin;
 
 typedef const MulciberPlugin* (*MulciberPluginInit)(const MulciberHost* host);

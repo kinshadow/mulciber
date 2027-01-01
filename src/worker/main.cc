@@ -1,4 +1,4 @@
-// Runs one import or export of one plugin, so that an error in it ends only this program. See
+// Runs one import, export or tool of one plugin, so that an error in it ends only this program. See
 // plugins/worker_protocol.h.
 #include <algorithm>
 #include <array>
@@ -24,7 +24,7 @@
 #include "plugins/worker_protocol.h"
 #include "worker/watch.h"
 
-// One part to export, as the app sent it.
+// One part that the plugin gets, as the app sent it.
 struct ReceivedPart {
   mulciber::PartHeader header;
   std::string name;
@@ -33,7 +33,14 @@ struct ReceivedPart {
   std::vector<std::uint8_t> corner_colors;
 };
 
-// Everything about the import or export that is running.
+// A value that the user chose for a tool.
+struct ReceivedSetting {
+  std::string id;
+  char kind = '\0';  // A SettingKind.
+  std::string value;
+};
+
+// Everything about what is running.
 struct MulciberJob {
   std::ifstream file;
   std::filesystem::path path;
@@ -42,10 +49,14 @@ struct MulciberJob {
   std::uint32_t object_count = 0;
   bool has_geometry = false;  // It has added a part or a copy.
 
-  // Only for an export.
+  // Only for an export or a tool.
   std::string file_name;
   std::vector<std::string> objects;
   std::vector<ReceivedPart> parts;
+
+  // Only for a tool.
+  std::vector<ReceivedSetting> settings;
+  std::vector<std::array<std::uint8_t, 4>> filaments;
 };
 
 namespace mulciber {
@@ -53,13 +64,16 @@ namespace {
 
 std::FILE* output = nullptr;
 
+enum class Action { kImport, kExport, kTool };
+
 struct Request {
-  bool is_export = false;
+  Action action = Action::kImport;
   std::filesystem::path library;
   std::filesystem::path file;
   std::string extension;
   int lowest_score = 0;
   std::uint64_t memory_limit = 0;
+  std::vector<ReceivedSetting> settings;
 };
 
 std::filesystem::path ToPath(std::string_view utf8) {
@@ -89,12 +103,26 @@ std::optional<Request> ReadRequest() {
     fields.push_back(rest.substr(0, end));
     rest.remove_prefix(end == std::string_view::npos ? rest.size() : end + 1);
   }
-  if (fields.size() != 6) {
+  constexpr std::size_t kFixed = 6;
+  constexpr std::size_t kForSetting = 3;
+  if (fields.size() < kFixed || (fields.size() - kFixed) % kForSetting != 0) {
     return std::nullopt;
   }
-  return Request{fields[0] == "export",    ToPath(fields[1]),
-                 ToPath(fields[2]),        std::string(fields[3]),
-                 ToNumber<int>(fields[4]), ToNumber<std::uint64_t>(fields[5])};
+  Request request{.action = fields[0] == "export" ? Action::kExport
+                            : fields[0] == "tool" ? Action::kTool
+                                                  : Action::kImport,
+                  .library = ToPath(fields[1]),
+                  .file = ToPath(fields[2]),
+                  .extension = std::string(fields[3]),
+                  .lowest_score = ToNumber<int>(fields[4]),
+                  .memory_limit = ToNumber<std::uint64_t>(fields[5]),
+                  .settings = {}};
+  for (std::size_t i = kFixed; i < fields.size(); i += kForSetting) {
+    request.settings.push_back({.id = std::string(fields[i]),
+                                .kind = fields[i + 1].empty() ? '\0' : fields[i + 1].front(),
+                                .value = std::string(fields[i + 2])});
+  }
+  return request;
 }
 
 template <typename Item>
@@ -103,7 +131,7 @@ bool ReadInput(std::span<Item> items) {
          std::fread(items.data(), sizeof(Item), items.size(), stdin) == items.size();
 }
 
-// The objects of an export. False if the app is gone.
+// What the plugin gets. False if the app is gone.
 bool ReadObjects(MulciberJob& job) {
   while (true) {
     MessageHeader header;
@@ -116,6 +144,12 @@ bool ReadObjects(MulciberJob& job) {
     if (header.type == MessageType::kObject) {
       std::string& name = job.objects.emplace_back(static_cast<std::size_t>(header.length), '\0');
       if (!ReadInput(std::span(name))) {
+        return false;
+      }
+      continue;
+    }
+    if (header.type == MessageType::kFilament) {
+      if (!ReadInput(std::span<std::uint8_t>(job.filaments.emplace_back()))) {
         return false;
       }
       continue;
@@ -253,32 +287,60 @@ MulciberStatus AddCopy(MulciberJob* job, std::uint32_t object, const double* tra
   return MULCIBER_OK;
 }
 
-MulciberStatus AddPart(MulciberJob* job, const MulciberPart* part) {
+// Sends a part as a kPart or kReplace message.
+MulciberStatus SendPart(MessageType type, const MulciberPart* part, std::uint32_t object,
+                        std::uint32_t replaces) {
   constexpr std::uint64_t kMaxCount = std::numeric_limits<std::uint32_t>::max();
   const std::string_view name = ToView(part->name);
-  if (part->struct_size < sizeof(MulciberPart) || part->object >= job->object_count ||
-      part->positions == nullptr || part->triangles == nullptr || part->vertex_count > kMaxCount ||
+  if (part->struct_size < sizeof(MulciberPart) || part->positions == nullptr ||
+      part->triangles == nullptr || part->vertex_count > kMaxCount ||
       part->triangle_count > kMaxCount || name.size() > kMaxCount) {
     return MULCIBER_FAILED;
   }
-  job->has_geometry = true;
   const auto vertices = static_cast<std::size_t>(part->vertex_count);
   const auto triangles = static_cast<std::size_t>(part->triangle_count);
   PartHeader header{
-      .object = part->object,
+      .object = object,
       .has_color = part->color != nullptr ? std::uint8_t{1} : std::uint8_t{0},
       .has_corner_colors = part->corner_colors != nullptr ? std::uint8_t{1} : std::uint8_t{0},
+      .role = static_cast<std::uint8_t>(part->role),
       .name_length = static_cast<std::uint32_t>(name.size()),
       .vertex_count = part->vertex_count,
-      .triangle_count = part->triangle_count};
+      .triangle_count = part->triangle_count,
+      .replaces = replaces,
+      .filament = part->filament,
+      .has_triangle_filaments = part->triangle_filaments != nullptr ? 1U : 0U};
   if (part->color != nullptr) {
     std::copy_n(part->color, header.color.size(), header.color.begin());
   }
-  Send(MessageType::kPart,
+  Send(type,
        {BytesOf(header), BytesOf(name), std::as_bytes(std::span(part->positions, vertices * 3)),
         std::as_bytes(std::span(part->triangles, triangles * 3)),
         std::as_bytes(
-            std::span(part->corner_colors, part->corner_colors != nullptr ? triangles * 12 : 0))});
+            std::span(part->corner_colors, part->corner_colors != nullptr ? triangles * 12 : 0)),
+        std::as_bytes(std::span(part->triangle_filaments,
+                                part->triangle_filaments != nullptr ? triangles : 0))});
+  return MULCIBER_OK;
+}
+
+MulciberStatus AddPart(MulciberJob* job, const MulciberPart* part) {
+  if (part->object >= job->object_count) {
+    return MULCIBER_FAILED;
+  }
+  job->has_geometry = true;
+  return SendPart(MessageType::kPart, part, part->object, 0);
+}
+
+MulciberStatus ReplacePart(MulciberJob* job, std::uint32_t number, const MulciberPart* part) {
+  return number < job->parts.size() ? SendPart(MessageType::kReplace, part, 0, number)
+                                    : MULCIBER_FAILED;
+}
+
+MulciberStatus RemovePart(MulciberJob* job, std::uint32_t number) {
+  if (number >= job->parts.size()) {
+    return MULCIBER_FAILED;
+  }
+  Send(MessageType::kRemove, {BytesOf(std::uint64_t{number})});
   return MULCIBER_OK;
 }
 
@@ -322,7 +384,11 @@ MulciberStatus GetPart(MulciberJob* job, std::uint32_t number, MulciberPart* par
       .triangles = received.triangles.data(),
       .triangle_count = received.header.triangle_count,
       .color = received.header.has_color != 0 ? received.header.color.data() : nullptr,
-      .corner_colors = received.corner_colors.empty() ? nullptr : received.corner_colors.data()};
+      .corner_colors = received.corner_colors.empty() ? nullptr : received.corner_colors.data(),
+      .role = received.header.role,
+      .is_selected = received.header.is_selected,
+      .filament = received.header.filament,
+      .triangle_filaments = nullptr};
   return MULCIBER_OK;
 }
 
@@ -339,6 +405,48 @@ MulciberStatus WriteCompanion(MulciberJob* /*job*/, MulciberString extension, co
                               std::uint64_t length) {
   const std::string name(ToView(extension));
   Send(MessageType::kCompanion, {BytesOf(name.c_str(), name.size() + 1), BytesOf(data, length)});
+  return MULCIBER_OK;
+}
+
+// Null if there is no such setting.
+const ReceivedSetting* FindSetting(const MulciberJob& job, const MulciberString& id) {
+  const auto found = std::ranges::find(job.settings, ToView(id), &ReceivedSetting::id);
+  return found != job.settings.end() ? &*found : nullptr;
+}
+
+bool IsText(const ReceivedSetting& setting) {
+  const auto kind = static_cast<SettingKind>(setting.kind);
+  return kind == SettingKind::kText || kind == SettingKind::kColor;
+}
+
+MulciberStatus GetNumber(MulciberJob* job, MulciberString id, double* value) {
+  const ReceivedSetting* const setting = FindSetting(*job, id);
+  if (setting == nullptr || IsText(*setting)) {
+    return MULCIBER_FAILED;
+  }
+  // Standard C++, unlike from_chars() on older versions of macOS. Nothing here sets a locale.
+  *value = std::strtod(setting->value.c_str(), nullptr);
+  return MULCIBER_OK;
+}
+
+MulciberStatus GetText(MulciberJob* job, MulciberString id, MulciberString* value) {
+  const ReceivedSetting* const setting = FindSetting(*job, id);
+  if (setting == nullptr || !IsText(*setting)) {
+    return MULCIBER_FAILED;
+  }
+  *value = ToPlain(setting->value);
+  return MULCIBER_OK;
+}
+
+std::uint32_t FilamentCount(MulciberJob* job) {
+  return static_cast<std::uint32_t>(job->filaments.size());
+}
+
+MulciberStatus GetFilament(MulciberJob* job, std::uint32_t number, std::uint8_t* color) {
+  if (number < 1 || number > job->filaments.size()) {
+    return MULCIBER_FAILED;
+  }
+  std::ranges::copy(job->filaments[number - 1], color);
   return MULCIBER_OK;
 }
 
@@ -362,7 +470,13 @@ constexpr MulciberHost kHost{.struct_size = sizeof(MulciberHost),
                              .write_file = WriteFile,
                              .write_companion = WriteCompanion,
                              .set_up = SetUp,
-                             .add_copy = AddCopy};
+                             .add_copy = AddCopy,
+                             .get_number = GetNumber,
+                             .get_text = GetText,
+                             .filament_count = FilamentCount,
+                             .get_filament = GetFilament,
+                             .replace_part = ReplacePart,
+                             .remove_part = RemovePart};
 
 // Null if the plugin can't be used.
 const MulciberPlugin* LoadPlugin(const std::filesystem::path& library) {
@@ -389,10 +503,28 @@ int Score(const MulciberImporter& importer, MulciberJob& job, std::string_view e
   return importer.probe(&probe);
 }
 
+// Whether it has what this is about.
+bool CanDo(const MulciberPlugin* plugin, Action action) {
+  if (plugin == nullptr) {
+    return false;
+  }
+  switch (action) {
+    case Action::kImport:
+      return plugin->importer != nullptr &&
+             plugin->importer->struct_size >= sizeof(MulciberImporter);
+    case Action::kExport:
+      return plugin->exporter != nullptr &&
+             plugin->exporter->struct_size >= sizeof(MulciberExporter);
+    case Action::kTool:
+      return plugin->tools != nullptr && plugin->tools->struct_size >= sizeof(MulciberTools);
+  }
+  return false;
+}
+
 int Run() {
   DisableCrashMessages();
   output = TakeStandardOutput();
-  const std::optional<Request> request = ReadRequest();
+  std::optional<Request> request = ReadRequest();
   if (output == nullptr || !request) {
     std::fputs("mulciber_worker is started by Mulciber, and does nothing by itself.\n", stderr);
     return EXIT_FAILURE;
@@ -405,12 +537,14 @@ int Run() {
     return EXIT_SUCCESS;
   };
   MulciberJob job;
-  if (request->is_export) {
+  if (request->action != Action::kImport) {
     const std::u8string name = request->file.u8string();
     job.file_name.assign(name.begin(), name.end());
     if (!ReadObjects(job)) {
       return kExitCanceled;
     }
+    job.settings = std::move(request->settings);
+    job.object_count = static_cast<std::uint32_t>(job.objects.size());
   } else {
     job.path = request->file;
     job.file.open(job.path, std::ios::binary);
@@ -421,24 +555,23 @@ int Run() {
     }
   }
   const MulciberPlugin* plugin = LoadPlugin(request->library);
-  const MulciberImporter* importer = plugin != nullptr ? plugin->importer : nullptr;
-  const MulciberExporter* exporter = plugin != nullptr ? plugin->exporter : nullptr;
-  if (request->is_export
-          ? exporter == nullptr || exporter->struct_size < sizeof(MulciberExporter)
-          : importer == nullptr || importer->struct_size < sizeof(MulciberImporter)) {
+  if (!CanDo(plugin, request->action)) {
     return kExitBadPlugin;
   }
   WatchInput();
-  if (request->is_export) {
-    return finish(exporter->export_file(&job, ToPlain(request->extension)), job.error);
+  if (request->action == Action::kExport) {
+    return finish(plugin->exporter->export_file(&job, ToPlain(request->extension)), job.error);
   }
-  const int score = Score(*importer, job, request->extension);
+  if (request->action == Action::kTool) {
+    return finish(plugin->tools->run_tool(&job, ToPlain(job.file_name)), job.error);
+  }
+  const int score = Score(*plugin->importer, job, request->extension);
   if (score <= 0 || score < request->lowest_score) {
     Send(MessageType::kNotMine, {});
     std::fflush(output);
     return EXIT_SUCCESS;
   }
-  const MulciberStatus status = importer->import_file(&job);
+  const MulciberStatus status = plugin->importer->import_file(&job);
   return finish(status, job.error);
 }
 

@@ -36,6 +36,7 @@
 #include "normal_cache.h"
 #include "overhang_tool.h"
 #include "place_tool.h"
+#include "plugin_tool.h"
 #include "render/viewport_renderer.h"
 #include "repair_scripts.h"
 #include "repair_tool.h"
@@ -88,6 +89,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
                  simplifyToolChanged)
   Q_PROPERTY(
       mulciber::SmoothTool* smoothTool READ smoothTool WRITE setSmoothTool NOTIFY smoothToolChanged)
+  Q_PROPERTY(
+      mulciber::PluginTool* pluginTool READ pluginTool WRITE setPluginTool NOTIFY pluginToolChanged)
   Q_PROPERTY(mulciber::ThickenTool* thickenTool READ thickenTool WRITE setThickenTool NOTIFY
                  thickenToolChanged)
   Q_PROPERTY(mulciber::ExtrudeTool* extrudeTool READ extrudeTool WRITE setExtrudeTool NOTIFY
@@ -192,6 +195,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setTextTool(TextTool* tool);
   HollowTool* hollowTool() const { return hollow_tool_; }
   void setHollowTool(HollowTool* tool);
+  PluginTool* pluginTool() const { return plugin_tool_; }
+  void setPluginTool(PluginTool* tool);
   SimplifyTool* simplifyTool() const { return simplify_tool_; }
   void setSimplifyTool(SimplifyTool* tool);
   SmoothTool* smoothTool() const { return smooth_tool_; }
@@ -291,6 +296,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void textToolChanged();
   void hollowToolChanged();
   void simplifyToolChanged();
+  void pluginToolChanged();
   void smoothToolChanged();
   void thickenToolChanged();
   void extrudeToolChanged();
@@ -380,6 +386,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsCopying() const { return copy_tool_ && copy_tool_->isActive(); }
   bool IsPlacingText() const { return text_tool_ && text_tool_->isActive(); }
   bool IsHollowing() const { return hollow_tool_ && hollow_tool_->isActive(); }
+  bool IsUsingPlugin() const { return plugin_tool_ && plugin_tool_->isActive(); }
   bool IsSimplifying() const { return simplify_tool_ && simplify_tool_->isActive(); }
   bool IsSmoothing() const { return smooth_tool_ && smooth_tool_->isActive(); }
   bool IsThickening() const { return thicken_tool_ && thicken_tool_->isActive(); }
@@ -408,8 +415,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
     return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsColoring() ||
            IsCopying() || IsChoosingPlane() || IsPlacingText() || IsHollowing() ||
            IsSimplifying() || IsSmoothing() || IsExtruding() || IsSelectingFaces() ||
-           IsEditingMesh();
+           IsEditingMesh() || IsUsingPlugin();
   }
+  // Starts a tool of a plugin, or ends it.
+  void SwitchPluginTool(const QString& action);
   // Ends all tools for which clicks choose places.
   void StopPointing();
   // For the action of such a tool: ends it, or ends all others and starts it.
@@ -527,6 +536,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<TextTool> text_tool_;
   QPointer<HollowTool> hollow_tool_;
   QPointer<SimplifyTool> simplify_tool_;
+  QPointer<PluginTool> plugin_tool_;
   QPointer<SmoothTool> smooth_tool_;
   QPointer<ThickenTool> thicken_tool_;
   QPointer<ExtrudeTool> extrude_tool_;

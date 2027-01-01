@@ -5,11 +5,15 @@
 #include <QVariantMap>
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "controls.h"
 #include "core/input/input_map.h"
 #include "core/input/input_presets.h"
+#include "plugins.h"
 #include "user_settings.h"
 
 namespace mulciber {
@@ -310,10 +314,8 @@ constexpr std::array kTexts = {
 
 QString Translated(const char* text) { return QCoreApplication::translate("Actions", text); }
 
-const ActionInfo* Find(const QString& action) {
-  const std::string id = action.toStdString();
-  const auto found = std::ranges::find(AllActions(), std::string_view(id), &ActionInfo::id);
-  return found != AllActions().end() ? &*found : nullptr;
+std::optional<ActionKind> KindOf(const QString& action) {
+  return mulciber::KindOf(action.toStdString());
 }
 
 const CustomInputs& Custom() { return UserSettings::Instance().settings().controls.inputs; }
@@ -354,6 +356,11 @@ std::vector<std::string> CommonInputs() {
 }  // namespace
 
 QString NameOfAction(std::string_view id) {
+  if (IsPluginTool(id)) {
+    const auto tool = Plugins::Instance().FindTool(id);
+    return tool ? QString::fromStdString(tool->tool->name)
+                : ControlsModel::tr("A tool of a plugin that isn't installed");
+  }
   const auto found = std::ranges::find(kTexts, id, &ActionText::id);
   return found != kTexts.end() ? Translated(found->name)
                                : QString::fromUtf8(id.data(), static_cast<qsizetype>(id.size()));
@@ -361,6 +368,7 @@ QString NameOfAction(std::string_view id) {
 
 ControlsModel::ControlsModel(QObject* parent) : QAbstractListModel(parent), rows_(FindRows()) {
   connect(&UserSettings::Instance(), &UserSettings::inputsChanged, this, &ControlsModel::Rebuild);
+  connect(&Plugins::Instance(), &Plugins::changed, this, &ControlsModel::Rebuild);
 }
 
 void ControlsModel::setSearch(const QString& search) {
@@ -381,7 +389,10 @@ void ControlsModel::setSearchedInput(const QString& input) {
 
 bool ControlsModel::hasChanges() {
   return std::ranges::any_of(AllActions(),
-                             [](const ActionInfo& action) { return IsChanged(action.id); });
+                             [](const ActionInfo& action) { return IsChanged(action.id); }) ||
+         std::ranges::any_of(Custom(), [](const auto& action) {
+           return IsPluginTool(action.first) && IsChanged(action.first);
+         });
 }
 
 int ControlsModel::rowCount(const QModelIndex& parent) const {
@@ -392,15 +403,15 @@ QVariant ControlsModel::data(const QModelIndex& index, int role) const {
   if (!checkIndex(index, CheckIndexOption::IndexIsValid)) {
     return {};
   }
-  const ActionText& row = kTexts[rows_[static_cast<std::size_t>(index.row())]];
+  const Row& row = rows_[static_cast<std::size_t>(index.row())];
   switch (role) {
     case kAction:
-      return QString::fromUtf8(row.id.data(), static_cast<qsizetype>(row.id.size()));
+      return QString::fromStdString(row.id);
     case Qt::DisplayRole:
     case kName:
-      return Translated(row.name);
+      return row.name;
     case kGroup:
-      return Translated(row.group);
+      return row.group;
     case kInputs: {
       QVariantList inputs;
       for (const std::string& input : Map().InputsFor(row.id)) {
@@ -423,16 +434,28 @@ QHash<int, QByteArray> ControlsModel::roleNames() const {
           {kIsChanged, "isChanged"}};
 }
 
-std::vector<std::size_t> ControlsModel::FindRows() const {
+std::vector<ControlsModel::Row> ControlsModel::AllRows() {
+  std::vector<Row> result;
+  result.reserve(kTexts.size());
+  for (const ActionText& text : kTexts) {
+    result.push_back({std::string(text.id), Translated(text.name), Translated(text.group)});
+  }
+  for (const Plugins::FoundTool& found : Plugins::Instance().AllTools()) {
+    result.push_back(
+        {found.action, QString::fromStdString(found.tool->name), tr("Tools of plugins")});
+  }
+  return result;
+}
+
+std::vector<ControlsModel::Row> ControlsModel::FindRows() const {
   const QStringList words = search_.split(' ', Qt::SkipEmptyParts);
   const std::string input = searched_input_.toStdString();
-  std::vector<std::size_t> result;
-  for (std::size_t i = 0; i < kTexts.size(); ++i) {
-    const ActionText& row = kTexts[i];
+  std::vector<Row> result;
+  for (Row& row : AllRows()) {
     if (!input.empty() && Map().OwnerBeside(row.id, input) != row.id) {
       continue;
     }
-    QString text = Translated(row.name) + '\n' + Translated(row.group);
+    QString text = row.name + '\n' + row.group;
     if (!words.empty()) {
       for (const std::string& other : Map().InputsFor(row.id)) {
         text += '\n' + Controls::Describe(other);
@@ -441,14 +464,14 @@ std::vector<std::size_t> ControlsModel::FindRows() const {
     if (std::ranges::all_of(words, [&text](const QString& word) {
           return text.contains(word, Qt::CaseInsensitive);
         })) {
-      result.push_back(i);
+      result.push_back(std::move(row));
     }
   }
   return result;
 }
 
 void ControlsModel::Rebuild() {
-  std::vector<std::size_t> rows = FindRows();
+  std::vector<Row> rows = FindRows();
   if (rows == rows_) {
     // The list stays where it was scrolled to.
     if (!rows_.empty()) {
@@ -476,13 +499,13 @@ QString ControlsModel::ownerOf(const QString& input, const QString& beside) {
 }
 
 QString ControlsModel::problemWith(const QString& action, const QString& input) {
-  const ActionInfo* const info = Find(action);
+  const auto kind = KindOf(action);
   const std::string text = input.toStdString();
-  if (info == nullptr) {
+  if (!kind) {
     return {};
   }
-  if (!CanStart(text, info->kind)) {
-    switch (info->kind) {
+  if (!CanStart(text, *kind)) {
+    switch (*kind) {
       case ActionKind::kOnce:
         return tr("This needs a key, a click or a double click.");
       case ActionKind::kMoveView:
@@ -513,11 +536,11 @@ QString ControlsModel::problemWith(const QString& action, const QString& input) 
 }
 
 QVariantList ControlsModel::choicesFor(const QString& action) {
-  const ActionInfo* const info = Find(action);
+  const auto kind = KindOf(action);
   QVariantList result;
-  if (info != nullptr) {
+  if (kind) {
     for (const std::string& input : CommonInputs()) {
-      if (CanStart(input, info->kind)) {
+      if (CanStart(input, *kind)) {
         result.append(Choice(input));
       }
     }
@@ -526,28 +549,28 @@ QVariantList ControlsModel::choicesFor(const QString& action) {
 }
 
 bool ControlsModel::isWhileHeld(const QString& action) {
-  const ActionInfo* const info = Find(action);
-  return info != nullptr && info->kind == ActionKind::kWhileHeld;
+  return KindOf(action) == ActionKind::kWhileHeld;
 }
 
 void ControlsModel::add(const QString& action, const QString& input) {
-  if (Find(action) != nullptr && problemWith(action, input).isEmpty()) {
+  if (KindOf(action) && problemWith(action, input).isEmpty()) {
     UserSettings::Instance().SetInputs(
         WithInput(Custom(), action.toStdString(), input.toStdString()));
   }
 }
 
 void ControlsModel::remove(const QString& action, const QString& input) {
-  if (Find(action) != nullptr) {
+  if (KindOf(action)) {
     UserSettings::Instance().SetInputs(
         WithoutInput(Custom(), action.toStdString(), input.toStdString()));
   }
 }
 
-QString ControlsModel::Reset(std::span<const std::string_view> actions) {
-  UserSettings::Instance().SetInputs(WithDefaults(Custom(), actions));
+QString ControlsModel::Reset(const std::vector<std::string>& actions) {
+  const std::vector<std::string_view> ids(actions.begin(), actions.end());
+  UserSettings::Instance().SetInputs(WithDefaults(Custom(), ids));
   QStringList kept;
-  for (const std::string_view action : actions) {
+  for (const std::string& action : actions) {
     for (const std::string& input : DefaultInputsFor(action)) {
       if (const auto owner = Map().OwnerBeside(action, input); owner && *owner != action) {
         kept.append(tr("%1 stays with “%2”.").arg(Controls::Describe(input), NameOfAction(*owner)));
@@ -558,24 +581,28 @@ QString ControlsModel::Reset(std::span<const std::string_view> actions) {
 }
 
 QString ControlsModel::reset(const QString& action) {
-  const ActionInfo* const info = Find(action);
-  return info != nullptr ? Reset({&info->id, 1}) : QString();
+  return KindOf(action) ? Reset({action.toStdString()}) : QString();
 }
 
 QString ControlsModel::resetGroup(const QString& group) {
-  std::vector<std::string_view> actions;
-  for (const ActionText& row : kTexts) {
-    if (Translated(row.group) == group) {
-      actions.push_back(row.id);
+  std::vector<std::string> actions;
+  for (Row& row : AllRows()) {
+    if (row.group == group) {
+      actions.push_back(std::move(row.id));
     }
   }
   return Reset(actions);
 }
 
 void ControlsModel::resetAll() {
-  std::vector<std::string_view> actions;
+  std::vector<std::string> actions;
   for (const ActionInfo& action : AllActions()) {
-    actions.push_back(action.id);
+    actions.emplace_back(action.id);
+  }
+  for (const auto& [action, inputs] : Custom()) {
+    if (IsPluginTool(action)) {
+      actions.push_back(action);
+    }
   }
   Reset(actions);
 }

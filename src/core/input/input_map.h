@@ -259,6 +259,16 @@ struct ActionInfo {
 // Every action there is, those that belong together beside each other.
 [[nodiscard]] std::span<const ActionInfo> AllActions();
 
+// The tools of plugins are actions as well: they have this, the ID of the plugin, a colon and the
+// ID of the tool. They happen once, and have no inputs until the user gives them some.
+inline constexpr std::string_view kPluginPrefix = "plugin:";
+[[nodiscard]] constexpr bool IsPluginTool(std::string_view action) {
+  return action.starts_with(kPluginPrefix);
+}
+
+// What an action is started by, or nothing if it doesn't exist. Any tool of a plugin might.
+[[nodiscard]] std::optional<ActionKind> KindOf(std::string_view action);
+
 // True if its inputs count only while a mesh is edited. They have a list of their own, so an input
 // can also belong to one of the other actions, which has to wait until then.
 [[nodiscard]] bool IsForMesh(std::string_view action);

@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <exception>
 #include <iterator>
-#include <limits>
 #include <map>
 #include <memory>
 #include <new>
@@ -15,6 +14,7 @@
 #include <utility>
 
 #include "mulciber_plugin.h"
+#include "plugins/part_message.h"
 #include "plugins/worker_process.h"
 #include "plugins/worker_protocol.h"
 
@@ -63,7 +63,7 @@ class Import {
           ReadPart(header.length);
           break;
         case MessageType::kProgress:
-          Expect(header.length == sizeof(double));
+          ExpectFromPlugin(header.length == sizeof(double));
           if (const auto fraction = worker_.ReadItem<double>(); std::isfinite(fraction)) {
             progress_.fraction = std::clamp(fraction, 0.0, 1.0);
           }
@@ -75,7 +75,7 @@ class Import {
           worker_.ReadEnd(header.length);
           return Finish();
         default:
-          Expect(false);
+          ExpectFromPlugin(false);
       }
     }
   }
@@ -86,21 +86,15 @@ class Import {
   // About what an object or part takes besides its contents.
   static constexpr std::uint64_t kLengthOfOverhead = 1024;
 
-  static void Expect(bool condition) {
-    if (!condition) {
-      throw PluginFailure(Kind::kDamaged);
-    }
-  }
-
   void ReadUnit(std::uint64_t length) {
-    Expect(length == sizeof(double));
+    ExpectFromPlugin(length == sizeof(double));
     const auto millimeters = worker_.ReadItem<double>();
-    Expect(std::isfinite(millimeters) && millimeters > 0);
+    ExpectFromPlugin(std::isfinite(millimeters) && millimeters > 0);
     file_.millimeters_per_unit = millimeters;
   }
 
   void ReadUp(std::uint64_t length) {
-    Expect(length == sizeof(std::int32_t));
+    ExpectFromPlugin(length == sizeof(std::int32_t));
     switch (worker_.ReadItem<std::int32_t>()) {
       case MULCIBER_UP_Z:
         turn_.reset();
@@ -121,37 +115,30 @@ class Import {
         turn_ = TurnUp(Up::kMinusX);
         return;
       default:
-        Expect(false);
+        ExpectFromPlugin(false);
     }
   }
 
   void ReadCopy(std::uint64_t length) {
-    constexpr std::size_t kNumbers = 12;
-    Expect(length == sizeof(std::uint64_t) + kNumbers * sizeof(double) &&
-           place_count_ < kMaxPlaces);
+    ExpectFromPlugin(place_count_ < kMaxPlaces);
     ++place_count_;
-    const auto object = worker_.ReadItem<std::uint64_t>();
-    const auto numbers = worker_.ReadItem<std::array<double, kNumbers>>();
-    Expect(object < file_.scene.objects.size() &&
-           std::ranges::all_of(numbers, [](double number) { return std::isfinite(number); }));
-    Matrix4 transform;
-    for (std::size_t i = 0; i < kNumbers; ++i) {
-      transform.at(i / 4, i % 4) = numbers[i];
-    }
+    const CopyMessage message = ReadCopyMessage(worker_, length);
+    ExpectFromPlugin(message.object < file_.scene.objects.size());
+    Matrix4 transform = message.transform;
     if (turn_) {
       const std::optional<Matrix4> back = turn_->Inverse();
-      Expect(back.has_value());
+      ExpectFromPlugin(back.has_value());
       transform = *turn_ * transform * back.value_or(Matrix4());
     }
     // Something flat or endlessly small can't be changed later.
-    Expect(transform.Inverse().has_value());
+    ExpectFromPlugin(transform.Inverse().has_value());
     Instance copy;
     copy.transform = transform;
-    file_.scene.objects[static_cast<std::size_t>(object)].instances.push_back(copy);
+    file_.scene.objects[static_cast<std::size_t>(message.object)].instances.push_back(copy);
   }
 
   void ReadObject(std::uint64_t length) {
-    Expect(place_count_ < kMaxPlaces);
+    ExpectFromPlugin(place_count_ < kMaxPlaces);
     ++place_count_;
     Object object;
     object.name = worker_.ReadShortText(length);
@@ -160,43 +147,23 @@ class Import {
   }
 
   void ReadPart(std::uint64_t length) {
-    constexpr std::uint64_t kMaxCount = std::numeric_limits<std::uint32_t>::max();
-    Expect(length >= sizeof(PartHeader));
-    const auto header = worker_.ReadItem<PartHeader>();
-    Expect(header.object < file_.scene.objects.size() && header.vertex_count <= kMaxCount &&
-           header.triangle_count <= kMaxCount);
-    const std::uint64_t corner_colors = header.has_corner_colors != 0 ? header.triangle_count : 0;
-    Expect(length == sizeof(PartHeader) + header.name_length + header.vertex_count * sizeof(Vec3f) +
-                         header.triangle_count * sizeof(Triangle) +
-                         corner_colors * sizeof(std::array<Color, 3>));
+    PartMessage message = ReadPartMessage(worker_, length);
+    const PartHeader& header = message.header;
+    ExpectFromPlugin(header.object < file_.scene.objects.size());
     Part part;
-    part.name = worker_.ReadShortText(header.name_length);
-    auto vertices = worker_.ReadList<Vec3f>(header.vertex_count);
+    part.name = std::move(message.name);
     if (turn_) {
-      for (Vec3f& vertex : vertices) {
+      for (Vec3f& vertex : message.vertices) {
         vertex = ToFloat(turn_->TransformPoint(ToDouble(vertex)));
       }
     }
-    auto triangles = worker_.ReadList<Triangle>(header.triangle_count);
     if (header.has_color != 0) {
       part.color = Color{header.color[0], header.color[1], header.color[2], header.color[3]};
     }
-    if (corner_colors > 0) {
-      const auto colors = worker_.ReadList<std::array<Color, 3>>(corner_colors);
-      auto surface = std::make_shared<SurfaceColors>();
-      surface->corners.reserve(colors.size());
-      for (std::size_t i = 0; i < colors.size(); ++i) {
-        if (std::ranges::any_of(colors[i], [](const Color& color) { return color.alpha > 0; })) {
-          surface->corners.push_back({static_cast<std::uint32_t>(i), colors[i]});
-        }
-      }
-      if (!surface->empty()) {
-        part.surface = std::move(surface);
-      }
-    }
-    auto mesh = Mesh::Create(std::move(vertices), std::move(triangles));
+    part.surface = SurfaceWith(message.corner_colors);
+    auto mesh = Mesh::Create(std::move(message.vertices), std::move(message.triangles));
     if (const auto* error = std::get_if<MeshError>(&mesh)) {
-      Expect(*error == MeshError::kEmpty);
+      ExpectFromPlugin(*error == MeshError::kEmpty);
       return;  // Nothing to show.
     }
     part.mesh = std::get<MeshPtr>(std::move(mesh));
@@ -261,7 +228,7 @@ ImportedFile Read(const PluginList& plugins, const std::filesystem::path& path,
     tries.emplace_back(tries[i].first, 1);
   }
   for (const auto& [plugin, lowest_score] : tries) {
-    WorkerProcess worker(plugins, *plugin, progress);
+    WorkerProcess worker(plugins, *plugin, [&progress] { return progress.canceled.load(); });
     worker.Start(std::array{std::string("import"), ToUtf8(plugin->entry), ToUtf8(path), extension,
                             std::to_string(lowest_score), std::to_string(memory_limit)});
     if (auto result = Import(worker, progress, ToUtf8(path.stem()), memory_limit).Run()) {

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "author": "Mulciber",
   "license": "Apache-2.0",
-  "interface": "0.3",
+  "interface": "0.4",
   "kind": "native",
   "provides": ["importer"],
   "entry": "svg",

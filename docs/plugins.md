@@ -66,7 +66,8 @@ const MulciberPlugin* mulciber_plugin_init(const MulciberHost* host);
 [`sdk/mulciber_plugin.h`](../sdk/mulciber_plugin.h) is the reference. An exporter has one function,
 `export_file`, which asks for the objects and writes the file. An importer has two functions:
 `probe`, which looks at the first bytes and says from 0 to 100 how sure it is, and `import_file`,
-which reads the file and builds the result. The host provides:
+which reads the file and builds the result. Tools have one function, `run_tool`, which gets the ID of the
+tool. The host provides:
 
 | Group | Functions | Due |
 |---|---|---|
@@ -75,9 +76,9 @@ which reads the file and builds the result. The host provides:
 | Job | Report progress, which also says if it was canceled; add a warning; set the error message | M1 |
 | Output | Name of the file; its objects and parts; write the file, and companions such as `.mtl` | M2 |
 | Scene | Set which way is up; copies of an object, which may be moved, turned, scaled and mirrored | M3 |
-| Settings | List them, and get their values. Moved from M3: no importer needs any yet, and tools do | M6 |
+| Settings | Get a number or a text. The manifest lists them, so that the form can be shown without starting the plugin | M6 |
+| Tool | Read the selection and the filaments; change, paint or remove a part; add parts and objects | M6 |
 | Scene | Texture coordinates, normals for corners, materials with textures and normal maps | M6 |
-| Tool | Read the selection and the filaments; paint triangles or parts of them | M6 |
 | Drawing | Make a page of a size; add lines, arcs, texts and measurements in millimeters on paper | M6.5 |
 | Input | Read from a texture folder that the user chose | M7 |
 | Archive | Give a list of entries, a preview, or a model | M7 |
@@ -111,7 +112,7 @@ interface.
   can't be that of a module of Python, such as `json`. Code can also be in more files beside it.
 - Plugins include any other pure-Python packages they need, in the same folder `python`. Mulciber doesn't run `pip`.
   Packages with compiled code work only if the plugin has them for each platform.
-- An exception ends the import or export, and the user sees its text. If it isn't one of `mulciber`'s own, such as
+- An exception ends the import, export or tool, and the user sees its text. If it isn't one of `mulciber`'s own, such as
   `mb.Damaged`, the text also has its kind, the file and the line.
 
 ```python
@@ -133,28 +134,56 @@ def write(file, model, job):
 files as a solid, and writes OFF. Pack what is in the folder as a `.zip`, and change the extension to
 `.mulciberplugin`.
 
-**Next in M6**, not working yet: tools, and geometry from the app.
+### Tools in Python
+
+`plugin.json` lists the tools and their settings ([below](#tools-in-the-manifest)). The function for a tool is named
+like its ID.
 
 ```python
 import mulciber as mb
 
-@mb.tool(
-    name="Drill a grid of holes",
-    settings=[mb.Length("diameter", default=5.0, minimum=0.1), mb.Length("spacing", default=10.0)],
-)
-def drill_grid(selection, settings, job):
-    for part in selection.parts:
-        holes = ...  # Built from mb.solid.cylinder
-        part.mesh = mb.solid.subtract(part.mesh, holes)
-        job.progress(...)
+@mb.tool
+def drill(selection, settings, job):
+    for number, part in enumerate(selection.parts):
+        low, high = part.bounds
+        hole = mb.solid.cylinder(settings.diameter, high[2] - low[2] + 2)
+        part.replace(part.solid - hole.moved(*(low + high)[:2] / 2, low[2] - 1))
+        job.progress((number + 1) / len(selection.parts))
 ```
 
-In mesh editing mode, a tool also gets the selected triangles and vertices. The app's own mesh
-operations can be called as `mb.ops`, by the same names as in a repair script.
+| | |
+|---|---|
+| `selection` | `parts` are those that the user chose. `objects` are their objects, with all parts. `filaments` are the colors in the document. `add_object(name)` starts a new one |
+| An object | `name`, `parts`, and `add_part(solid, name=…, role=…, filament=…)`, or with vertices and triangles |
+| A part | `vertices`, `triangles`, `name`, `role`, `filament`, `color`, `corner_colors`, `bounds`, `solid`, `is_selected`. `replace(…)`, `paint(…)` and `remove()` change it |
+| `settings` | The values by their IDs: a number, `True` or `False`, a text, a color as three numbers, or a filament |
+| `mb.solid` | `box`, `cylinder`, `cone`, `sphere`, `tube`. They stand on z = 0. `+`, `-` and `&` combine, `solid - [many]` and `union(many)` do so at once. Also `moved`, `rotated`, `scaled`, `transformed`, `split`, `bounds`, `volume` |
 
-`mb.solid` offers primitives, booleans and split, using the same geometry code as the app.
+- `mb.solid` uses the same geometry code as the app. A mesh that isn't closed raises `mb.solid.NotSolid`, which tells the
+  user to repair it first.
+- Filaments count from 1, as in the app. `None` is none, and 0 in `triangle_filaments` leaves a triangle as it was.
+
+[`sdk/examples/python/hole_grid`](../sdk/examples/python/hole_grid) is a complete plugin with two tools.
+
+Not there yet: a tool doesn't get the vertices and triangles that are selected while a mesh is edited, and can't call
+the app's other mesh operations.
 
 A script console with recorded actions would be useful, and is left for after 1.0.
+
+## What tools may do
+
+The user finds them in **Modify → Tools of Plugins** and on the Modify tab. The view shows the result for the current
+settings, and nothing changes before **Apply**, which is one undo step.
+
+- A tool sees each object once, in the world and in millimeters, where the first selected copy is. What it changes, changes
+  for all copies. It can't move, add or remove copies of the user's objects, or see objects that aren't selected.
+- Colors and painting stay where the surface stays. New surfaces, such as the inside of a hole, have none, unless the
+  tool paints them.
+- Triangles that a tool didn't change keep their exact corners.
+- An object whose last part is removed goes too.
+- New objects stay where the tool puts them. Without a selection, they go together to where there is room.
+- Each tool is also an action, so **Settings → Controls** can give it keys (CT12). They stay if the plugin is turned off,
+  and go if it is removed.
 
 ## Package and installation
 
@@ -185,12 +214,41 @@ python/foo/__init__.py       # or Python
 ```
 
 `entry` is the name of the library without its extension. `formats` fills the list in the Open
-window, and decides which files can be dropped. `provides` can also have `exporter`. A format may have
+window, and decides which files can be dropped. `provides` can also have `exporter` and `tool`. A format may have
 `companions`: extensions of other files that an export writes, with the same name. The app writes only
 those, and asks before it replaces one.
 
 `id` has only lowercase letters, digits, `.`, `-` and `_`. Extensions are lowercase letters, digits, `-`,
 `_` and `+`, without the dot. Names of files must be possible on every system, so not `aux.txt` or `a?`.
+
+### Tools in the manifest
+
+```json
+"provides": ["tool"],
+"tools": [{
+  "id": "drill",
+  "name": "Drill",
+  "about": "Drills a hole through everything that is selected.",
+  "settings": [
+    { "id": "diameter", "name": "Diameter", "kind": "number", "default": 5, "minimum": 0.1, "maximum": 500, "unit": "mm" }
+  ]
+}]
+```
+
+| `kind` | What the user sees | Also has |
+|---|---|---|
+| `number` | A field | `minimum`, `maximum`, `whole`, and `unit`: `mm`, `deg` or `%`. Lengths are shown in the user's unit |
+| `switch` | A box to tick | |
+| `choice` | A list | `choices`, each with `id` and `name` |
+| `text` | A field | |
+| `color` | A color to click on | |
+| `filament` | The filaments of the document | No `default`. 0 or `None` if the document has none |
+
+- `default` is optional, and so is `about`, which is shown when the pointer rests on the setting. A tool with
+  `"needs_selection": false` also works without any, such as one that only adds objects.
+- IDs of tools and settings have lowercase letters, digits and `_`. A plugin can have 50 tools, and each 30 settings.
+
+### Installing
 
 - **Settings → Plugins**, also in the Edit menu, lists the plugins. There they are installed, turned on
   and off, and removed. Dropping a package on the window also starts an installation.

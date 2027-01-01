@@ -36,6 +36,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A double click on a file opens it a second time, though the app checks for that | [One app for all files](#one-app-for-all-files) |
 | A button is outside of a narrow window | [A row that pushed another one out of the window](#a-row-that-pushed-another-one-out-of-the-window) |
 | A Python program can't be stopped or watched from inside while a library works | [Python that is busy](#python-that-is-busy) |
+| A library called from Python crashes, or gives a wrong result, only sometimes | [Python that lets go too early](#python-that-lets-go-too-early) |
 | The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
 | Memory is damaged after an item was destroyed, and the crash comes much later | [Signals during destruction](#signals-during-destruction) |
 | A file is lost or empty after a crash or power cut | [Replacing a file safely](#replacing-a-file-safely) |
@@ -422,6 +423,16 @@ in the test, and run measuring programs with `timeout`.
   import, asks for the kind of the input, and that waits until the reading ends. Ask again and again with
   `PeekNamedPipe()` whether the other side is still there.
 - **Code:** `src/worker/watch.cc`, `WaitForInputToEnd()` in `src/platform/process.cc`
+
+### Python that lets go too early
+
+- **Seen:** a closed box was said to have gaps, and the next call crashed Python. The library was right, and the same
+  calls worked in another order.
+- **Cause:** `library.volume(make_handle().pointer)` with `ctypes`. Once the number is read from the temporary object,
+  nothing needs that object any more. Python deletes it at once, and it frees the mesh before the library is called.
+- **Fix:** pass the object itself, with a property `_as_parameter_` that gives the pointer. `ctypes` then keeps the
+  object until the call returns. The same goes for NumPy arrays: keep them in a variable while `array.ctypes.data` is used.
+- **Code:** `_Handle` in `sdk/python/mulciber/solid.py`
 
 ### Packages that miss a part
 

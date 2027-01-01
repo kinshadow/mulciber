@@ -1,0 +1,55 @@
+{
+  "id": "io.github.kinshadow.example.hole-grid",
+  "name": "Hole grid example",
+  "version": "0.1.0",
+  "author": "Mulciber",
+  "license": "Apache-2.0",
+  "interface": "0.4",
+  "kind": "python",
+  "provides": ["tool"],
+  "entry": "hole_grid",
+  "tools": [
+    {
+      "id": "drill_grid",
+      "name": "Drill a Grid of Holes",
+      "about": "Drills holes at equal distances, from above and through everything that is selected.",
+      "settings": [
+        {
+          "id": "shape",
+          "name": "Shape",
+          "kind": "choice",
+          "choices": [{ "id": "round", "name": "Round" }, { "id": "hexagon", "name": "Hexagon" }]
+        },
+        {
+          "id": "width",
+          "name": "Width",
+          "kind": "number",
+          "default": 5,
+          "minimum": 0.1,
+          "maximum": 500,
+          "unit": "mm"
+        },
+        {
+          "id": "wall",
+          "name": "Wall between",
+          "about": "The thinnest place between two holes, and between a hole and the edge.",
+          "kind": "number",
+          "default": 3,
+          "minimum": 0.1,
+          "maximum": 500,
+          "unit": "mm"
+        },
+        { "id": "staggered", "name": "Every other row between", "kind": "switch", "default": false }
+      ]
+    },
+    {
+      "id": "paint_top",
+      "name": "Paint What Faces Up",
+      "about": "Paints each triangle that is at most this steep and looks up, like snow.",
+      "settings": [
+        { "id": "filament", "name": "Filament", "kind": "filament" },
+        { "id": "angle", "name": "Up to", "kind": "number", "default": 40, "minimum": 1, "maximum": 89, "unit": "deg" }
+      ]
+    }
+  ]
+}

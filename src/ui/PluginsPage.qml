@@ -15,7 +15,7 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
-        text: qsTr("Plugins open and export files. 3MF doesn't need one.")
+        text: qsTr("Plugins open and export files, and bring tools. 3MF doesn't need one.")
     }
 
     Flickable {
@@ -50,7 +50,7 @@ ColumnLayout {
                     TickBox {
                         objectName: "enabledBox"
                         Layout.alignment: Qt.AlignTop
-                        tip: qsTr("Files that only this plugin can read can't be opened while it is off.")
+                        tip: qsTr("Files that only this plugin can read can't be opened while it is off, and its tools are gone.")
                         need: qsTr("This plugin is for another version of Mulciber.")
                         enabled: row.modelData.fits
                         checked: row.modelData.isEnabled && row.modelData.fits
@@ -80,7 +80,7 @@ ColumnLayout {
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
                             opacity: 0.8
-                            text: row.modelData.fits ? row.modelData.formats : qsTr("It is for another version of Mulciber, so it isn't used.")
+                            text: row.modelData.fits ? row.modelData.abilities : qsTr("It is for another version of Mulciber, so it isn't used.")
                         }
                     }
                     Label {

@@ -331,6 +331,20 @@ void Push(Sketch& s) {
   s.Line({{20.5, 3}, {20.5, 21}});
 }
 
+// A piece of a jigsaw puzzle.
+void PluginTools(Sketch& s) {
+  QPainterPath path(QPointF(3, 8));
+  path.lineTo(8, 8);
+  path.arcTo(QRectF(7.5, 2.5, 6, 6), 215, -250);
+  path.lineTo(18, 8);
+  path.lineTo(18, 12);
+  path.arcTo(QRectF(16.5, 11.5, 5.5, 5.5), 125, -250);
+  path.lineTo(18, 21.5);
+  path.lineTo(3, 21.5);
+  path.closeSubpath();
+  s.Shape(path, Fill::kLight);
+}
+
 void Align(Sketch& s) {
   s.Line({{3.5, 2.5}, {3.5, 21.5}});
   s.Shape(Sketch::Rectangle(3.5, 5, 9, 5.5), Fill::kLight);
@@ -922,6 +936,7 @@ constexpr std::array kPictures = {
     Picture{"holes", AsHole},
     Picture{"mirror", Mirror},
     Picture{"push", Push},
+    Picture{"plugin_tools", PluginTools},
     Picture{"mesh.repair", Repair},
     Picture{"align", Align},
     Picture{"perspective", Perspective},

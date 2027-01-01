@@ -87,6 +87,21 @@ class TestFiles : public QObject {
     }
   }
 
+  // A package of one of the examples in Python.
+  Q_INVOKABLE void writeExample(const QUrl& url, const QString& name) const {
+    const QString folder = QString(EXAMPLE_DIR "/python/") + name;
+    Package::NewParts parts;
+    for (const QString& file : {QStringLiteral("plugin.json"), "python/" + name + "/__init__.py"}) {
+      parts.emplace_back(file.toStdString(),
+                         read(QUrl::fromLocalFile(folder + '/' + file)).toStdString());
+    }
+    if (Package::Create(url.toLocalFile().toStdU16String(), parts)) {
+      qFatal("can't write a plugin");
+    }
+  }
+  // A build with the sanitizer has no geometry for Python.
+  Q_INVOKABLE static bool hasPythonSolids() { return HAS_PYTHON_SOLIDS != 0; }
+
   std::filesystem::path path(const QString& name) const {
     return folder_.filePath(name).toStdU16String();
   }
@@ -202,7 +217,8 @@ class Setup : public QObject {
     QQuickStyle::setStyle("Fusion");
     // Not the developer's own folders.
     QStandardPaths::setTestModeEnabled(true);
-    Plugins::Instance().Use({WORKER_PATH, PLUGIN_DIR, files_.path("installed plugins")});
+    Plugins::Instance().Use({WORKER_PATH, PLUGIN_DIR, files_.path("installed plugins"),
+                             PythonIn(QString(PYTHON_DIR).toStdU16String())});
   }
   void qmlEngineAvailable(QQmlEngine* engine) {
     engine->rootContext()->setContextProperty("testFiles", &files_);
