@@ -30,6 +30,7 @@ ToolBar {
     required property bool overhangsAreOn
     // For those of the window.
     required property bool canSave
+    required property bool canOpenInSlicer
     required property bool isDark
     required property bool showsObjectList
 
@@ -94,7 +95,7 @@ ToolBar {
             id: upper
 
             // Then the tools at the right have no names. The rest is what doesn't change.
-            readonly property bool isTooNarrow: openTool.fullWidth + saveTool.fullWidth + tabs.implicitWidth + undoTool.fullWidth + redoTool.fullWidth + duplicateTool.fullWidth + deleteTool.fullWidth + 120 > bar.width
+            readonly property bool isTooNarrow: openTool.fullWidth + saveTool.fullWidth + tabs.implicitWidth + undoTool.fullWidth + redoTool.fullWidth + duplicateTool.fullWidth + deleteTool.fullWidth + 150 > bar.width
 
             spacing: 2
 
@@ -110,6 +111,13 @@ ToolBar {
                 actionId: "file.save"
                 text: qsTr("Save")
                 usable: bar.canSave
+                need: qsTr("Insert or open something first.")
+            }
+            LowTool {
+                actionId: "file.open_in_slicer"
+                text: qsTr("Open in %1").arg(Slicer.name)
+                isBare: true
+                usable: bar.canOpenInSlicer
                 need: qsTr("Insert or open something first.")
             }
             Gap {}

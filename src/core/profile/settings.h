@@ -3,7 +3,9 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/document/document.h"
@@ -86,6 +88,48 @@ struct UpdateSettings {
   std::string skipped_version;  // One that the user doesn't want to hear of, such as "1.2.3".
 
   friend bool operator==(const UpdateSettings&, const UpdateSettings&) = default;
+};
+
+// What a slicer gets. The numbers are used in the user interface.
+enum class SlicerFile {
+  kProject,   // The saved file, with everything that is only for Bambu Studio.
+  kPlain3mf,  // Without that, and with its holes cut.
+  kStl,
+};
+
+// One of a slicer's, such as "orcaslicer", or empty for the usual one.
+struct SlicerId {
+  std::string text;
+
+  friend bool operator==(const SlicerId&, const SlicerId&) = default;
+};
+// For the user's own program.
+inline constexpr const char* kOwnSlicer = "custom";
+
+struct SlicerName {
+  std::string text;
+
+  friend bool operator==(const SlicerName&, const SlicerName&) = default;
+};
+
+// What the user changed about a slicer.
+struct SlicerCommand {
+  std::string line;  // For ReadCommandLine(), in UTF-8, or empty for the usual one.
+  std::optional<SlicerFile> file = {};
+
+  friend bool operator==(const SlicerCommand&, const SlicerCommand&) = default;
+};
+
+// The program that models are opened in.
+struct SlicerSettings {
+  // If it is empty, the user hasn't chosen one from the list. Then it is their own program if there
+  // is a command for that, and otherwise Bambu Studio.
+  SlicerId use;
+  SlicerName own_name = {};  // Of their own program, or empty for that of its file.
+  // By the system, which is "windows", "macos" or "linux", and the ID of the slicer.
+  std::map<std::pair<std::string, std::string>, SlicerCommand> commands = {};
+
+  friend bool operator==(const SlicerSettings&, const SlicerSettings&) = default;
 };
 
 // By the ID of a plugin, or by a file name extension.
@@ -263,9 +307,7 @@ struct Settings {
   bool snaps_to_grid = false;    // When moving, instead of going in steps.
   CuttingSettings cutting;
   HoleAllowance hole_allowance;
-  // Programs to open models in, if not Bambu Studio. In UTF-8, by the name of the system:
-  // "windows", "macos" or "linux".
-  std::map<std::string, std::string> slicer_paths;
+  SlicerSettings slicer;
 
   friend bool operator==(const Settings&, const Settings&) = default;
 };

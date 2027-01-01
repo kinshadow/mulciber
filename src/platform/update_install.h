@@ -4,10 +4,14 @@
 #include <filesystem>
 #include <optional>
 #include <string_view>
-
-#include "platform/slicer.h"
+#include <vector>
 
 namespace mulciber {
+
+struct Command {
+  std::filesystem::path program;
+  std::vector<std::filesystem::path> arguments;
+};
 
 // The name of this system in update.json, such as "windows-x64".
 std::string_view PackageSystem();

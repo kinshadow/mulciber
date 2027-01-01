@@ -1,15 +1,23 @@
 #include "exporter.h"
 
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QFuture>
 #include <QLoggingCategory>
 #include <QPromise>
+#include <QStandardPaths>
 #include <QThreadPool>
+#include <QUuid>
 #include <algorithm>
 #include <system_error>
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include "background.h"
+#include "plugins/slicer_file.h"
 
 namespace mulciber {
 namespace {
@@ -43,6 +51,40 @@ QString AsFileName(QString name) {
     }
   }
   return name.trimmed();
+}
+
+// An empty folder for one file, or nothing if it can't be made. The slicer may read the file again
+// later, so nothing says when it can go. Those of a week ago are removed here.
+QString FolderForSlicer() {
+  constexpr int kDaysToKeep = 7;
+  const QDir all(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/for slicer");
+  const QDateTime oldest = QDateTime::currentDateTimeUtc().addDays(-kDaysToKeep);
+  for (const QFileInfo& folder : all.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+    // Only what was made here.
+    if (!folder.isSymLink() && !QUuid::fromString(folder.fileName()).isNull() &&
+        folder.lastModified() < oldest) {
+      QDir(folder.filePath()).removeRecursively();
+    }
+  }
+  const QString name = all.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces));
+  return QDir().mkpath(name) ? name : QString();
+}
+
+QString Describe(const SlicerFileReport& report) {
+  QStringList result;
+  if (!report.uncut.empty()) {
+    QStringList names;
+    for (const std::string& name : report.uncut) {
+      names.append(QString::fromStdString(name));
+    }
+    result.append(
+        Exporter::tr("The holes of %1 couldn't be cut, so they are missing there. Repair it first.")
+            .arg(names.join(", ")));
+  }
+  if (report.left_out_parts) {
+    result.append(Exporter::tr("Modifiers and other parts that aren't printed are missing there."));
+  }
+  return result.join(' ');
 }
 
 QString Describe(const ExportError& error, const QString& name) {
@@ -186,13 +228,61 @@ void Exporter::cancel() {
   }
 }
 
-void Exporter::Start(const Request& request) {
+void Exporter::exportForSlicer(bool as_stl) {
+  if (progress_ || document_ == nullptr) {
+    return;
+  }
+  QString name = AsFileName(QFileInfo(document_->fileName()).completeBaseName());
+  if (name.isEmpty()) {
+    name = tr("Untitled");
+  }
+  const QString folder = FolderForSlicer();
+  if (folder.isEmpty()) {
+    emit failed(Describe({ExportError::Kind::kCannotWrite, {}}, name));
+    return;
+  }
+  const QString file = folder + "/" + name + (as_stl ? ".stl" : ".3mf");
+  const std::filesystem::path path = QFileInfo(file).filesystemFilePath();
+  Begin(path);
+  using SlicerResult = std::variant<SlicerFileReport, ExportError>;
+  RunInBackground<SlicerResult>(
+      this,
+      [path, scene = document_->scene(), progress = progress_,
+       plugins = document_->shared_plugins(),
+       version = QCoreApplication::applicationVersion().toStdString()] {
+        return WriteForSlicer(*plugins, *scene, path, version, *progress);
+      },
+      [this, file](const SlicerResult& result) {
+        End();
+        const auto* const error = std::get_if<ExportError>(&result);
+        qCInfo(lcExport) << "wrote a file for the slicer, error"
+                         << (error != nullptr ? static_cast<int>(error->kind) : -1);
+        if (error == nullptr) {
+          emit exportedForSlicer(QUrl::fromLocalFile(file),
+                                 Describe(std::get<SlicerFileReport>(result)));
+        } else if (error->kind != ExportError::Kind::kCanceled) {
+          emit failed(Describe(*error, QFileInfo(file).fileName()));
+        }
+      });
+}
+
+void Exporter::Begin(const std::filesystem::path& path) {
   progress_ = std::make_shared<LoadProgress>();
-  file_name_ = ToQString(request.path.filename());
+  file_name_ = ToQString(path.filename());
   progress_timer_.start();
   emit fileNameChanged();
   emit progressChanged();
+}
 
+void Exporter::End() {
+  progress_.reset();
+  progress_timer_.stop();
+  file_name_.clear();
+  emit fileNameChanged();
+}
+
+void Exporter::Start(const Request& request) {
+  Begin(request.path);
   auto promise = std::make_shared<QPromise<Result>>();
   promise->future().then(
       this, [this, path = request.path](const Result& result) { Finish(path, result); });
@@ -206,10 +296,7 @@ void Exporter::Start(const Request& request) {
 }
 
 void Exporter::Finish(const std::filesystem::path& path, const Result& result) {
-  progress_.reset();
-  progress_timer_.stop();
-  file_name_.clear();
-  emit fileNameChanged();
+  End();
   const QString name = ToQString(path.filename());
   const auto* const error = std::get_if<ExportError>(&result);
   qCInfo(lcExport) << "exported, error" << (error != nullptr ? static_cast<int>(error->kind) : -1);

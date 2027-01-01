@@ -139,13 +139,14 @@ TestCase {
         const slicer = changesOf(transfer, 7);
         verify(!slicer.isChosen);
         verify(slicer.warning !== "");
-        verify(slicer.changes[0].endsWith("Bambu Studio → /tmp/evil\uFFFD.exe"));
+        const command = slicer.changes.find(change => change.startsWith("Starting another program on "));
+        verify(command.endsWith("the usual one → /tmp/evil\uFFFD.exe {file}"), command);
 
         mouseClick(findChild(window, "finishButton"));
         tryCompare(dialog, "visible", false);
         compare(UserSettings.appearance, 2);
         compare(Controls.shortcuts["view.front"], ["F"]);
-        compare(Slicer.chosenPath, "");
+        compare(Slicer.name, "Bambu Studio");
 
         // Only once it is chosen.
         dialog.importFrom(file);
@@ -159,7 +160,79 @@ TestCase {
         mouseClick(box, 10, box.height / 2);
         verify(findChild(window, "finishButton").enabled);
         dialog.accept();
-        verify(Slicer.chosenPath.includes("evil"));
+        verify(Slicer.commandLine.includes("evil"));
+        verify(Slicer.isOwn);
+        Slicer.current = 0;
+        // Choosing another one doesn't forget it.
+        compare(Slicer.name, "Bambu Studio");
+        Slicer.current = 4;
+        verify(Slicer.commandLine.includes("evil"));
+        Slicer.reset();
+        Slicer.current = 0;
+    }
+
+    function typeInto(field, text) {
+        waitForPolish(field.Window.window);
+        mouseClick(field);
+        verify(field.activeFocus);
+        field.selectAll();
+        for (const key of text)
+            keyClick(key);
+        compare(field.text, text);
+        keyClick(Qt.Key_Return);
+    }
+
+    function test_chooses_a_slicer_and_changes_its_command_line() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const dialog = findChild(window, "settingsDialog");
+        dialog.openSlicer();
+        tryCompare(dialog, "opened", true);
+        const box = findChild(window, "slicerBox");
+        const field = findChild(window, "slicerCommandField");
+        const note = findChild(window, "slicerCommandNote");
+        const files = findChild(window, "slicerFileBox");
+        const reset = findChild(window, "resetSlicerButton");
+        compare(box.count, 5);
+        compare(box.currentIndex, 0);
+        // What is installed on this computer isn't known.
+        verify(box.textAt(0).startsWith("Bambu Studio"));
+        compare(box.textAt(4), "Other program");
+        verify(!findChild(window, "slicerNameField").visible);
+
+        box.currentIndex = 2;
+        box.activated(2);
+        compare(Slicer.name, "PrusaSlicer");
+        compare(files.currentIndex, 1);
+        verify(!reset.enabled);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        typeInto(field, "/bin/prusa");
+        compare(Slicer.commandLine, "/bin/prusa");
+        verify(note.text.startsWith("{file} is missing"), note.text);
+        // Its name no longer says that it wasn't found, and it stays chosen.
+        compare(box.textAt(2), "PrusaSlicer");
+        compare(box.currentIndex, 2);
+        typeInto(field, "sh -c {file}");
+        verify(note.text.includes("batch files"), note.text);
+        files.currentIndex = 0;
+        files.activated(0);
+        compare(Slicer.file, Slicer.Project);
+        verify(findChild(window, "slicerFileNote").text.includes("Holes"));
+        waitForPolish(window);
+        mouseClick(reset);
+        verify(!Slicer.isChanged);
+        compare(files.currentIndex, 1);
+        verify(!field.text.includes("sh -c"));
+
+        box.currentIndex = 4;
+        box.activated(4);
+        const name = findChild(window, "slicerNameField");
+        tryCompare(name, "visible", true);
+        typeInto(name, " Mine ");
+        compare(Slicer.name, "Mine");
+        compare(window.windowActions["file.open_in_slicer"].text, "Open in Mine");
+        Slicer.ownName = "";
+        Slicer.current = 0;
     }
 
     function test_exports_and_resets_chosen_groups() {

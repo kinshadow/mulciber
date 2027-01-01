@@ -103,6 +103,8 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D97 | The first plugin for a slicer is for OrcaSlicer, and Bambu Studio is used through its command line and files | Proposed | Bambu Studio has no plugins. A changed copy of it would have to be kept up to date, under the AGPL | Our own version of Bambu Studio; waiting |
 | D98 | AI can use the other plugins, above all the archive browser, through the app | Owner; the way proposed | Finding, fetching and assembling game models by hand is slow. Going through the app keeps limits and undo in one place | Plugins that talk to each other |
 | D99 | Thicken may cut the old surface where there is no room, but only if the user turns that on | Proposed | Rough scans have places with nothing behind them, and refusing them all would leave only clean models. Everyone else can rely on the old surface staying exactly as it is | Always refuse; always cut |
+| D100 | PrusaSlicer and Cura get a file of their own with the holes cut, written to a temporary folder | Proposed | They print a hole of a project as a solid body (S21). The user's project stays as it is, and doesn't have to be saved first | Send the project and warn; cut the holes in the project |
+| D101 | The command line of a slicer is split by our own simple rule, and programs that are shells or batch files are refused | Proposed | Each system splits differently, and the rule can be told in one sentence. Windows gives batch files to a shell even if they are started directly | The system's own rules; allow shells with a warning |
 
 \* From memory; check before relying on it.
 

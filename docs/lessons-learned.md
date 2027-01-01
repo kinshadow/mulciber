@@ -50,6 +50,8 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A repair passes its tests, and leaves faults in real files | [Repairs that make new faults](#repairs-that-make-new-faults) |
 | Merging what is near shrinks a whole surface to a point | [Near, and near to that](#near-and-near-to-that) |
 | A simplified mesh is refused as not solid, though the one before was fine | [Simplifying that leaves faults](#simplifying-that-leaves-faults) |
+| A hole is right in Bambu Studio, and solid in another slicer | [Holes that others fill](#holes-that-others-fill) |
+| A program that is started with a file opens, but without the file | [A program that was never set up](#a-program-that-was-never-set-up) |
 | An object has another filament in Bambu Studio | [The filament of a lone part](#the-filament-of-a-lone-part) |
 | A reference result differs only on macOS | [Rounding on ARM](#rounding-on-arm) |
 | Smoothing makes a box vanish, or moves parts of a model by many millimeters | [Smoothing counts in triangles](#smoothing-counts-in-triangles) |
@@ -692,6 +694,21 @@ Qt 6.8.
   lock the corners around them, and simplify the original again. Two or three rounds end with none.
 - A fallback that works hides a fault: print how often it is used while measuring.
 - **Code:** `SimplifiedClosed` in `src/core/geometry/level_surface.cc`
+
+### Holes that others fill
+
+- **Seen:** a box with a hole was a box and a solid cylinder in PrusaSlicer, without a word.
+- **Cause:** Bambu Studio keeps what a part is for, such as a hole, in a file of its own inside the 3MF. Others
+  skip that file and see only another body.
+- **Fix:** give other programs a file with the holes cut. Look at what they made of it, such as the volume, and
+  not only at whether they opened it.
+- **Code:** `WriteForSlicer()` in `src/plugins/slicer_file.cc`
+
+### A program that was never set up
+
+- **Seen:** Cura started with each of our files and showed nothing, as if it couldn't read them.
+- **Cause:** it opens no file at all until a printer was chosen in it. Only its log says so.
+- **Fix:** try another program with a file of its own first, and set it up as a user would. Then judge ours.
 
 ### The filament of a lone part
 

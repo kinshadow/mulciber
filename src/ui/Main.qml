@@ -92,7 +92,7 @@ ApplicationWindow {
     }
 
     readonly property bool isSaving: documentModel.savingName !== ""
-    readonly property bool hasOpenDialog: messageDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || repairScriptsDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || meshExtractDialog.visible || meshSaveDialog.visible || colorBar.hasOpenDialog
+    readonly property bool hasOpenDialog: messageDialog.visible || slicerProblemDialog.visible || changesDialog.visible || settingsDialog.visible || profileProblemDialog.visible || unitDialog.visible || saveNotesDialog.visible || addDialog.visible || manyFilesDialog.visible || recoverDialog.visible || conflictDialog.visible || replaceDialog.visible || slicerDialog.visible || profileDialog.visible || aboutDialog.visible || updateNotesDialog.visible || pluginDialog.visible || plateDialog.visible || repairScriptsDialog.visible || groundDialog.visible || meshEnterDialog.visible || meshLeaveDialog.visible || meshExtractDialog.visible || meshSaveDialog.visible || colorBar.hasOpenDialog
 
     Component.onCompleted: {
         if (benchmarkTriangles > 0) {
@@ -232,14 +232,26 @@ ApplicationWindow {
         exportDialog.open();
     }
 
-    // The slicer reads the file, so that has to be up to date.
     function openInSlicer() {
-        if (Slicer.path === "")
-            showMessage(qsTr("Bambu Studio wasn't found"), qsTr("Install it, or choose it or another program in Settings, General."));
+        // It may have been installed or removed since.
+        Slicer.refresh();
+        if (Slicer.problem !== "")
+            slicerProblemDialog.show(Slicer.problem);
+        else if (Slicer.file !== Slicer.Project)
+            exporter.exportForSlicer(Slicer.file === Slicer.Stl);
         else if (documentModel.hasChanges || documentModel.fileName === "")
+            // The slicer reads the file, so that has to be up to date.
             slicerDialog.open();
-        else if (!Slicer.open(documentModel.fileUrl))
-            showMessage(qsTr("%1 wasn't started").arg(Slicer.name), qsTr("“%1” can't be started. Choose the program again in Settings, General.").arg(Slicer.path));
+        else
+            startSlicer(documentModel.fileUrl, "");
+    }
+
+    // `notice` says what the file doesn't have.
+    function startSlicer(file: url, notice: string) {
+        if (!Slicer.open(file))
+            slicerProblemDialog.show(qsTr("The system can't start the program of this command line: %1").arg(Slicer.commandLine));
+        else if (Slicer.file !== Slicer.Project)
+            noticeBar.text = [qsTr("The model was sent to %1.").arg(Slicer.name), notice].join(" ").trim();
     }
 
     function showMessage(title: string, message: string) {
@@ -295,6 +307,7 @@ ApplicationWindow {
             replaceDialog.open();
         }
         onExported: notice => noticeBar.text = notice
+        onExportedForSlicer: (file, notice) => window.startSlicer(file, notice)
         onFailed: message => window.showMessage(qsTr("Nothing was exported"), message)
     }
 
@@ -494,6 +507,43 @@ ApplicationWindow {
         footer: DialogButtonBox {
             PushButton {
                 text: qsTr("Save and Open")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            PushButton {
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+    }
+
+    Dialog {
+        id: slicerProblemDialog
+
+        property string message
+
+        function show(problem: string) {
+            message = problem;
+            title = qsTr("%1 wasn't started").arg(Slicer.name);
+            open();
+        }
+
+        objectName: "slicerProblemDialog"
+        anchors.centerIn: Overlay.overlay
+        width: 460
+        modal: true
+        onAccepted: settingsDialog.openSlicer()
+
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: slicerProblemDialog.message
+        }
+
+        footer: DialogButtonBox {
+            PushButton {
+                text: qsTr("Slicer Settings…")
+                tip: qsTr("Shows which slicer is used and how it is started.")
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
             PushButton {
@@ -1006,7 +1056,7 @@ ApplicationWindow {
 
         text: qsTr("Open in %1").arg(Slicer.name)
         shortcut: window.firstShortcut("file.open_in_slicer")
-        enabled: saveAction.enabled
+        enabled: saveAction.enabled && exporter.fileName === ""
         onTriggered: window.openInSlicer()
     }
 
@@ -2561,6 +2611,7 @@ ApplicationWindow {
             balanceIsOn: balanceTool.isActive
             overhangsAreOn: overhangTool.isActive
             canSave: saveAction.enabled
+            canOpenInSlicer: slicerAction.enabled
             isDark: window.isDark
             showsObjectList: window.showsObjectList
             onActionChosen: id => window.start(id)

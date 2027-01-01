@@ -114,12 +114,14 @@ struct ImportedProfile {
 
 struct SettingChange {
   ProfileSection section = ProfileSection::kGeneral;
-  std::string id;  // Such as "view/style", "slicer/windows", "plugin/<ID>", "open/<extension>",
+  std::string id;  // Such as "view/style", "slicer/<system>/<slicer>",
+                   // "plugin/<ID>", "open/<extension>",
                    // "export/<extension>", "plate/default", "plate/own/<name>", "script/<name>", or
                    // the ID of an action.
   // As in the file, except for plates, which have their size and then "round" and "blocked" if they
-  // are that. Scripts have their steps, such as "stitch distance=0.05". Only inputs, plates
-  // and scripts can be several. They, plugins and paths can be none.
+  // are that. Scripts have their steps, such as "stitch distance=0.05". Slicers
+  // have their command line and what they get. Only inputs, plates, scripts and slicers can be
+  // several. They and plugins can be none.
   std::vector<std::string> before;
   std::vector<std::string> after;
 

@@ -111,7 +111,15 @@ order can change.
 - **Done:** dropping a folder (DO16), and a check that the app builds and works without any one mesh
   operation (MO3).
 
-### M5: started
+### M6: started
+
+- **Done:** the experiment S21, and the choice of slicer with its command line and what it gets (IO9 to IO12).
+  A box with a hole was sent from the app to PrusaSlicer on Linux, and arrived with the hole cut.
+- **Nobody has tried** the other slicers on Windows and macOS. Where they are installed there is known only from
+  their installers.
+
+### M5: done
+
 
 - **Done:** the mode for editing the mesh of one part, with a check when leaving (AE2, AE11, AE12). Selecting
   vertices, edges, triangles and shells by clicking, box, region and loop, and growing, shrinking, inverting
@@ -210,7 +218,7 @@ Short experiments, before the code that depends on them:
 | S18 | M5 | Can an open surface get an even thickness without crossing itself? AR22 needs it. **Yes for smooth surfaces and scans with little noise, often not for scans that fold onto themselves,** see below | Allow less thickness there, and show where |
 | S19 | M5 | Can a selected area be rebuilt and joined to the rest without a gap (AR23)? **Yes**, at 58 of 59 places chosen by chance. Wrap the area with a margin around it, keep only the side that continues the rest, and close the narrow seam with new triangles | Say where it doesn't fit, and offer remeshing, or deleting the area and filling the hole |
 | S20 | M7.5 | Which touches does Qt pass on when they happen over the viewport, on Windows tablets and Linux? | Read them from the system, as for trackpads (S8) |
-| S21 | M6 | What do OrcaSlicer, PrusaSlicer and Cura do with our projects, plain 3MF files and STL files, and with a second file while they are open? IO12 needs it | Send an STL |
+| S21 | M6 | What do OrcaSlicer, PrusaSlicer and Cura do with our projects, plain 3MF files and STL files, and with a second file while they are open? IO12 needs it. **OrcaSlicer takes projects, the others need plain files**, see below | Send an STL |
 | S22 | M10 | Does AI name the right place if it gets pictures with numbered areas? Try 30 questions such as "the left ear" on ten models. AI4 needs it | Let the user point first, and AI only widen or narrow that |
 | S24 | M7 | How long does a thumbnail of a typical `.p4k` model take, and how much space do 10,000 need? GA10 needs it | Smaller ones, or only for models that were opened |
 | S25 | M10 | Does AI find the right model in an archive by paths and sheets of thumbnails? Try 20 requests | Descriptions made beforehand for chosen folders |
@@ -345,6 +353,19 @@ holes and pins with radii from 1.5 to 10 mm. Part of the walls and faces that we
 - Finding what is under the pointer took up to 0.15 s with 32,000 rough triangles, and under 0.01 s with
   exact ones. It is only done when the pointer rests. If rough scans turn out to matter, it should move to
   another thread.
+
+**S21: OrcaSlicer takes projects, the others get plain files.** Tried on Linux with OrcaSlicer 2.5.5, PrusaSlicer
+2.9.8 and UltiMaker Cura 5.14.1:
+
+| | Our project | Plain 3MF | STL | A second file |
+|---|---|---|---|---|
+| OrcaSlicer | Opens with printer, filaments and settings. One note about a setting with another name | Not tried | Not tried | A second window |
+| PrusaSlicer | Loads, but **a hole becomes a solid body** | Keeps its objects, in the middle | Loads | A second program |
+| Cura | Opens | Opens at the edge of the plate, partly outside | Opens in the middle | A second program |
+
+- So PrusaSlicer starts with the plain 3MF and Cura with the STL, and both get a model with its holes cut.
+- Cura opens nothing at all until a printer is set up in it. It looks as if it refused the file.
+- PrusaSlicer was only tried from its command line, as its window couldn't draw here.
 
 **S3: yes, use 4.0.0.** Measured on Linux with 4 processor cores, without oneTBB:
 

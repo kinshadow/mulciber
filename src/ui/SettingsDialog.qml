@@ -13,7 +13,7 @@ Dialog {
 
     anchors.centerIn: Overlay.overlay
     // Never wider than the window.
-    width: Math.min(controlsPage.isTrying && tabs.currentIndex === 2 ? 1120 : 760, parent.width - 20)
+    width: Math.min(controlsPage.isTrying && tabs.currentIndex === 2 ? 1120 : 880, parent.width - 20)
     height: 560
     modal: true
     title: qsTr("Settings")
@@ -27,6 +27,11 @@ Dialog {
 
     function openPlugins() {
         tabs.currentIndex = 5;
+        open();
+    }
+
+    function openSlicer() {
+        tabs.currentIndex = 7;
         open();
     }
 
@@ -92,6 +97,9 @@ Dialog {
             }
             TabButton {
                 text: qsTr("Colors")
+            }
+            TabButton {
+                text: qsTr("Slicer")
             }
         }
 
@@ -224,10 +232,6 @@ Dialog {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     text: qsTr("For dragging. 0 allows any amount.")
-                }
-                SlicerRow {
-                    objectName: "slicerRow"
-                    Layout.fillWidth: true
                 }
                 Item {
                     Layout.fillHeight: true
@@ -472,6 +476,17 @@ Dialog {
 
             ColorsPage {
                 objectName: "colorsPage"
+            }
+
+            ColumnLayout {
+                SlicerSettings {
+                    objectName: "slicerSettings"
+                    Layout.fillWidth: true
+                    onEscaped: dialog.close()
+                }
+                Item {
+                    Layout.fillHeight: true
+                }
             }
         }
     }

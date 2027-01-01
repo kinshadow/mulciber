@@ -22,6 +22,7 @@
 #include <utility>
 
 #include "core/io/replacement_file.h"
+#include "core/profile/command_line.h"
 
 namespace mulciber {
 namespace {
@@ -50,13 +51,14 @@ constexpr std::array<const char*, 3> NamesOf(OrbitCenter) {
 }
 constexpr std::array<const char*, 3> NamesOf(CheckForUpdates) { return {"ask", "no", "yes"}; }
 constexpr std::array<const char*, 2> NamesOf(UpdateChannel) { return {"stable", "preview"}; }
+constexpr std::array<const char*, 3> NamesOf(SlicerFile) { return {"project", "3mf", "stl"}; }
 constexpr std::array<const char*, 3> NamesOf(ScrollMeans) {
   return {"detect", "wheel", "trackpad"};
 }
 
 // Calls `visit` with the element, the attribute, and a function that finds the value in Settings,
-// for everything except the inputs, the plugins, the slicers and the sizes of plates. This is the
-// only list of them.
+// for everything except the inputs, the plugins, the commands of slicers and the sizes of plates.
+// This is the only list of them.
 template <typename Visit>
 void ForEachSetting(const Visit& visit) {
   visit({"general"}, "appearance", [](auto& s) -> auto& { return s.appearance; });
@@ -123,6 +125,8 @@ void ForEachSetting(const Visit& visit) {
   visit({"updates"}, "channel", [](auto& s) -> auto& { return s.updates.channel; });
   visit({"updates"}, "download", [](auto& s) -> auto& { return s.updates.download; });
   visit({"updates"}, "skip", [](auto& s) -> auto& { return s.updates.skipped_version; });
+  visit({"slicer"}, "use", [](auto& s) -> auto& { return s.slicer.use; });
+  visit({"slicer"}, "name", [](auto& s) -> auto& { return s.slicer.own_name; });
 }
 
 using ElementPath = std::initializer_list<const char*>;
@@ -216,6 +220,33 @@ bool Parse(std::string_view text, GroundStep& step) {
          ParseNumber(text, kMinimumGroundStep, kMaximumGroundStep, step.mm);
 }
 
+// Also for the names of attributes, so nothing else can be in one.
+bool IsPlainId(std::string_view text) {
+  constexpr std::size_t kMaxLength = 64;
+  return !text.empty() && text.size() <= kMaxLength && text.front() >= 'a' && text.front() <= 'z' &&
+         std::ranges::all_of(text, [](char c) {
+           return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+         });
+}
+
+// One that a later version knows is good too.
+bool Parse(std::string_view text, SlicerId& id) {
+  if (!text.empty() && !IsPlainId(text)) {
+    return false;
+  }
+  id.text = text;
+  return true;
+}
+
+bool Parse(std::string_view text, SlicerName& name) {
+  constexpr std::size_t kMaxLength = 200;
+  if (text.size() > kMaxLength) {
+    return false;
+  }
+  name.text = text;
+  return true;
+}
+
 bool Parse(std::string_view text, CustomColor& color) {
   if (!text.empty() &&
       (text.size() != 7 || text[0] != '#' ||
@@ -274,6 +305,9 @@ std::string ToText(const OverhangAngle& angle) { return ToText(angle.degrees); }
 std::string ToText(const SnapStep& step) { return ToText(step.value); }
 
 std::string ToText(const PlateDistance& distance) { return ToText(distance.mm); }
+
+std::string ToText(const SlicerId& id) { return id.text; }
+std::string ToText(const SlicerName& name) { return name.text; }
 
 std::string ToText(const GridStep& step) { return ToText(step.mm); }
 
@@ -412,15 +446,6 @@ void ReadBeds(const pugi::xml_node& root, Profile& result) {
   }
 }
 
-// Also for the names of attributes, so nothing else can be in one.
-bool IsPlainId(std::string_view text) {
-  constexpr std::size_t kMaxLength = 64;
-  return !text.empty() && text.size() <= kMaxLength && text.front() >= 'a' && text.front() <= 'z' &&
-         std::ranges::all_of(text, [](char c) {
-           return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
-         });
-}
-
 // Nothing if any of it is wrong, since a part of a script may do harm.
 std::optional<RepairScript> ReadScript(const pugi::xml_node& node) {
   RepairScript script;
@@ -490,6 +515,81 @@ void ReadScripts(const pugi::xml_node& root, Profile& result) {
   }
 }
 
+pugi::xml_node ChildOrNew(pugi::xml_node parent, const char* name) {
+  const pugi::xml_node child = parent.child(name);
+  return child ? child : parent.append_child(name);
+}
+
+using SlicerCommands = decltype(SlicerSettings::commands);
+
+void ReadSlicers(const pugi::xml_node& root, Profile& result) {
+  const pugi::xml_node slicers = root.child("slicer");
+  // Until 0.2.0, only the program could be chosen.
+  for (const pugi::xml_node node : slicers.children("path")) {
+    const std::string system = node.attribute("os").value();
+    if (const std::string text = node.text().get(); !system.empty() && !text.empty()) {
+      result.settings.slicer.commands.insert_or_assign({system, kOwnSlicer},
+                                                       SlicerCommand{CommandLineFor(text)});
+    }
+  }
+  for (const pugi::xml_node node : slicers.children("command")) {
+    const std::string system = node.attribute("os").value();
+    const std::string slicer = node.attribute("slicer").value();
+    SlicerCommand command{node.text().get()};
+    if (const pugi::xml_attribute send = node.attribute("send")) {
+      SlicerFile file{};
+      if (Parse(std::string_view(send.value()), file)) {
+        command.file = file;
+      } else {
+        result.notes.push_back({"slicer/command send", send.value()});
+      }
+    }
+    if (!IsPlainId(system) || !IsPlainId(slicer)) {
+      result.notes.push_back({"slicer/command", std::string(system).append(" ").append(slicer)});
+    } else if (command != SlicerCommand{}) {
+      result.settings.slicer.commands.insert_or_assign({system, slicer}, command);
+    }
+  }
+}
+
+void WriteSlicers(pugi::xml_node root, const SlicerCommands& before, const SlicerCommands& after) {
+  const auto node_of = [&root](const SlicerCommands::key_type& key) {
+    return root.child("slicer").find_child([&key](const pugi::xml_node& node) {
+      return std::string_view(node.name()) == "command" &&
+             key.first == node.attribute("os").value() &&
+             key.second == node.attribute("slicer").value();
+    });
+  };
+  const auto remove = [&](const SlicerCommands::key_type& key) {
+    pugi::xml_node slicers = root.child("slicer");
+    slicers.remove_child(node_of(key));
+    if (key.second == kOwnSlicer) {
+      slicers.remove_child(slicers.find_child_by_attribute("path", "os", key.first.c_str()));
+    }
+  };
+  for (const auto& [key, command] : before) {
+    if (!after.contains(key)) {
+      remove(key);
+    }
+  }
+  for (const auto& [key, command] : after) {
+    const auto old = before.find(key);
+    if (old != before.end() && old->second == command) {
+      continue;
+    }
+    remove(key);
+    pugi::xml_node node = ChildOrNew(root, "slicer").append_child("command");
+    node.append_attribute("os").set_value(key.first.c_str());
+    node.append_attribute("slicer").set_value(key.second.c_str());
+    if (command.file) {
+      node.append_attribute("send").set_value(ToText(*command.file).c_str());
+    }
+    if (!command.line.empty()) {
+      node.text().set(command.line.c_str());
+    }
+  }
+}
+
 // What the document has, and otherwise what `defaults` has.
 Profile ReadSettings(const pugi::xml_document& document, const Settings& defaults = {}) {
   Profile result;
@@ -543,18 +643,8 @@ Profile ReadSettings(const pugi::xml_document& document, const Settings& default
       });
   ReadBeds(root, result);
   ReadScripts(root, result);
-  for (const pugi::xml_node path : root.child("slicer").children("path")) {
-    const std::string system = path.attribute("os").value();
-    if (const std::string text = path.text().get(); !system.empty() && !text.empty()) {
-      result.settings.slicer_paths.insert_or_assign(system, text);
-    }
-  }
+  ReadSlicers(root, result);
   return result;
-}
-
-pugi::xml_node ChildOrNew(pugi::xml_node parent, const char* name) {
-  const pugi::xml_node child = parent.child(name);
-  return child ? child : parent.append_child(name);
 }
 
 void SetAttribute(pugi::xml_node node, ElementPath path, const char* name,
@@ -675,26 +765,7 @@ void WriteChanges(pugi::xml_document& document, const Settings& before, const Se
     WriteScript(node, script);
   }
 
-  const auto path_node = [&root](const std::string& system) {
-    return root.child("slicer").find_child_by_attribute("path", "os", system.c_str());
-  };
-  for (const auto& [system, path] : before.slicer_paths) {
-    if (!after.slicer_paths.contains(system)) {
-      root.child("slicer").remove_child(path_node(system));
-    }
-  }
-  for (const auto& [system, path] : after.slicer_paths) {
-    const auto old = before.slicer_paths.find(system);
-    if (old != before.slicer_paths.end() && old->second == path) {
-      continue;
-    }
-    pugi::xml_node node = path_node(system);
-    if (!node) {
-      node = ChildOrNew(root, "slicer").append_child("path");
-      node.append_attribute("os").set_value(system.c_str());
-    }
-    node.text().set(path.c_str());
-  }
+  WriteSlicers(root, before.slicer.commands, after.slicer.commands);
 }
 
 fs::path WithSuffix(fs::path path, const std::string& suffix) {
@@ -853,6 +924,9 @@ ProfileSection SectionOf(ElementPath path) {
   if (first == "snapping") {
     return ProfileSection::kSnapping;
   }
+  if (first == "slicer") {
+    return ProfileSection::kSlicer;
+  }
   return first == "controls" ? ProfileSection::kMovement : ProfileSection::kGeneral;
 }
 
@@ -991,7 +1065,8 @@ Settings Merge(const Settings& base, const Settings& mine, const Settings& their
       MergeMaps(base.plates.own_beds, mine.plates.own_beds, theirs.plates.own_beds);
   result.repair.scripts =
       MergeMaps(base.repair.scripts, mine.repair.scripts, theirs.repair.scripts);
-  result.slicer_paths = MergeMaps(base.slicer_paths, mine.slicer_paths, theirs.slicer_paths);
+  result.slicer.commands =
+      MergeMaps(base.slicer.commands, mine.slicer.commands, theirs.slicer.commands);
   return result;
 }
 
@@ -1026,7 +1101,7 @@ Settings WithSections(Settings base, const Settings& source, const ProfileSectio
     base.plugins = source.plugins;
   }
   if (sections.contains(ProfileSection::kSlicer)) {
-    base.slicer_paths = source.slicer_paths;
+    base.slicer.commands = source.slicer.commands;
   }
   return base;
 }
@@ -1099,7 +1174,7 @@ std::variant<ImportedProfile, ProfileError> ReadProfileToImport(const fs::path& 
     if (root.child("plugins").first_child()) {
       result.sections.insert(ProfileSection::kPlugins);
     }
-    if (root.child("slicer").child("path")) {
+    if (root.child("slicer").first_child()) {
       result.sections.insert(ProfileSection::kSlicer);
     }
     result.notes = ReadSettings(document).notes;
@@ -1204,16 +1279,24 @@ std::vector<SettingChange> Differences(const Settings& before, const Settings& a
       result.push_back(std::move(change));
     }
   }
-  const auto path_for = [](const Settings& settings, const std::string& system) {
-    const auto found = settings.slicer_paths.find(system);
-    return found != settings.slicer_paths.end() ? std::vector{found->second}
-                                                : std::vector<std::string>();
+  const auto texts_of = [](const SlicerCommands& commands, const SlicerCommands::key_type& key) {
+    std::vector<std::string> texts;
+    if (const auto found = commands.find(key); found != commands.end()) {
+      if (!found->second.line.empty()) {
+        texts.push_back(found->second.line);
+      }
+      if (found->second.file) {
+        texts.push_back(ToText(*found->second.file));
+      }
+    }
+    return texts;
   };
-  std::map<std::string, std::string> systems = before.slicer_paths;
-  systems.insert(after.slicer_paths.begin(), after.slicer_paths.end());
-  for (const auto& [system, path] : systems) {
-    SettingChange change{ProfileSection::kSlicer, "slicer/" + system, path_for(before, system),
-                         path_for(after, system)};
+  SlicerCommands commands = before.slicer.commands;
+  commands.insert(after.slicer.commands.begin(), after.slicer.commands.end());
+  for (const auto& [key, unused] : commands) {
+    SettingChange change{ProfileSection::kSlicer, "slicer/" + key.first + "/" + key.second,
+                         texts_of(before.slicer.commands, key),
+                         texts_of(after.slicer.commands, key)};
     if (change.before != change.after) {
       result.push_back(std::move(change));
     }
