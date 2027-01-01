@@ -173,6 +173,11 @@ constexpr std::array kTexts = {
                               "Tips",
                               "Builds a new surface for what is selected, for places that can't be "
                               "repaired otherwise. With nothing selected, for the whole part.")},
+    ToolText{
+        "mesh.thicken",
+        QT_TRANSLATE_NOOP("Tips",
+                          "Gives a surface that isn't closed a second side, so that it is a solid. "
+                          "For the selected shells, or the whole part.")},
     ToolText{"mesh.repair",
              QT_TRANSLATE_NOOP("Tips", "Goes through the faults of the mesh, and repairs them.")},
     ToolText{"select.invert",

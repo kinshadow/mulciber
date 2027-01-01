@@ -64,7 +64,7 @@ std::optional<Scene> WithCopyAlone(const Scene& scene, const InstanceId& copy, O
 std::variant<ChangedObjects, ObjectChangeError> WithOperation(
     const Scene& scene, const EditedPart& place, std::string_view operation,
     const MeshSelection& selection, const OperationSettings& settings, SolidProgress& progress,
-    MemoryBudget& memory) {
+    MemoryBudget& memory, std::vector<std::uint32_t>* where) {
   const MeshOperation* const found = FindOperation(operation);
   if (found == nullptr) {
     return ObjectChangeError::kNotInThisBuild;
@@ -80,6 +80,9 @@ std::variant<ChangedObjects, ObjectChangeError> WithOperation(
         found->info().needs_joined ? WithJoinedVertices(*before->mesh, memory) : nullptr;
     const auto run = found->Run(joined ? *joined : *before->mesh, selection, settings, context);
     if (const auto* error = std::get_if<OperationError>(&run)) {
+      if (where != nullptr) {
+        *where = error->where;
+      }
       return error->kind == OperationError::Kind::kNothingLeft ? ObjectChangeError::kNothingLeft
                                                                : ErrorFor(*error);
     }
@@ -117,6 +120,8 @@ std::variant<ChangedObjects, ObjectChangeError> WithOperation(
       }
     }
     result.fixed = done.fixed;
+    result.short_of = done.short_of;
+    result.cut_away = done.cut_away;
     result.change_mm = done.largest_move_mm * LargestScale(*object, part);
     return result;
   } catch (const std::bad_alloc&) {

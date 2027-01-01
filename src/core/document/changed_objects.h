@@ -17,6 +17,9 @@ struct ChangedObjects {
   std::size_t fixed = 0;
   // For a single part: what has become of the selection, if the operation says so.
   MeshSelection selected = {};
+  // For a single part: as in OperationResult.
+  std::size_t short_of = 0;
+  std::size_t cut_away = 0;
 };
 
 enum class ObjectChangeError {

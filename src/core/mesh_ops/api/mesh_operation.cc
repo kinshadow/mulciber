@@ -1,6 +1,7 @@
 #include "core/mesh_ops/api/mesh_operation.h"
 
 #include <algorithm>
+#include <limits>
 #include <new>
 #include <utility>
 
@@ -23,7 +24,7 @@ std::variant<OperationResult, OperationError> MeshOperation::Run(const Mesh& mes
     context.Check();
     return result;
   } catch (const OperationFailure& failure) {
-    return OperationError{.kind = failure.kind()};
+    return OperationError{.kind = failure.kind(), .where = failure.where()};
   } catch (const OverBudget& refusal) {
     return OperationError{.kind = Kind::kOutOfMemory, .needed_bytes = refusal.needed_bytes};
   } catch (const std::bad_alloc&) {

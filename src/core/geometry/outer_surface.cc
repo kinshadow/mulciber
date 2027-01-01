@@ -1,4 +1,4 @@
-#include "core/mesh_ops/resolve_intersections/self_crossings.h"
+#include "core/geometry/outer_surface.h"
 
 #include <manifold/polygon.h>
 
@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -21,7 +22,7 @@
 
 #include "core/geometry/box_tree.h"
 #include "core/geometry/parallel.h"
-#include "core/mesh_ops/resolve_intersections/tidy_cuts.h"
+#include "core/geometry/tidy_cuts.h"
 
 namespace mulciber {
 namespace {
@@ -88,13 +89,14 @@ double Turn(const Point2& a, const Point2& b, const Point2& c) {
 class Cutter {
  public:
   Cutter(const Mesh& mesh, std::span<const std::uint32_t> surface, bool is_inside_out,
-         std::uint64_t attempt, OperationContext& context)
+         std::uint64_t attempt, MemoryBudget& memory, const std::function<void()>& check)
       : mesh_(mesh),
         surface_(surface),
         is_inside_out_(is_inside_out),
-        context_(context),
-        faces_(context.memory()),
-        places_(mesh.vertices().size(), context.memory()) {
+        memory_(memory),
+        check_(check),
+        faces_(memory),
+        places_(mesh.vertices().size(), memory) {
     Box box;
     faces_.reserve(surface.size());
     for (const std::uint32_t triangle : surface) {
@@ -122,10 +124,10 @@ class Cutter {
 
   std::optional<OuterSurface> Run() {
     FindCuts();
-    context_.Check();
+    check_();
     FindTriplePoints();
     CutFaces();
-    context_.Check();
+    check_();
     return Collect();
   }
 
@@ -228,7 +230,7 @@ class Cutter {
     // told from the scraps, and there wouldn't be enough time or memory for them.
     constexpr std::size_t kAlwaysAllowed = 10'000;
     const std::size_t most = kAlwaysAllowed + faces_.size();
-    BudgetVector<Crossing> found(context_.memory());
+    BudgetVector<Crossing> found(memory_);
     std::mutex mutex;
     ForEachInParallel(
         faces_.size(),
@@ -246,9 +248,9 @@ class Cutter {
             }
           });
         },
-        [this](double) { context_.Check(); });
+        [this](double) { check_(); });
     std::ranges::sort(found, {}, &Crossing::faces);
-    cut_memory_.emplace(context_.memory(), found.size() * kCutBytes);
+    cut_memory_.emplace(memory_, found.size() * kCutBytes);
 
     // Both faces beside an edge find the same hit.
     std::map<std::tuple<Pair, std::uint32_t>, std::uint32_t> points;
@@ -282,7 +284,7 @@ class Cutter {
   // it.
   void FindTriplePoints() {
     for (const auto& [face, numbers] : cuts_of_) {
-      context_.Check();
+      check_();
       const View view = ViewOf(face);
       for (std::size_t i = 0; i < numbers.size(); ++i) {
         const std::uint32_t second = OtherFace(cuts_[numbers[i]], face);
@@ -584,7 +586,7 @@ class Cutter {
     std::vector<std::vector<Piece>> pieces(to_cut.size());
     ForEachInParallel(
         to_cut.size(), [&](std::size_t i) { pieces[i] = PiecesOf(to_cut[i]); },
-        [this](double) { context_.Check(); });
+        [this](double) { check_(); });
     std::vector<bool> is_cut(faces_.size());
     for (std::size_t i = 0; i < to_cut.size(); ++i) {
       is_cut[to_cut[i]] = true;
@@ -675,7 +677,7 @@ class Cutter {
       return piece;
     };
     // The parts of all edges, in the direction of the face on their left.
-    BudgetVector<std::pair<std::uint64_t, std::uint32_t>> parts(context_.memory());
+    BudgetVector<std::pair<std::uint64_t, std::uint32_t>> parts(memory_);
     std::vector<std::uint32_t> points;
     for (std::uint32_t i = 0; i < pieces_.size(); ++i) {
       const Triangle& f = faces_[pieces_[i].face];
@@ -753,9 +755,9 @@ class Cutter {
         [&](std::size_t i) {
           is_kept[known[i]] = WindingBefore(pieces_[samples[known[i]]]) == 0 ? 1 : 0;
         },
-        [this](double) { context_.Check(); });
+        [this](double) { check_(); });
 
-    OuterSurface result(context_.memory());
+    OuterSurface result(memory_);
     const std::size_t old_count = mesh_.vertices().size();
     const auto key_of = [](const Vec3f& p) { return std::tuple(p.x, p.y, p.z); };
     std::set<std::tuple<float, float, float>> used;
@@ -794,7 +796,7 @@ class Cutter {
 
   // Each edge has as many faces in one direction as in the other.
   bool IsClosed(std::span<const Triangle> triangles) const {
-    BudgetVector<std::pair<std::uint64_t, int>> edges(context_.memory());
+    BudgetVector<std::pair<std::uint64_t, int>> edges(memory_);
     edges.reserve(triangles.size() * 3);
     for (const Triangle& t : triangles) {
       for (std::size_t i = 0; i < 3; ++i) {
@@ -820,7 +822,8 @@ class Cutter {
   const Mesh& mesh_;
   std::span<const std::uint32_t> surface_;
   bool is_inside_out_;
-  OperationContext& context_;
+  MemoryBudget& memory_;
+  const std::function<void()>& check_;
   BudgetVector<Triangle> faces_;  // Facing outward.
   // Of the vertices of the mesh, and then of new points.
   BudgetVector<Vec3d> places_;
@@ -839,14 +842,15 @@ class Cutter {
 }  // namespace
 
 std::optional<OuterSurface> KeepOutside(const Mesh& mesh, std::span<const std::uint32_t> surface,
-                                        bool is_inside_out, OperationContext& context) {
+                                        bool is_inside_out, MemoryBudget& memory,
+                                        const std::function<void()>& check) {
   constexpr std::uint64_t kAttempts = 4;
-  const MemoryClaim claim(context.memory(), EstimateKeepOutsideBytes(surface.size()));
+  const MemoryClaim claim(memory, EstimateKeepOutsideBytes(surface.size()));
   for (std::uint64_t attempt = 0; attempt < kAttempts; ++attempt) {
     try {
-      return Cutter(mesh, surface, is_inside_out, attempt, context).Run();
+      return Cutter(mesh, surface, is_inside_out, attempt, memory, check).Run();
     } catch (const Undecided&) {
-      context.Check();
+      check();
     } catch (const TooMany&) {
       return std::nullopt;
     }

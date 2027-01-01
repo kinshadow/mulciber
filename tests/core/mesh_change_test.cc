@@ -244,6 +244,80 @@ TEST(MeshChangeTest, RebuildingTakesTheSelectionOrEverything) {
   EXPECT_TRUE(ToRebuild(box, box.None(ElementKind::kTriangle), 1, 1, 0).takes_all);
 }
 
+TEST(MeshChangeTest, ThickeningGoesWhereTheUserMeansInTheWorld) {
+  const MeshPtr mesh = BoxWithoutTop();
+  const MeshElements box(mesh);
+  // X of the mesh goes along Y of the world, and is twice as long.
+  const Matrix4 world = Matrix4::Translation({5, 6, 7}) * RotationAround(Axis::kZ, 90, {}) *
+                        ScalingAround({2, 1, 1}, {});
+  const ElementSet none = box.None(ElementKind::kTriangle);
+  const auto job =
+      ToThicken(box, none, world, {.thickness_mm = 3, .other_side = true, .way = Vec3d{0, 1, 0}});
+  ASSERT_TRUE(job);
+  EXPECT_TRUE(job->takes_all);
+  EXPECT_EQ(job->settings.at("thickness"), 3);
+  EXPECT_NEAR(job->settings.at("way_x"), -1, 1e-9);
+  EXPECT_NEAR(job->settings.at("way_y"), 0, 1e-9);
+  EXPECT_NEAR(job->settings.at("mm_x"), 2, 1e-9);
+  const auto behind = ToThicken(box, SetOf(box, ElementKind::kVertex, {0}), world, {});
+  ASSERT_TRUE(behind);
+  EXPECT_FALSE(behind->takes_all || behind->selection.triangles.empty());
+  EXPECT_FALSE(behind->settings.contains("way_x"));
+  EXPECT_FALSE(ToThicken(box, none, ScalingAround({1, 1, 0}, {}), {}));
+}
+
+TEST(MeshChangeTest, FindsTheHollowSideInTheWorld) {
+  MemoryBudget memory;
+  EXPECT_FALSE(FindHollowSide(*Box(), {}, {}, memory));
+  for (const MeshPtr& mesh :
+       {BoxWithoutTop(), TakenApart(BoxShape({0, 0, 0}, {1, 1, 1})).ToMesh()}) {
+    const Matrix4 world = Matrix4::Translation({100, 0, 0}) * ScalingAround({1, 1, 3}, {});
+    const auto side = FindHollowSide(*mesh, {}, world, memory);
+    ASSERT_EQ(side.has_value(), mesh->triangles().size() == 10);
+    if (side) {
+      // From the surface into the box.
+      const Vec3d middle = Vec3d{105, 10, 45} - side->place;
+      EXPECT_GT(Dot(side->direction, middle), 0);
+      EXPECT_NEAR(Length(side->direction), 1, 1e-9);
+    }
+  }
+  EXPECT_EQ(memory.used(), 0U);
+}
+
+TEST(MeshChangeTest, SaysWhereThickeningIsNotPossible) {
+  if (FindOperation("thicken") == nullptr) {
+    GTEST_SKIP() << "thicken isn't in this build";
+  }
+  const MeshPtr mesh = BoxWithoutTop();
+  Scene scene;
+  Part whole;
+  whole.mesh = mesh;
+  scene.objects = {Object{kId, "Box", {whole}, {Instance{}}}};
+  const MeshElements box(mesh);
+  const ElementSet none = box.None(ElementKind::kTriangle);
+  const auto run = [&](const ThickenRequest& request, std::vector<std::uint32_t>& where) {
+    const MeshJob job = ToThicken(box, none, {}, request).value_or(MeshJob());
+    SolidProgress progress;
+    MemoryBudget memory;
+    return WithOperation(scene, kPlace, job.operation, job.selection, job.settings, progress,
+                         memory, &where);
+  };
+  std::vector<std::uint32_t> where;
+  const auto failed = run({.way = Vec3d{0, 0, 1}}, where);
+  EXPECT_EQ(std::get<ObjectChangeError>(failed), ObjectChangeError::kFailed);
+  EXPECT_EQ(where.size(), 8U);
+
+  where.clear();
+  const auto done = run({}, where);
+  const auto& changed = std::get<ChangedObjects>(done);
+  EXPECT_TRUE(where.empty());
+  EXPECT_EQ(changed.fixed, 1U);
+  EXPECT_EQ(changed.short_of + changed.cut_away, 0U);
+  const Part* const part = FindPart(changed.scene, kPlace);
+  ASSERT_NE(part, nullptr);
+  EXPECT_NEAR(VolumeOf(*part->mesh), 10 * 20 * 30 - 6 * 16 * 28, 0.01);
+}
+
 TEST(MeshChangeTest, SimplifyingLeavesLinesBetweenColors) {
   Part part;
   part.mesh = Box();

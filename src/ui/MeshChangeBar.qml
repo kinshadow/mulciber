@@ -22,7 +22,8 @@ Pane {
     readonly property bool isExtrude: tool.mode === MeshChangeTool.Extrude
     readonly property bool hasHandles: tool.mode <= MeshChangeTool.Extrude
     readonly property bool isMoving: hasHandles && !isExtrude
-    readonly property bool showsDirection: isExtrude && tool.way === MeshChangeTool.Free
+    readonly property bool isThicken: tool.mode === MeshChangeTool.Thicken
+    readonly property bool showsDirection: (isExtrude || isThicken) && tool.way === MeshChangeTool.Free
 
     readonly property real millimeters: UserSettings.unitMillimeters
 
@@ -101,7 +102,7 @@ Pane {
                         objectName: "meshChangeName"
                         font.bold: true
                         // In the order of MeshChangeTool.Mode.
-                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Remesh"), qsTr("Simplify"), qsTr("Smooth"), qsTr("Stitch open edges"), qsTr("Fill holes"), qsTr("Turn faces over"), qsTr("Remove double and flat faces"), qsTr("Separate shared edges"), qsTr("Resolve crossings"), qsTr("Rebuild")][bar.tool.mode]
+                        text: ["", qsTr("Move by"), qsTr("Turn by"), qsTr("Scale to"), qsTr("Extrude"), qsTr("Line up"), qsTr("Merge"), qsTr("Add faces"), qsTr("Divide"), qsTr("Remesh"), qsTr("Simplify"), qsTr("Smooth"), qsTr("Stitch open edges"), qsTr("Fill holes"), qsTr("Turn faces over"), qsTr("Remove double and flat faces"), qsTr("Separate shared edges"), qsTr("Resolve crossings"), qsTr("Rebuild"), qsTr("Thicken")][bar.tool.mode]
                     }
                     Label {
                         objectName: "meshRepairPlace"
@@ -145,6 +146,36 @@ Pane {
                         fieldName: "meshWidestGap"
                         value: bar.tool.widestGap / bar.millimeters
                         onEntered: number => bar.tool.widestGap = number * bar.millimeters
+                    }
+                    Length {
+                        visible: bar.isThicken
+                        text: qsTr("Thickness")
+                        fieldName: "meshThickness"
+                        value: bar.tool.thickness / bar.millimeters
+                        onEntered: number => bar.tool.thickness = number * bar.millimeters
+                    }
+                    Choice {
+                        id: thickenWay
+
+                        // Those of MeshChangeTool.Way that make sense here.
+                        readonly property list<int> ways: [MeshChangeTool.Normal, MeshChangeTool.X, MeshChangeTool.Y, MeshChangeTool.Z, MeshChangeTool.View, MeshChangeTool.Free]
+
+                        objectName: "meshThickenWay"
+                        mode: MeshChangeTool.Thicken
+                        implicitWidth: 170
+                        model: [qsTr("To the hollow side"), qsTr("Along X"), qsTr("Along Y"), qsTr("Along Z"), qsTr("Towards me"), qsTr("Any direction")]
+                        currentIndex: ways.indexOf(bar.tool.way)
+                        onActivated: index => bar.tool.way = ways[index]
+                        Accessible.name: qsTr("Direction")
+                    }
+                    TickBox {
+                        objectName: "meshOtherSide"
+                        visible: bar.isThicken
+                        focusPolicy: Qt.TabFocus
+                        text: qsTr("Other side")
+                        tip: qsTr("Goes the opposite way. The arrow in the view shows where.")
+                        checked: bar.tool.otherSide
+                        onToggled: bar.tool.otherSide = checked
                     }
                     TickBox {
                         objectName: "meshRemovesWalls"
@@ -296,7 +327,7 @@ Pane {
                 }
 
                 RowLayout {
-                    visible: bar.isMoving || (bar.isExtrude && (bar.tool.makesTips || bar.tool.isSheet))
+                    visible: bar.isMoving || bar.isThicken || (bar.isExtrude && (bar.tool.makesTips || bar.tool.isSheet))
                     spacing: 8
 
                     Length {
@@ -312,6 +343,15 @@ Pane {
                         fieldName: "meshChangeTip"
                         value: bar.tool.tipSize / bar.millimeters
                         onEntered: number => bar.tool.tipSize = number * bar.millimeters
+                    }
+                    TickBox {
+                        objectName: "meshMayCut"
+                        visible: bar.isThicken
+                        focusPolicy: Qt.TabFocus
+                        text: qsTr("Cut the surface where there is no room")
+                        tip: qsTr("For rough scans that fold onto themselves. Otherwise the surface stays exactly as it is, or nothing is done.")
+                        checked: bar.tool.mayCut
+                        onToggled: bar.tool.mayCut = checked
                     }
                     TickBox {
                         objectName: "meshChangeSolid"

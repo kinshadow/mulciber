@@ -6,16 +6,17 @@
 #include <cstdint>
 #include <exception>
 #include <functional>
-#include <limits>
 #include <map>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "core/geometry/memory_budget.h"
 #include "core/geometry/mesh.h"
+#include "core/geometry/triangle_source.h"
 
 namespace mulciber {
 
@@ -59,17 +60,6 @@ struct MeshSelection {
   bool empty() const { return triangles.empty() && edges.empty() && vertices.empty(); }
 };
 
-// Where a triangle of a result comes from.
-struct TriangleSource {
-  static constexpr std::uint32_t kNew = std::numeric_limits<std::uint32_t>::max();
-
-  std::uint32_t triangle = kNew;  // Of the mesh that went in.
-  // It lies on the old one, but has other corners, or the same ones in another order.
-  bool is_changed = false;
-
-  friend bool operator==(const TriangleSource&, const TriangleSource&) = default;
-};
-
 struct OperationResult {
   MeshPtr mesh;                         // Null if there was nothing to do.
   std::vector<TriangleSource> sources;  // One for each triangle of `mesh`.
@@ -77,12 +67,19 @@ struct OperationResult {
   double largest_move_mm = 0;           // Of any vertex, or of the surface between them.
   // What has become of the selection, for operations that move it. Otherwise empty.
   MeshSelection selected = {};
+  // Triangles where there was only room for less than what was asked for. They are `selected`.
+  std::size_t short_of = 0;
+  // From operations that keep the surface: how many triangles could not stay as they were, where
+  // there is no room or the surface crosses itself.
+  std::size_t cut_away = 0;
 };
 
 struct OperationError {
   enum class Kind { kCanceled, kOutOfMemory, kNothingLeft, kFailed };
   Kind kind = Kind::kFailed;
   std::uint64_t needed_bytes = 0;  // For kOutOfMemory, about what was needed, if it is known.
+  // Triangles of the mesh where it could not be done, if that is known.
+  std::vector<std::uint32_t> where = {};
 };
 
 // How to reach a library function that takes long. Both can be called from any thread.
@@ -153,12 +150,16 @@ class MeshOperation {
 // Ends an operation from the inside. Caught by Run().
 class OperationFailure : public std::exception {
  public:
-  explicit OperationFailure(OperationError::Kind kind) : kind_(kind) {}
+  explicit OperationFailure(OperationError::Kind kind, std::vector<std::uint32_t> where = {})
+      : kind_(kind), where_(std::move(where)) {}
   const char* what() const noexcept override { return "the operation can't go on"; }
   OperationError::Kind kind() const { return kind_; }
+  // Triangles of the mesh.
+  const std::vector<std::uint32_t>& where() const { return where_; }
 
  private:
   OperationError::Kind kind_;
+  std::vector<std::uint32_t> where_;
 };
 
 // Puts a result together. Leaves out vertices that no triangle uses, also from `selected`.

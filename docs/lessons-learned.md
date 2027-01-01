@@ -677,7 +677,7 @@ Qt 6.8.
   grows with what is *found*, not only for what grows with the size of the mesh. The repair now takes 50 s and
   0.6 GB.
 - An operation that becomes part of Standard must be tried with the largest and worst real files first.
-- **Code:** `FindCuts` in `src/core/mesh_ops/resolve_intersections/self_crossings.cc`
+- **Code:** `FindCuts` in `src/core/geometry/outer_surface.cc`
 
 ### Simplifying that leaves faults
 

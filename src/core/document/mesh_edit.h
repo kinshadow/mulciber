@@ -46,11 +46,12 @@ struct EditedPart {
                                                  ObjectId new_id);
 
 // Runs a mesh operation on a part. Colors and painting stay on what is left of the surface. It is a
-// plain mesh afterwards, and not text or a shape with sizes.
+// plain mesh afterwards, and not text or a shape with sizes. If it fails, `where` gets the
+// triangles where it could not be done, as far as that is known.
 [[nodiscard]] std::variant<ChangedObjects, ObjectChangeError> WithOperation(
     const Scene& scene, const EditedPart& place, std::string_view operation,
     const MeshSelection& selection, const OperationSettings& settings, SolidProgress& progress,
-    MemoryBudget& memory);
+    MemoryBudget& memory, std::vector<std::uint32_t>* where = nullptr);
 
 // The element at a point on a triangle: that triangle or its shell, or what is nearest of its
 // vertices and edges. kNone if there is none. `world` goes from the mesh to the world, which the

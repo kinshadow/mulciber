@@ -1,9 +1,9 @@
-#ifndef MULCIBER_CORE_MESH_OPS_RESOLVE_INTERSECTIONS_TIDY_CUTS_H_
-#define MULCIBER_CORE_MESH_OPS_RESOLVE_INTERSECTIONS_TIDY_CUTS_H_
+#ifndef MULCIBER_CORE_GEOMETRY_TIDY_CUTS_H_
+#define MULCIBER_CORE_GEOMETRY_TIDY_CUTS_H_
 
 #include <span>
 
-#include "core/mesh_ops/resolve_intersections/self_crossings.h"
+#include "core/geometry/outer_surface.h"
 
 namespace mulciber {
 
@@ -14,4 +14,4 @@ void TidyCuts(std::span<const Vec3f> old_vertices, double tolerance_mm, OuterSur
 
 }  // namespace mulciber
 
-#endif  // MULCIBER_CORE_MESH_OPS_RESOLVE_INTERSECTIONS_TIDY_CUTS_H_
+#endif  // MULCIBER_CORE_GEOMETRY_TIDY_CUTS_H_

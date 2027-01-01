@@ -1286,7 +1286,7 @@ bool Viewport::EditMesh(std::string_view action) {
       change->setMode(change->mode() == static_cast<int>(mode) ? 0 : static_cast<int>(mode));
     }
   };
-  const std::array<std::pair<std::string_view, std::function<void()>>, 37> meanings = {
+  const std::array<std::pair<std::string_view, std::function<void()>>, 38> meanings = {
       {{action::kClearSelection,
         [this, &tool, change] {
           if (handle_drag_) {
@@ -1319,6 +1319,7 @@ bool Viewport::EditMesh(std::string_view action) {
        {action::kMeshSplitShared, [&switch_to] { switch_to(Mode::SplitShared); }},
        {action::kMeshResolve, [&switch_to] { switch_to(Mode::ResolveCrossings); }},
        {action::kMeshWrap, [&switch_to] { switch_to(Mode::Wrap); }},
+       {action::kMeshThicken, [&switch_to] { switch_to(Mode::Thicken); }},
        {action::kMeshNextFault, [this] { StepToFault(1); }},
        {action::kMeshPreviousFault, [this] { StepToFault(-1); }},
        {action::kSelectAll, [&tool] { tool.selectAll(); }},
@@ -2764,6 +2765,9 @@ void Viewport::AddMeshEditing(ViewportFrame& frame) const {
   }
   const EditedPart& place = mesh_edit_tool_->place();
   frame.edited = {{.copy = place.copy, .part = place.part}};
+  if (mesh_change_tool_ && !mesh_change_tool_->arrow().empty()) {
+    frame.outlines.push_back({mesh_change_tool_->arrow(), active_handle_color_});
+  }
   if (const ScenePtr changed = mesh_change_tool_ ? mesh_change_tool_->preview() : nullptr) {
     frame.scene = changed;
     if (const auto& look = mesh_change_tool_->look()) {
@@ -2775,7 +2779,11 @@ void Viewport::AddMeshEditing(ViewportFrame& frame) const {
   if (mesh_change_tool_ && mesh_change_tool_->isChoosingEdge()) {
     frame.outlines.push_back({mesh_change_tool_->hovered_edge().lines, active_handle_color_});
   }
-  if (mesh_edit_tool_->facets()) {
+  if (const auto& look = mesh_change_tool_ ? mesh_change_tool_->look() : nullptr) {
+    // Where it could not be done.
+    frame.highlights.push_back(
+        {{look, &look->facets}, selection_color_, {look, &look->lines}, {look, &look->points}});
+  } else if (mesh_edit_tool_->facets()) {
     frame.highlights.push_back({mesh_edit_tool_->facets(), selection_color_,
                                 mesh_edit_tool_->lines(), mesh_edit_tool_->points()});
   }

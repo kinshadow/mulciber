@@ -635,6 +635,17 @@ void MeshRebuild(Sketch& s) {
   skin.closeSubpath();
   s.Shape(skin, Fill::kFull);
 }
+void MeshThicken(Sketch& s) {
+  // A bowed surface with a new side behind it.
+  QPainterPath wall(QPointF(2, 9));
+  wall.cubicTo(8, 2, 16, 2, 22, 9);
+  wall.lineTo(18.5, 13);
+  wall.cubicTo(14, 8, 10, 8, 5.5, 13);
+  wall.closeSubpath();
+  s.Shape(wall, Fill::kFull);
+  s.Line({{12, 12.5}, {12, 21}});
+  s.Line({{9, 18}, {12, 21}, {15, 18}});
+}
 void InvertSelection(Sketch& s) {
   // What was empty is full.
   s.Polygon({{3, 3}, {21, 3}, {21, 21}, {3, 21}}, Fill::kFull);
@@ -870,6 +881,7 @@ constexpr std::array kPictures = {
     Picture{action::kMeshDivide, MeshDivide},
     Picture{action::kMeshRemesh, MeshRemesh},
     Picture{action::kMeshWrap, MeshRebuild},
+    Picture{action::kMeshThicken, MeshThicken},
     Picture{action::kMeshSimplify, Simplify},
     Picture{action::kMeshSmooth, Smooth},
     Picture{action::kInvertSelection, InvertSelection},

@@ -5,9 +5,11 @@
 #include <QPointer>
 #include <QString>
 #include <QtQmlIntegration>
+#include <array>
 #include <memory>
 #include <optional>
 #include <variant>
+#include <vector>
 
 #include "core/document/mesh_change.h"
 #include "core/document/mesh_edit.h"
@@ -83,6 +85,11 @@ class MeshChangeTool : public QObject {
   // For Wrap: how exact it is, where 0 is chosen by the size, and which gaps are closed.
   Q_PROPERTY(double precision READ precision WRITE setPrecision NOTIFY changed)
   Q_PROPERTY(double widestGap READ widestGap WRITE setWidestGap NOTIFY changed)
+  // For Thicken, in millimeters. The way is Normal for the hollow side, an axis, View or Free.
+  Q_PROPERTY(double thickness READ thickness WRITE setThickness NOTIFY changed)
+  Q_PROPERTY(bool otherSide READ otherSide WRITE setOtherSide NOTIFY changed)
+  // The old surface may be cut where there is no room.
+  Q_PROPERTY(bool mayCut READ mayCut WRITE setMayCut NOTIFY changed)
   // For SplitShared: surfaces inside that divide a solid go.
   Q_PROPERTY(bool removesWalls READ removesWalls WRITE setRemovesWalls NOTIFY changed)
   // What the result shown is like, in words. Often empty.
@@ -119,7 +126,9 @@ class MeshChangeTool : public QObject {
     RemoveFaulty,
     SplitShared,
     ResolveCrossings,
-    Wrap
+    Wrap,
+    // Not a repair, but it works on the same things.
+    Thicken
   };
   // NOLINTEND(readability-identifier-naming)
   Q_ENUM(Mode)
@@ -188,13 +197,19 @@ class MeshChangeTool : public QObject {
   double widestGap() const { return widest_gap_; }
   void setWidestGap(double millimeters);
   bool isRepair() const { return mode_ > Mode::Smooth; }
-  bool ignoresSelection() const { return mode_ >= Mode::RemoveFaulty && mode_ != Mode::Wrap; }
+  bool ignoresSelection() const { return mode_ >= Mode::RemoveFaulty && mode_ < Mode::Wrap; }
   double stitchDistance() const { return stitch_distance_; }
   void setStitchDistance(double millimeters);
   double longestHole() const { return longest_hole_; }
   void setLongestHole(double millimeters);
   int filling() const { return static_cast<int>(filling_); }
   void setFilling(int filling);
+  double thickness() const { return thickness_; }
+  void setThickness(double millimeters);
+  bool otherSide() const { return other_side_; }
+  void setOtherSide(bool other_side);
+  bool mayCut() const { return may_cut_; }
+  void setMayCut(bool may_cut);
   bool removesWalls() const { return removes_walls_; }
   void setRemovesWalls(bool removes_walls);
   QString summary() const;
@@ -231,6 +246,8 @@ class MeshChangeTool : public QObject {
   // Where the selection is shown. Null if there is nothing to show.
   const std::shared_ptr<const ElementLook>& look() const { return look_; }
   const ElementLook& hovered_edge() const { return hovered_edge_; }
+  // Lines of an arrow that shows to which side a surface gets thicker. Often empty.
+  const std::vector<std::array<Vec3d, 2>>& arrow() const { return arrow_; }
 
  signals:
   void editChanged();
@@ -242,7 +259,14 @@ class MeshChangeTool : public QObject {
     ChangedObjects objects;
     std::shared_ptr<const ElementLook> look;
   };
-  using Result = std::variant<std::shared_ptr<const Shown>, ObjectChangeError>;
+  struct Failure {
+    ObjectChangeError error = ObjectChangeError::kFailed;
+    std::shared_ptr<const ElementLook> where;  // Null if that isn't known.
+  };
+  struct Result {
+    std::variant<std::shared_ptr<const Shown>, Failure> done;
+    std::optional<HollowSide> hollow_side;  // For Thicken.
+  };
 
   void EditChanged();
   // All to what changes nothing.
@@ -265,6 +289,9 @@ class MeshChangeTool : public QObject {
   QString NothingToDo() const;
   QString NothingToRepair() const;
   QString RepairSummary() const;
+  QString ThickenSummary() const;
+  QString FailureText(const Failure& failure) const;
+  void MakeArrow();
   void StopWork();
   void StartWork();
   void Receive(const std::shared_ptr<SolidProgress>& work, const Result& result);
@@ -308,6 +335,11 @@ class MeshChangeTool : public QObject {
   double widest_gap_ = 0;
   HoleFilling filling_ = HoleFilling::kFlat;
   bool removes_walls_ = true;
+  double thickness_ = 2;
+  bool other_side_ = false;
+  bool may_cut_ = false;
+  std::optional<HollowSide> hollow_side_;  // In the world.
+  std::vector<std::array<Vec3d, 2>> arrow_;
 
   std::shared_ptr<SolidProgress> running_;  // Null if nothing is.
   Matrix4 running_change_;                  // What it does to the selection.

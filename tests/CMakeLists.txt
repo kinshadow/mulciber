@@ -25,6 +25,7 @@ add_executable(
   core/cavity_test.cc
   core/hollow_test.cc
   core/text_shape_test.cc
+  core/thicken_test.cc
   core/work_plane_test.cc
   core/combine_test.cc
   core/document_test.cc

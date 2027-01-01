@@ -343,6 +343,7 @@ Item {
                     text: ({
                             "mesh.fill_holes": qsTr("Fill…"),
                             "mesh.stitch": qsTr("Stitch…"),
+                            "mesh.thicken": qsTr("Thicken…"),
                             "mesh.turn_faces": qsTr("Turn Over…"),
                             "mesh.remove_faulty": qsTr("Remove…"),
                             "mesh.split_shared": qsTr("Separate…"),
@@ -351,6 +352,7 @@ Item {
                         })[modelData]
                     tip: ({
                             "mesh.fill_holes": qsTr("Closes the selected holes, or all if nothing is selected."),
+                            "mesh.thicken": qsTr("Makes a solid of a surface that isn't meant to be closed, with a second side behind it."),
                             "mesh.stitch": qsTr("Joins open edges that are near to each other."),
                             "mesh.turn_faces": qsTr("Turns the selected faces over. If nothing is selected, turns those that face the wrong way."),
                             "mesh.remove_faulty": qsTr("Removes double faces and those without area, in the whole part."),

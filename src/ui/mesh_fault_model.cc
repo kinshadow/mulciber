@@ -138,7 +138,7 @@ QStringList MeshFaultModel::repairs() const {
   };
   switch (rows_[static_cast<std::size_t>(std::max(currentRow(), 0))].kind) {
     case FaultKind::kHole:
-      return of(action::kMeshFillHoles, action::kMeshStitch);
+      return of(action::kMeshFillHoles, action::kMeshStitch, action::kMeshThicken);
     case FaultKind::kCrowdedEdge:
       return of(action::kMeshSplitShared);
     case FaultKind::kFlipped:

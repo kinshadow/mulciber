@@ -337,6 +337,15 @@ ToolBar {
                 height: 50
             }
             Tool {
+                actionId: "mesh.thicken"
+                text: qsTr("Thicken")
+                isToggle: true
+                isOn: bar.changeTool.mode === MeshChangeTool.Thicken
+                // With nothing selected, it takes all shells that are open.
+                need: bar.needsPart
+                usable: bar.canSelect || isOn
+            }
+            Tool {
                 actionId: "mesh.wrap"
                 text: qsTr("Rebuild")
                 isToggle: true
