@@ -1,6 +1,8 @@
 #ifndef MULCIBER_CORE_GEOMETRY_SURFACE_RAYS_H_
 #define MULCIBER_CORE_GEOMETRY_SURFACE_RAYS_H_
 
+#include <optional>
+
 #include "core/geometry/surface_finder.h"
 
 namespace mulciber {
@@ -14,6 +16,15 @@ namespace mulciber {
 // Where the ray only comes in doesn't count, which it may do first at a place that is just outside.
 [[nodiscard]] double DistanceOut(const SurfaceFinder& finder, const Vec3d& p,
                                  const Vec3d& direction, double limit);
+
+// The same, with how straight it comes out: 1 if it is at a right angle to the surface there, and
+// almost 0 if it is along it. Nothing if it is farther than `limit`.
+struct WayOut {
+  double distance = 0;
+  double cosine = 0;
+};
+[[nodiscard]] std::optional<WayOut> WayOutOf(const SurfaceFinder& finder, const Vec3d& p,
+                                             const Vec3d& direction, double limit);
 
 }  // namespace mulciber
 

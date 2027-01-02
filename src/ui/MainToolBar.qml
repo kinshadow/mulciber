@@ -27,9 +27,13 @@ ToolBar {
     required property bool copiesIsOn
     required property bool workPlaneIsOn
     required property bool textIsOn
+    required property bool outlineIsOn
+    required property bool canUndo
+    required property bool canRedo
     required property bool fitIsOn
     required property bool balanceIsOn
     required property bool overhangsAreOn
+    required property bool thinWallsAreOn
     // For those of the window.
     required property bool canSave
     required property bool canOpenInSlicer
@@ -151,7 +155,7 @@ ToolBar {
                 actionId: "edit.undo"
                 text: qsTr("Undo")
                 isBare: upper.isTooNarrow
-                usable: bar.document.undoName !== ""
+                usable: bar.canUndo
                 need: qsTr("Nothing was changed yet.")
             }
             LowTool {
@@ -160,7 +164,7 @@ ToolBar {
                 actionId: "edit.redo"
                 text: qsTr("Redo")
                 isBare: upper.isTooNarrow
-                usable: bar.document.redoName !== ""
+                usable: bar.canRedo
                 need: qsTr("Nothing was taken back.")
             }
             LowTool {
@@ -273,6 +277,13 @@ ToolBar {
                             isOn: bar.textIsOn
                             usable: bar.hasObjects
                             need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "insert.outline"
+                            text: qsTr("Outline")
+                            isToggle: true
+                            isOn: bar.outlineIsOn
+                            usable: bar.view.visible
                         }
                         Gap {}
                         Tool {
@@ -681,6 +692,14 @@ ToolBar {
                             text: qsTr("Overhangs")
                             isToggle: true
                             isOn: bar.overhangsAreOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "view.thin_walls"
+                            text: qsTr("Thin Walls")
+                            isToggle: true
+                            isOn: bar.thinWallsAreOn
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }

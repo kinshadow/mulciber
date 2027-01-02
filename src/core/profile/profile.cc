@@ -73,6 +73,7 @@ void ForEachSetting(const Visit& visit) {
   visit({"view"}, "projection", [](auto& s) -> auto& { return s.projection; });
   visit({"view"}, "mode", [](auto& s) -> auto& { return s.view_mode; });
   visit({"view"}, "overhangAngle", [](auto& s) -> auto& { return s.overhang_angle; });
+  visit({"view"}, "thinWall", [](auto& s) -> auto& { return s.thin_wall; });
   visit({"undo"}, "memoryMiB", [](auto& s) -> auto& { return s.undo_memory_mib; });
   visit({"repair"}, "memoryLimitMiB", [](auto& s) -> auto& { return s.repair.memory_limit; });
   visit({"repair"}, "warnAboutMemory", [](auto& s) -> auto& { return s.repair.warn_about_memory; });
@@ -203,6 +204,10 @@ bool Parse(std::string_view text, OverhangAngle& angle) {
   return ParseNumber(text, kMinimumOverhangAngle, kMaximumOverhangAngle, angle.degrees);
 }
 
+bool Parse(std::string_view text, ThinWall& wall) {
+  return ParseNumber(text, kMinimumThinWall, kMaximumThinWall, wall.mm);
+}
+
 bool Parse(std::string_view text, SnapStep& step) {
   return ParseNumber(text, 0, kMaximumSnapStep, step.value);
 }
@@ -302,6 +307,7 @@ std::string ToText(double value) {
 
 std::string ToText(const HoleAllowance& allowance) { return ToText(allowance.value); }
 std::string ToText(const OverhangAngle& angle) { return ToText(angle.degrees); }
+std::string ToText(const ThinWall& wall) { return ToText(wall.mm); }
 std::string ToText(const SnapStep& step) { return ToText(step.value); }
 
 std::string ToText(const PlateDistance& distance) { return ToText(distance.mm); }

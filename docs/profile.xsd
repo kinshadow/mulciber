@@ -62,6 +62,15 @@
                 </xs:restriction>
               </xs:simpleType>
             </xs:attribute>
+            <!-- Walls that are thinner than this are marked. In millimeters. -->
+            <xs:attribute name="thinWall" default="0.8">
+              <xs:simpleType>
+                <xs:restriction base="xs:double">
+                  <xs:minInclusive value="0.05"/>
+                  <xs:maxInclusive value="20"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
             <!-- On plates, or on an endless ground. -->
             <xs:attribute name="mode" default="preview">
               <xs:simpleType>

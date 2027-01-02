@@ -604,6 +604,26 @@ void Viewport::setTextTool(TextTool* tool) {
   emit textToolChanged();
 }
 
+void Viewport::setOutlineTool(OutlineTool* tool) {
+  if (tool == outline_tool_) {
+    return;
+  }
+  if (outline_tool_) {
+    disconnect(outline_tool_, nullptr, this, nullptr);
+  }
+  outline_tool_ = tool;
+  if (outline_tool_) {
+    connect(outline_tool_, &OutlineTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+    connect(outline_tool_, &OutlineTool::lookRequested, this, &Viewport::LookAtOutline);
+  }
+  UpdateCursor();
+  update();
+  emit outlineToolChanged();
+}
+
 void Viewport::setHollowTool(HollowTool* tool) {
   if (tool == hollow_tool_) {
     return;
@@ -771,6 +791,21 @@ void Viewport::setOverhangTool(OverhangTool* tool) {
   emit overhangToolChanged();
 }
 
+void Viewport::setThinWallTool(ThinWallTool* tool) {
+  if (tool == thin_wall_tool_) {
+    return;
+  }
+  if (thin_wall_tool_) {
+    disconnect(thin_wall_tool_, nullptr, this, nullptr);
+  }
+  thin_wall_tool_ = tool;
+  if (thin_wall_tool_) {
+    connect(thin_wall_tool_, &ThinWallTool::changed, this, [this] { update(); });
+  }
+  update();
+  emit thinWallToolChanged();
+}
+
 void Viewport::setRepairTool(RepairTool* tool) {
   if (tool == repair_tool_) {
     return;
@@ -882,6 +917,9 @@ void Viewport::AddPlacing(ViewportFrame& frame) const {
 }
 
 void Viewport::HoverForTool() {
+  if (IsOutlining() && outline_tool_->isChoosingFace() && document_ && hover_position_ && !press_) {
+    outline_tool_->HoverFace(PickFrom(RayAt(*hover_position_)));
+  }
   if (IsMeasuring() && document_ && hover_position_ && !press_) {
     const auto hit = PickFrom(RayAt(*hover_position_));
     measure_tool_->Hover(hit, hit ? ReachAt(hit->point) : 0);
@@ -1258,6 +1296,72 @@ void Viewport::zoomToRepairChange() {
   }
 }
 
+void Viewport::editOutline() {
+  if (outline_tool_) {
+    EndOtherTools();
+    outline_tool_->edit();
+  }
+}
+
+void Viewport::LookAtOutline() {
+  const Matrix4& frame = outline_tool_->frame();
+  const Vec3d facing = frame.TransformVector({0, 0, 1});
+  const Vec3d right = frame.TransformVector({1, 0, 0});
+  camera_.LookStraightAt(facing, right);
+  if (outline_tool_->isMaking()) {
+    // From the side, so that it has a depth. Not from below the plates.
+    constexpr double kAside = 30;
+    camera_.azimuth_degrees = std::remainder(camera_.azimuth_degrees + kAside, 360.0);
+    camera_.elevation_degrees += camera_.elevation_degrees > kAside ? -2 * kAside + 5 : kAside;
+  }
+  FitTo(outline_tool_->BoundsToShow());
+}
+
+std::optional<OutlineTool::Pointer> Viewport::PointerOnOutline(const QPointF& position,
+                                                               Qt::KeyboardModifiers held) const {
+  const Matrix4& frame = outline_tool_->frame();
+  const Ray ray = RayAt(position);
+  const Vec3d normal = Normalized(frame.TransformVector({0, 0, 1}));
+  const double speed = Dot(ray.direction, normal);
+  const double way = Dot(frame.TransformPoint({}) - ray.origin, normal);
+  constexpr double kFlattest = 0.02;  // Seen from its edge, nobody can draw on it.
+  const auto to_plane = frame.Inverse();
+  if (std::abs(speed) < kFlattest * Length(ray.direction) || way / speed < 0 || !to_plane) {
+    return std::nullopt;
+  }
+  const Vec3d world = ray.origin + (ray.direction * (way / speed));
+  const Vec3d place = to_plane->TransformPoint(world);
+  const Settings& settings = UserSettings::Instance().settings();
+  const bool snaps = !Controls::IsSnappingOff(held);
+  return OutlineTool::Pointer{
+      .place = {place.x, place.y},
+      .reach_mm = ReachAt(world),
+      .step_mm = settings.snaps_to_grid ? GridStepNow() : settings.snap_distance_mm.value,
+      .snaps = snaps};
+}
+
+void Viewport::AddOutline(ViewportFrame& frame) const {
+  if (const ScenePtr& changed = outline_tool_->scene()) {
+    frame.scene = changed;
+  }
+  if (const auto& hovered = outline_tool_->hovered_face()) {
+    AddFeature(frame, *hovered, active_handle_color_);
+  }
+  if (const auto& area = outline_tool_->area()) {
+    frame.highlights.push_back({area, selection_color_});
+  }
+  frame.outlines.push_back({outline_tool_->axis_line(), active_handle_color_});
+  if (outline_tool_->isMaking()) {
+    return;
+  }
+  frame.outlines.push_back({outline_tool_->lines(), selection_color_});
+  frame.outlines.push_back(
+      {outline_tool_->selected_lines(), active_handle_color_, outline_tool_->corners()});
+  if (const auto place = outline_tool_->pointer_place()) {
+    frame.outlines.push_back({{}, active_handle_color_, {*place}});
+  }
+}
+
 void Viewport::zoomToMeshProblem() {
   if (const auto place = mesh_change_tool_ ? mesh_change_tool_->problem_place() : std::nullopt) {
     camera_.TurnToSee(place->facing);
@@ -1323,6 +1427,9 @@ void Viewport::StopPointing() {
   }
   if (text_tool_) {
     text_tool_->setActive(false);
+  }
+  if (outline_tool_) {
+    outline_tool_->setActive(false);
   }
   if (hollow_tool_) {
     hollow_tool_->setActive(false);
@@ -1563,6 +1670,8 @@ void Viewport::trigger(const QString& action) {
       work_plane_tool_->back();
     } else if (IsPlacingText()) {
       text_tool_->back();
+    } else if (IsOutlining()) {
+      outline_tool_->back();
     } else if (IsHollowing()) {
       hollow_tool_->setActive(false);
     } else if (IsSimplifying()) {
@@ -1587,6 +1696,10 @@ void Viewport::trigger(const QString& action) {
     }
     return;
   }
+  if (IsOutlining() && id == action::kDelete) {
+    outline_tool_->removeSelected();
+    return;
+  }
   if (id == action::kRepair) {
     if (repair_tool_) {
       EndOtherTools();
@@ -1600,7 +1713,7 @@ void Viewport::trigger(const QString& action) {
       action::kJoin,        action::kMoveFace, action::kMakeCopies,      action::kWorkPlane,
       action::kTextOnFace,  action::kHollow,   action::kSimplify,        action::kSmooth,
       action::kExtrudeDown, action::kColor,    action::kSubtractFromAll, action::kSelectFaces,
-      action::kEditMesh,    action::kThicken,  action::kPaintBrush};
+      action::kEditMesh,    action::kThicken,  action::kPaintBrush,      action::kOutline};
   if (IsRepairing() &&
       (IsPluginTool(id) || std::ranges::find(kToolActions, id) != kToolActions.end())) {
     if (repair_tool_->is_working()) {
@@ -1691,6 +1804,10 @@ void Viewport::trigger(const QString& action) {
     SwitchPointing(work_plane_tool_.data());
     return;
   }
+  if (id == action::kOutline) {
+    SwitchPointing(outline_tool_.data());
+    return;
+  }
   if (id == action::kTextOnFace) {
     SwitchPointing(text_tool_.data());
     return;
@@ -1728,6 +1845,18 @@ void Viewport::trigger(const QString& action) {
   if (id == action::kOverhangs) {
     if (overhang_tool_) {
       overhang_tool_->setActive(!overhang_tool_->isActive());
+      if (thin_wall_tool_) {
+        thin_wall_tool_->setActive(false);  // Both mark with the same color.
+      }
+    }
+    return;
+  }
+  if (id == action::kThinWalls) {
+    if (thin_wall_tool_) {
+      thin_wall_tool_->setActive(!thin_wall_tool_->isActive());
+      if (overhang_tool_) {
+        overhang_tool_->setActive(false);
+      }
     }
     return;
   }
@@ -1875,10 +2004,21 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
       }
     }
   }
+  if (document_ && IsOutlining() && Controls::IsHandleButton(event->button())) {
+    const auto pointer = PointerOnOutline(event->position(), event->modifiers());
+    press_->is_outline = pointer && outline_tool_->Press(*pointer);
+  }
   MoveBrush(event->position());
 }
 
 void Viewport::mouseMoveEvent(QMouseEvent* event) {
+  if (press_ && press_->is_outline) {
+    press_->position = event->position();
+    if (IsOutlining()) {
+      outline_tool_->Hover(PointerOnOutline(event->position(), event->modifiers()));
+    }
+    return;
+  }
   if (press_ && press_->is_stroke) {
     if (IsPainting()) {
       PaintAlong(press_->position, event->position());
@@ -1929,7 +2069,15 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   }
   const Press press = *press_;
   press_.reset();
-  if (press.is_sweep) {
+  if (press.is_outline) {
+    if (IsOutlining()) {
+      if (const auto pointer = PointerOnOutline(event->position(), event->modifiers())) {
+        outline_tool_->Release(*pointer);
+      } else {
+        outline_tool_->EndDrag();
+      }
+    }
+  } else if (press.is_sweep) {
     if (mesh_edit_tool_) {
       mesh_edit_tool_->FinishSweep();
     }
@@ -2024,6 +2172,9 @@ void Viewport::mouseUngrabEvent() {
   if (press_ && press_->is_stroke && color_tool_) {
     color_tool_->FinishStroke();
   }
+  if (press_ && press_->is_outline && outline_tool_) {
+    outline_tool_->EndDrag();
+  }
   press_.reset();
   CancelHandleDrag();
   SetSelectionBox({});
@@ -2039,6 +2190,9 @@ void Viewport::hoverMoveEvent(QHoverEvent* event) {
     // Only when the pointer rests, since looking for what is there takes time.
     hover_position_ = event->position();
     hover_timer_.start();
+  }
+  if (IsOutlining() && !press_) {
+    outline_tool_->Hover(PointerOnOutline(event->position(), event->modifiers()));
   }
   if (!press_) {
     SetHovered(HandleUnder(event->position()));
@@ -2083,6 +2237,10 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsPlacingText()) {
     text_tool_->Hover(std::nullopt);
+  }
+  if (IsOutlining()) {
+    outline_tool_->Hover(std::nullopt);
+    outline_tool_->HoverFace(std::nullopt);
   }
   HoverOpening(std::nullopt);
   if (!press_) {
@@ -2449,6 +2607,11 @@ void Viewport::AddChecks(ViewportFrame& frame) const {
       frame.highlights.push_back({surface, see_through(hole_color_)});
     }
   }
+  if (thin_wall_tool_ && thin_wall_tool_->places()) {
+    QColor color = overhang_color_;
+    color.setAlphaF(0.6F);  // The shape below can still be seen.
+    frame.highlights.push_back({thin_wall_tool_->places(), color});
+  }
   if (balance_tool_ && balance_tool_->isActive()) {
     for (const BalanceTool::Entry& entry : balance_tool_->entries()) {
       if (!entry.balance) {
@@ -2723,6 +2886,12 @@ void Viewport::Click(const Press& press) {
   if (document_ && IsChoosingPlane() && Controls::IsHandleButton(press.button)) {
     if (const auto hit = PickFrom(RayAt(press.start))) {
       work_plane_tool_->Click(*hit);
+    }
+    return;
+  }
+  if (document_ && IsOutlining() && Controls::IsHandleButton(press.button)) {
+    if (const auto hit = PickFrom(RayAt(press.start))) {
+      outline_tool_->ClickFace(*hit);
     }
     return;
   }
@@ -3190,6 +3359,9 @@ ViewportFrame Viewport::frame() const {
     if (const ScenePtr preview = extrude_tool_->preview()) {
       result.scene = preview;
     }
+  }
+  if (IsOutlining()) {
+    AddOutline(result);
   }
   if (IsPlacingText()) {
     if (const auto& hovered = text_tool_->hovered()) {

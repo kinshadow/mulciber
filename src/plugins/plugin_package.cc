@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -109,6 +110,27 @@ void RemoveLeftovers(const fs::path& folder) {
   }
 }
 
+// On Windows, a folder can't be moved while a program uses a file in it. One that was just told to
+// stop does that a little longer, so this tries again for a moment.
+bool MoveOnceFree(const fs::path& from, const fs::path& to) {
+  constexpr int kTries = 50;
+  constexpr std::chrono::milliseconds kPause{20};
+  std::error_code error;
+  for (int i = 0; i < kTries; ++i) {
+    if (i > 0) {
+      std::this_thread::sleep_for(kPause);
+    }
+    fs::rename(from, to, error);
+    if (!error) {
+      return true;
+    }
+    if (std::error_code missing; !fs::exists(from, missing)) {
+      return false;
+    }
+  }
+  return false;
+}
+
 // Moves a plugin to a place where it isn't used, and then deletes it. Nothing if it can't be moved.
 class RetiredPlugin {
  public:
@@ -118,9 +140,7 @@ class RetiredPlugin {
     QTemporaryDir place(QString::fromStdU16String(pattern.u16string()));
     place.setAutoRemove(false);
     place_ = place.path().toStdU16String();
-    std::error_code error;
-    fs::rename(plugin, place_ / "plugin", error);
-    is_retired_ = place.isValid() && !error;
+    is_retired_ = place.isValid() && MoveOnceFree(plugin, place_ / "plugin");
   }
   RetiredPlugin(const RetiredPlugin&) = delete;
   RetiredPlugin& operator=(const RetiredPlugin&) = delete;

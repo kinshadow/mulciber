@@ -186,7 +186,7 @@ history. Details are in [`ui.md`](ui.md#design-tools).
 | DT9 | Must move a flat face of a solid in or out along its direction, with the sides following. | M4 | Tests: volume, stays solid |
 | DT10 | Must make copies in a circle, and mirrored copies about a plane. Rows and grids are in TR7. | M4 | Tests |
 | DT11 | Must allow a work plane on any flat face or at any height and angle. The grid, new primitives and measured positions then follow it. | M4 | UI test |
-| DT12 | Must draw flat outlines on a work plane, of lines, arcs, circles and rectangles with exact sizes, and raise, cut or turn them into a solid. | M6 | Tests |
+| DT12 | Must draw flat outlines on a work plane, of lines, arcs, circles and rectangles with exact sizes, and raise, cut or turn them into a solid. The drawing can be changed later. | M6 | Tests |
 | DT13 | Should round or bevel chosen edges by an exact size. | M6 | Tests: stays solid, exact size |
 | DT14 | Should grow or shrink a part by an exact distance, so that parts fit into each other. | M6 | Tests on distance |
 | DT15 | Must check whether parts fit: highlight where two objects overlap, and where they are closer than a chosen gap. | M4 | Tests |

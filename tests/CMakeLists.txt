@@ -24,7 +24,7 @@ add_executable(
   core/fit_test.cc
   core/cavity_test.cc
   core/hollow_test.cc
-  core/text_shape_test.cc
+  core/flat_outline_test.cc core/text_shape_test.cc
   core/thicken_test.cc
   core/work_plane_test.cc
   core/combine_test.cc
@@ -49,6 +49,7 @@ add_executable(
   core/nearest_test.cc
   core/organize_test.cc
   core/overhang_test.cc
+  core/thin_walls_test.cc
   core/operation_results_test.cc
   core/paint_layer_test.cc
   core/paint_tree_test.cc

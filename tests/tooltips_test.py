@@ -8,7 +8,9 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BUTTON = re.compile(r"(?<![\w.])(?:PushButton|ActionButton|RowButton|TickBox|ChoiceButton|BarButton"
-                    r"|HeldBox) \{")
+                    r"|HeldBox|PenButton|UseButton) \{")
+# Made from those in the same file. Their uses have the tooltips.
+COMPONENT = re.compile(r"component (?:BarButton|HeldBox|PenButton|UseButton): $")
 # These have no tooltip of ours. The files that make our own ones from them are left out.
 PLAIN = re.compile(r"(?<![\w.])(?:Button|ToolButton|RoundButton|CheckBox|RadioButton|Switch) \{"
                    r"|\bToolTip\.")
@@ -72,8 +74,7 @@ for path in sorted((ROOT / "src" / "ui").glob("*.qml")):
             found.append(f"{path.name}:{line_of(content, match.start())}: use PushButton or another "
                          "of our own")
     for match in BUTTON.finditer(content):
-        if content[:match.start()].endswith("component BarButton: ") or \
-                content[:match.start()].endswith("component HeldBox: "):
+        if COMPONENT.search(content[:match.start()]):
             continue
         count += 1
         values = own_lines(body_after(content, match.end()))

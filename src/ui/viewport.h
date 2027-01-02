@@ -34,6 +34,7 @@
 #include "mesh_edit_tool.h"
 #include "mesh_fault_model.h"
 #include "normal_cache.h"
+#include "outline_tool.h"
 #include "overhang_tool.h"
 #include "place_tool.h"
 #include "plugin_tool.h"
@@ -47,6 +48,7 @@
 #include "solid_tool.h"
 #include "text_tool.h"
 #include "thicken_tool.h"
+#include "thin_wall_tool.h"
 #include "work_plane_tool.h"
 
 namespace mulciber {
@@ -78,10 +80,14 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(mulciber::WorkPlaneTool* workPlaneTool READ workPlaneTool WRITE setWorkPlaneTool NOTIFY
                  workPlaneToolChanged)
   Q_PROPERTY(mulciber::FitTool* fitTool READ fitTool WRITE setFitTool NOTIFY fitToolChanged)
+  Q_PROPERTY(mulciber::ThinWallTool* thinWallTool READ thinWallTool WRITE setThinWallTool NOTIFY
+                 thinWallToolChanged)
   Q_PROPERTY(mulciber::OverhangTool* overhangTool READ overhangTool WRITE setOverhangTool NOTIFY
                  overhangToolChanged)
   Q_PROPERTY(mulciber::BalanceTool* balanceTool READ balanceTool WRITE setBalanceTool NOTIFY
                  balanceToolChanged)
+  Q_PROPERTY(mulciber::OutlineTool* outlineTool READ outlineTool WRITE setOutlineTool NOTIFY
+                 outlineToolChanged)
   Q_PROPERTY(mulciber::TextTool* textTool READ textTool WRITE setTextTool NOTIFY textToolChanged)
   Q_PROPERTY(
       mulciber::HollowTool* hollowTool READ hollowTool WRITE setHollowTool NOTIFY hollowToolChanged)
@@ -189,8 +195,12 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setFitTool(FitTool* tool);
   OverhangTool* overhangTool() const { return overhang_tool_; }
   void setOverhangTool(OverhangTool* tool);
+  ThinWallTool* thinWallTool() const { return thin_wall_tool_; }
+  void setThinWallTool(ThinWallTool* tool);
   BalanceTool* balanceTool() const { return balance_tool_; }
   void setBalanceTool(BalanceTool* tool);
+  OutlineTool* outlineTool() const { return outline_tool_; }
+  void setOutlineTool(OutlineTool* tool);
   TextTool* textTool() const { return text_tool_; }
   void setTextTool(TextTool* tool);
   HollowTool* hollowTool() const { return hollow_tool_; }
@@ -232,6 +242,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_INVOKABLE void repairWith(const mulciber::RepairScripts* scripts, int memory_mib);
   // Moves the view to where a repair changed the shape most.
   Q_INVOKABLE void zoomToRepairChange();
+  // Opens the selected outline in its tool.
+  Q_INVOKABLE void editOutline();
 
   // Which side the camera is on, in degrees around the vertical axis.
   double azimuth() const { return camera_.azimuth_degrees; }
@@ -294,6 +306,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void copyToolChanged();
   void workPlaneToolChanged();
   void textToolChanged();
+  void outlineToolChanged();
   void hollowToolChanged();
   void simplifyToolChanged();
   void pluginToolChanged();
@@ -303,6 +316,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void fitToolChanged();
   void balanceToolChanged();
   void overhangToolChanged();
+  void thinWallToolChanged();
   void repairToolChanged();
   void measureSpotChanged();
   void plateLabelsChanged();
@@ -348,8 +362,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
     std::string_view drag_action;  // Empty if there is none.
     std::optional<Handle> handle;  // That was pressed.
     bool is_drag = false;
-    bool is_sweep = false;   // Of the brush for selecting in a mesh.
-    bool is_stroke = false;  // Of the brush for painting.
+    bool is_sweep = false;    // Of the brush for selecting in a mesh.
+    bool is_stroke = false;   // Of the brush for painting.
+    bool is_outline = false;  // Draws, or moves what was drawn.
     bool is_double_click = false;
   };
 
@@ -392,6 +407,12 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsCopying() const { return copy_tool_ && copy_tool_->isActive(); }
   bool IsPlacingText() const { return text_tool_ && text_tool_->isActive(); }
   bool IsHollowing() const { return hollow_tool_ && hollow_tool_->isActive(); }
+  bool IsOutlining() const { return outline_tool_ && outline_tool_->isActive(); }
+  // Where a place in the view is on the plane that is drawn on. Nothing beside it.
+  std::optional<OutlineTool::Pointer> PointerOnOutline(const QPointF& position,
+                                                       Qt::KeyboardModifiers held) const;
+  void LookAtOutline();
+  void AddOutline(ViewportFrame& frame) const;
   bool IsUsingPlugin() const { return plugin_tool_ && plugin_tool_->isActive(); }
   bool IsSimplifying() const { return simplify_tool_ && simplify_tool_->isActive(); }
   bool IsSmoothing() const { return smooth_tool_ && smooth_tool_->isActive(); }
@@ -421,7 +442,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
     return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsColoring() ||
            IsCopying() || IsChoosingPlane() || IsPlacingText() || IsHollowing() ||
            IsSimplifying() || IsSmoothing() || IsExtruding() || IsSelectingFaces() ||
-           IsEditingMesh() || IsUsingPlugin();
+           IsEditingMesh() || IsUsingPlugin() || IsOutlining();
   }
   // Starts a tool of a plugin, or ends it.
   void SwitchPluginTool(const QString& action);
@@ -540,6 +561,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<CopyTool> copy_tool_;
   QPointer<WorkPlaneTool> work_plane_tool_;
   QPointer<TextTool> text_tool_;
+  QPointer<OutlineTool> outline_tool_;
   QPointer<HollowTool> hollow_tool_;
   QPointer<SimplifyTool> simplify_tool_;
   QPointer<PluginTool> plugin_tool_;
@@ -549,6 +571,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<FitTool> fit_tool_;
   QPointer<BalanceTool> balance_tool_;
   QPointer<OverhangTool> overhang_tool_;
+  QPointer<ThinWallTool> thin_wall_tool_;
   Matrix4 mesh_drag_start_;  // The frame of its handles when one was taken.
   double mesh_distance_start_ = 0;
   double face_drag_start_ = 0;  // How far the face was moved when its arrow was taken.

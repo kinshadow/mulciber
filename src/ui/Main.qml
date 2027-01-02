@@ -335,7 +335,7 @@ ApplicationWindow {
     }
 
     // Nothing else has the keyboard.
-    readonly property bool viewHasKeys: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !pluginToolBar.hasKeyboard && !smoothBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard
+    readonly property bool viewHasKeys: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !pluginToolBar.hasKeyboard && !smoothBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !outlineBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !thinWallBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard
 
     // Every shortcut comes from the table of actions.
     Instantiator {
@@ -345,7 +345,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: window.shortcuts[modelData]
-            enabled: window.viewHasKeys && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || pluginTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewHasKeys && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || pluginTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || outlineTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -819,6 +819,13 @@ ApplicationWindow {
         document: documentModel
     }
 
+    OutlineTool {
+        id: outlineTool
+
+        objectName: "outlineTool"
+        document: documentModel
+    }
+
     WorkPlaneTool {
         id: workPlaneTool
 
@@ -837,6 +844,13 @@ ApplicationWindow {
         id: balanceTool
 
         objectName: "balanceTool"
+        document: documentModel
+    }
+
+    ThinWallTool {
+        id: thinWallTool
+
+        objectName: "thinWallTool"
         document: documentModel
     }
 
@@ -1095,19 +1109,19 @@ ApplicationWindow {
     Action {
         id: undoAction
 
-        text: meshEditTool.canUndoSelecting ? qsTr("&Undo Selecting") : documentModel.undoName === "" ? qsTr("&Undo") : qsTr("&Undo %1").arg(documentModel.undoName)
+        text: outlineTool.isActive ? qsTr("&Undo Drawing") : meshEditTool.canUndoSelecting ? qsTr("&Undo Selecting") : documentModel.undoName === "" ? qsTr("&Undo") : qsTr("&Undo %1").arg(documentModel.undoName)
         shortcut: window.firstShortcut("edit.undo")
-        enabled: !window.hasOpenDialog && (documentModel.undoName !== "" || meshEditTool.canUndoSelecting)
-        onTriggered: meshEditTool.canUndoSelecting ? meshEditTool.undoSelecting() : documentModel.undo()
+        enabled: !window.hasOpenDialog && (outlineTool.isActive ? outlineTool.canUndo : documentModel.undoName !== "" || meshEditTool.canUndoSelecting)
+        onTriggered: outlineTool.isActive ? outlineTool.undo() : meshEditTool.canUndoSelecting ? meshEditTool.undoSelecting() : documentModel.undo()
     }
 
     Action {
         id: redoAction
 
-        text: meshEditTool.canRedoSelecting ? qsTr("&Redo Selecting") : documentModel.redoName === "" ? qsTr("&Redo") : qsTr("&Redo %1").arg(documentModel.redoName)
+        text: outlineTool.isActive ? qsTr("&Redo Drawing") : meshEditTool.canRedoSelecting ? qsTr("&Redo Selecting") : documentModel.redoName === "" ? qsTr("&Redo") : qsTr("&Redo %1").arg(documentModel.redoName)
         shortcut: window.firstShortcut("edit.redo")
-        enabled: !window.hasOpenDialog && (documentModel.redoName !== "" || meshEditTool.canRedoSelecting)
-        onTriggered: meshEditTool.canRedoSelecting ? meshEditTool.redoSelecting() : documentModel.redo()
+        enabled: !window.hasOpenDialog && (outlineTool.isActive ? outlineTool.canRedo : documentModel.redoName !== "" || meshEditTool.canRedoSelecting)
+        onTriggered: outlineTool.isActive ? outlineTool.redo() : meshEditTool.canRedoSelecting ? meshEditTool.redoSelecting() : documentModel.redo()
     }
 
     Action {
@@ -1668,6 +1682,15 @@ ApplicationWindow {
                 checked: textTool.isActive
                 enabled: window.viewportAvailable && documentModel.objectCount > 0
                 onTriggered: viewport.trigger("insert.text_on_face")
+            }
+            ActionItem {
+                objectName: "outlineItem"
+                text: qsTr("Outli&ne…")
+                actionId: "insert.outline"
+                checkable: true
+                checked: outlineTool.isActive
+                enabled: window.viewportAvailable
+                onTriggered: viewport.trigger("insert.outline")
             }
             MenuSeparator {}
             ActionItem {
@@ -2381,6 +2404,15 @@ ApplicationWindow {
                 onTriggered: viewport.trigger("view.overhangs")
             }
             ActionItem {
+                objectName: "thinWallItem"
+                text: qsTr("Thin &Walls")
+                actionId: "view.thin_walls"
+                checkable: true
+                checked: thinWallTool.isActive
+                enabled: viewport.visible && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("view.thin_walls")
+            }
+            ActionItem {
                 objectName: "checkFitItem"
                 text: qsTr("Check F&it")
                 actionId: "view.check_fit"
@@ -2663,10 +2695,14 @@ ApplicationWindow {
             extrudeIsOn: extrudeTool.isActive
             copiesIsOn: copyTool.isActive
             textIsOn: textTool.isActive
+            outlineIsOn: outlineTool.isActive
+            canUndo: undoAction.enabled
+            canRedo: redoAction.enabled
             workPlaneIsOn: workPlaneTool.isActive || documentModel.hasWorkPlane
             fitIsOn: fitTool.isActive
             balanceIsOn: balanceTool.isActive
             overhangsAreOn: overhangTool.isActive
+            thinWallsAreOn: thinWallTool.isActive
             canSave: saveAction.enabled
             canOpenInSlicer: slicerAction.enabled
             isDark: window.isDark
@@ -2784,9 +2820,11 @@ ApplicationWindow {
         copyTool: copyTool
         workPlaneTool: workPlaneTool
         textTool: textTool
+        outlineTool: outlineTool
         fitTool: fitTool
         balanceTool: balanceTool
         overhangTool: overhangTool
+        thinWallTool: thinWallTool
         repairTool: repairTool
         onRenameRequested: {
             window.showsObjectList = true;
@@ -2798,7 +2836,7 @@ ApplicationWindow {
                 target.trigger();
         }
         showFaults: UserSettings.showFaults
-        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height)).concat(objectPanel.hasCard ? [objectPanel.cardArea] : [])
+        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar, thinWallBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height)).concat(objectPanel.hasCard ? [objectPanel.cardArea] : [])
         selectionColor: ViewColors.selection
         cutterColor: ViewColors.cut
         negativeColor: ViewColors.hole
@@ -3033,7 +3071,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !pluginTool.isActive && !smoothTool.isActive && !thickenTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !pluginTool.isActive && !smoothTool.isActive && !thickenTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && !outlineTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -3258,6 +3296,19 @@ ApplicationWindow {
         tool: textTool
     }
 
+    OutlineBar {
+        id: outlineBar
+
+        objectName: "outlineBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && outlineTool.isActive
+        tool: outlineTool
+        hasObjects: documentModel.objectCount > 0
+        onEscaped: viewport.forceActiveFocus()
+    }
+
     SectionBar {
         id: sectionBar
 
@@ -3308,6 +3359,19 @@ ApplicationWindow {
         onEscaped: viewport.forceActiveFocus()
     }
 
+    // Instead of the one above, since both mark with the same color.
+    ThinWallBar {
+        id: thinWallBar
+
+        objectName: "thinWallBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.top: overhangBar.top
+        visible: window.viewportAvailable && thinWallTool.isActive
+        tool: thinWallTool
+        markColor: viewport.overhangColor
+        onEscaped: viewport.forceActiveFocus()
+    }
+
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : colorBar.visible ? colorBar.top : faceSelectBar.visible ? faceSelectBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : textBar.visible ? textBar.top : repairBar.visible ? repairBar.top : viewport.bottom
@@ -3344,6 +3408,7 @@ ApplicationWindow {
         canRepair: window.viewportAvailable && !window.hasOpenDialog && repairTool.state !== 2
         onRepairChosen: viewport.trigger("edit.repair")
         onCutHolesChosen: viewport.trigger("edit.cut_holes")
+        onEditOutlineChosen: viewport.editOutline()
         onHoleChosen: row => {
             solidTool.cancel();
             measureTool.isActive = false;
@@ -3362,13 +3427,14 @@ ApplicationWindow {
             copyTool.isActive = false;
             workPlaneTool.isActive = false;
             textTool.isActive = false;
+            outlineTool.isActive = false;
             repairTool.startHole(faults, row);
         }
     }
 
     ColumnLayout {
         anchors.centerIn: viewport
-        visible: window.viewportAvailable && documentModel.objectCount === 0 && documentModel.loadingName === ""
+        visible: window.viewportAvailable && documentModel.objectCount === 0 && documentModel.loadingName === "" && !outlineTool.isActive
         spacing: 12
 
         Label {

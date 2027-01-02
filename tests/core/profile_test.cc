@@ -84,6 +84,7 @@ Settings AllChanged() {
       .shading = Shading::kSmooth,
       .projection = Projection::kOrthographic,
       .overhang_angle = {42.5},
+      .thin_wall = {1.25},
       .undo_memory_mib = 256,
       .repair = {.memory_limit = {4096},
                  .warn_about_memory = false,

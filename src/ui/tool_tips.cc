@@ -43,6 +43,11 @@ constexpr std::array kTexts = {
              QT_TRANSLATE_NOOP("Tips", "Inserts text as an object. It can be changed later.")},
     ToolText{"insert.text_on_face",
              QT_TRANSLATE_NOOP("Tips", "Puts text on a flat face, raised or cut in.")},
+    ToolText{
+        "insert.outline",
+        QT_TRANSLATE_NOOP("Tips",
+                          "Draws lines, arcs, rectangles and circles, and raises, cuts or turns "
+                          "them into a solid.")},
     ToolText{"view.work_plane",
              QT_TRANSLATE_NOOP(
                  "Tips",
@@ -227,6 +232,8 @@ constexpr std::array kTexts = {
              QT_TRANSLATE_NOOP("Tips", "Shows the center of mass, and what would fall over.")},
     ToolText{"view.overhangs",
              QT_TRANSLATE_NOOP("Tips", "Marks what is too flat to be printed without supports.")},
+    ToolText{"view.thin_walls",
+             QT_TRANSLATE_NOOP("Tips", "Marks walls that are too thin to be printed well.")},
     ToolText{"view.isolate",
              QT_TRANSLATE_NOOP("Tips",
                                "Hides everything that isn't selected, until you click it again.")},

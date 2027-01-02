@@ -30,7 +30,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 
 | Tab | Commands |
 |---|---|
-| **Insert** | Add files; the ten shapes; text, text on a face; screw hole, hole; copies. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
+| **Insert** | Add files; the ten shapes; text, text on a face; outline; screw hole, hole; copies. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Arrange** | Move, rotate, scale, mirror; settle, lay face, place against, push together, align; snapping, work plane; auto-arrange |
 | **Combine** | Merge, join touching; subtract, subtract from all, intersect, cut holes; group, ungroup, separate pieces |
 | **Modify** | Split, move face, extrude down, hollow, thicken; simplify, smooth surface, repair, repair scripts, edit mesh |
@@ -371,9 +371,10 @@ see the preview, apply.
 | **Copies** | See [below](#making-copies) |
 | **Work plane** | See [below](#work-plane) |
 | **Overhangs** | See [below](#overhangs) |
+| **Thin walls** | See [below](#thin-walls) |
 | **Check fit** | See [below](#checking-fit) |
 | **Center of mass** | See [below](#center-of-mass) |
-| **Outline** (M6) | Draw on the work plane, then raise, cut or turn it |
+| **Outline** | See [below](#outlines) |
 | **Round edges**, **offset**, **thread** (M6) | Choose edges, a part or a hole, and type the size |
 
 ### Making copies
@@ -408,6 +409,42 @@ gives a plane to raise and lean freely.
   it and to go back to the ground.
 - The plane doesn't move with its face. It isn't an undo step, isn't saved, and ends with the document.
 
+### Outlines
+
+**Insert → Outline**, also on the Insert tab. It has two steps: drawing flat shapes, and making a solid of them.
+
+**Drawing.** The view turns to look straight at the ground, or at the work plane if there is one. **On a Face** waits
+for a click on a flat face of an object, and what is made then becomes a part of that object.
+
+| Choice | What it does |
+|---|---|
+| **Select** | Click a shape or a corner to see its numbers, and drag it to move it |
+| **Line**, **Arc** | Click from corner to corner. An arc needs its end, and then a place on it. Both can be in one shape. Clicking the first corner, a double click or **Close Shape** finishes it |
+| **Rectangle** | Two opposite corners, clicked or dragged. Its corners can be rounded afterwards |
+| **Circle** | Its middle, and a place on it |
+
+- The bar says how large something is while it is drawn. After that, every number can be typed: places, sizes,
+  and the length, angle and radius of the line or arc that ends at the chosen corner.
+- On the ground, numbers count from the corner of the plate. On a face, they count from its lower left corner.
+- The pointer snaps to corners that are near, also those of the face, and otherwise to the grid or the usual step.
+  Alt turns that off.
+- **Hole** takes a shape away from those drawn before it. It is on at first for what is drawn on another shape.
+- Undo and Redo take back single corners and changes while drawing. Delete removes the selected shape.
+- Escape goes one step back, but doesn't throw a drawing away. **Close** does.
+
+**Making.** The view goes to the side, and shows the solid at once.
+
+- **Raise** gives the drawing a height.
+- **Cut in** makes a hole in the object, which can be moved until **Cut Holes** makes it final. It needs a face.
+- **Turn** moves the drawing around an axis, as on a lathe, all around or by an angle. The axis is upright or level
+  in the drawing, at a place that can be typed, and the drawing must be on one side of it. On the ground or the
+  work plane, the result stands upright. On a face, it stays where it was drawn, and can also be cut away.
+
+What goes on a face reaches 0.1 mm into it, and what is cut goes 0.1 mm over it, so that no thin skin is left.
+
+**Edit Outline**, below the object list, opens the drawing of the selected object or part again. It is kept in files
+that Mulciber saves, until the mesh is changed in another way.
+
 ### Overhangs
 
 **Check → Overhangs** (VI7), also on the Check tab. Marks everything that looks down and is flatter than an angle,
@@ -421,6 +458,23 @@ since it can't be printed without supports. The marked places have a color of th
   away for that. The view doesn't mark the roof of a hole before it is cut with **Cut Holes**.
 - Bridges between two sides count too, although many printers manage short ones. So does what rests on
   another object.
+
+### Thin walls
+
+**Check → Thin Walls** (VI8), also on the Check tab. Marks where an object is thinner than a limit, which is
+0.8 mm at first: two lines of a usual nozzle. The last one is kept in the profile.
+
+- It is measured straight through, from one side to a surface that is turned away from it by almost as
+  much. So both sides of a plate are marked, and its edges aren't. Sharp edges, as of a knife, are.
+- Only the thin part of a large face is marked. Its border is exact to about half the limit, or a 1500th of
+  the object's size if that is more.
+- A list says how thin each object gets and how much of its surface is thin, with the thinnest first.
+- Holes are taken away for that, so it also finds a hole that is too close to a side.
+- It follows when objects are changed, but not in the preview of a tool.
+- It has the color of overhangs, so that turning one on turns the other off.
+- A wall counts as thin if it is at least 1 % below the limit, since round shapes have flat sides.
+- Gaps that are too narrow aren't found.
+- A thin spot in a large flat face can be missed if it is smaller than about twice the limit.
 
 ### Checking fit
 

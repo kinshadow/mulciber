@@ -114,6 +114,10 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D108 | The brush for painting has a width in millimeters on the model, unlike the one for selecting (D75) | Proposed | What is painted gets printed, so its real size matters, and a line stays as wide when the view is zoomed | A size in the view, for both |
 | D109 | A document without filaments gets a palette when it is painted, and names its colors as Bambu Studio names filaments | Proposed | Painting that divides triangles works the same everywhere, and Bambu Studio can read it | Cutting the mesh along the edge of the painting; a picture on the surface |
 | D110 | Painting is the fourth choice in the Color tool, and shares its inputs with the brush for selecting | Proposed | One place for colors, and one brush to learn and to set up | A tool of its own with its own inputs |
+| D111 | Shapes of an outline are added and taken away in the order in which they were drawn | Proposed | Simple to understand and to change, and no shape has to fit to another | Lines that cross divide areas, and the user chooses areas, as in large CAD programs |
+| D112 | An outline has exact numbers, but no rules between shapes, such as "parallel" or "as long as that one" | Proposed | Enough for brackets, plates and knobs. Solving such rules is a large piece of work with many ways to fail | A solver for rules |
+| D113 | A drawing on a face becomes a part of that object, and a cut one is a hole that can still be moved | Proposed | The same as text on a face and screw holes | Changing the mesh at once, which can't be changed later |
+| D114 | Walls are measured straight through the surface, and only to a side that faces almost the other way | Proposed | Quick, easy to explain, and no marks along every edge of a box | The largest ball that fits inside, which marks every edge and is slow |
 
 \* From memory; check before relying on it.
 

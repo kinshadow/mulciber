@@ -147,7 +147,7 @@ QString ViewColors::NameOf(ViewColor color) {
     case ViewColor::kHole:
       return tr("Holes that aren't cut yet");
     case ViewColor::kOverhang:
-      return tr("Overhangs");
+      return tr("Overhangs and thin walls");
     case ViewColor::kOpening:
       return tr("Faults: openings");
     case ViewColor::kSharedEdge:

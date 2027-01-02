@@ -38,6 +38,7 @@ class UserSettings : public QObject {
   Q_PROPERTY(bool showTooltips READ showTooltips WRITE setShowTooltips NOTIFY changed)
   // Of the object list, in pixels. 0 means that it has only pictures.
   Q_PROPERTY(int listWidth READ listWidth WRITE setListWidth NOTIFY changed)
+  Q_PROPERTY(double thinWall READ thinWall WRITE setThinWall NOTIFY changed)  // In millimeters.
   Q_PROPERTY(double overhangAngle READ overhangAngle WRITE setOverhangAngle NOTIFY changed)
   Q_PROPERTY(bool showCube READ showCube WRITE setShowCube NOTIFY changed)
   Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
@@ -162,6 +163,8 @@ class UserSettings : public QObject {
   void setShowCube(bool value);
   double overhangAngle() const { return settings_.overhang_angle.degrees; }
   void setOverhangAngle(double degrees);
+  double thinWall() const { return settings_.thin_wall.mm; }
+  void setThinWall(double millimeters);
   bool showTooltips() const { return settings_.show_tooltips; }
   void setShowTooltips(bool value);
   int listWidth() const { return settings_.list_width.pixels; }

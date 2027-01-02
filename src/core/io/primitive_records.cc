@@ -30,6 +30,9 @@ constexpr std::array<std::pair<std::string_view, PartRole>, 4> kRoles = {
 // In the order of TextUse and TextAlign.
 constexpr std::array<std::string_view, 4> kTextUses = {"lying", "standing", "raised", "cut"};
 constexpr std::array<std::string_view, 3> kTextAligns = {"left", "middle", "right"};
+// In the order of FlatShape::Kind and OutlineUse.
+constexpr std::array<std::string_view, 3> kOutlineKinds = {"rectangle", "circle", "path"};
+constexpr std::array<std::string_view, 3> kOutlineUses = {"raise", "cut", "turn"};
 
 std::string_view NameOf(PartRole role) {
   for (const auto& [name, named_role] : kRoles) {
@@ -294,6 +297,102 @@ TextRecords ToTexts(const nlohmann::json& list) {
   return result;
 }
 
+// A path is its start, and then three numbers for each step: its end and its bulge.
+nlohmann::json ToEntry(const FlatShape& shape) {
+  nlohmann::json result = {{"kind", kOutlineKinds.at(static_cast<std::size_t>(shape.kind))},
+                           {"place", {shape.place.x, shape.place.y}}};
+  if (shape.kind == FlatShape::Kind::kPath) {
+    nlohmann::json& steps = result["steps"];
+    steps = nlohmann::json::array();
+    for (const FlatStep& step : shape.steps) {
+      steps.push_back({step.end.x, step.end.y, step.bulge});
+    }
+  } else {
+    result["width"] = shape.width;
+  }
+  if (shape.kind == FlatShape::Kind::kRectangle) {
+    result["height"] = shape.height;
+    result["corner"] = shape.corner;
+  }
+  if (shape.is_hole) {
+    result["hole"] = true;
+  }
+  return result;
+}
+
+nlohmann::json ToEntry(std::uint32_t object, const OutlineRecord& record) {
+  const FlatOutline& outline = *record.outline;
+  nlohmann::json shapes = nlohmann::json::array();
+  for (const FlatShape& shape : outline.shapes) {
+    shapes.push_back(ToEntry(shape));
+  }
+  return {{"object", object},
+          {"mesh", record.mesh_hash},
+          {"use", kOutlineUses.at(static_cast<std::size_t>(outline.use))},
+          {"depth", outline.depth_mm},
+          {"on_face", outline.is_on_face},
+          {"turn", outline.turn_degrees},
+          {"axis_level", outline.is_axis_level},
+          {"axis", outline.axis_mm},
+          {"shapes", std::move(shapes)}};
+}
+
+std::shared_ptr<const FlatOutline> ParseOutline(const nlohmann::json& entry) {
+  const auto use = PlaceIn(kOutlineUses, Value(entry, "use"));
+  const nlohmann::json& shapes = Value(entry, "shapes");
+  if (!use || !shapes.is_array()) {
+    return nullptr;
+  }
+  FlatOutline result{.shapes = {},
+                     .use = static_cast<OutlineUse>(*use),
+                     .depth_mm = NumberOr0(Value(entry, "depth")),
+                     .is_on_face = Value(entry, "on_face") == true,
+                     .turn_degrees = NumberOr0(Value(entry, "turn")),
+                     .is_axis_level = Value(entry, "axis_level") == true,
+                     .axis_mm = NumberOr0(Value(entry, "axis"))};
+  for (const nlohmann::json& from : shapes) {
+    const auto kind = from.is_object() ? PlaceIn(kOutlineKinds, Value(from, "kind")) : std::nullopt;
+    if (!kind) {
+      return nullptr;
+    }
+    FlatShape& shape = result.shapes.emplace_back();
+    shape.kind = static_cast<FlatShape::Kind>(*kind);
+    const nlohmann::json& place = Value(from, "place");
+    shape.place = {NumberAt(place, 0), NumberAt(place, 1)};
+    shape.width = NumberOr0(Value(from, "width"));
+    shape.height = NumberOr0(Value(from, "height"));
+    shape.corner = NumberOr0(Value(from, "corner"));
+    shape.is_hole = Value(from, "hole") == true;
+    if (const nlohmann::json& steps = Value(from, "steps"); steps.is_array()) {
+      shape.steps.reserve(steps.size());
+      for (const nlohmann::json& step : steps) {
+        shape.steps.push_back({{NumberAt(step, 0), NumberAt(step, 1)}, NumberAt(step, 2)});
+      }
+    }
+  }
+  return IsValid(result) ? std::make_shared<const FlatOutline>(std::move(result)) : nullptr;
+}
+
+OutlineRecords ToOutlines(const nlohmann::json& list) {
+  OutlineRecords result;
+  if (!list.is_array()) {
+    return result;
+  }
+  for (const nlohmann::json& entry : list) {
+    if (!entry.is_object()) {
+      continue;
+    }
+    const nlohmann::json& object = Value(entry, "object");
+    const nlohmann::json& mesh = Value(entry, "mesh");
+    if (object.is_number_unsigned() && mesh.is_string()) {
+      if (auto outline = ParseOutline(entry)) {
+        result[object.get<std::uint32_t>()] = {mesh.get<std::string>(), std::move(outline)};
+      }
+    }
+  }
+  return result;
+}
+
 PrimitiveRecords ToPrimitives(const nlohmann::json& list) {
   PrimitiveRecords result;
   if (!list.is_array()) {
@@ -393,6 +492,9 @@ std::string ToJson(const OwnData& data) {
   for (const auto& [object, record] : data.texts) {
     root["texts"].push_back(ToEntry(object, record));
   }
+  for (const auto& [object, record] : data.outlines) {
+    root["outlines"].push_back(ToEntry(object, record));
+  }
   if (!data.other_parts.empty()) {
     nlohmann::json& others = root["other_parts"];
     for (const OtherPartRecord& record : data.other_parts) {
@@ -433,6 +535,7 @@ OwnData ParseOwnData(std::string_view json) {
   }
   result.primitives = ToPrimitives(Value(root, "primitives"));
   result.texts = ToTexts(Value(root, "texts"));
+  result.outlines = ToOutlines(Value(root, "outlines"));
   if (const nlohmann::json& others = Value(root, "other_parts"); others.is_array()) {
     for (const nlohmann::json& entry : others) {
       if (auto record = ToOtherPart(entry)) {

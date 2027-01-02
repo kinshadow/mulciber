@@ -225,6 +225,15 @@ void TextOnFace(Sketch& s) {
   s.Line({{12, 8.5}, {12, 16.5}});
 }
 
+void DrawnOutline(Sketch& s) {
+  // Lines between corners, and an arc back to the start.
+  s.Polygon({{5, 19}, {5, 7}, {12, 7}, {16, 8.6}, {18.6, 11.4}, {19.5, 15}, {19.5, 19}},
+            Fill::kLight);
+  for (const QPointF& corner : {QPointF(5, 19), QPointF(5, 7), QPointF(12, 7), QPointF(19.5, 19)}) {
+    s.Shape(Sketch::Rectangle(corner.x() - 1.8, corner.y() - 1.8, 3.6, 3.6), Fill::kFull);
+  }
+}
+
 void ScrewHole(Sketch& s) {
   // A plate that is cut through, with the screw above its hole.
   s.Polygon({{2, 12}, {5.5, 12}, {9.5, 15.5}, {9.5, 21.5}, {2, 21.5}}, Fill::kLight);
@@ -808,6 +817,27 @@ void Overhangs(Sketch& s) {
   s.Dashed(Sketch::Open({{20, 11}, {20, 21}}));
 }
 
+void ThinWalls(Sketch& s) {
+  // A wall between two thick ends, and arrows at its sides.
+  s.Polygon({{3, 3},
+             {21, 3},
+             {21, 7},
+             {13.5, 7},
+             {13.5, 17},
+             {21, 17},
+             {21, 21},
+             {3, 21},
+             {3, 17},
+             {10.5, 17},
+             {10.5, 7},
+             {3, 7}},
+            Fill::kLight);
+  s.Line({{2.5, 12}, {7.5, 12}});
+  s.Line({{5.5, 10}, {7.5, 12}, {5.5, 14}});
+  s.Line({{21.5, 12}, {16.5, 12}});
+  s.Line({{18.5, 10}, {16.5, 12}, {18.5, 14}});
+}
+
 void Faults(Sketch& s) {
   s.Polygon({{12, 3}, {22, 20.5}, {2, 20.5}}, Fill::kLight);
   s.Line({{12, 9.5}, {12, 14.5}});
@@ -871,6 +901,7 @@ constexpr std::array kPictures = {
     Picture{action::kInsertTube, Tube},
     Picture{action::kInsertText, Text},
     Picture{action::kTextOnFace, TextOnFace},
+    Picture{action::kOutline, DrawnOutline},
     Picture{action::kScrewHole, ScrewHole},
     Picture{action::kMoveTool, Move},
     Picture{action::kRotateTool, Rotate},
@@ -941,6 +972,7 @@ constexpr std::array kPictures = {
     Picture{action::kCheckFit, CheckFit},
     Picture{action::kBalance, CenterOfMass},
     Picture{action::kOverhangs, Overhangs},
+    Picture{action::kThinWalls, ThinWalls},
     Picture{action::kShowFaults, Faults},
     Picture{action::kShowCube, ViewCube},
     Picture{action::kDarkForNow, DarkOrLight},

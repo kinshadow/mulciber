@@ -3001,6 +3001,45 @@ TestCase {
         verify(!model.hasWorkPlane && !tool.hasPlane);
     }
 
+    function test_an_outline_is_drawn_raised_and_changed() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        const view = findChild(window, "viewport") as Viewport;
+        const model = view.document;
+        const tool = findChild(window, "outlineTool") as OutlineTool;
+        const bar = findChild(window, "outlineBar");
+        verify(waitForPolish(window));
+        clickTool(window, toolOf(window, "insert.outline"));
+        verify(tool.isActive && bar.visible);
+        const x = view.width / 2;
+        const y = view.height / 3;
+        mouseClick(view, x - 50, y + 40);
+        mouseClick(view, x + 50, y - 20);
+        verify(tool.hasShapes);
+        // Undo is about the drawing now.
+        compare(model.undoName, "");
+        verify(toolOf(window, "edit.undo").usable);
+        keyClick(Qt.Key_Z, Qt.ControlModifier);
+        verify(!tool.hasShapes && !toolOf(window, "edit.undo").usable);
+        clickTool(window, toolOf(window, "edit.redo"));
+        verify(tool.hasShapes);
+        verify(waitForPolish(window));
+        mouseClick(findChild(window, "outlineNext"));
+        verify(waitForPolish(window));
+        mouseClick(findChild(window, "outlineApply"));
+        verify(!tool.isActive && !bar.visible);
+        compare(model.objectCount, 1);
+        verify(waitForPolish(window));
+        const edit = findChild(window, "editOutlineButton");
+        verify(edit.visible);
+        mouseClick(edit);
+        verify(tool.isActive && tool.isEditing);
+        // Another tool ends it.
+        view.trigger("view.measure");
+        verify(!tool.isActive);
+    }
+
     function test_text_is_typed_in_the_panel() {
         const window = createTemporaryObject(mainComponent, testCase);
         window.requestActivate();
@@ -3084,6 +3123,23 @@ TestCase {
         tryCompare(window, "active", true);
         mouseClick(angle);
         verify(overhangBar.hasKeyboard);
+
+        // Thin walls have the same color, so only one of both is shown.
+        view.trigger("view.thin_walls");
+        const wallBar = findChild(window, "thinWallBar");
+        verify(!overhangBar.visible && wallBar.visible);
+        verify(findChild(window, "thinWallItem").checked && !findChild(window, "overhangItem").checked);
+        waitForItemPolished(wallBar);
+        const limit = findChild(wallBar, "thinWallLimit");
+        mouseClick(limit);
+        verify(wallBar.hasKeyboard);
+        limit.selectAll();
+        keyClick(Qt.Key_2);
+        keyClick(Qt.Key_Return);
+        compare(UserSettings.thinWall, 2);
+        UserSettings.thinWall = 0.8;
+        view.trigger("view.overhangs");
+        verify(overhangBar.visible && !wallBar.visible);
         view.trigger("view.overhangs");
         verify(!overhangBar.visible);
     }

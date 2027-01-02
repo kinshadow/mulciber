@@ -14,6 +14,7 @@
 
 #include "core/document/file_data.h"
 #include "core/document/surface_colors.h"
+#include "core/geometry/flat_outline.h"
 #include "core/geometry/mesh.h"
 #include "core/geometry/primitives.h"
 #include "core/geometry/text_shape.h"
@@ -38,6 +39,8 @@ struct Part {
   std::optional<Primitive> primitive = {};
   // The same if it is text. Null if it isn't.
   std::shared_ptr<const TextShape> text = nullptr;
+  // The same if it was drawn.
+  std::shared_ptr<const FlatOutline> outline = nullptr;
   PartFileDataPtr file_data = nullptr;  // Null if it isn't from a project file.
   // In a group, that of the object that the part came from, if the group has another one.
   ObjectFileDataPtr former_object = nullptr;
@@ -46,6 +49,7 @@ struct Part {
   void ForgetSettings() {
     primitive.reset();
     text.reset();
+    outline.reset();
   }
 
   friend bool operator==(const Part&, const Part&) = default;

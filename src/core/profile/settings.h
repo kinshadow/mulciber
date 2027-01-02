@@ -52,6 +52,16 @@ struct OverhangAngle {
 inline constexpr double kMinimumOverhangAngle = 1;
 inline constexpr double kMaximumOverhangAngle = 89;
 
+// Walls that are thinner than this are marked. In millimeters, from kMinimumThinWall to
+// kMaximumThinWall. At first, two lines of a usual nozzle.
+struct ThinWall {
+  double mm = 0.8;
+
+  friend bool operator==(const ThinWall&, const ThinWall&) = default;
+};
+inline constexpr double kMinimumThinWall = 0.05;
+inline constexpr double kMaximumThinWall = 20;
+
 struct ControlSettings {
   OrbitCenter orbit_center = OrbitCenter::kSelectionThenPointer;
   // From kMinimumSpeed to kMaximumSpeed. 1 is the usual one.
@@ -291,6 +301,7 @@ struct Settings {
   Shading shading = Shading::kFlat;
   Projection projection = Projection::kPerspective;
   OverhangAngle overhang_angle;
+  ThinWall thin_wall;
   int undo_memory_mib = 1024;  // From kMinimumUndoMemory to kMaximumUndoMemory.
   RepairSettings repair;
   SnapStep snap_distance_mm{1};

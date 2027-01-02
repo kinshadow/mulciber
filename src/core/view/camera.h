@@ -66,6 +66,10 @@ struct Camera {
   // Changes nothing if that is zero. Follow it with FitTo().
   void TurnToSee(const Vec3d& facing);
 
+  // Looks straight at a plane that faces this way. `right` says what is to the right on a plane
+  // that faces up or down. The others have the top of the world at the top.
+  void LookStraightAt(const Vec3d& facing, const Vec3d& right);
+
   // Moves so that `bounds` fills the view, from the same direction.
   void FitTo(const Bounds& bounds, double aspect_ratio);
 };

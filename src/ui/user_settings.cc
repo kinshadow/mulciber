@@ -393,6 +393,10 @@ void UserSettings::setOverhangAngle(double degrees) {
       OverhangAngle{std::clamp(degrees, kMinimumOverhangAngle, kMaximumOverhangAngle)});
 }
 
+void UserSettings::setThinWall(double millimeters) {
+  Set(settings_.thin_wall, ThinWall{std::clamp(millimeters, kMinimumThinWall, kMaximumThinWall)});
+}
+
 void UserSettings::setListWidth(int value) {
   Set(settings_.list_width, ListWidth{fittingListWidth(value)});
 }

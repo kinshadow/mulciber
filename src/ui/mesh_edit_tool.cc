@@ -370,7 +370,7 @@ int MeshEditTool::copyCount() const {
 
 bool MeshEditTool::losesSettings() const {
   const Part* const part = has_place() ? FindPart(*document_->scene(), place_) : nullptr;
-  return part != nullptr && (part->primitive || part->text);
+  return part != nullptr && (part->primitive || part->text || part->outline);
 }
 
 void MeshEditTool::setKind(int kind) {

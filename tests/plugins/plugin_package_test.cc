@@ -6,11 +6,13 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -106,6 +108,21 @@ TEST_F(PluginPackageTest, AnInstalledPluginWorksAndCanBeRemoved) {
   EXPECT_EQ(InstalledCount(), 0);
   EXPECT_FALSE(RemovePlugin(plugins_.plugins().front()));
   EXPECT_EQ(PluginList(places_).all().size(), 6U);
+}
+
+TEST_F(PluginPackageTest, RemovingWaitsForAProgramThatIsJustEnding) {
+  Install(GoodParts());
+  const PluginInfo plugin = PluginList(places_).plugins().back();
+  // An open file keeps its folder in place on Windows, like a program that runs from there.
+  std::ifstream in_use(plugin.entry, std::ios::binary);
+  ASSERT_TRUE(in_use.is_open());
+  std::thread ending([&in_use] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    in_use.close();
+  });
+  EXPECT_TRUE(RemovePlugin(plugin));
+  ending.join();
+  EXPECT_EQ(InstalledCount(), 0);
 }
 
 TEST_F(PluginPackageTest, NothingIsInstalledOrLeftWithoutBeingAsked) {
