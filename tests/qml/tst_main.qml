@@ -3123,6 +3123,23 @@ TestCase {
         tryCompare(window, "active", true);
         mouseClick(angle);
         verify(overhangBar.hasKeyboard);
+
+        // Thin walls have the same color, so only one of both is shown.
+        view.trigger("view.thin_walls");
+        const wallBar = findChild(window, "thinWallBar");
+        verify(!overhangBar.visible && wallBar.visible);
+        verify(findChild(window, "thinWallItem").checked && !findChild(window, "overhangItem").checked);
+        waitForItemPolished(wallBar);
+        const limit = findChild(wallBar, "thinWallLimit");
+        mouseClick(limit);
+        verify(wallBar.hasKeyboard);
+        limit.selectAll();
+        keyClick(Qt.Key_2);
+        keyClick(Qt.Key_Return);
+        compare(UserSettings.thinWall, 2);
+        UserSettings.thinWall = 0.8;
+        view.trigger("view.overhangs");
+        verify(overhangBar.visible && !wallBar.visible);
         view.trigger("view.overhangs");
         verify(!overhangBar.visible);
     }

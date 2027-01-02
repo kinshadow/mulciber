@@ -123,6 +123,7 @@ order can change.
   filaments. On a ball of a million triangles, a movement of the brush takes 33 ms.
 - **Done:** drawing lines, arcs, rectangles and circles with exact sizes on the ground, the work plane or a face, and
   raising, cutting or turning them into a solid whose drawing can be changed later (DT12).
+- **Done:** marking walls that are thinner than a limit, with how thin each object gets (VI8).
 - **Nobody has tried** the brush on a graphics card, or opening a painted document without filaments in Bambu Studio.
 - **Later:** tools that work on selected triangles and vertices, or call the app's mesh operations.
 - **Nobody has tried** the other slicers on Windows and macOS. Where they are installed there is known only from

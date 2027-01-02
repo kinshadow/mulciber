@@ -817,6 +817,27 @@ void Overhangs(Sketch& s) {
   s.Dashed(Sketch::Open({{20, 11}, {20, 21}}));
 }
 
+void ThinWalls(Sketch& s) {
+  // A wall between two thick ends, and arrows at its sides.
+  s.Polygon({{3, 3},
+             {21, 3},
+             {21, 7},
+             {13.5, 7},
+             {13.5, 17},
+             {21, 17},
+             {21, 21},
+             {3, 21},
+             {3, 17},
+             {10.5, 17},
+             {10.5, 7},
+             {3, 7}},
+            Fill::kLight);
+  s.Line({{2.5, 12}, {7.5, 12}});
+  s.Line({{5.5, 10}, {7.5, 12}, {5.5, 14}});
+  s.Line({{21.5, 12}, {16.5, 12}});
+  s.Line({{18.5, 10}, {16.5, 12}, {18.5, 14}});
+}
+
 void Faults(Sketch& s) {
   s.Polygon({{12, 3}, {22, 20.5}, {2, 20.5}}, Fill::kLight);
   s.Line({{12, 9.5}, {12, 14.5}});
@@ -951,6 +972,7 @@ constexpr std::array kPictures = {
     Picture{action::kCheckFit, CheckFit},
     Picture{action::kBalance, CenterOfMass},
     Picture{action::kOverhangs, Overhangs},
+    Picture{action::kThinWalls, ThinWalls},
     Picture{action::kShowFaults, Faults},
     Picture{action::kShowCube, ViewCube},
     Picture{action::kDarkForNow, DarkOrLight},

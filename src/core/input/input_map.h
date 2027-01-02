@@ -71,6 +71,7 @@ inline constexpr std::string_view kWorkPlane = "view.work_plane";
 inline constexpr std::string_view kCheckFit = "view.check_fit";
 inline constexpr std::string_view kBalance = "view.balance";
 inline constexpr std::string_view kOverhangs = "view.overhangs";
+inline constexpr std::string_view kThinWalls = "view.thin_walls";
 inline constexpr std::string_view kSwitchMode = "view.switch_mode";
 inline constexpr std::string_view kNextPainting = "view.next_painting";
 inline constexpr std::string_view kPlaceOrigin = "view.place_origin";

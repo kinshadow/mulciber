@@ -335,7 +335,7 @@ ApplicationWindow {
     }
 
     // Nothing else has the keyboard.
-    readonly property bool viewHasKeys: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !pluginToolBar.hasKeyboard && !smoothBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !outlineBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard
+    readonly property bool viewHasKeys: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !pluginToolBar.hasKeyboard && !smoothBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !outlineBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !thinWallBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard
 
     // Every shortcut comes from the table of actions.
     Instantiator {
@@ -844,6 +844,13 @@ ApplicationWindow {
         id: balanceTool
 
         objectName: "balanceTool"
+        document: documentModel
+    }
+
+    ThinWallTool {
+        id: thinWallTool
+
+        objectName: "thinWallTool"
         document: documentModel
     }
 
@@ -2397,6 +2404,15 @@ ApplicationWindow {
                 onTriggered: viewport.trigger("view.overhangs")
             }
             ActionItem {
+                objectName: "thinWallItem"
+                text: qsTr("Thin &Walls")
+                actionId: "view.thin_walls"
+                checkable: true
+                checked: thinWallTool.isActive
+                enabled: viewport.visible && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("view.thin_walls")
+            }
+            ActionItem {
                 objectName: "checkFitItem"
                 text: qsTr("Check F&it")
                 actionId: "view.check_fit"
@@ -2686,6 +2702,7 @@ ApplicationWindow {
             fitIsOn: fitTool.isActive
             balanceIsOn: balanceTool.isActive
             overhangsAreOn: overhangTool.isActive
+            thinWallsAreOn: thinWallTool.isActive
             canSave: saveAction.enabled
             canOpenInSlicer: slicerAction.enabled
             isDark: window.isDark
@@ -2807,6 +2824,7 @@ ApplicationWindow {
         fitTool: fitTool
         balanceTool: balanceTool
         overhangTool: overhangTool
+        thinWallTool: thinWallTool
         repairTool: repairTool
         onRenameRequested: {
             window.showsObjectList = true;
@@ -2818,7 +2836,7 @@ ApplicationWindow {
                 target.trigger();
         }
         showFaults: UserSettings.showFaults
-        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height)).concat(objectPanel.hasCard ? [objectPanel.cardArea] : [])
+        coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar, thinWallBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height)).concat(objectPanel.hasCard ? [objectPanel.cardArea] : [])
         selectionColor: ViewColors.selection
         cutterColor: ViewColors.cut
         negativeColor: ViewColors.hole
@@ -3337,6 +3355,19 @@ ApplicationWindow {
         anchors.topMargin: balanceBar.visible ? 8 : 0
         visible: window.viewportAvailable && overhangTool.isActive
         tool: overhangTool
+        markColor: viewport.overhangColor
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    // Instead of the one above, since both mark with the same color.
+    ThinWallBar {
+        id: thinWallBar
+
+        objectName: "thinWallBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.top: overhangBar.top
+        visible: window.viewportAvailable && thinWallTool.isActive
+        tool: thinWallTool
         markColor: viewport.overhangColor
         onEscaped: viewport.forceActiveFocus()
     }

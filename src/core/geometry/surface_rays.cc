@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "core/geometry/box_tree.h"
@@ -33,8 +34,8 @@ bool Meets(const Box& box, const Vec3d& p, const Vec3d& direction, double limit)
 }
 
 // Calls `visit` with the distance and the slope of each triangle that a ray goes through. The slope
-// is positive if it comes out of the back. At an edge, `visit` is told that it isn't sure, and says
-// whether to go on. False if not.
+// is the cosine to the normal, so it is positive if the ray comes out of the back. At an edge,
+// `visit` is told that it isn't sure, and says whether to go on. False if not.
 template <typename Visit>
 bool FollowRay(const SurfaceFinder& finder, const Vec3d& p, const Vec3d& direction, double limit,
                const Visit& visit) {
@@ -69,7 +70,7 @@ bool FollowRay(const SurfaceFinder& finder, const Vec3d& p, const Vec3d& directi
       }
       const bool is_sure = std::min({std::abs(u), std::abs(v), std::abs(w)}) > kNearEdge;
       if (const double distance = Dot(a - p, normal) / slope; !is_sure || distance > 0) {
-        if (!visit(distance, slope, is_sure)) {
+        if (!visit(distance, slope / size, is_sure)) {
           return false;
         }
       }
@@ -98,18 +99,24 @@ bool IsInside(const SurfaceFinder& finder, const Vec3d& p) {
   return false;
 }
 
-double DistanceOut(const SurfaceFinder& finder, const Vec3d& p, const Vec3d& direction,
-                   double limit) {
-  double result = limit;
+std::optional<WayOut> WayOutOf(const SurfaceFinder& finder, const Vec3d& p, const Vec3d& direction,
+                               double limit) {
+  WayOut result{.distance = limit};
   FollowRay(finder, p, direction, limit,
             [&result](double distance, double slope, bool /*is_sure*/) {
               // Not a number if the ray lies in the triangle.
-              if (slope > 0 && distance > 0 && distance < result) {
-                result = distance;
+              if (slope > 0 && distance > 0 && distance < result.distance) {
+                result = {distance, slope};
               }
               return true;
             });
-  return result;
+  return result.cosine > 0 ? std::optional(result) : std::nullopt;
+}
+
+double DistanceOut(const SurfaceFinder& finder, const Vec3d& p, const Vec3d& direction,
+                   double limit) {
+  const auto out = WayOutOf(finder, p, direction, limit);
+  return out ? out->distance : limit;
 }
 
 }  // namespace mulciber

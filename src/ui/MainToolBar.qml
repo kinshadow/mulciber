@@ -33,6 +33,7 @@ ToolBar {
     required property bool fitIsOn
     required property bool balanceIsOn
     required property bool overhangsAreOn
+    required property bool thinWallsAreOn
     // For those of the window.
     required property bool canSave
     required property bool canOpenInSlicer
@@ -691,6 +692,14 @@ ToolBar {
                             text: qsTr("Overhangs")
                             isToggle: true
                             isOn: bar.overhangsAreOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "view.thin_walls"
+                            text: qsTr("Thin Walls")
+                            isToggle: true
+                            isOn: bar.thinWallsAreOn
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }

@@ -791,6 +791,21 @@ void Viewport::setOverhangTool(OverhangTool* tool) {
   emit overhangToolChanged();
 }
 
+void Viewport::setThinWallTool(ThinWallTool* tool) {
+  if (tool == thin_wall_tool_) {
+    return;
+  }
+  if (thin_wall_tool_) {
+    disconnect(thin_wall_tool_, nullptr, this, nullptr);
+  }
+  thin_wall_tool_ = tool;
+  if (thin_wall_tool_) {
+    connect(thin_wall_tool_, &ThinWallTool::changed, this, [this] { update(); });
+  }
+  update();
+  emit thinWallToolChanged();
+}
+
 void Viewport::setRepairTool(RepairTool* tool) {
   if (tool == repair_tool_) {
     return;
@@ -1830,6 +1845,18 @@ void Viewport::trigger(const QString& action) {
   if (id == action::kOverhangs) {
     if (overhang_tool_) {
       overhang_tool_->setActive(!overhang_tool_->isActive());
+      if (thin_wall_tool_) {
+        thin_wall_tool_->setActive(false);  // Both mark with the same color.
+      }
+    }
+    return;
+  }
+  if (id == action::kThinWalls) {
+    if (thin_wall_tool_) {
+      thin_wall_tool_->setActive(!thin_wall_tool_->isActive());
+      if (overhang_tool_) {
+        overhang_tool_->setActive(false);
+      }
     }
     return;
   }
@@ -2579,6 +2606,11 @@ void Viewport::AddChecks(ViewportFrame& frame) const {
     if (const auto& surface = fit_tool_->overlaps()) {
       frame.highlights.push_back({surface, see_through(hole_color_)});
     }
+  }
+  if (thin_wall_tool_ && thin_wall_tool_->places()) {
+    QColor color = overhang_color_;
+    color.setAlphaF(0.6F);  // The shape below can still be seen.
+    frame.highlights.push_back({thin_wall_tool_->places(), color});
   }
   if (balance_tool_ && balance_tool_->isActive()) {
     for (const BalanceTool::Entry& entry : balance_tool_->entries()) {

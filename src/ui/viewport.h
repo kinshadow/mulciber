@@ -48,6 +48,7 @@
 #include "solid_tool.h"
 #include "text_tool.h"
 #include "thicken_tool.h"
+#include "thin_wall_tool.h"
 #include "work_plane_tool.h"
 
 namespace mulciber {
@@ -79,6 +80,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(mulciber::WorkPlaneTool* workPlaneTool READ workPlaneTool WRITE setWorkPlaneTool NOTIFY
                  workPlaneToolChanged)
   Q_PROPERTY(mulciber::FitTool* fitTool READ fitTool WRITE setFitTool NOTIFY fitToolChanged)
+  Q_PROPERTY(mulciber::ThinWallTool* thinWallTool READ thinWallTool WRITE setThinWallTool NOTIFY
+                 thinWallToolChanged)
   Q_PROPERTY(mulciber::OverhangTool* overhangTool READ overhangTool WRITE setOverhangTool NOTIFY
                  overhangToolChanged)
   Q_PROPERTY(mulciber::BalanceTool* balanceTool READ balanceTool WRITE setBalanceTool NOTIFY
@@ -192,6 +195,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setFitTool(FitTool* tool);
   OverhangTool* overhangTool() const { return overhang_tool_; }
   void setOverhangTool(OverhangTool* tool);
+  ThinWallTool* thinWallTool() const { return thin_wall_tool_; }
+  void setThinWallTool(ThinWallTool* tool);
   BalanceTool* balanceTool() const { return balance_tool_; }
   void setBalanceTool(BalanceTool* tool);
   OutlineTool* outlineTool() const { return outline_tool_; }
@@ -311,6 +316,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void fitToolChanged();
   void balanceToolChanged();
   void overhangToolChanged();
+  void thinWallToolChanged();
   void repairToolChanged();
   void measureSpotChanged();
   void plateLabelsChanged();
@@ -565,6 +571,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<FitTool> fit_tool_;
   QPointer<BalanceTool> balance_tool_;
   QPointer<OverhangTool> overhang_tool_;
+  QPointer<ThinWallTool> thin_wall_tool_;
   Matrix4 mesh_drag_start_;  // The frame of its handles when one was taken.
   double mesh_distance_start_ = 0;
   double face_drag_start_ = 0;  // How far the face was moved when its arrow was taken.

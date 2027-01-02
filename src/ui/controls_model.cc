@@ -174,6 +174,7 @@ constexpr std::array kTexts = {
     ActionText{action::kCheckFit, kViews, QT_TRANSLATE_NOOP("Actions", "Check fit")},
     ActionText{action::kBalance, kViews, QT_TRANSLATE_NOOP("Actions", "Show the center of mass")},
     ActionText{action::kOverhangs, kViews, QT_TRANSLATE_NOOP("Actions", "Show overhangs")},
+    ActionText{action::kThinWalls, kViews, QT_TRANSLATE_NOOP("Actions", "Show thin walls")},
     ActionText{action::kSwitchMode, kViews,
                QT_TRANSLATE_NOOP("Actions", "Switch between print preview and design")},
     ActionText{action::kNextPainting, kViews,

@@ -43,6 +43,12 @@ TestCase {
     }
 
     Component {
+        id: thinWallComponent
+
+        ThinWallTool {}
+    }
+
+    Component {
         id: viewComponent
 
         Viewport {
@@ -286,6 +292,45 @@ TestCase {
         UserSettings.overhangAngle = 200;
         compare(UserSettings.overhangAngle, 89);
         UserSettings.overhangAngle = 30;
+    }
+
+    function test_marks_thin_walls_and_follows_the_object() {
+        const [model, view, tool] = make(thinWallComponent, "thinWallTool");
+        model.setPrimitiveSize(0, 40);
+        model.setPrimitiveSize(1, 40);
+        view.trigger("view.top");
+        view.trigger("view.zoom_to_fit");
+        const isMarked = () => {
+            view.update();
+            waitForRendering(view);
+            const image = grabImage(view);
+            return [0, 1, 2, 3, 4, 5, 6, 7].every(i => image.red(130 + i, 130) > image.blue(130 + i, 130));
+        };
+        view.trigger("view.thin_walls");
+        verify(tool.isActive);
+        tryVerify(() => !tool.isWorking);
+        compare(tool.lines.length, 0);
+        verify(!isMarked());
+        model.setPrimitiveSize(2, 0.5);
+        tryVerify(() => !tool.isWorking && tool.lines.length === 1);
+        verify(tool.lines[0].includes("0.5") && tool.lines[0].includes("32.00 cm²"), tool.lines[0]);
+        verify(isMarked());
+        // Only moved. The marks go with it.
+        model.moveSelectionTo(0, model.selectionPosition[0] + 200);
+        tryVerify(() => !tool.isWorking && tool.lines.length === 1);
+        verify(!isMarked());
+        view.trigger("view.zoom_to_fit");
+        verify(isMarked());
+
+        UserSettings.thinWall = 0.4;
+        tryVerify(() => !tool.isWorking && tool.lines.length === 0);
+        verify(!isMarked());
+        UserSettings.thinWall = 0;
+        compare(UserSettings.thinWall, 0.05);
+        UserSettings.thinWall = 0.8;
+        tryVerify(() => !tool.isWorking && tool.lines.length === 1);
+        view.trigger("view.thin_walls");
+        verify(!tool.isActive && !isMarked());
     }
 
     function test_warns_if_something_would_fall_over() {

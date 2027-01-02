@@ -371,6 +371,7 @@ see the preview, apply.
 | **Copies** | See [below](#making-copies) |
 | **Work plane** | See [below](#work-plane) |
 | **Overhangs** | See [below](#overhangs) |
+| **Thin walls** | See [below](#thin-walls) |
 | **Check fit** | See [below](#checking-fit) |
 | **Center of mass** | See [below](#center-of-mass) |
 | **Outline** | See [below](#outlines) |
@@ -457,6 +458,23 @@ since it can't be printed without supports. The marked places have a color of th
   away for that. The view doesn't mark the roof of a hole before it is cut with **Cut Holes**.
 - Bridges between two sides count too, although many printers manage short ones. So does what rests on
   another object.
+
+### Thin walls
+
+**Check → Thin Walls** (VI8), also on the Check tab. Marks where an object is thinner than a limit, which is
+0.8 mm at first: two lines of a usual nozzle. The last one is kept in the profile.
+
+- It is measured straight through, from one side to a surface that is turned away from it by almost as
+  much. So both sides of a plate are marked, and its edges aren't. Sharp edges, as of a knife, are.
+- Only the thin part of a large face is marked. Its border is exact to about half the limit, or a 1500th of
+  the object's size if that is more.
+- A list says how thin each object gets and how much of its surface is thin, with the thinnest first.
+- Holes are taken away for that, so it also finds a hole that is too close to a side.
+- It follows when objects are changed, but not in the preview of a tool.
+- It has the color of overhangs, so that turning one on turns the other off.
+- A wall counts as thin if it is at least 1 % below the limit, since round shapes have flat sides.
+- Gaps that are too narrow aren't found.
+- A thin spot in a large flat face can be missed if it is smaller than about twice the limit.
 
 ### Checking fit
 

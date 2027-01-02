@@ -77,6 +77,7 @@ constexpr std::array kSettings = {
     Word{"view/shading", QT_TRANSLATE_NOOP("Settings", "Shading")},
     Word{"view/projection", QT_TRANSLATE_NOOP("Settings", "Projection")},
     Word{"view/overhangAngle", QT_TRANSLATE_NOOP("Settings", "Angle of overhangs, in degrees")},
+    Word{"view/thinWall", QT_TRANSLATE_NOOP("Settings", "Thickness of thin walls, in mm")},
     Word{"colors/list", QT_TRANSLATE_NOOP("Settings", "Colors to choose from")},
     Word{"snapping/distance", QT_TRANSLATE_NOOP("Settings", "Step for moving, in mm")},
     Word{"snapping/angle", QT_TRANSLATE_NOOP("Settings", "Step for turning, in degrees")},
