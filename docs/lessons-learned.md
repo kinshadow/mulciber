@@ -38,6 +38,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | A button is outside of a narrow window | [A row that pushed another one out of the window](#a-row-that-pushed-another-one-out-of-the-window) |
 | A Python program can't be stopped or watched from inside while a library works | [Python that is busy](#python-that-is-busy) |
 | A library called from Python crashes, or gives a wrong result, only sometimes | [Python that lets go too early](#python-that-lets-go-too-early) |
+| A folder can't be moved or deleted on Windows right after the program in it was stopped | [Programs that are still ending](#programs-that-are-still-ending) |
 | The package starts here but not elsewhere | [Packages that miss a part](#packages-that-miss-a-part) |
 | Memory is damaged after an item was destroyed, and the crash comes much later | [Signals during destruction](#signals-during-destruction) |
 | A file is lost or empty after a crash or power cut | [Replacing a file safely](#replacing-a-file-safely) |
@@ -324,6 +325,7 @@ which took the keyboard.
 | Looking at a row of a list | `tryVerify(() => list.itemAtIndex(1) !== null)` |
 | Pressing keys | `tryVerify(() => window.activeFocusItem !== null)` |
 | Clicking something that has just appeared | `waitForPolish(window)`. `waitForItemPolished(item)` ignores the layouts inside it, and a button can still move: here by 174 pixels, so a click was lost on macOS. Also before the third of several quick clicks: without a picture in between, it was lost every time on one size of screen, and never on another |
+| What is shown below the pointer | Move again until it is there. On macOS, the system said in between that its own pointer had left the window, so what had just been shown was gone (`pointAt` in `tests/qml/tst_outline.qml`). Moving the pointer out of the item shows the same failure on any system |
 | Comparing pictures | `item.update()` and then `waitForRendering(item)`, which waits for the *next* picture. Without the update, it fails if the last one was already drawn, as after waiting for something else |
 | Clicking something that is only there while work goes on | Work that takes far longer than the test in *any* build, and that the click ends. 300,000 triangles were enough in a debug build, but were done before the button appeared in the optimized one that CI uses |
 
@@ -625,6 +627,16 @@ through a pipe. A crash, a hang or a memory leak then ends only that program.
 
 - Empty the program's error output while waiting for its results, or it can fill up and block.
 - Test it with a plugin that crashes, hangs, fills the memory and returns nonsense on purpose.
+
+### Programs that are still ending
+
+- **Seen:** on Windows, removing a plugin right after its tool was turned off failed now and then. A UI test found
+  it, and only in some runs.
+- **Cause:** Windows doesn't move a folder while a program runs from it or has a file in it open. A program that
+  was told to stop still does for some milliseconds.
+- **Fix:** try the move again for up to a second before saying that it is in use. Other systems never notice, so
+  a test holds a file open to show it.
+- **Code:** `MoveOnceFree` in `src/plugins/plugin_package.cc`
 
 ## Network
 

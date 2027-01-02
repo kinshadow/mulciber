@@ -98,14 +98,22 @@ TestCase {
         mouseClick(view, place.x, place.y);
     }
 
+    // The system may say in between that its own pointer has left the view, so this moves again until
+    // the tool has seen it. `size` is what it then shows.
+    function pointAt(view: Viewport, tool: OutlineTool, place: point, size: double) {
+        tryVerify(() => {
+            mouseMove(view, place.x, place.y);
+            return Math.abs(tool.drawnSize - size) <= 0.01;
+        }, 5000, `${tool.drawnSize} is not ${size}`);
+    }
+
     function test_a_rectangle_with_a_hole_becomes_a_plate() {
         const [model, view, tool] = make();
         const at = start(view, tool);
         click(view, at(100, 100));
         verify(tool.isDrawing && !tool.hasShapes);
-        mouseMove(view, at(140, 120).x, at(140, 120).y);
+        pointAt(view, tool, at(140, 120), 40);
         compare(tool.drawnKind, OutlineTool.DrawnRectangle);
-        near(tool.drawnSize, 40);
         near(tool.drawnSecondSize, 20);
         click(view, at(140, 120));
         verify(!tool.isDrawing && tool.hasShapes && !tool.isHole);
@@ -140,7 +148,7 @@ TestCase {
         tool.pen = OutlineTool.Line;
         click(view, at(100, 100));
         click(view, at(130, 100));
-        mouseMove(view, at(130, 110).x, at(130, 110).y);
+        pointAt(view, tool, at(130, 110), 10);
         compare(tool.drawnKind, OutlineTool.DrawnLine);
         near(tool.drawnSecondSize, 90);
         // The other pen goes on with the same shape.
@@ -168,8 +176,7 @@ TestCase {
         verify(tool.isDrawing && tool.problem !== "");
         click(view, at(120, 120));
         tool.undo();
-        mouseMove(view, at(120, 130).x, at(120, 130).y);
-        near(tool.drawnSize, 30);
+        pointAt(view, tool, at(120, 130), 30);
         tool.undo();
         tool.undo();
         verify(!tool.isDrawing && !tool.canUndo);
@@ -363,10 +370,10 @@ TestCase {
         verify(!findChild(bar, "outlineOnFace").enabled);
         verify(!findChild(bar, "outlineNext").enabled);
         click(view, at(100, 100));
-        mouseMove(view, at(140, 120).x, at(140, 120).y);
+        pointAt(view, tool, at(140, 120), 40);
         compare(findChild(bar, "outlineHint").text, `${(40).toLocaleString(Qt.locale(), "f", 2)} mm × ${(20).toLocaleString(Qt.locale(), "f", 2)} mm`);
         click(view, at(140, 120));
-        waitForItemPolished(bar);
+        waitForPolish(testCase.Window.window);
         const field = findChild(bar, "outlineWidth") as TextField;
         field.forceActiveFocus();
         verify(bar.hasKeyboard);
@@ -374,19 +381,24 @@ TestCase {
         keyClick(Qt.Key_6);
         keyClick(Qt.Key_Return);
         near(tool.width, 6);
+        waitForPolish(testCase.Window.window);
         mouseClick(findChild(bar, "outlineHole"));
         verify(tool.isHole);
+        waitForPolish(testCase.Window.window);
         mouseClick(findChild(bar, "outlineNext"));
         verify(tool.isMaking);
         // Only a hole, so nothing is left.
         verify(!findChild(bar, "outlineApply").enabled);
         compare(findChild(bar, "outlineHint").text, tool.problem);
-        waitForItemPolished(bar);
+        waitForPolish(testCase.Window.window);
+        waitForPolish(testCase.Window.window);
         mouseClick(findChild(bar, "outlineBack"));
         verify(!tool.isMaking);
-        waitForItemPolished(bar);
+        waitForPolish(testCase.Window.window);
+        waitForPolish(testCase.Window.window);
         mouseClick(findChild(bar, "outlineArc"));
         compare(tool.pen, OutlineTool.Arc);
+        waitForPolish(testCase.Window.window);
         mouseClick(findChild(bar, "closeOutlineBar"));
         verify(!tool.isActive);
         bar.destroy();  // Before its tool.
