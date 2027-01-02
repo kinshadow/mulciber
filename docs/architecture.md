@@ -107,6 +107,7 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 | Simplify (ME1, AE8) | Our own: takes out corners one at a time, and checks the distance at each step. Then measured, and looked at for crossings |
 | Smooth (ME2, AE9) | Own; a low-pass filter on the surface, which keeps the size. Computed with Chebyshev polynomials, so it takes at most about 60 steps |
 | Hollow (ME3) | Surface at one distance inside, from a distance field that is only calculated near it, on all cores. Fewer triangles with meshoptimizer, then subtract |
+| Grow or shrink (DT14) | Every corner moves to where the planes of its faces meet after they moved, so edges stay sharp. Where the surface then runs into itself, the outside is kept. If that isn't right, up to 5,000 triangles: what each face, edge and corner sweeps over is merged or taken away with Manifold |
 | Extrude down (ME6) | Cut at the height with Manifold. Then the faces on the cut move to the plate, and walls close the gap, so nothing has to be merged |
 | Extrude (AE14) | Move the selection, and join its outline to the old surface with new triangles |
 | Baking (BK) | Sample the texture over each triangle, and split until each piece has one filament |

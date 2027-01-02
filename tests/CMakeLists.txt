@@ -48,6 +48,7 @@ add_executable(
   core/mesh_test.cc
   core/nearest_test.cc
   core/organize_test.cc
+  core/offset_surface_test.cc
   core/overhang_test.cc
   core/thin_walls_test.cc
   core/operation_results_test.cc
@@ -81,6 +82,7 @@ add_executable(
   core/simplify_test.cc
   core/smooth_objects_test.cc
   core/thicken_objects_test.cc
+  core/offset_objects_test.cc
   core/smooth_test.cc
   core/command_line_test.cc
   core/slicer_test.cc

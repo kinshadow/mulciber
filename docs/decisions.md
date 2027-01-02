@@ -118,6 +118,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D112 | An outline has exact numbers, but no rules between shapes, such as "parallel" or "as long as that one" | Proposed | Enough for brackets, plates and knobs. Solving such rules is a large piece of work with many ways to fail | A solver for rules |
 | D113 | A drawing on a face becomes a part of that object, and a cut one is a hole that can still be moved | Proposed | The same as text on a face and screw holes | Changing the mesh at once, which can't be changed later |
 | D114 | Walls are measured straight through the surface, and only to a side that faces almost the other way | Proposed | Quick, easy to explain, and no marks along every edge of a box | The largest ball that fits inside, which marks every edge and is slow |
+| D115 | Growing and shrinking moves flat faces by the distance, and keeps edges sharp | Proposed | A peg and its hole stay the same shape, with the same gap at every side. Triangles, colors and painting stay | The same distance from every point of the old surface, which rounds all outer edges; a distance field, as for hollowing, which is too coarse for gaps of 0.2 mm in large parts |
 
 \* From memory; check before relying on it.
 

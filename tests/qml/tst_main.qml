@@ -2869,6 +2869,38 @@ TestCase {
         compare(view.document.selectedCount, 2);
     }
 
+    function test_grows_objects() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "offsetBar");
+        const tool = findChild(window, "offsetTool");
+        const item = findChild(window, "offsetItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        view.trigger("insert.box");
+        view.document.selectAll();
+        verify(item.enabled);
+        view.trigger("edit.hollow");
+        showTab(window, "Modify");
+        clickTool(window, toolOf(window, "edit.offset"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "hollowTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        tryVerify(() => tool.canApply);
+        waitForPolish(window);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "offsetApply"));
+        compare(view.document.undoName, "Grow");
+        verify(!bar.visible);
+        view.trigger("edit.offset");
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive);
+        compare(view.document.selectedCount, 2);
+    }
+
     function test_thickens_objects() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

@@ -60,6 +60,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | An object has another filament in Bambu Studio | [The filament of a lone part](#the-filament-of-a-lone-part) |
 | A reference result differs only on macOS | [Rounding on ARM](#rounding-on-arm) |
 | Smoothing makes a box vanish, or moves parts of a model by many millimeters | [Smoothing counts in triangles](#smoothing-counts-in-triangles) |
+| Moving the corners of a solid makes it cross itself, although its outline is fine | [Flat faces that fold](#flat-faces-that-fold) |
 | A surface that is laid around a model has rows of teeth along its edges | [Rays that hit the wrong side](#rays-that-hit-the-wrong-side) |
 | A simplified surface is farther away than the limit it was given | [Limits that are averages](#limits-that-are-averages) |
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
@@ -787,6 +788,18 @@ Qt 6.8.
 - **Trying it on Linux:** `-mfma -ffp-contract=fast` isn't the same, since GCC and Clang join different steps. Writing
   `std::fma` at the suspected place gave exactly the numbers of macOS.
 - **Code:** `calculate_alike` in `cmake/CompilerWarnings.cmake`
+
+### Flat faces that fold
+
+- **Seen:** a plate with a round hole was grown, so that the hole nearly closed. The result crossed itself along the
+  whole top and in the wall of the hole.
+- **Cause:** every corner was in the right place, but the triangles between them weren't. In a flat face, some turn over
+  when its outline changes a lot. And a Boolean operation leaves corners in the middle of straight edges. When such an
+  edge got shorter, they stayed where they were, beyond its end.
+- **Fix:** corners in the middle of an edge are spread along it again, and flat faces with turned triangles get new
+  ones from their outline.
+- **Code:** `SpreadAlongEdges` and `FillFlatFace` in `src/core/geometry/flat_faces.cc`; the test
+  `AHoleCanGetVerySmall` in `offset_surface_test.cc`.
 
 ### Smoothing counts in triangles
 

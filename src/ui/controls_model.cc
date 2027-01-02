@@ -313,6 +313,7 @@ constexpr std::array kTexts = {
     ActionText{action::kThicken, kSolids, QT_TRANSLATE_NOOP("Actions", "Thicken")},
     ActionText{action::kSimplify, kSolids, QT_TRANSLATE_NOOP("Actions", "Simplify")},
     ActionText{action::kSmooth, kSolids, QT_TRANSLATE_NOOP("Actions", "Smooth surface")},
+    ActionText{action::kOffset, kSolids, QT_TRANSLATE_NOOP("Actions", "Grow or shrink")},
     ActionText{action::kExtrudeDown, kSolids, QT_TRANSLATE_NOOP("Actions", "Extrude down")},
     ActionText{action::kCutHoles, kSolids, QT_TRANSLATE_NOOP("Actions", "Cut holes")},
 };

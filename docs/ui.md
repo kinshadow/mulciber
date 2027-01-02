@@ -608,6 +608,27 @@ side, so that they become solid. The view shows the result before **Apply** make
 - Another direction, or only some of the shells, can be chosen in the mesh mode. There are also more
   [details and limits](mesh-editing.md#giving-thickness).
 
+### Growing and shrinking
+
+**Modify → Grow or Shrink** (DT14), also on the Modify tab, with one or more objects selected. It moves their whole
+surface out or in by the same distance, for example to leave a gap between a peg and its hole. The view shows the result
+before **Apply** makes it one undo step.
+
+- **Grow** makes an object larger on every side and its holes narrower. **Shrink** does the opposite.
+- The distance is 0.2 mm at first, and stays for the next objects. From side to side, the size changes by twice as much,
+  which the bar says. It is measured in the first copy of an object, if copies have several sizes.
+- Flat faces move by exactly this distance, and edges stay sharp. An edge as sharp as a knife gets no farther than eight
+  times the distance. Where many faces meet in one corner, no place is right for all of them, and the bar says how far
+  they are off.
+- Holes and gaps that are too narrow close, and walls that are too thin go. On surfaces with more than 5,000 triangles,
+  some spots can be left that moved less. The bar says how large they are.
+- Holes in an object are cut for this. Modifiers and support blockers stay as they are.
+- Each part of an object changes by itself. When shrinking, parts that touch get a gap. **Merge** them first if they
+  belong together.
+- Colors and painting stay. What stood on the plate still does.
+- It needs closed objects. If nothing would be left of one of them, nothing changes.
+- [Check Fit](#checking-fit) shows the gap between two objects afterwards.
+
 ### Extruding down
 
 **Modify → Extrude Down**, also on the Modify tab, with one or more objects selected. It removes what is below a

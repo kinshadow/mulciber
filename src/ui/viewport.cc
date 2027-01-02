@@ -700,6 +700,25 @@ void Viewport::setSmoothTool(SmoothTool* tool) {
   emit smoothToolChanged();
 }
 
+void Viewport::setOffsetTool(OffsetTool* tool) {
+  if (tool == offset_tool_) {
+    return;
+  }
+  if (offset_tool_) {
+    disconnect(offset_tool_, nullptr, this, nullptr);
+  }
+  offset_tool_ = tool;
+  if (offset_tool_) {
+    connect(offset_tool_, &OffsetTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit offsetToolChanged();
+}
+
 void Viewport::setThickenTool(ThickenTool* tool) {
   if (tool == thicken_tool_) {
     return;
@@ -1443,6 +1462,9 @@ void Viewport::StopPointing() {
   if (smooth_tool_) {
     smooth_tool_->setActive(false);
   }
+  if (offset_tool_) {
+    offset_tool_->setActive(false);
+  }
   if (thicken_tool_) {
     thicken_tool_->setActive(false);
   }
@@ -1680,6 +1702,8 @@ void Viewport::trigger(const QString& action) {
       plugin_tool_->setActive(false);
     } else if (IsSmoothing()) {
       smooth_tool_->setActive(false);
+    } else if (IsOffsetting()) {
+      offset_tool_->setActive(false);
     } else if (IsThickening()) {
       thicken_tool_->setActive(false);
     } else if (IsExtruding()) {
@@ -1713,7 +1737,8 @@ void Viewport::trigger(const QString& action) {
       action::kJoin,        action::kMoveFace, action::kMakeCopies,      action::kWorkPlane,
       action::kTextOnFace,  action::kHollow,   action::kSimplify,        action::kSmooth,
       action::kExtrudeDown, action::kColor,    action::kSubtractFromAll, action::kSelectFaces,
-      action::kEditMesh,    action::kThicken,  action::kPaintBrush,      action::kOutline};
+      action::kEditMesh,    action::kThicken,  action::kPaintBrush,      action::kOutline,
+      action::kOffset};
   if (IsRepairing() &&
       (IsPluginTool(id) || std::ranges::find(kToolActions, id) != kToolActions.end())) {
     if (repair_tool_->is_working()) {
@@ -1826,6 +1851,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kSmooth) {
     SwitchPointing(smooth_tool_.data());
+    return;
+  }
+  if (id == action::kOffset) {
+    SwitchPointing(offset_tool_.data());
     return;
   }
   if (id == action::kThicken) {
@@ -3352,6 +3381,11 @@ ViewportFrame Viewport::frame() const {
   }
   if (IsSmoothing()) {
     if (const ScenePtr preview = smooth_tool_->preview()) {
+      result.scene = preview;
+    }
+  }
+  if (IsOffsetting()) {
+    if (const ScenePtr preview = offset_tool_->preview()) {
       result.scene = preview;
     }
   }

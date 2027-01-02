@@ -335,7 +335,7 @@ ApplicationWindow {
     }
 
     // Nothing else has the keyboard.
-    readonly property bool viewHasKeys: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !pluginToolBar.hasKeyboard && !smoothBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !outlineBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !thinWallBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard
+    readonly property bool viewHasKeys: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !pluginToolBar.hasKeyboard && !smoothBar.hasKeyboard && !offsetBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !outlineBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !thinWallBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard
 
     // Every shortcut comes from the table of actions.
     Instantiator {
@@ -961,6 +961,13 @@ ApplicationWindow {
         id: smoothTool
 
         objectName: "smoothTool"
+        document: documentModel
+    }
+
+    OffsetTool {
+        id: offsetTool
+
+        objectName: "offsetTool"
         document: documentModel
     }
 
@@ -2183,6 +2190,15 @@ ApplicationWindow {
             }
             MenuSeparator {}
             ActionItem {
+                objectName: "offsetItem"
+                text: qsTr("&Grow or Shrink…")
+                actionId: "edit.offset"
+                checkable: true
+                checked: offsetTool.isActive
+                enabled: window.viewportAvailable && (documentModel.selectedCount > 0 || offsetTool.isActive)
+                onTriggered: viewport.trigger("edit.offset")
+            }
+            ActionItem {
                 objectName: "simplifyItem"
                 text: qsTr("Si&mplify…")
                 actionId: "edit.simplify"
@@ -2691,6 +2707,7 @@ ApplicationWindow {
             simplifyIsOn: simplifyTool.isActive
             pluginToolIsOn: pluginTool.isActive
             smoothIsOn: smoothTool.isActive
+            offsetIsOn: offsetTool.isActive
             thickenIsOn: thickenTool.isActive
             extrudeIsOn: extrudeTool.isActive
             copiesIsOn: copyTool.isActive
@@ -2815,6 +2832,7 @@ ApplicationWindow {
         simplifyTool: simplifyTool
         pluginTool: pluginTool
         smoothTool: smoothTool
+        offsetTool: offsetTool
         thickenTool: thickenTool
         extrudeTool: extrudeTool
         copyTool: copyTool
@@ -3071,7 +3089,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !pluginTool.isActive && !smoothTool.isActive && !thickenTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && !outlineTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !pluginTool.isActive && !smoothTool.isActive && !offsetTool.isActive && !thickenTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && !outlineTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -3233,6 +3251,18 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && smoothTool.isActive
         tool: smoothTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    OffsetBar {
+        id: offsetBar
+
+        objectName: "offsetBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && offsetTool.isActive
+        tool: offsetTool
         onEscaped: viewport.forceActiveFocus()
     }
 
@@ -3422,6 +3452,7 @@ ApplicationWindow {
             simplifyTool.isActive = false;
             pluginTool.isActive = false;
             smoothTool.isActive = false;
+            offsetTool.isActive = false;
             thickenTool.isActive = false;
             extrudeTool.isActive = false;
             copyTool.isActive = false;

@@ -124,6 +124,10 @@ constexpr std::array kTexts = {
              QT_TRANSLATE_NOOP("Tips",
                                "Gives surfaces that aren't closed a second side, so that the "
                                "selected objects become solid.")},
+    ToolText{"edit.offset",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Moves the whole surface of the selected objects out or in by an "
+                               "exact distance, so that parts fit into each other.")},
     ToolText{"edit.simplify",
              QT_TRANSLATE_NOOP("Tips", "Makes the selected objects of fewer triangles.")},
     ToolText{"edit.smooth",

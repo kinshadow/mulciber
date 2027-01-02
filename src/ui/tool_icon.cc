@@ -496,6 +496,16 @@ void Smooth(Sketch& s) {
   s.Shape(wave, Fill::kLight);
 }
 
+void Offset(Sketch& s) {
+  // A shape inside a larger one of the same form.
+  s.Shape(Sketch::Rectangle(7.5, 7.5, 9, 9), Fill::kFull);
+  s.Dashed(Sketch::Rectangle(2.5, 2.5, 19, 19));
+  s.Line({{12, 7.5}, {12, 3.5}});
+  s.Line({{12, 16.5}, {12, 20.5}});
+  s.Line({{7.5, 12}, {3.5, 12}});
+  s.Line({{16.5, 12}, {20.5, 12}});
+}
+
 void ExtrudeDown(Sketch& s) {
   // A dome on straight sides, and an arrow down in it.
   QPainterPath path(QPointF(4, 21));
@@ -928,6 +938,7 @@ constexpr std::array kPictures = {
     Picture{action::kThicken, MeshThicken},
     Picture{action::kSimplify, Simplify},
     Picture{action::kSmooth, Smooth},
+    Picture{action::kOffset, Offset},
     Picture{action::kExtrudeDown, ExtrudeDown},
     Picture{action::kColor, PaintColor},
     Picture{action::kPaintBrush, PaintBrush},

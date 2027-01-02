@@ -22,6 +22,7 @@ ToolBar {
     required property bool simplifyIsOn
     required property bool pluginToolIsOn
     required property bool smoothIsOn
+    required property bool offsetIsOn
     required property bool thickenIsOn
     required property bool extrudeIsOn
     required property bool copiesIsOn
@@ -578,6 +579,14 @@ ToolBar {
                             isToggle: true
                             isOn: bar.thickenIsOn
                             usable: bar.hasSelection || bar.thickenIsOn
+                            need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.offset"
+                            text: qsTr("Grow or Shrink")
+                            isToggle: true
+                            isOn: bar.offsetIsOn
+                            usable: bar.hasSelection || bar.offsetIsOn
                             need: bar.needsSelection
                         }
                         Gap {}
