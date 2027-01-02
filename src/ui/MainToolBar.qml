@@ -22,6 +22,9 @@ ToolBar {
     required property bool simplifyIsOn
     required property bool pluginToolIsOn
     required property bool smoothIsOn
+    required property bool offsetIsOn
+    required property bool edgeIsOn
+    required property bool threadIsOn
     required property bool thickenIsOn
     required property bool extrudeIsOn
     required property bool copiesIsOn
@@ -557,6 +560,22 @@ ToolBar {
                             need: bar.needsObject
                         }
                         Tool {
+                            actionId: "edit.round_edges"
+                            text: qsTr("Round Edges")
+                            isToggle: true
+                            isOn: bar.edgeIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "edit.thread"
+                            text: qsTr("Thread")
+                            isToggle: true
+                            isOn: bar.threadIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
                             actionId: "edit.extrude_down"
                             text: qsTr("Extrude Down")
                             isToggle: true
@@ -578,6 +597,14 @@ ToolBar {
                             isToggle: true
                             isOn: bar.thickenIsOn
                             usable: bar.hasSelection || bar.thickenIsOn
+                            need: bar.needsSelection
+                        }
+                        Tool {
+                            actionId: "edit.offset"
+                            text: qsTr("Grow or Shrink")
+                            isToggle: true
+                            isOn: bar.offsetIsOn
+                            usable: bar.hasSelection || bar.offsetIsOn
                             need: bar.needsSelection
                         }
                         Gap {}

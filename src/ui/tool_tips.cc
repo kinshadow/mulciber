@@ -117,6 +117,14 @@ constexpr std::array kTexts = {
                  "Tips", "Joins objects that lie against each other. Holes that meet stay open.")},
     ToolText{"edit.split", QT_TRANSLATE_NOOP("Tips", "Cuts the selection in two along a plane.")},
     ToolText{"edit.move_face", QT_TRANSLATE_NOOP("Tips", "Pulls a flat face out or pushes it in.")},
+    ToolText{"edit.round_edges",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Rounds sharp edges or makes them flat, by an exact size. Click an "
+                               "edge, or a face for all edges around it.")},
+    ToolText{"edit.thread",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Makes a screw thread. Click the wall of a round hole or pin, or a "
+                               "flat face for a new one.")},
     ToolText{"edit.hollow",
              QT_TRANSLATE_NOOP(
                  "Tips", "Leaves only a wall of the selected objects, and can add drain holes.")},
@@ -124,6 +132,10 @@ constexpr std::array kTexts = {
              QT_TRANSLATE_NOOP("Tips",
                                "Gives surfaces that aren't closed a second side, so that the "
                                "selected objects become solid.")},
+    ToolText{"edit.offset",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Moves the whole surface of the selected objects out or in by an "
+                               "exact distance, so that parts fit into each other.")},
     ToolText{"edit.simplify",
              QT_TRANSLATE_NOOP("Tips", "Makes the selected objects of fewer triangles.")},
     ToolText{"edit.smooth",

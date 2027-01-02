@@ -375,7 +375,7 @@ see the preview, apply.
 | **Check fit** | See [below](#checking-fit) |
 | **Center of mass** | See [below](#center-of-mass) |
 | **Outline** | See [below](#outlines) |
-| **Round edges**, **offset**, **thread** (M6) | Choose edges, a part or a hole, and type the size |
+| **Round edges**, **offset**, **thread** (M6) | Choose edges, a part, or a hole, pin or face, and the size |
 
 ### Making copies
 
@@ -607,6 +607,69 @@ side, so that they become solid. The view shows the result before **Apply** make
   that object out, or let the surface be cut there.
 - Another direction, or only some of the shells, can be chosen in the mesh mode. There are also more
   [details and limits](mesh-editing.md#giving-thickness).
+
+### Rounding edges
+
+**Modify → Round Edges** (DT13), also on the Modify tab. It rounds sharp edges of an object, or makes them flat. The
+view shows the result before **Apply** makes it one undo step. Then other edges can be clicked.
+
+- A click on an edge chooses it, with all that go on from it without a corner, such as around a hole. A click on a face
+  chooses all edges around it. Another click lets go of them. **All Edges** takes the whole object, or the part that was
+  clicked. Edges of one part can be chosen at a time.
+- An edge is sharp if the surface bends by at least 25° there.
+- **Round** makes an edge part of a circle with the radius that was typed. **Bevel** makes it flat, and takes the width
+  that was typed from both sides. The size is 2 mm at first, and stays for the next edges. It is measured in the copy
+  that was clicked.
+- Outer edges lose material. Edges inside a corner, such as where a wall stands on a floor, are filled.
+- Where three or more rounded edges meet, the corner becomes part of a ball. If only two of them are rounded, they meet
+  in a sharp line.
+- Beside a round surface, the rounding follows it, also where two pipes meet.
+- If there is too little room, nothing changes, and the edges where it doesn't fit are red.
+- Colors and painting stay. What is new gets the color of the part.
+- It needs closed objects.
+
+### Screw threads
+
+**Modify → Screw Thread** (DT18), also on the Modify tab. It makes a thread for a screw, or a screw. The view shows it
+before **Add** makes it one undo step. Then the next one can be clicked at once.
+
+- A click on **the wall of a round hole or pin** puts the thread there, and proposes the nearest size. The thread is
+  cut to its exact width: a hole that is too narrow gets wider, and a pin that is too thick gets thinner. If a hole is too
+  wide for a size, or a pin too thin, the app says so.
+- A click on **a flat face** makes a new hole with a thread, or a new screw that stands on the face. **Middle of the
+  face** and the two shifts work as for [screw holes](#screw-holes).
+- M3 to M36, and #4-40 to 1-8 inch, all with the usual (coarse) pitch. Width and pitch can also be typed.
+- The **allowance** makes holes wider and screws narrower, each by that number. It is the same one as for screw holes,
+  starts at 0.2 mm and is remembered in the profile. If a hole and a screw are both printed, it counts twice. If a printed
+  one is for a screw or nut from a shop, it counts once.
+- Ends where a screw goes in are beveled. The far end of a new hole that goes through an object isn't.
+- **Left-hand** threads turn the other way.
+- A thread is a part of the object, as from Screw Hole. A hole, and what is cut from a pin, takes material away: the
+  slicer cuts it, and **Cut Holes** makes it final. A screw on a face is a normal part.
+- Many printers can't print grooves with a pitch below 0.9 mm, that is, up to M5. The app says so. A heat-set insert is
+  better there.
+- At most 500 turns.
+
+### Growing and shrinking
+
+**Modify → Grow or Shrink** (DT14), also on the Modify tab, with one or more objects selected. It moves their whole
+surface out or in by the same distance, for example to leave a gap between a peg and its hole. The view shows the result
+before **Apply** makes it one undo step.
+
+- **Grow** makes an object larger on every side and its holes narrower. **Shrink** does the opposite.
+- The distance is 0.2 mm at first, and stays for the next objects. From side to side, the size changes by twice as much,
+  which the bar says. It is measured in the first copy of an object, if copies have several sizes.
+- Flat faces move by exactly this distance, and edges stay sharp. An edge as sharp as a knife gets no farther than eight
+  times the distance. Where many faces meet in one corner, no place is right for all of them, and the bar says how far
+  they are off.
+- Holes and gaps that are too narrow close, and walls that are too thin go. On surfaces with more than 5,000 triangles,
+  some spots can be left that moved less. The bar says how large they are.
+- Holes in an object are cut for this. Modifiers and support blockers stay as they are.
+- Each part of an object changes by itself. When shrinking, parts that touch get a gap. **Merge** them first if they
+  belong together.
+- Colors and painting stay. What stood on the plate still does.
+- It needs closed objects. If nothing would be left of one of them, nothing changes.
+- [Check Fit](#checking-fit) shows the gap between two objects afterwards.
 
 ### Extruding down
 

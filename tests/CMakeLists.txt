@@ -43,11 +43,14 @@ add_executable(
   core/push_test.cc
   core/move_face_test.cc
   core/screw_hole_test.cc
+  core/screw_thread_test.cc
   core/snap_levels_test.cc
   core/surface_fit_test.cc
   core/mesh_test.cc
   core/nearest_test.cc
   core/organize_test.cc
+  core/offset_surface_test.cc
+  core/round_edges_test.cc
   core/overhang_test.cc
   core/thin_walls_test.cc
   core/operation_results_test.cc
@@ -81,6 +84,9 @@ add_executable(
   core/simplify_test.cc
   core/smooth_objects_test.cc
   core/thicken_objects_test.cc
+  core/offset_objects_test.cc
+  core/edge_rounding_test.cc
+  core/thread_place_test.cc
   core/smooth_test.cc
   core/command_line_test.cc
   core/slicer_test.cc

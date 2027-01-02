@@ -466,6 +466,27 @@ void MoveFace(Sketch& s) {
   s.Arrow({12, 14}, {12, 1.8});
 }
 
+void RoundEdges(Sketch& s) {
+  // A corner that was sharp.
+  QPainterPath shape;
+  shape.moveTo(3, 21);
+  shape.lineTo(3, 15);
+  shape.cubicTo(3, 8.4, 8.4, 3, 15, 3);
+  shape.lineTo(21, 3);
+  shape.lineTo(21, 21);
+  shape.closeSubpath();
+  s.Shape(shape, Fill::kLight);
+  s.Dashed(Sketch::Open({{3, 12}, {3, 3}, {12, 3}}));
+}
+
+void Thread(Sketch& s) {
+  // A screw whose turns go up to the right.
+  s.Polygon({{7, 2.5}, {17, 2.5}, {17, 19.5}, {15, 21.5}, {9, 21.5}, {7, 19.5}}, Fill::kLight);
+  for (const double y : {7.5, 12.0, 16.5}) {
+    s.Line({{5, y + 1.5}, {19, y - 1.5}});
+  }
+}
+
 void Hollow(Sketch& s) {
   // A box that is cut open, with a hole at the bottom.
   QPainterPath walls = Sketch::Rectangle(3, 3, 18, 18);
@@ -494,6 +515,16 @@ void Smooth(Sketch& s) {
   wave.lineTo(2, 21.5);
   wave.closeSubpath();
   s.Shape(wave, Fill::kLight);
+}
+
+void Offset(Sketch& s) {
+  // A shape inside a larger one of the same form.
+  s.Shape(Sketch::Rectangle(7.5, 7.5, 9, 9), Fill::kFull);
+  s.Dashed(Sketch::Rectangle(2.5, 2.5, 19, 19));
+  s.Line({{12, 7.5}, {12, 3.5}});
+  s.Line({{12, 16.5}, {12, 20.5}});
+  s.Line({{7.5, 12}, {3.5, 12}});
+  s.Line({{16.5, 12}, {20.5, 12}});
 }
 
 void ExtrudeDown(Sketch& s) {
@@ -928,6 +959,9 @@ constexpr std::array kPictures = {
     Picture{action::kThicken, MeshThicken},
     Picture{action::kSimplify, Simplify},
     Picture{action::kSmooth, Smooth},
+    Picture{action::kOffset, Offset},
+    Picture{action::kRoundEdges, RoundEdges},
+    Picture{action::kThread, Thread},
     Picture{action::kExtrudeDown, ExtrudeDown},
     Picture{action::kColor, PaintColor},
     Picture{action::kPaintBrush, PaintBrush},

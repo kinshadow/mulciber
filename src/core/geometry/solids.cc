@@ -3,7 +3,6 @@
 #include <manifold/manifold.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cstdint>
 #include <exception>
 #include <numeric>
@@ -11,16 +10,9 @@
 #include <utility>
 
 #include "core/geometry/joined_vertices.h"
+#include "core/geometry/solid_progress_impl.h"
 
 namespace mulciber {
-
-struct SolidProgress::Impl {
-  manifold::ExecutionContext context;
-  std::atomic<std::size_t> step = 0;
-  std::atomic<std::size_t> step_count = 1;
-  std::atomic<bool> has_started = false;
-  std::atomic<double> fraction = 0;  // Until then.
-};
 
 namespace {
 
