@@ -111,6 +111,9 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D105 | A tool shows its result at once, and again after each setting, like our own | Proposed | Nobody has to know which tools are plugins. A slow tool can be canceled | A dialog, and then a run that changes the document |
 | D106 | A tool gives back whole parts, and the app finds out which triangles stayed. Those keep their exact corners, colors and painting | Proposed | Authors don't have to think about painting, copies or rounding | Plugins that give back differences; losing the painting |
 | D107 | `mb.solid` is a library of its own in the Python module, built from the app's geometry code | Proposed | Python loads it itself, without the app between them, and results are the same as in the app. It adds 1.5 MB on Linux | Asking the app through the pipe for each step; a Python package for booleans |
+| D108 | The brush for painting has a width in millimeters on the model, unlike the one for selecting (D75) | Proposed | What is painted gets printed, so its real size matters, and a line stays as wide when the view is zoomed | A size in the view, for both |
+| D109 | A document without filaments gets a palette when it is painted, and names its colors as Bambu Studio names filaments | Proposed | Painting that divides triangles works the same everywhere, and Bambu Studio can read it | Cutting the mesh along the edge of the painting; a picture on the surface |
+| D110 | Painting is the fourth choice in the Color tool, and shares its inputs with the brush for selecting | Proposed | One place for colors, and one brush to learn and to set up | A tool of its own with its own inputs |
 
 \* From memory; check before relying on it.
 

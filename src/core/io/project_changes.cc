@@ -88,8 +88,8 @@ std::set<SaveNote> AllNotes(const Scene& scene, const ProjectIndex* index) {
         }
         continue;
       }
-      if (part.filament ||
-          (part.surface && !part.surface->painted.empty() && !scene.filaments.empty())) {
+      if (part.filament || (part.surface && !part.surface->painted.empty() &&
+                            !scene.filaments.empty() && !scene.has_palette)) {
         result.insert({Kind::kFilaments, {}, 0});
       }
       if (part.role != PartRole::kNormal) {

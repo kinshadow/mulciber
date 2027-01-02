@@ -464,6 +464,7 @@ void Viewport::setColorTool(ColorTool* tool) {
   color_tool_ = tool;
   if (color_tool_) {
     connect(color_tool_, &ColorTool::changed, this, [this] {
+      MoveBrush(brush_position_);
       UpdateCursor();
       update();
     });
@@ -937,12 +938,47 @@ bool Viewport::IsBrushing() const {
            (mesh_change_tool_->isPending() || mesh_change_tool_->isChoosingEdge()));
 }
 
+bool Viewport::IsPainting() const { return document_ && IsColoring() && color_tool_->CanBrush(); }
+
+double Viewport::BrushWidth(const QPointF& position) {
+  if (IsBrushing()) {
+    return mesh_edit_tool_->brushSize();
+  }
+  if (const auto hit = PickFrom(RayAt(position))) {
+    paint_width_ = color_tool_->brushSize() / MillimetersPerPoint(camera_, hit->point, Size());
+  } else if (!press_) {
+    return 0;
+  }
+  return paint_width_;
+}
+
+void Viewport::ChangeBrushSize(double factor) {
+  if (IsPainting()) {
+    color_tool_->setBrushSize(color_tool_->brushSize() * factor);
+  } else if (mesh_edit_tool_) {
+    mesh_edit_tool_->setBrushSize(mesh_edit_tool_->brushSize() * factor);
+  }
+}
+
+void Viewport::PaintAlong(const QPointF& from, const QPointF& to) {
+  // A quick movement has places far from each other, and the surface may bend between them.
+  constexpr int kMostSteps = 8;
+  const QPointF way = to - from;
+  const double length = std::hypot(way.x(), way.y());
+  const double step = std::max(paint_width_ / 2, 2.0);
+  const int steps = std::clamp(static_cast<int>(std::ceil(length / step)), 1, kMostSteps);
+  for (int i = 1; i <= steps; ++i) {
+    color_tool_->StrokeTo(PickFrom(RayAt(from + (way * i / steps))));
+  }
+}
+
 void Viewport::MoveBrush(const std::optional<QPointF>& position) {
   brush_position_ = position;
   QRectF circle;
-  if (position && IsBrushing() && !handle_drag_ &&
-      ((press_ && press_->is_sweep) || (!press_ && !HandleUnder(*position)))) {
-    const double size = mesh_edit_tool_->brushSize();
+  const bool is_used = press_ && (press_->is_sweep || press_->is_stroke);
+  if (position && (IsBrushing() || IsPainting()) && !handle_drag_ &&
+      (is_used || (!press_ && !HandleUnder(*position)))) {
+    const double size = BrushWidth(*position);
     circle = QRectF(position->x() - (size / 2), position->y() - (size / 2), size, size);
   }
   if (circle != brush_circle_) {
@@ -1513,6 +1549,8 @@ void Viewport::trigger(const QString& action) {
       screw_tool_->back();
     } else if (IsMovingFace()) {
       face_tool_->back();
+    } else if (IsColoring() && color_tool_->CancelStroke()) {
+      // The button may still be down.
     } else if (IsColoring() && color_tool_->isSampling()) {
       color_tool_->setSampling(false);
     } else if (IsSelectingFaces()) {
@@ -1562,7 +1600,7 @@ void Viewport::trigger(const QString& action) {
       action::kJoin,        action::kMoveFace, action::kMakeCopies,      action::kWorkPlane,
       action::kTextOnFace,  action::kHollow,   action::kSimplify,        action::kSmooth,
       action::kExtrudeDown, action::kColor,    action::kSubtractFromAll, action::kSelectFaces,
-      action::kEditMesh,    action::kThicken};
+      action::kEditMesh,    action::kThicken,  action::kPaintBrush};
   if (IsRepairing() &&
       (IsPluginTool(id) || std::ranges::find(kToolActions, id) != kToolActions.end())) {
     if (repair_tool_->is_working()) {
@@ -1606,7 +1644,28 @@ void Viewport::trigger(const QString& action) {
     SwitchPointing(face_tool_.data());
     return;
   }
+  if (id == action::kPaintBrush && color_tool_) {
+    constexpr auto kBrush = static_cast<int>(ColorTool::Target::Brush);
+    if (IsColoring() && color_tool_->target() != kBrush) {
+      color_tool_->setTarget(kBrush);
+      return;
+    }
+    color_tool_->setTarget(kBrush);
+    SwitchPointing(color_tool_.data());
+    if (IsColoring()) {
+      setPaintLayer(static_cast<int>(PaintLayer::kColors));
+    }
+    return;
+  }
+  if (IsPainting() && (id == action::kMeshBrushBigger || id == action::kMeshBrushSmaller)) {
+    ChangeBrushSize(id == action::kMeshBrushBigger ? kBrushStep : 1 / kBrushStep);
+    return;
+  }
   if (id == action::kColor) {
+    if (color_tool_ && !IsColoring() &&
+        color_tool_->target() == static_cast<int>(ColorTool::Target::Brush)) {
+      color_tool_->setTarget(static_cast<int>(ColorTool::Target::Object));
+    }
     SwitchPointing(color_tool_.data());
     if (IsColoring()) {
       setPaintLayer(static_cast<int>(PaintLayer::kColors));  // Otherwise it wouldn't be seen.
@@ -1806,10 +1865,28 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
           {event->position().x(), event->position().y()}, action == action::kMeshBrushRemove);
     }
   }
+  if (!press_->handle && IsPainting()) {
+    const auto action = Controls::ActionForDrag(event->button(), event->modifiers(), true);
+    if (action == action::kMeshBrushAdd || action == action::kMeshBrushRemove) {
+      // Beside everything, the drag means the same as without the brush.
+      if (const auto hit = PickFrom(RayAt(event->position())); hit && !hit->is_on_cut) {
+        press_->is_stroke = true;
+        color_tool_->StartStroke(*hit, action == action::kMeshBrushRemove);
+      }
+    }
+  }
   MoveBrush(event->position());
 }
 
 void Viewport::mouseMoveEvent(QMouseEvent* event) {
+  if (press_ && press_->is_stroke) {
+    if (IsPainting()) {
+      PaintAlong(press_->position, event->position());
+    }
+    press_->position = event->position();
+    MoveBrush(event->position());
+    return;
+  }
   if (press_ && press_->is_sweep) {
     mesh_edit_tool_->SweepTo({event->position().x(), event->position().y()});
     MoveBrush(event->position());
@@ -1855,6 +1932,10 @@ void Viewport::mouseReleaseEvent(QMouseEvent* event) {
   if (press.is_sweep) {
     if (mesh_edit_tool_) {
       mesh_edit_tool_->FinishSweep();
+    }
+  } else if (press.is_stroke) {
+    if (color_tool_) {
+      color_tool_->FinishStroke();
     }
   } else if (!press.is_drag) {
     Click(press);
@@ -1939,6 +2020,9 @@ void Viewport::mouseDoubleClickEvent(QMouseEvent* event) {
 void Viewport::mouseUngrabEvent() {
   if (press_ && press_->is_sweep && mesh_edit_tool_) {
     mesh_edit_tool_->FinishSweep();
+  }
+  if (press_ && press_->is_stroke && color_tool_) {
+    color_tool_->FinishStroke();
   }
   press_.reset();
   CancelHandleDrag();
@@ -2727,7 +2811,8 @@ void Viewport::SetSelectionBox(const QRectF& box) {
 
 void Viewport::wheelEvent(QWheelEvent* event) {
   const ScrollKind kind = ScrollInput::Instance().KindOf(*event);
-  const auto action = Controls::ActionForScrolling(kind, event->modifiers(), IsBrushing());
+  const auto action =
+      Controls::ActionForScrolling(kind, event->modifiers(), IsBrushing() || IsPainting());
   if (press_ || !action) {
     event->ignore();
     return;
@@ -2737,8 +2822,7 @@ void Viewport::wheelEvent(QWheelEvent* event) {
   if (*action == action::kMeshBrushSize) {
     // With some held keys, some systems turn the wheel sideways.
     const double turned = notches != 0 ? notches : event->angleDelta().x() / 120.0;
-    mesh_edit_tool_->setBrushSize(mesh_edit_tool_->brushSize() *
-                                  std::pow(kBrushStep, std::clamp(turned, -10.0, 10.0)));
+    ChangeBrushSize(std::pow(kBrushStep, std::clamp(turned, -10.0, 10.0)));
     return;
   }
   if (*action == action::kZoom) {
@@ -3044,6 +3128,9 @@ ViewportFrame Viewport::frame() const {
     AddMeshEditing(result);
   }
   if (IsColoring()) {
+    if (const ScenePtr& painted = color_tool_->stroke_scene()) {
+      result.scene = painted;
+    }
     if (const auto& area = color_tool_->hovered_area()) {
       result.outlines.push_back({area->outline, active_handle_color_});
     }

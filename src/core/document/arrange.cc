@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/document/palette.h"
+
 namespace mulciber {
 Bounds ExactBounds(const Object& object, const Matrix4& world) {
   const bool has_printed = std::ranges::any_of(
@@ -319,25 +321,7 @@ Scene Without(const Scene& scene, const Selection& selection) {
   return result;
 }
 
-namespace {
-
-bool UsesFilaments(const Object& object) {
-  return std::ranges::any_of(object.parts, [](const Part& part) {
-    return part.filament || (part.surface && !part.surface->painted.empty());
-  });
-}
-
-// They go by their number.
-void AddMissingFilaments(Scene& scene, const Scene& source) {
-  if (scene.filaments.size() < source.filaments.size()) {
-    scene.filaments.insert(
-        scene.filaments.end(),
-        source.filaments.begin() + static_cast<std::ptrdiff_t>(scene.filaments.size()),
-        source.filaments.end());
-  }
-}
-
-}  // namespace
+namespace {}  // namespace
 
 Added WithCopies(const Scene& target, const Scene& source, const Selection& selection,
                  const std::function<ObjectId()>& new_id) {
@@ -351,7 +335,6 @@ Added WithCopies(const Scene& target, const Scene& source, const Selection& sele
       occupied.push_back(ExactBounds(object, target.WorldTransform(instance)));
     }
   }
-  bool has_filaments = false;
   std::vector<Bounds> places;
   for (const Object& object : source.objects) {
     Object copy = object;
@@ -369,7 +352,7 @@ Added WithCopies(const Scene& target, const Scene& source, const Selection& sele
     if (copy.instances.empty()) {
       continue;
     }
-    has_filaments = has_filaments || UsesFilaments(copy);
+    AdoptPainting(copy, source, scene);
     copy.id = new_id();
     for (std::size_t i = 0; i < copy.instances.size(); ++i) {
       result.added.insert({copy.id, i});
@@ -378,9 +361,6 @@ Added WithCopies(const Scene& target, const Scene& source, const Selection& sele
   }
   if (places.empty()) {
     return result;
-  }
-  if (has_filaments) {
-    AddMissingFilaments(scene, source);
   }
 
   Bounds whole = places.front();
@@ -497,9 +477,6 @@ Added WithModels(const Scene& scene, const std::vector<Model>& models,
   constexpr double kGapMm = 5;
   Added result{scene, {}};
   for (const Model& model : models) {
-    if (std::ranges::any_of(model.scene.objects, UsesFilaments)) {
-      AddMissingFilaments(result.scene, model.scene);
-    }
     std::vector<Bounds> boxes;
     std::optional<Bounds> whole;
     // What is on the first plate that has something. The other plates are beside that.
@@ -551,6 +528,7 @@ Added WithModels(const Scene& scene, const std::vector<Model>& models,
       }
       Object& added = objects.emplace_back(object);
       added.id = new_id();
+      AdoptPainting(added, model.scene, result.scene);
       for (std::size_t i = 0; i < added.instances.size(); ++i) {
         Instance& instance = added.instances[i];
         const Matrix4 world = move * model.scene.WorldTransform(instance);

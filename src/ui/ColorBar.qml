@@ -16,7 +16,9 @@ Pane {
     signal escaped
 
     // True while a number is being typed, so that keys belong to it.
-    readonly property bool hasKeyboard: numbers.activeFocus
+    readonly property bool hasKeyboard: numbers.activeFocus || brushSize.activeFocus
+    readonly property string eraserInput: Controls.inputTexts["mesh.brush_remove"] ?? ""
+    readonly property string brushHint: eraserInput !== "" ? qsTr("Drag over the surface. %1 takes painting away.").arg(eraserInput) : qsTr("Drag over the surface.")
     readonly property bool hasOpenDialog: dialog.visible || listDialog.visible || listDialog.hasOpenDialog
 
     padding: 8
@@ -107,10 +109,10 @@ Pane {
             spacing: 8
 
             Label {
-                text: qsTr("A click colors")
+                text: bar.tool.target === ColorTool.Brush ? qsTr("Color with") : qsTr("A click colors")
             }
             Repeater {
-                model: [qsTr("Object"), qsTr("Part"), qsTr("Face")]
+                model: [qsTr("Object"), qsTr("Part"), qsTr("Face"), qsTr("Brush")]
 
                 ChoiceButton {
                     required property int index
@@ -119,7 +121,7 @@ Pane {
                     objectName: `colorTarget${index}`
                     focusPolicy: Qt.TabFocus
                     text: modelData
-                    tip: [qsTr("Everything of the object that is printed."), qsTr("Only the part that you click."), qsTr("Everything up to the next sharp edges.")][index]
+                    tip: [qsTr("Everything of the object that is printed."), qsTr("Only the part that you click."), qsTr("Everything up to the next sharp edges."), qsTr("Where you drag over the surface.")][index]
                     checked: bar.tool.target === index
                     ButtonGroup.group: targets
                     onToggled: bar.tool.target = index
@@ -152,9 +154,28 @@ Pane {
                 visible: numbers.visible
                 text: "°"
             }
+            FocusScope {
+                id: brushSize
+
+                visible: bar.tool.target === ColorTool.Brush
+                implicitWidth: widthField.implicitWidth
+                implicitHeight: widthField.implicitHeight
+
+                PlaneField {
+                    id: widthField
+
+                    text: qsTr("Width")
+                    fieldName: "paintBrushSize"
+                    value: bar.tool.brushSize / UserSettings.unitMillimeters
+                    decimals: UserSettings.unitDecimals
+                    unit: UserSettings.unitName
+                    onEntered: number => bar.tool.brushSize = number * UserSettings.unitMillimeters
+                    onEscaped: bar.escaped()
+                }
+            }
             TickBox {
                 objectName: "colorKeeps"
-                visible: !numbers.visible
+                visible: !numbers.visible && !brushSize.visible
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Keep painting")
                 tip: qsTr("Faces that have a color of their own keep it.")
@@ -177,7 +198,7 @@ Pane {
                         return bar.tool.problem;
                     if (bar.tool.isSampling)
                         return bar.tool.sample !== "" ? bar.tool.sample : qsTr("Click the color that you want to use.");
-                    return [qsTr("Click an object. All of its copies change."), qsTr("Click a part of an object."), qsTr("Click a face.")][bar.tool.target];
+                    return [qsTr("Click an object. All of its copies change."), qsTr("Click a part of an object."), qsTr("Click a face."), bar.brushHint][bar.tool.target];
                 }
             }
             PushButton {

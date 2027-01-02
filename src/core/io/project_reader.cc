@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/document/palette.h"
 #include "core/io/bambu_settings.h"
 #include "core/io/model_parser.h"
 #include "core/io/package.h"
@@ -395,6 +396,9 @@ Object Loader::MakeObject(const ProjectIndex::Key& key, const std::vector<Shape>
     part.transform = shape.transform;
     part.color = shape.color;
     part.surface = shape.geometry.surface;
+    if (!index_->has_settings) {
+      ReadFromOtherPrograms(part, own_.palette);
+    }
     const auto primitive = own_.primitives.find(shape.key.second);
     if (primitive != own_.primitives.end() && HashOf(*part.mesh) == primitive->second.mesh_hash) {
       part.primitive = primitive->second.primitive;
@@ -545,6 +549,8 @@ LoadedProject Loader::Load() {
   } else if (!index_->has_settings) {
     scene.plates = own_.plates;
     scene.bed = own_.bed;
+    scene.filaments = own_.palette;
+    scene.has_palette = !own_.palette.empty();
   }
   // What Mulciber leaves out is the usual one.
   result.has_bed =

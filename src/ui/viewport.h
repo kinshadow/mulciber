@@ -158,7 +158,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(bool showFaults MEMBER show_faults_ NOTIFY showFaultsChanged)
   // The box that is being dragged to select what is in it. Empty if there is none.
   Q_PROPERTY(QRectF selectionBox READ selectionBox NOTIFY selectionBoxChanged)
-  // Around the brush for selecting in a mesh. Empty if there is none.
+  // Around the brush for selecting in a mesh, or for painting. Empty if there is none.
   // The free line that is drawn instead of the box, in points. Often empty.
   Q_PROPERTY(QList<QPointF> lasso READ lasso NOTIFY lassoChanged)
   Q_PROPERTY(QRectF brushCircle READ brushCircle NOTIFY brushCircleChanged)
@@ -348,7 +348,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
     std::string_view drag_action;  // Empty if there is none.
     std::optional<Handle> handle;  // That was pressed.
     bool is_drag = false;
-    bool is_sweep = false;  // Of the brush for selecting in a mesh.
+    bool is_sweep = false;   // Of the brush for selecting in a mesh.
+    bool is_stroke = false;  // Of the brush for painting.
     bool is_double_click = false;
   };
 
@@ -357,6 +358,11 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void SetPicking(Picking picking);
   // A drag selects with the brush.
   bool IsBrushing() const;
+  // A drag paints with the brush.
+  bool IsPainting() const;
+  double BrushWidth(const QPointF& position);  // In the view. 0 if there is none.
+  void ChangeBrushSize(double factor);
+  void PaintAlong(const QPointF& from, const QPointF& to);
   void MoveBrush(const std::optional<QPointF>& position);
   // Uses a click for what picking_ says. Nothing happens if there is nothing at that place.
   void PickAt(const QPointF& position);
@@ -554,6 +560,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QRectF selection_box_;
   QList<QPointF> lasso_;
   QRectF brush_circle_;
+  double paint_width_ = 0;  // Of the brush for painting, where it was over something last.
   std::optional<QPointF> brush_position_;  // Of the pointer, if it is over the view.
   QMetaObject::Connection shown_connection_;
   Vec3d anchor_;

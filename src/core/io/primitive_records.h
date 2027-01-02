@@ -62,13 +62,14 @@ struct OwnData {
   std::vector<Plate> plates = {{}};
   Bed bed = {};
   TextRecords texts = {};
+  std::vector<Color> palette = {};  // Of a file without filaments. See palette.h.
 
   // More than one, or a name.
   bool HasPlates() const { return plates.size() != 1 || !plates.front().name.empty(); }
   // Whether there is nothing worth keeping.
   bool empty() const {
     return primitives.empty() && texts.empty() && other_parts.empty() && !HasPlates() &&
-           bed == Bed{};
+           bed == Bed{} && palette.empty();
   }
   friend bool operator==(const OwnData&, const OwnData&) = default;
 };

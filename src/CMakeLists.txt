@@ -25,6 +25,7 @@ add_subdirectory(core/mesh_ops)
 add_core_library(mulciber_document core/document/arrange.cc
                  core/document/carried_surface.cc core/document/combine.cc core/document/split_view.cc
                  core/document/balance.cc core/document/copies.cc core/document/document.cc core/document/face_move.cc core/document/fit.cc core/document/hollow.cc core/document/work_plane.cc core/document/measure.cc core/document/overhang.cc core/document/place.cc core/document/printed_surface.cc core/document/push.cc core/document/screw_place.cc core/document/snap_levels.cc
+                 core/document/paint_brush.cc core/document/palette.cc
                  core/document/paint_tree.cc
                  core/document/organize.cc core/document/part_edit.cc core/document/plates.cc core/document/printers.cc
                  core/document/repair_comparison.cc core/document/repair_objects.cc core/document/simplify_objects.cc

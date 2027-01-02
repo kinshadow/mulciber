@@ -129,6 +129,14 @@ Matrix4 Scene::WorldTransform(const Instance& instance) const {
   return Matrix4::Translation(PlateOrigin(instance.plate)) * instance.transform;
 }
 
+Color MeanOf(const std::array<Color, 3>& colors) {
+  const auto mean = [&colors](std::uint8_t Color::*channel) {
+    return static_cast<std::uint8_t>(
+        (colors[0].*channel + colors[1].*channel + colors[2].*channel + 1) / 3);
+  };
+  return {mean(&Color::red), mean(&Color::green), mean(&Color::blue), mean(&Color::alpha)};
+}
+
 std::optional<Color> Scene::PartColor(const Part& part) const {
   if (part.filament && *part.filament < filaments.size()) {
     return filaments[*part.filament];

@@ -129,14 +129,18 @@ double SnappedToGrid(double low, double high, double movement, double origin, do
   return movement + best.value_or(0);
 }
 
-double HandleLength(const Camera& camera, const Vec3d& pivot, const ViewSize& size) {
-  constexpr double kPoints = 85;
+double MillimetersPerPoint(const Camera& camera, const Vec3d& place, const ViewSize& size) {
   const double depth = camera.projection == Projection::kOrthographic
                            ? camera.distance_mm
-                           : -camera.ViewMatrix().TransformPoint(pivot).z;
+                           : -camera.ViewMatrix().TransformPoint(place).z;
   const double view_height =
       2 * std::tan(camera.vertical_field_degrees / kDegreesPerRadian / 2) * std::max(depth, 0.001);
-  return view_height * kPoints / std::max(size.height, 1.0);
+  return view_height / std::max(size.height, 1.0);
+}
+
+double HandleLength(const Camera& camera, const Vec3d& pivot, const ViewSize& size) {
+  constexpr double kPoints = 85;
+  return MillimetersPerPoint(camera, pivot, size) * kPoints;
 }
 
 std::vector<HandleLine> MakeHandles(ArrangeTool tool, const Camera& camera, const Matrix4& frame,

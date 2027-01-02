@@ -108,6 +108,8 @@ struct Bed {
 // Everything that can be undone. Copying it is cheap, since meshes are shared.
 struct Scene {
   std::vector<Color> filaments;
+  // `filaments` are only the colors that were painted, and not those of a project. See palette.h.
+  bool has_palette = false;
   std::vector<Plate> plates = {{}};  // Never empty.
   Bed bed;                           // Of every plate.
   std::vector<Object> objects;

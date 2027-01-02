@@ -94,6 +94,8 @@ file, the model is still complete, but its primitives are plain meshes.
   programs don't print them. `object` is what they belong to, `mesh_object` has the mesh, and `place` is
   the position in the list of its parts. `role` is as in Bambu Studio, and `transform` as in 3MF. They are
   only read if no other program changed the file.
+- `palette` has the painted colors of a file that isn't a Bambu project, as `[red, green, blue]`. See
+  [painting](#painting).
 - Files with none of these don't have this part.
 
 ## Bambu Studio projects
@@ -253,6 +255,16 @@ For each boolean or split, the user can also drop the painting, or give the new 
 
 When objects of different filaments are merged, the result has the filament of the first, and the
 surfaces of the others are painted with theirs. Without filaments, the triangles get colors instead.
+
+**Painting without filaments** (CO4, D109). A document that isn't a Bambu project gets a palette once something is
+painted with the brush, and painting names its colors as it would name filaments. The palette is in
+[`mulciber.json`](#data-that-mulciber-adds). Other programs don't know it, so the file also says it in their way:
+
+- From its code, Bambu Studio reads `paint_color` in any 3MF file, and then doesn't ask which color gets which
+  filament: what isn't painted gets filament 1. So everything whose color isn't the first of the palette is
+  written as painted. The user chooses filaments in the palette's order there. Nobody has tried this in its window.
+- Programs that only know the colors of triangles get the color of the largest area of each.
+- Mulciber undoes both when it reads the file.
 
 Painting for supports, seams and fuzzy skin follows the same rules, except that surfaces inside a cut
 never get any. `face_property` and other attributes that Mulciber doesn't know go when the shape

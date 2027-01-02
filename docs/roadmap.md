@@ -119,6 +119,9 @@ order can change.
   example that reads terrain and writes OFF. A Python plugin opens a small file in 0.1 s.
 - **Done:** tools of plugins, native and in Python, with settings, a preview, and keys of their own (PL5 for M6, CT12).
   Python has the app's shapes, booleans and split. An example drills a grid of holes.
+- **Done:** painting with a brush (CO4), and a Paint tab. Bambu Studio sliced a project painted that way with both
+  filaments. On a ball of a million triangles, a movement of the brush takes 33 ms.
+- **Nobody has tried** the brush on a graphics card, or opening a painted document without filaments in Bambu Studio.
 - **Later:** tools that work on selected triangles and vertices, or call the app's mesh operations.
 - **Nobody has tried** the other slicers on Windows and macOS. Where they are installed there is known only from
   their installers.

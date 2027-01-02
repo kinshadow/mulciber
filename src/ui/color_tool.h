@@ -9,10 +9,12 @@
 #include <QStringList>
 #include <QtQmlIntegration>
 #include <optional>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "core/document/coloring.h"
+#include "core/document/paint_brush.h"
 #include "core/geometry/mesh_features.h"
 #include "core/view/pick.h"
 #include "document_model.h"
@@ -32,8 +34,9 @@ struct ColorItem {
   QColor color;
 };
 
-// Gives a color to objects, parts and faces that are clicked (CO2), or to all that is selected. In
-// a Bambu Studio project, the colors are its filaments (CO3). Each click is one undo step.
+// Gives a color to objects, parts and faces that are clicked (CO2), to what a brush goes over
+// (CO4), or to all that is selected. In a Bambu Studio project, the colors are its filaments (CO3).
+// Each click or stroke is one undo step.
 class ColorTool : public QObject {
   Q_OBJECT
   QML_ELEMENT
@@ -49,6 +52,8 @@ class ColorTool : public QObject {
   Q_PROPERTY(int target READ target WRITE setTarget NOTIFY changed)
   // A face ends at edges that are sharper than this, in degrees.
   Q_PROPERTY(double angle READ angle WRITE setAngle NOTIFY changed)
+  // How wide the brush is on the surface, in millimeters.
+  Q_PROPERTY(double brushSize READ brushSize WRITE setBrushSize NOTIFY changed)
   // Whether faces that have a color keep it when their object or part gets one.
   Q_PROPERTY(bool keepsPainting READ keepsPainting WRITE setKeepsPainting NOTIFY changed)
   // The next click takes the color that is there instead of giving one (CO10), and what color is
@@ -66,7 +71,7 @@ class ColorTool : public QObject {
 
  public:
   // QML needs a capital at the start.
-  enum class Target { Object, Part, Face };  // NOLINT(readability-identifier-naming)
+  enum class Target { Object, Part, Face, Brush };  // NOLINT(readability-identifier-naming)
   Q_ENUM(Target)
 
   explicit ColorTool(QObject* parent = nullptr);
@@ -83,6 +88,8 @@ class ColorTool : public QObject {
   void setTarget(int target);
   double angle() const { return angle_; }
   void setAngle(double degrees);
+  double brushSize() const { return brush_size_; }
+  void setBrushSize(double millimeters);
   bool keepsPainting() const { return keeps_painting_; }
   void setKeepsPainting(bool keeps);
   QString problem() const { return problem_; }
@@ -115,6 +122,19 @@ class ColorTool : public QObject {
   void Hover(const std::optional<PickHit>& hit);
   void Click(const PickHit& hit);
 
+  // A drag paints.
+  bool CanBrush() const { return is_active_ && target_ == Target::Brush && !is_sampling_; }
+  // Starts painting, or taking painting away if it `removes`. Afterwards, a stroke ends with
+  // FinishStroke() or CancelStroke(), or by another change.
+  void StartStroke(const PickHit& hit, bool removes);
+  // Nothing if the brush isn't over anything.
+  void StrokeTo(const std::optional<PickHit>& hit);
+  void FinishStroke();
+  // False if there is no stroke.
+  bool CancelStroke();
+  // What the document would be if the stroke ended now. Null if there is none.
+  const ScenePtr& stroke_scene();
+
   // What a click would color, to show in the view.
   const std::optional<SurfaceArea>& hovered_area() const { return hovered_area_; }
   std::optional<Bounds> HoveredBounds() const;
@@ -125,6 +145,25 @@ class ColorTool : public QObject {
   void colorsChanged();
 
  private:
+  // On one part.
+  struct PartStroke {
+    InstanceId copy;
+    std::size_t part = 0;
+    PaintStroke stroke;
+  };
+  struct Stroke {
+    Scene scene;  // With the color in its list.
+    std::size_t state = 0;
+    std::vector<PartStroke> parts;
+    std::optional<PickHit> last;
+    // Until the features are ready.
+    std::vector<std::optional<PickHit>> waiting;
+    ScenePtr preview;  // Null if it isn't up to date.
+  };
+
+  void AddToStroke(Stroke& stroke, const PickHit& hit);
+  // Paints what waits. False if the features aren't ready yet.
+  bool UseWaitingSpots(Stroke& stroke);
   void UpdateColors();
   void Forget();
   ColorChoice Choice() const { return ChoiceAt(current_); }
@@ -151,6 +190,9 @@ class ColorTool : public QObject {
   int current_ = 1;
   Target target_ = Target::Object;
   double angle_ = 30;
+  double brush_size_ = 4;
+  std::optional<Stroke> stroke_;
+  bool finishes_stroke_ = false;  // The button is up, and something still waits.
   bool keeps_painting_ = true;
   bool is_sampling_ = false;
   QString problem_;

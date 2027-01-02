@@ -33,6 +33,8 @@ class FeatureCache : public QObject {
   std::optional<Feature> At(const Scene& scene, const PickedPlace& place, bool only_points = false);
   // The same for MeshFeatures::AreaAt().
   std::optional<SurfaceArea> AreaAt(const Scene& scene, const PickHit& hit, double most_degrees);
+  // What is known about the mesh itself. Null if At() would have nothing.
+  std::shared_ptr<const MeshFeatures> FeaturesOf(const Scene& scene, const PickHit& hit);
   // Forgets the meshes that aren't in the scene.
   void KeepOnly(const Scene& scene);
   void Clear() { features_.clear(); }

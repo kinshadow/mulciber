@@ -33,6 +33,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Something that is shown while the pointer is on it disappears at once | [Entering before leaving](#entering-before-leaving) |
 | UI tests on Windows print nothing | [Test output on Windows](#test-output-on-windows) |
 | The wrong item is hidden or marked after another is deleted | [Things known by their place in a list](#things-known-by-their-place-in-a-list) |
+| Bambu Studio prints a colored file in one color once a part of it is painted | [Colors beside painting](#colors-beside-painting) |
 | A double click on a file opens it a second time, though the app checks for that | [One app for all files](#one-app-for-all-files) |
 | A button is outside of a narrow window | [A row that pushed another one out of the window](#a-row-that-pushed-another-one-out-of-the-window) |
 | A Python program can't be stopped or watched from inside while a library works | [Python that is busy](#python-that-is-busy) |
@@ -592,6 +593,14 @@ miniz cuts off long names in `mz_zip_archive_file_stat`. Ask for the name separa
 - A negative part cuts only the parts that come before it in its object. After them, it is shown as
   usual and cuts nothing, without a warning. `WithHolesAfterParts` in `src/core/io/project_changes.cc`
   puts holes last.
+
+### Colors beside painting
+
+- **Seen:** while reading the code of Bambu Studio, before it could happen to a user: it matches the colors of a 3MF
+  file to filaments, but not if any part has `paint_color`.
+- **Cause:** it then takes the file as already painted for its filaments. Everything else gets the first one.
+- **Fix:** if anything is painted, write everything whose color isn't the first as painted too.
+- **Code:** `ForOtherPrograms()` in `src/core/document/palette.cc`.
 
 ### Slicing without a window
 

@@ -97,7 +97,7 @@ add_executable(
   core/repair_script_test.cc
   core/repair_test.cc
   core/project_updater_test.cc
-  core/project_writer_test.cc
+  core/paint_brush_test.cc core/project_writer_test.cc
   update/manifest_test.cc)
 target_link_libraries(
   mulciber_core_tests

@@ -128,6 +128,10 @@ constexpr std::array kTexts = {
         QT_TRANSLATE_NOOP(
             "Tips",
             "Removes what is below a height, and goes straight down from there to the plate.")},
+    ToolText{"edit.paint_brush",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Paints where you drag, with an edge that is round even on large "
+                               "triangles.")},
     ToolText{"edit.color",
              QT_TRANSLATE_NOOP("Tips", "Colors objects, parts or faces that you click.")},
     ToolText{"select.faces",

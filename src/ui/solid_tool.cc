@@ -543,7 +543,8 @@ QList<SurfaceChoice> SolidTool::surfaceChoices() const {
         Qt::transparent, CutSurfaces::kCutter, remembered);
   }
   int number = 0;
-  for (const Color& color : document_->scene()->filaments) {
+  const Scene& scene = *document_->scene();
+  for (const Color& color : scene.has_palette ? std::vector<Color>() : scene.filaments) {
     ++number;
     add(tr("Filament %1").arg(number), QColor(color.red, color.green, color.blue),
         CutSurfaces::kFilament, number);

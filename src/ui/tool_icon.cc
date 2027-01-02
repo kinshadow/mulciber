@@ -523,6 +523,19 @@ void PaintColor(Sketch& s) {
   s.Line({{3, 21}, {21, 21}});
 }
 
+void PaintBrush(Sketch& s) {
+  // A line that is still wet, and the round brush at its end.
+  QPainterPath line(QPointF(3, 19));
+  line.cubicTo(5, 11, 9, 20, 13, 13);
+  line.lineTo(16, 16);
+  line.cubicTo(11, 24, 8, 16, 7, 21);
+  line.closeSubpath();
+  s.Shape(line, Sketch::Fill::kFull);
+  s.Polygon(
+      {{16, 4}, {19.5, 5.5}, {21, 9}, {19.5, 12.5}, {16, 14}, {12.5, 12.5}, {11, 9}, {12.5, 5.5}},
+      Sketch::Fill::kLight);
+}
+
 void Repair(Sketch& s) {
   // A wrench.
   QPainterPath path(QPointF(14.6, 3.4));
@@ -886,6 +899,7 @@ constexpr std::array kPictures = {
     Picture{action::kSmooth, Smooth},
     Picture{action::kExtrudeDown, ExtrudeDown},
     Picture{action::kColor, PaintColor},
+    Picture{action::kPaintBrush, PaintBrush},
     Picture{action::kSelectFaces, SelectFaces},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},

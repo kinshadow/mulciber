@@ -133,6 +133,85 @@ class Writer {
   std::string text_;
 };
 
+constexpr int kMostLevels = 40;
+
+std::optional<PaintNode> ReadNode(Reader& reader, int depth) {
+  const std::optional<unsigned> digit = reader.NextDigit();
+  if (!digit || depth > kMostLevels) {
+    return std::nullopt;
+  }
+  PaintNode node;
+  node.split_sides = *digit & 3U;
+  const unsigned high = *digit >> 2U;
+  if (node.split_sides == 0) {
+    const std::optional<std::size_t> state = high == 3 ? reader.LongState() : high;
+    if (!state) {
+      return std::nullopt;
+    }
+    node.state = *state;
+    return node;
+  }
+  if (high > 2) {
+    return std::nullopt;
+  }
+  node.special = high;
+  node.parts.reserve(node.split_sides + 1);
+  for (unsigned i = 0; i <= node.split_sides; ++i) {
+    std::optional<PaintNode> part = ReadNode(reader, depth + 1);
+    if (!part) {
+      return std::nullopt;
+    }
+    node.parts.push_back(*std::move(part));
+  }
+  return node;
+}
+
+void WriteNode(const PaintNode& node, Writer& writer) {
+  if (node.parts.empty()) {
+    writer.AddState(node.state);
+    return;
+  }
+  writer.AddDivision(node.split_sides, node.special);
+  for (const PaintNode& part : node.parts) {
+    WriteNode(part, writer);
+  }
+}
+
+void PaintNodeInside(PaintNode& node, const CornersOf<Vec3d>& corners, const PaintArea& area,
+                     int depth) {
+  // Such a small piece can't be seen, whatever `relation` says.
+  constexpr int kMostNewLevels = 20;
+  if (node.parts.empty() && node.state == area.state) {
+    return;
+  }
+  const PaintArea::Relation relation = area.relation(corners);
+  if (relation == PaintArea::Relation::kOutside) {
+    return;
+  }
+  if (relation == PaintArea::Relation::kInside) {
+    node = {.state = area.state, .parts = {}};
+    return;
+  }
+  if (node.parts.empty()) {
+    if (depth >= kMostNewLevels) {
+      return;
+    }
+    const PaintNode same = {.state = node.state, .parts = {}};
+    node = {.split_sides = 3, .parts = std::vector<PaintNode>(4, same)};
+  }
+  const auto divided = Divided(corners, node.split_sides, node.special);
+  for (std::size_t i = 0; i < divided.size(); ++i) {
+    PaintNodeInside(node.parts[i], divided[i], area, depth + 1);
+  }
+  const PaintNode& first = node.parts.front();
+  const auto is_same = [&first](const PaintNode& part) {
+    return part.parts.empty() && part.state == first.state;
+  };
+  if (std::ranges::all_of(node.parts, is_same)) {
+    node = {.state = first.state, .parts = {}};
+  }
+}
+
 double Side(const Vec3d& a, const Vec3d& b, const Vec3d& p) {
   return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
 }
@@ -350,6 +429,39 @@ std::string TurnedPaint(std::string_view text, std::size_t first, std::size_t un
     is_root = false;
   }
   return std::move(writer).Finish();
+}
+
+std::string RenumberedPaint(std::string_view text,
+                            const std::function<std::size_t(std::size_t)>& new_state) {
+  Reader reader(text);
+  Writer writer;
+  while (const std::optional<unsigned> digit = reader.NextDigit()) {
+    const unsigned split_sides = *digit & 3U;
+    const std::size_t high = *digit >> 2U;
+    if (split_sides != 0) {
+      writer.AddDivision(split_sides, high);
+    } else {
+      writer.AddState(new_state(high == 3 ? reader.LongState().value_or(0) : high));
+    }
+  }
+  return std::move(writer).Finish();
+}
+
+bool IsDivided(std::string_view text) { return Reader(text).NextDigit().value_or(0) % 4 != 0; }
+
+std::optional<PaintNode> ReadPaintNode(std::string_view text) {
+  Reader reader(text);
+  return ReadNode(reader, 0);
+}
+
+std::string WritePaintNode(const PaintNode& node) {
+  Writer writer;
+  WriteNode(node, writer);
+  return std::move(writer).Finish();
+}
+
+void PaintInside(PaintNode& node, const std::array<Vec3d, 3>& corners, const PaintArea& area) {
+  PaintNodeInside(node, corners, area, 0);
 }
 
 PaintCopier::PaintCopier(std::span<const PaintPiece> pieces) {
