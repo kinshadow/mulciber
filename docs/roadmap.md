@@ -125,6 +125,7 @@ order can change.
   raising, cutting or turning them into a solid whose drawing can be changed later (DT12).
 - **Done:** marking walls that are thinner than a limit, with how thin each object gets (VI8).
 - **Done:** growing and shrinking objects by an exact distance (DT14).
+- **Done:** rounding and beveling edges by an exact size (DT13).
 - **Nobody has tried** the brush on a graphics card, or opening a painted document without filaments in Bambu Studio.
 - **Later:** tools that work on selected triangles and vertices, or call the app's mesh operations.
 - **Nobody has tried** the other slicers on Windows and macOS. Where they are installed there is known only from
@@ -222,7 +223,7 @@ Short experiments, before the code that depends on them:
 | S10 | M7 | How deep can painting split a triangle, and how many painted triangles stay usable in Bambu Studio? | Add triangles to the mesh instead, with a lower limit |
 | S11 | M3 | Can an endless grid with labels stay free of flicker from 1 mm to 1 km, on each graphics API? **Yes with OpenGL:** over 80 zoom steps, lines always cover about 3 % of the view, and never change by 1 % of it from one step to the next. The builds test it on the other systems | Draw a large grid that moves with the view |
 | S12 | M4 | How well can flat faces, round holes and cylinders be recognized in meshes, also in rough ones? DT3, DT5, DT8 and BO10 need it. **Well, up to 0.01 mm of roughness,** see below | Let the user mark the edge of the hole |
-| S13 | M6 | Can edges of a mesh be rounded well enough without exact surfaces? | Offer bevels only, or only on primitives and STEP models |
+| S13 | M6 | Can edges of a mesh be rounded well enough without exact surfaces? **Yes,** see below | Offer bevels only, or only on primitives and STEP models |
 | S14 | M4 | Can openings of different shapes be bridged without surfaces that cross each other? BO13 needs it. **Yes, with two ways of doing it,** see below | Join only those that are alike, and fill the others with the repair tools |
 | S15 | M6.5 | Can text be laid on a rough, curved mesh with letters that keep their size, and stay solid? ME8 needs it | Project it straight onto the surface, which stretches letters on steep places |
 | S16 | M6.5 | Does Bambu Studio open a project that also holds 3MF textures, without a warning and without losing painting? CO8 needs it | Keep the image in a package part of our own |
@@ -272,6 +273,13 @@ really took 1.2 GB. Manifold needed about 470 bytes for each triangle, and 600 a
 takes about 0.5 to 1.6 GB for each million squares of its grid, and 1.7 to 1.9 GB are assumed. The first
 real file, a helmet of 4.5 million triangles, took over 6 minutes and 5.9 GB at first, because of 5,900 specks that cross each other. Without the specks it takes 40 s and
 0.7 GB.
+
+**S13: yes.** A ball is rolled along each edge until it touches both sides, and bars with that shape are cut off or
+added. Tried with all edges at once, at 0.3, 1 and 2.5 mm, on boxes, steps, wedges, pyramids, cones, rods with 12 to 256
+sides, a plate with a hole, two holes that cross, and a pin on a rod. All stayed closed, also when they were turned and
+when every corner was off by 0.0001 mm, as in files with few digits. Off by 0.0005 mm, the shapes with crossing holes and
+steps don't work any more, and the app says so. Roundings are at most 0.005 mm away from a true circle, except above a radius
+of 35 mm or so, where 48 pieces make the arc. 120,000 edges take 7 seconds.
 
 **S18: yes, except for folded scans.** Merging corners wasn't needed. Each corner behind the surface first finds
 its own way, and those that would fold are spread out with their neighbors, in an area that grows until it

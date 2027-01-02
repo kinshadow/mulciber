@@ -2869,6 +2869,37 @@ TestCase {
         compare(view.document.selectedCount, 2);
     }
 
+    function test_rounds_edges() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "edgeBar");
+        const tool = findChild(window, "edgeTool");
+        const item = findChild(window, "edgeItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("edit.move_face");
+        showTab(window, "Modify");
+        clickTool(window, toolOf(window, "edit.round_edges"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "faceTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        waitForPolish(window);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "edgeAll"));
+        tryVerify(() => tool.canApply);
+        waitForPolish(window);
+        mouseClick(findChild(bar, "edgeApply"));
+        compare(view.document.undoName, "Round Edges");
+        verify(bar.visible);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive && !bar.visible);
+        compare(view.document.selectedCount, 1);
+    }
+
     function test_grows_objects() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

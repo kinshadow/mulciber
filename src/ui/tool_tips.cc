@@ -117,6 +117,10 @@ constexpr std::array kTexts = {
                  "Tips", "Joins objects that lie against each other. Holes that meet stay open.")},
     ToolText{"edit.split", QT_TRANSLATE_NOOP("Tips", "Cuts the selection in two along a plane.")},
     ToolText{"edit.move_face", QT_TRANSLATE_NOOP("Tips", "Pulls a flat face out or pushes it in.")},
+    ToolText{"edit.round_edges",
+             QT_TRANSLATE_NOOP("Tips",
+                               "Rounds sharp edges or makes them flat, by an exact size. Click an "
+                               "edge, or a face for all edges around it.")},
     ToolText{"edit.hollow",
              QT_TRANSLATE_NOOP(
                  "Tips", "Leaves only a wall of the selected objects, and can add drain holes.")},

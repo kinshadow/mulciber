@@ -23,6 +23,7 @@ ToolBar {
     required property bool pluginToolIsOn
     required property bool smoothIsOn
     required property bool offsetIsOn
+    required property bool edgeIsOn
     required property bool thickenIsOn
     required property bool extrudeIsOn
     required property bool copiesIsOn
@@ -554,6 +555,14 @@ ToolBar {
                             text: qsTr("Move Face")
                             isToggle: true
                             isOn: bar.faceIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "edit.round_edges"
+                            text: qsTr("Round Edges")
+                            isToggle: true
+                            isOn: bar.edgeIsOn
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }

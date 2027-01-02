@@ -62,6 +62,7 @@ to be wrong. Why something was *chosen* goes in [`decisions.md`](decisions.md).
 | Smoothing makes a box vanish, or moves parts of a model by many millimeters | [Smoothing counts in triangles](#smoothing-counts-in-triangles) |
 | Moving the corners of a solid makes it cross itself, although its outline is fine | [Flat faces that fold](#flat-faces-that-fold) |
 | A surface that is laid around a model has rows of teeth along its edges | [Rays that hit the wrong side](#rays-that-hit-the-wrong-side) |
+| Something works on a shape, but not after it was turned or saved with fewer digits | [Triangles too thin to have a direction](#triangles-too-thin-to-have-a-direction) |
 | A simplified surface is farther away than the limit it was given | [Limits that are averages](#limits-that-are-averages) |
 | One file takes minutes and gigabytes, though larger ones are quick | [Specks that nobody sees](#specks-that-nobody-sees) |
 | Memory runs out, or an object is nowhere, although every number was checked | [A view without a size](#a-view-without-a-size) |
@@ -800,6 +801,18 @@ Qt 6.8.
   ones from their outline.
 - **Code:** `SpreadAlongEdges` and `FillFlatFace` in `src/core/geometry/flat_faces.cc`; the test
   `AHoleCanGetVerySmall` in `offset_surface_test.cc`.
+
+### Triangles too thin to have a direction
+
+- **Seen:** all edges of a part with holes could be rounded. After its corners had moved by 0.0001 mm, the same edges
+  had "too little room".
+- **Cause:** Boolean operations leave triangles that are thousands of times longer than wide. A little rounding turns
+  their normals anywhere, so there were sharp edges in the middle of flat faces. They also leave edges so short that
+  rounding decides where they point.
+- **Fix:** triangles thinner than 0.002 mm count as part of the larger face beside them. Directions come from the
+  nearest point on a surface, and not from the triangle there. Very short edges are left out, and those beside them meet.
+  Tests with turned and slightly shaken shapes find such faults quickly. Clean shapes from our own code never do.
+- **Code:** `SharpEdges::JoinThinFaces` in `src/core/geometry/sharp_edges.cc`, and `LeaveOutShort` in `round_edges.cc`.
 
 ### Smoothing counts in triangles
 

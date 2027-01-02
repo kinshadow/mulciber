@@ -466,6 +466,19 @@ void MoveFace(Sketch& s) {
   s.Arrow({12, 14}, {12, 1.8});
 }
 
+void RoundEdges(Sketch& s) {
+  // A corner that was sharp.
+  QPainterPath shape;
+  shape.moveTo(3, 21);
+  shape.lineTo(3, 15);
+  shape.cubicTo(3, 8.4, 8.4, 3, 15, 3);
+  shape.lineTo(21, 3);
+  shape.lineTo(21, 21);
+  shape.closeSubpath();
+  s.Shape(shape, Fill::kLight);
+  s.Dashed(Sketch::Open({{3, 12}, {3, 3}, {12, 3}}));
+}
+
 void Hollow(Sketch& s) {
   // A box that is cut open, with a hole at the bottom.
   QPainterPath walls = Sketch::Rectangle(3, 3, 18, 18);
@@ -939,6 +952,7 @@ constexpr std::array kPictures = {
     Picture{action::kSimplify, Simplify},
     Picture{action::kSmooth, Smooth},
     Picture{action::kOffset, Offset},
+    Picture{action::kRoundEdges, RoundEdges},
     Picture{action::kExtrudeDown, ExtrudeDown},
     Picture{action::kColor, PaintColor},
     Picture{action::kPaintBrush, PaintBrush},

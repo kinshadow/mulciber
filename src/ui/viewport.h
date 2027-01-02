@@ -23,6 +23,7 @@
 #include "core/view/pick.h"
 #include "core/view/view_cube.h"
 #include "document_model.h"
+#include "edge_tool.h"
 #include "extrude_tool.h"
 #include "face_select_tool.h"
 #include "face_tool.h"
@@ -98,6 +99,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
       mulciber::SmoothTool* smoothTool READ smoothTool WRITE setSmoothTool NOTIFY smoothToolChanged)
   Q_PROPERTY(
       mulciber::PluginTool* pluginTool READ pluginTool WRITE setPluginTool NOTIFY pluginToolChanged)
+  Q_PROPERTY(mulciber::EdgeTool* edgeTool READ edgeTool WRITE setEdgeTool NOTIFY edgeToolChanged)
   Q_PROPERTY(
       mulciber::OffsetTool* offsetTool READ offsetTool WRITE setOffsetTool NOTIFY offsetToolChanged)
   Q_PROPERTY(mulciber::ThickenTool* thickenTool READ thickenTool WRITE setThickenTool NOTIFY
@@ -213,6 +215,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   SimplifyTool* simplifyTool() const { return simplify_tool_; }
   void setSimplifyTool(SimplifyTool* tool);
   SmoothTool* smoothTool() const { return smooth_tool_; }
+  EdgeTool* edgeTool() const { return edge_tool_; }
+  void setEdgeTool(EdgeTool* tool);
   OffsetTool* offsetTool() const { return offset_tool_; }
   ThickenTool* thickenTool() const { return thicken_tool_; }
   void setSmoothTool(SmoothTool* tool);
@@ -316,6 +320,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void simplifyToolChanged();
   void pluginToolChanged();
   void smoothToolChanged();
+  void edgeToolChanged();
   void offsetToolChanged();
   void thickenToolChanged();
   void extrudeToolChanged();
@@ -422,6 +427,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   bool IsUsingPlugin() const { return plugin_tool_ && plugin_tool_->isActive(); }
   bool IsSimplifying() const { return simplify_tool_ && simplify_tool_->isActive(); }
   bool IsSmoothing() const { return smooth_tool_ && smooth_tool_->isActive(); }
+  bool IsRoundingEdges() const { return edge_tool_ && edge_tool_->isActive(); }
   bool IsOffsetting() const { return offset_tool_ && offset_tool_->isActive(); }
   bool IsThickening() const { return thicken_tool_ && thicken_tool_->isActive(); }
   bool IsExtruding() const { return extrude_tool_ && extrude_tool_->isActive(); }
@@ -449,7 +455,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
     return IsMeasuring() || IsPlacing() || IsMakingScrewHoles() || IsMovingFace() || IsColoring() ||
            IsCopying() || IsChoosingPlane() || IsPlacingText() || IsHollowing() ||
            IsSimplifying() || IsSmoothing() || IsExtruding() || IsSelectingFaces() ||
-           IsEditingMesh() || IsUsingPlugin() || IsOutlining() || IsOffsetting() || IsThickening();
+           IsEditingMesh() || IsUsingPlugin() || IsOutlining() || IsOffsetting() ||
+           IsThickening() || IsRoundingEdges();
   }
   // Starts a tool of a plugin, or ends it.
   void SwitchPluginTool(const QString& action);
@@ -573,6 +580,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QPointer<SimplifyTool> simplify_tool_;
   QPointer<PluginTool> plugin_tool_;
   QPointer<SmoothTool> smooth_tool_;
+  QPointer<EdgeTool> edge_tool_;
   QPointer<OffsetTool> offset_tool_;
   QPointer<ThickenTool> thicken_tool_;
   QPointer<ExtrudeTool> extrude_tool_;

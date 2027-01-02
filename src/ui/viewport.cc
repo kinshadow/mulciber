@@ -700,6 +700,25 @@ void Viewport::setSmoothTool(SmoothTool* tool) {
   emit smoothToolChanged();
 }
 
+void Viewport::setEdgeTool(EdgeTool* tool) {
+  if (tool == edge_tool_) {
+    return;
+  }
+  if (edge_tool_) {
+    disconnect(edge_tool_, nullptr, this, nullptr);
+  }
+  edge_tool_ = tool;
+  if (edge_tool_) {
+    connect(edge_tool_, &EdgeTool::changed, this, [this] {
+      UpdateCursor();
+      update();
+    });
+  }
+  UpdateCursor();
+  update();
+  emit edgeToolChanged();
+}
+
 void Viewport::setOffsetTool(OffsetTool* tool) {
   if (tool == offset_tool_) {
     return;
@@ -949,6 +968,10 @@ void Viewport::HoverForTool() {
   if (IsMakingScrewHoles() && document_ && hover_position_ && !press_) {
     const auto hit = PickFrom(RayAt(*hover_position_));
     screw_tool_->Hover(hit, hit ? ReachAt(hit->point) : 0);
+  }
+  if (IsRoundingEdges() && document_ && hover_position_ && !press_) {
+    const auto hit = PickFrom(RayAt(*hover_position_));
+    edge_tool_->Hover(hit, hit ? ReachAt(hit->point) : 0);
   }
   if (IsSelectingFaces() && document_ && hover_position_ && !press_) {
     face_select_tool_->Hover(PickFrom(RayAt(*hover_position_)));
@@ -1429,6 +1452,9 @@ void Viewport::StopPointing() {
   if (face_tool_) {
     face_tool_->setActive(false);
   }
+  if (edge_tool_) {
+    edge_tool_->setActive(false);
+  }
   if (face_select_tool_) {
     face_select_tool_->setActive(false);
   }
@@ -1678,6 +1704,8 @@ void Viewport::trigger(const QString& action) {
       screw_tool_->back();
     } else if (IsMovingFace()) {
       face_tool_->back();
+    } else if (IsRoundingEdges()) {
+      edge_tool_->back();
     } else if (IsColoring() && color_tool_->CancelStroke()) {
       // The button may still be down.
     } else if (IsColoring() && color_tool_->isSampling()) {
@@ -1732,13 +1760,13 @@ void Viewport::trigger(const QString& action) {
     return;
   }
   constexpr std::array kToolActions = {
-      action::kMerge,       action::kSubtract, action::kIntersect,       action::kSplit,
-      action::kCutHoles,    action::kMeasure,  action::kPlaceAgainst,    action::kScrewHole,
-      action::kJoin,        action::kMoveFace, action::kMakeCopies,      action::kWorkPlane,
-      action::kTextOnFace,  action::kHollow,   action::kSimplify,        action::kSmooth,
-      action::kExtrudeDown, action::kColor,    action::kSubtractFromAll, action::kSelectFaces,
-      action::kEditMesh,    action::kThicken,  action::kPaintBrush,      action::kOutline,
-      action::kOffset};
+      action::kMerge,       action::kSubtract,  action::kIntersect,       action::kSplit,
+      action::kCutHoles,    action::kMeasure,   action::kPlaceAgainst,    action::kScrewHole,
+      action::kJoin,        action::kMoveFace,  action::kMakeCopies,      action::kWorkPlane,
+      action::kTextOnFace,  action::kHollow,    action::kSimplify,        action::kSmooth,
+      action::kExtrudeDown, action::kColor,     action::kSubtractFromAll, action::kSelectFaces,
+      action::kEditMesh,    action::kThicken,   action::kPaintBrush,      action::kOutline,
+      action::kOffset,      action::kRoundEdges};
   if (IsRepairing() &&
       (IsPluginTool(id) || std::ranges::find(kToolActions, id) != kToolActions.end())) {
     if (repair_tool_->is_working()) {
@@ -1851,6 +1879,10 @@ void Viewport::trigger(const QString& action) {
   }
   if (id == action::kSmooth) {
     SwitchPointing(smooth_tool_.data());
+    return;
+  }
+  if (id == action::kRoundEdges) {
+    SwitchPointing(edge_tool_.data());
     return;
   }
   if (id == action::kOffset) {
@@ -2245,6 +2277,9 @@ void Viewport::hoverLeaveEvent(QHoverEvent* event) {
   }
   if (IsMovingFace()) {
     face_tool_->Hover(std::nullopt);
+  }
+  if (IsRoundingEdges()) {
+    edge_tool_->Hover(std::nullopt, 0);
   }
   if (IsSelectingFaces()) {
     face_select_tool_->Hover(std::nullopt);
@@ -2912,6 +2947,12 @@ void Viewport::Click(const Press& press) {
     }
     return;
   }
+  if (document_ && IsRoundingEdges() && Controls::IsHandleButton(press.button)) {
+    if (const auto hit = PickFrom(RayAt(press.start))) {
+      edge_tool_->Click(*hit, ReachAt(hit->point));
+    }
+    return;
+  }
   if (document_ && IsChoosingPlane() && Controls::IsHandleButton(press.button)) {
     if (const auto hit = PickFrom(RayAt(press.start))) {
       work_plane_tool_->Click(*hit);
@@ -3383,6 +3424,14 @@ ViewportFrame Viewport::frame() const {
     if (const ScenePtr preview = smooth_tool_->preview()) {
       result.scene = preview;
     }
+  }
+  if (IsRoundingEdges()) {
+    if (const ScenePtr& preview = edge_tool_->preview()) {
+      result.scene = preview;
+    }
+    result.outlines.push_back({edge_tool_->chosen(), cutter_color_});
+    result.outlines.push_back({edge_tool_->faulty(), hole_color_});
+    result.outlines.push_back({edge_tool_->hovered(), active_handle_color_});
   }
   if (IsOffsetting()) {
     if (const ScenePtr preview = offset_tool_->preview()) {

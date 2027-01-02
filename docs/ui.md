@@ -608,6 +608,26 @@ side, so that they become solid. The view shows the result before **Apply** make
 - Another direction, or only some of the shells, can be chosen in the mesh mode. There are also more
   [details and limits](mesh-editing.md#giving-thickness).
 
+### Rounding edges
+
+**Modify → Round Edges** (DT13), also on the Modify tab. It rounds sharp edges of an object, or makes them flat. The
+view shows the result before **Apply** makes it one undo step. Then other edges can be clicked.
+
+- A click on an edge chooses it, with all that go on from it without a corner, such as around a hole. A click on a face
+  chooses all edges around it. Another click lets go of them. **All Edges** takes the whole object, or the part that was
+  clicked. Edges of one part can be chosen at a time.
+- An edge is sharp if the surface bends by at least 25° there.
+- **Round** makes an edge part of a circle with the radius that was typed. **Bevel** makes it flat, and takes the width
+  that was typed from both sides. The size is 2 mm at first, and stays for the next edges. It is measured in the copy
+  that was clicked.
+- Outer edges lose material. Edges inside a corner, such as where a wall stands on a floor, are filled.
+- Where three or more rounded edges meet, the corner becomes part of a ball. If only two of them are rounded, they meet
+  in a sharp line.
+- Beside a round surface, the rounding follows it, also where two pipes meet.
+- If there is too little room, nothing changes, and the edges where it doesn't fit are red.
+- Colors and painting stay. What is new gets the color of the part.
+- It needs closed objects.
+
 ### Growing and shrinking
 
 **Modify → Grow or Shrink** (DT14), also on the Modify tab, with one or more objects selected. It moves their whole
