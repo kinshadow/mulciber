@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <set>
+#include <string>
 #include <utility>
 
 #include "color_presets.h"

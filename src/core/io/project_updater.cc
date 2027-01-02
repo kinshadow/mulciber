@@ -9,6 +9,7 @@
 #include <exception>
 #include <locale>
 #include <map>
+#include <memory>
 #include <new>
 #include <nlohmann/json.hpp>
 #include <optional>
