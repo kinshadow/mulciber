@@ -115,6 +115,8 @@ class DocumentModel : public QObject {
   // selected.
   Q_PROPERTY(int selectedPartRole READ selectedPartRole NOTIFY selectedShapesChanged)
   // True if insertHole() can add a hole: one object is selected, or one of its parts.
+  // Whether what is selected was drawn, and can be changed.
+  Q_PROPERTY(bool hasOutline READ hasOutline NOTIFY selectedShapesChanged)
   Q_PROPERTY(bool canInsertHole READ canInsertHole NOTIFY selectedShapesChanged)
   // True if a selected object has holes that aren't cut yet.
   Q_PROPERTY(bool hasHoles READ hasHoles NOTIFY selectedShapesChanged)
@@ -406,6 +408,17 @@ class DocumentModel : public QObject {
   };
   // Nothing unless one text, or copies of it, is all that is selected.
   std::optional<SelectedText> FindSelectedText() const;
+  // An outline that was drawn and can be changed (DT12).
+  struct SelectedOutline {
+    InstanceId copy;
+    std::size_t part = 0;
+    std::shared_ptr<const FlatOutline> outline;  // Never null.
+    Matrix4 world;                               // From its plane.
+    bool is_cut = false;                         // Takes away from the object.
+  };
+  // Nothing unless one outline, or copies of it, is all that is selected.
+  std::optional<SelectedOutline> FindSelectedOutline() const;
+  bool hasOutline() const { return FindSelectedOutline().has_value(); }
   // One undo step for the selected text. With `is_typing`, it is the same step as the last one if
   // that was typing too. Returns false if there would be nothing to print, and then changes
   // nothing.

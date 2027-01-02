@@ -66,7 +66,7 @@ folder is removed when the document is closed. The copy is removed when it is sa
 
 ### Data that Mulciber adds
 
-Primitive sizes, holes that aren't cut yet, and text settings (PR3, PR5, ME7) go in `Metadata/mulciber.json`, linked by a
+Primitive sizes, holes that aren't cut yet, text settings and drawn outlines (PR3, PR5, ME7, DT12) go in `Metadata/mulciber.json`, linked by a
 relationship with our own type. Each entry holds a hash of the mesh it describes. If another program
 has changed the mesh, the hash differs, and the entry is ignored. If another program removes the
 file, the model is still complete, but its primitives are plain meshes.
@@ -94,6 +94,13 @@ file, the model is still complete, but its primitives are plain meshes.
   programs don't print them. `object` is what they belong to, `mesh_object` has the mesh, and `place` is
   the position in the list of its parts. `role` is as in Bambu Studio, and `transform` as in 3MF. They are
   only read if no other program changed the file.
+- `outlines` are what solids were drawn from: `{"object": 7, "mesh": "…", "use": "raise", "depth": 10, "on_face": false,
+  "turn": 360, "axis_level": false, "axis": 0, "shapes": […]}`. `use` is `raise`, `cut` or `turn`. Each shape has a
+  `kind` and a `place`, and is a hole with `"hole": true`:
+  - `rectangle` with `width`, `height` and `corner`, and its middle as the place;
+  - `circle` with its diameter as `width`, and its middle as the place;
+  - `path` with its start as the place. Each of its `steps` is `[x, y, bulge]`: where it ends, and the tangent of a
+    quarter of the angle of its arc. That is 0 for a line, and positive for arcs that go counterclockwise.
 - `palette` has the painted colors of a file that isn't a Bambu project, as `[red, green, blue]`. See
   [painting](#painting).
 - Files with none of these don't have this part.

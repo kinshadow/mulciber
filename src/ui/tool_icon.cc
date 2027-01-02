@@ -225,6 +225,15 @@ void TextOnFace(Sketch& s) {
   s.Line({{12, 8.5}, {12, 16.5}});
 }
 
+void DrawnOutline(Sketch& s) {
+  // Lines between corners, and an arc back to the start.
+  s.Polygon({{5, 19}, {5, 7}, {12, 7}, {16, 8.6}, {18.6, 11.4}, {19.5, 15}, {19.5, 19}},
+            Fill::kLight);
+  for (const QPointF& corner : {QPointF(5, 19), QPointF(5, 7), QPointF(12, 7), QPointF(19.5, 19)}) {
+    s.Shape(Sketch::Rectangle(corner.x() - 1.8, corner.y() - 1.8, 3.6, 3.6), Fill::kFull);
+  }
+}
+
 void ScrewHole(Sketch& s) {
   // A plate that is cut through, with the screw above its hole.
   s.Polygon({{2, 12}, {5.5, 12}, {9.5, 15.5}, {9.5, 21.5}, {2, 21.5}}, Fill::kLight);
@@ -871,6 +880,7 @@ constexpr std::array kPictures = {
     Picture{action::kInsertTube, Tube},
     Picture{action::kInsertText, Text},
     Picture{action::kTextOnFace, TextOnFace},
+    Picture{action::kOutline, DrawnOutline},
     Picture{action::kScrewHole, ScrewHole},
     Picture{action::kMoveTool, Move},
     Picture{action::kRotateTool, Rotate},

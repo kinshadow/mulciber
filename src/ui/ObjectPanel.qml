@@ -16,7 +16,7 @@ Pane {
     // Without the list, only what is about the selection is left.
     property bool showsList: true
     // Something about the selection is shown.
-    readonly property bool hasProperties: document.primitiveShape >= 0 || textPanel.hasText || document.hasHoles || faultList.count > 0
+    readonly property bool hasProperties: document.primitiveShape >= 0 || textPanel.hasText || document.hasOutline || document.hasHoles || faultList.count > 0
     readonly property bool isEmpty: !showsList && !hasProperties
     // How wide the list can be at most.
     property real room: 800
@@ -31,7 +31,7 @@ Pane {
     readonly property rect cardArea: hasCard ? Qt.rect(x + properties.x, y + properties.y, properties.width, properties.height) : Qt.rect(0, 0, 0, 0)
     // How far from the top the card is.
     property real cardTop: 12
-    readonly property bool hasOnlyFaults: document.primitiveShape < 0 && !textPanel.hasText && !document.hasHoles
+    readonly property bool hasOnlyFaults: document.primitiveShape < 0 && !textPanel.hasText && !document.hasOutline && !document.hasHoles
     // Faults can wait, but sizes are there to be changed. Kept until the window closes.
     property bool foldsFaults: true
     property bool foldsOthers: false
@@ -58,6 +58,7 @@ Pane {
 
     // The user wants to cut the holes of what is selected.
     signal cutHolesChosen
+    signal editOutlineChosen
 
     readonly property alias faults: faultModel
 
@@ -68,7 +69,7 @@ Pane {
             return faults;
         if (!isFolded)
             return qsTr("Properties");
-        return [document.primitiveShape >= 0 ? qsTr("Shape") : "", textPanel.hasText ? qsTr("Text") : "", document.hasHoles ? qsTr("Holes") : "", faults].filter(text => text !== "").join(" · ");
+        return [document.primitiveShape >= 0 ? qsTr("Shape") : "", textPanel.hasText ? qsTr("Text") : "", document.hasOutline ? qsTr("Outline") : "", document.hasHoles ? qsTr("Holes") : "", faults].filter(text => text !== "").join(" · ");
     }
 
     // Lets the user type another name for the selected object, or for the row with the keyboard.
@@ -490,6 +491,17 @@ Pane {
                         textPanel.edit();
                     }
                 }
+            }
+
+            PushButton {
+                objectName: "editOutlineButton"
+                Layout.margins: 8
+                visible: panel.document.hasOutline && !panel.isFolded
+                enabled: panel.canRepair
+                text: qsTr("Edit Outline…")
+                tip: qsTr("Opens the drawing that this was made of, to change its shape or its depth.")
+                need: qsTr("Finish the repair first.")
+                onClicked: panel.editOutlineChosen()
             }
 
             RowLayout {

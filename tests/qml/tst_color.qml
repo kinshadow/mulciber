@@ -416,7 +416,10 @@ TestCase {
         keyClick(Qt.Key_7);
         keyClick(Qt.Key_Return);
         compare(tool.brushSize, 7);
-        verify(findChild(bar, "colorHint").text.includes("Ctrl"), findChild(bar, "colorHint").text);
+        // The name of the key isn't the same on every system.
+        const eraser = Controls.inputTexts["mesh.brush_remove"];
+        verify(eraser !== "");
+        verify(findChild(bar, "colorHint").text.includes(eraser), findChild(bar, "colorHint").text);
     }
 
     function test_the_bar() {

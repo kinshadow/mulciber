@@ -331,6 +331,9 @@ A test can also depend on what the computer has. The app asks before a repair th
 and only the Mac build server had so little. Turn off such questions in tests that aren't about them. Filling the
 memory with another program shows the failure on any computer.
 
+Texts that name keys aren't the same everywhere: Macs say "⌘" for Ctrl. A test that looked for "Ctrl" in a hint failed
+only there. Ask the app for the name (`Controls.inputTexts`, `ControlsModel.textOf`).
+
 `keyClick` only reaches the test's own window, not a second one or a system dialog.
 
 Texts are wider on macOS, so what just fits in a window elsewhere can be outside it there, and a click on it

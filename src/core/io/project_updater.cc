@@ -1194,6 +1194,10 @@ void Updater::UpdateOwnData() {
       if (part.text) {
         own.texts[meshes_.at(ProjectIndex::ShapeOf(part)).second] = {HashOf(*part.mesh), part.text};
       }
+      if (part.outline) {
+        own.outlines[meshes_.at(ProjectIndex::ShapeOf(part)).second] = {HashOf(*part.mesh),
+                                                                        part.outline};
+      }
     }
   }
   const std::string name(kOwnDataName);

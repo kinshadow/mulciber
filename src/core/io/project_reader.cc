@@ -409,6 +409,10 @@ Object Loader::MakeObject(const ProjectIndex::Key& key, const std::vector<Shape>
         HashOf(*part.mesh) == text->second.mesh_hash) {
       part.text = text->second.text;
     }
+    const auto outline = own_.outlines.find(shape.key.second);
+    if (outline != own_.outlines.end() && HashOf(*part.mesh) == outline->second.mesh_hash) {
+      part.outline = outline->second.outline;
+    }
     const BambuSettings::Part* const part_settings =
         settings != nullptr ? settings->Find(i, shape.key.second) : nullptr;
     if (settings != nullptr) {

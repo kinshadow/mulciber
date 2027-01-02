@@ -148,6 +148,9 @@ class ModelWriter {
     if (part.text) {
       own_.texts[object.id] = {HashOf(*part.mesh), part.text};
     }
+    if (part.outline) {
+      own_.outlines[object.id] = {HashOf(*part.mesh), part.outline};
+    }
     WriteMeshObject(out_, object, part);
     return object.id;
   }

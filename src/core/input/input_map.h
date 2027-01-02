@@ -216,6 +216,7 @@ inline constexpr std::string_view kHoleTorus = "insert.hole_torus";
 inline constexpr std::string_view kScrewHole = "insert.screw_hole";
 inline constexpr std::string_view kInsertText = "insert.text";
 inline constexpr std::string_view kTextOnFace = "insert.text_on_face";
+inline constexpr std::string_view kOutline = "insert.outline";
 inline constexpr std::string_view kHoleTube = "insert.hole_tube";
 // For as long as its keys are held.
 inline constexpr std::string_view kWithoutSnapping = "arrange.without_snapping";

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/document/document.h"
+#include "core/geometry/flat_outline.h"
 #include "core/geometry/primitives.h"
 #include "core/geometry/text_shape.h"
 
@@ -42,6 +43,17 @@ struct TextRecord {
 
 using TextRecords = std::map<std::uint32_t, TextRecord>;
 
+struct OutlineRecord {
+  std::string mesh_hash;
+  std::shared_ptr<const FlatOutline> outline;  // Never null.
+
+  friend bool operator==(const OutlineRecord& a, const OutlineRecord& b) {
+    return a.mesh_hash == b.mesh_hash && *a.outline == *b.outline;
+  }
+};
+
+using OutlineRecords = std::map<std::uint32_t, OutlineRecord>;
+
 // A part that isn't printed, such as a hole. Its mesh is in the file, but nothing there uses it, so
 // that other programs don't print it.
 struct OtherPartRecord {
@@ -62,14 +74,15 @@ struct OwnData {
   std::vector<Plate> plates = {{}};
   Bed bed = {};
   TextRecords texts = {};
+  OutlineRecords outlines = {};
   std::vector<Color> palette = {};  // Of a file without filaments. See palette.h.
 
   // More than one, or a name.
   bool HasPlates() const { return plates.size() != 1 || !plates.front().name.empty(); }
   // Whether there is nothing worth keeping.
   bool empty() const {
-    return primitives.empty() && texts.empty() && other_parts.empty() && !HasPlates() &&
-           bed == Bed{} && palette.empty();
+    return primitives.empty() && texts.empty() && outlines.empty() && other_parts.empty() &&
+           !HasPlates() && bed == Bed{} && palette.empty();
   }
   friend bool operator==(const OwnData&, const OwnData&) = default;
 };

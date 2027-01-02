@@ -121,6 +121,8 @@ order can change.
   Python has the app's shapes, booleans and split. An example drills a grid of holes.
 - **Done:** painting with a brush (CO4), and a Paint tab. Bambu Studio sliced a project painted that way with both
   filaments. On a ball of a million triangles, a movement of the brush takes 33 ms.
+- **Done:** drawing lines, arcs, rectangles and circles with exact sizes on the ground, the work plane or a face, and
+  raising, cutting or turning them into a solid whose drawing can be changed later (DT12).
 - **Nobody has tried** the brush on a graphics card, or opening a painted document without filaments in Bambu Studio.
 - **Later:** tools that work on selected triangles and vertices, or call the app's mesh operations.
 - **Nobody has tried** the other slicers on Windows and macOS. Where they are installed there is known only from

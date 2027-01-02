@@ -154,6 +154,14 @@ void Camera::TurnToSee(const Vec3d& facing) {
   elevation_degrees = std::clamp(Degrees(std::atan2(way.z, level)), kAside - 90, 90 - kAside);
 }
 
+void Camera::LookStraightAt(const Vec3d& facing, const Vec3d& right) {
+  const Vec3d way = Normalized(facing);
+  constexpr double kAlmostLevel = 0.9999;
+  azimuth_degrees = std::abs(way.z) < kAlmostLevel ? Degrees(std::atan2(way.x, -way.y))
+                                                   : Degrees(std::atan2(right.y, right.x));
+  elevation_degrees = Degrees(std::asin(std::clamp(way.z, -1.0, 1.0)));
+}
+
 void Camera::FitTo(const Bounds& bounds, double aspect_ratio) {
   target = bounds.center();
   const double radius = std::max(Length(bounds.size()) / 2, 0.01);

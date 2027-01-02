@@ -43,6 +43,11 @@ constexpr std::array kTexts = {
              QT_TRANSLATE_NOOP("Tips", "Inserts text as an object. It can be changed later.")},
     ToolText{"insert.text_on_face",
              QT_TRANSLATE_NOOP("Tips", "Puts text on a flat face, raised or cut in.")},
+    ToolText{
+        "insert.outline",
+        QT_TRANSLATE_NOOP("Tips",
+                          "Draws lines, arcs, rectangles and circles, and raises, cuts or turns "
+                          "them into a solid.")},
     ToolText{"view.work_plane",
              QT_TRANSLATE_NOOP(
                  "Tips",

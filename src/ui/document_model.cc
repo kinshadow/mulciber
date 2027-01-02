@@ -1940,6 +1940,20 @@ std::optional<DocumentModel::SelectedText> DocumentModel::FindSelectedText() con
   return SelectedText{selected->object, selected->part, selected->solid->text, selected->scale};
 }
 
+std::optional<DocumentModel::SelectedOutline> DocumentModel::FindSelectedOutline() const {
+  const auto selected = FindSelectedSolid();
+  if (!selected || !selected->solid->outline) {
+    return std::nullopt;
+  }
+  const InstanceId copy = *selection_.begin();
+  return SelectedOutline{.copy = copy,
+                         .part = selected->part,
+                         .outline = selected->solid->outline,
+                         .world = scene()->WorldTransform(SelectedObject()->instances[copy.index]) *
+                                  selected->solid->transform,
+                         .is_cut = selected->solid->role == PartRole::kNegative};
+}
+
 TextShape DocumentModel::NewText(TextUse use) const {
   TextShape text = last_text_;
   text.use = use;
