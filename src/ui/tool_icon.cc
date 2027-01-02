@@ -479,6 +479,14 @@ void RoundEdges(Sketch& s) {
   s.Dashed(Sketch::Open({{3, 12}, {3, 3}, {12, 3}}));
 }
 
+void Thread(Sketch& s) {
+  // A screw whose turns go up to the right.
+  s.Polygon({{7, 2.5}, {17, 2.5}, {17, 19.5}, {15, 21.5}, {9, 21.5}, {7, 19.5}}, Fill::kLight);
+  for (const double y : {7.5, 12.0, 16.5}) {
+    s.Line({{5, y + 1.5}, {19, y - 1.5}});
+  }
+}
+
 void Hollow(Sketch& s) {
   // A box that is cut open, with a hole at the bottom.
   QPainterPath walls = Sketch::Rectangle(3, 3, 18, 18);
@@ -953,6 +961,7 @@ constexpr std::array kPictures = {
     Picture{action::kSmooth, Smooth},
     Picture{action::kOffset, Offset},
     Picture{action::kRoundEdges, RoundEdges},
+    Picture{action::kThread, Thread},
     Picture{action::kExtrudeDown, ExtrudeDown},
     Picture{action::kColor, PaintColor},
     Picture{action::kPaintBrush, PaintBrush},

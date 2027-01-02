@@ -315,6 +315,7 @@ constexpr std::array kTexts = {
     ActionText{action::kSmooth, kSolids, QT_TRANSLATE_NOOP("Actions", "Smooth surface")},
     ActionText{action::kOffset, kSolids, QT_TRANSLATE_NOOP("Actions", "Grow or shrink")},
     ActionText{action::kRoundEdges, kSolids, QT_TRANSLATE_NOOP("Actions", "Round or bevel edges")},
+    ActionText{action::kThread, kSolids, QT_TRANSLATE_NOOP("Actions", "Screw thread")},
     ActionText{action::kExtrudeDown, kSolids, QT_TRANSLATE_NOOP("Actions", "Extrude down")},
     ActionText{action::kCutHoles, kSolids, QT_TRANSLATE_NOOP("Actions", "Cut holes")},
 };

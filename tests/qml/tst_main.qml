@@ -2869,6 +2869,38 @@ TestCase {
         compare(view.document.selectedCount, 2);
     }
 
+    function test_makes_threads() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "threadBar");
+        const tool = findChild(window, "threadTool");
+        const item = findChild(window, "threadItem");
+        verify(!item.enabled);
+        view.trigger("insert.box");
+        verify(item.enabled);
+        view.trigger("edit.round_edges");
+        showTab(window, "Modify");
+        clickTool(window, toolOf(window, "edit.thread"));
+        verify(tool.isActive && item.checked);
+        verify(!findChild(window, "edgeTool").isActive);
+        verify(bar.visible && !findChild(window, "transformBar").visible);
+        view.trigger("view.top");
+        waitForPolish(window);
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryVerify(() => tool.canApply);
+        waitForPolish(window);
+        verify(bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        mouseClick(findChild(bar, "threadApply"));
+        compare(view.document.undoName, "Add Thread");
+        verify(bar.visible);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        keyClick(Qt.Key_Escape);
+        verify(!tool.isActive && !bar.visible);
+        compare(view.document.selectedCount, 1);
+    }
+
     function test_rounds_edges() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;

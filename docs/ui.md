@@ -375,7 +375,7 @@ see the preview, apply.
 | **Check fit** | See [below](#checking-fit) |
 | **Center of mass** | See [below](#center-of-mass) |
 | **Outline** | See [below](#outlines) |
-| **Round edges**, **offset**, **thread** (M6) | Choose edges, a part or a hole, and type the size |
+| **Round edges**, **offset**, **thread** (M6) | Choose edges, a part, or a hole, pin or face, and the size |
 
 ### Making copies
 
@@ -627,6 +627,28 @@ view shows the result before **Apply** makes it one undo step. Then other edges 
 - If there is too little room, nothing changes, and the edges where it doesn't fit are red.
 - Colors and painting stay. What is new gets the color of the part.
 - It needs closed objects.
+
+### Screw threads
+
+**Modify → Screw Thread** (DT18), also on the Modify tab. It makes a thread for a screw, or a screw. The view shows it
+before **Add** makes it one undo step. Then the next one can be clicked at once.
+
+- A click on **the wall of a round hole or pin** puts the thread there, and proposes the nearest size. The thread is
+  cut to its exact width: a hole that is too narrow gets wider, and a pin that is too thick gets thinner. If a hole is too
+  wide for a size, or a pin too thin, the app says so.
+- A click on **a flat face** makes a new hole with a thread, or a new screw that stands on the face. **Middle of the
+  face** and the two shifts work as for [screw holes](#screw-holes).
+- M3 to M36, and #4-40 to 1-8 inch, all with the usual (coarse) pitch. Width and pitch can also be typed.
+- The **allowance** makes holes wider and screws narrower, each by that number. It is the same one as for screw holes,
+  starts at 0.2 mm and is remembered in the profile. If a hole and a screw are both printed, it counts twice. If a printed
+  one is for a screw or nut from a shop, it counts once.
+- Ends where a screw goes in are beveled. The far end of a new hole that goes through an object isn't.
+- **Left-hand** threads turn the other way.
+- A thread is a part of the object, as from Screw Hole. A hole, and what is cut from a pin, takes material away: the
+  slicer cuts it, and **Cut Holes** makes it final. A screw on a face is a normal part.
+- Many printers can't print grooves with a pitch below 0.9 mm, that is, up to M5. The app says so. A heat-set insert is
+  better there.
+- At most 500 turns.
 
 ### Growing and shrinking
 

@@ -335,7 +335,7 @@ ApplicationWindow {
     }
 
     // Nothing else has the keyboard.
-    readonly property bool viewHasKeys: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !pluginToolBar.hasKeyboard && !smoothBar.hasKeyboard && !offsetBar.hasKeyboard && !edgeBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !outlineBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !thinWallBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard
+    readonly property bool viewHasKeys: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !pluginToolBar.hasKeyboard && !smoothBar.hasKeyboard && !offsetBar.hasKeyboard && !edgeBar.hasKeyboard && !threadBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !outlineBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !thinWallBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard
 
     // Every shortcut comes from the table of actions.
     Instantiator {
@@ -345,7 +345,7 @@ ApplicationWindow {
             required property string modelData
 
             sequences: window.shortcuts[modelData]
-            enabled: window.viewHasKeys && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || edgeTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || pluginTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || outlineTool.isActive || repairTool.state !== 0)
+            enabled: window.viewHasKeys && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || edgeTool.isActive || threadTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || pluginTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || outlineTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
         }
     }
@@ -961,6 +961,13 @@ ApplicationWindow {
         id: smoothTool
 
         objectName: "smoothTool"
+        document: documentModel
+    }
+
+    ThreadTool {
+        id: threadTool
+
+        objectName: "threadTool"
         document: documentModel
     }
 
@@ -2178,6 +2185,15 @@ ApplicationWindow {
                 onTriggered: viewport.trigger("edit.round_edges")
             }
             ActionItem {
+                objectName: "threadItem"
+                text: qsTr("Scre&w Thread…")
+                actionId: "edit.thread"
+                checkable: true
+                checked: threadTool.isActive
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("edit.thread")
+            }
+            ActionItem {
                 objectName: "extrudeItem"
                 text: qsTr("E&xtrude Down…")
                 actionId: "edit.extrude_down"
@@ -2725,6 +2741,7 @@ ApplicationWindow {
             smoothIsOn: smoothTool.isActive
             offsetIsOn: offsetTool.isActive
             edgeIsOn: edgeTool.isActive
+            threadIsOn: threadTool.isActive
             thickenIsOn: thickenTool.isActive
             extrudeIsOn: extrudeTool.isActive
             copiesIsOn: copyTool.isActive
@@ -2851,6 +2868,7 @@ ApplicationWindow {
         smoothTool: smoothTool
         offsetTool: offsetTool
         edgeTool: edgeTool
+        threadTool: threadTool
         thickenTool: thickenTool
         extrudeTool: extrudeTool
         copyTool: copyTool
@@ -3107,7 +3125,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !pluginTool.isActive && !smoothTool.isActive && !offsetTool.isActive && !edgeTool.isActive && !thickenTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && !outlineTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !pluginTool.isActive && !smoothTool.isActive && !offsetTool.isActive && !edgeTool.isActive && !threadTool.isActive && !thickenTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && !outlineTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -3269,6 +3287,18 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && smoothTool.isActive
         tool: smoothTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    ThreadBar {
+        id: threadBar
+
+        objectName: "threadBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && threadTool.isActive
+        tool: threadTool
         onEscaped: viewport.forceActiveFocus()
     }
 
@@ -3434,7 +3464,7 @@ ApplicationWindow {
 
     Pane {
         anchors.horizontalCenter: viewport.horizontalCenter
-        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : edgeBar.visible ? edgeBar.top : colorBar.visible ? colorBar.top : faceSelectBar.visible ? faceSelectBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : textBar.visible ? textBar.top : repairBar.visible ? repairBar.top : viewport.bottom
+        anchors.bottom: transformBar.visible ? transformBar.top : solidToolBar.visible ? solidToolBar.top : measureBar.visible ? measureBar.top : placeBar.visible ? placeBar.top : screwBar.visible ? screwBar.top : faceBar.visible ? faceBar.top : edgeBar.visible ? edgeBar.top : threadBar.visible ? threadBar.top : colorBar.visible ? colorBar.top : faceSelectBar.visible ? faceSelectBar.top : copiesBar.visible ? copiesBar.top : workPlaneBar.visible ? workPlaneBar.top : textBar.visible ? textBar.top : repairBar.visible ? repairBar.top : viewport.bottom
         anchors.bottomMargin: 8
         visible: dragLabel.text !== ""
 
@@ -3484,6 +3514,7 @@ ApplicationWindow {
             smoothTool.isActive = false;
             offsetTool.isActive = false;
             edgeTool.isActive = false;
+            threadTool.isActive = false;
             thickenTool.isActive = false;
             extrudeTool.isActive = false;
             copyTool.isActive = false;

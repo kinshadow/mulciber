@@ -24,6 +24,7 @@ ToolBar {
     required property bool smoothIsOn
     required property bool offsetIsOn
     required property bool edgeIsOn
+    required property bool threadIsOn
     required property bool thickenIsOn
     required property bool extrudeIsOn
     required property bool copiesIsOn
@@ -563,6 +564,14 @@ ToolBar {
                             text: qsTr("Round Edges")
                             isToggle: true
                             isOn: bar.edgeIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
+                        Tool {
+                            actionId: "edit.thread"
+                            text: qsTr("Thread")
+                            isToggle: true
+                            isOn: bar.threadIsOn
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }

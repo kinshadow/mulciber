@@ -13,7 +13,7 @@ add_core_library(mulciber_geometry core/geometry/boolean.cc core/geometry/box_tr
                  core/geometry/mesh_check.cc core/geometry/mesh_edges.cc core/geometry/mesh_elements.cc
                  core/geometry/memory_budget.cc core/geometry/mesh_features.cc
                  core/geometry/contact.cc core/geometry/near_surface.cc core/geometry/nearest.cc core/geometry/shells.cc core/geometry/sides.cc
-                 core/geometry/move_face.cc core/geometry/pieces.cc core/geometry/plane_section.cc core/geometry/primitives.cc core/geometry/screw_hole.cc core/geometry/surface_finder.cc core/geometry/surface_rays.cc core/geometry/level_surface.cc core/geometry/extrude_down.cc core/geometry/surface_fit.cc core/geometry/text_shape.cc core/geometry/flat_outline.cc
+                 core/geometry/move_face.cc core/geometry/pieces.cc core/geometry/plane_section.cc core/geometry/primitives.cc core/geometry/screw_hole.cc core/geometry/screw_thread.cc core/geometry/surface_finder.cc core/geometry/surface_rays.cc core/geometry/level_surface.cc core/geometry/extrude_down.cc core/geometry/surface_fit.cc core/geometry/text_shape.cc core/geometry/flat_outline.cc
                  core/geometry/solids.cc core/geometry/vector.cc core/geometry/open_shells.cc
                  core/geometry/offset_surface.cc core/geometry/corner_move.cc core/geometry/flat_faces.cc core/geometry/sharp_edges.cc core/geometry/round_edges.cc core/geometry/offset_surface.cc core/geometry/outer_surface.cc core/geometry/swept_solid.cc core/geometry/tidy_cuts.cc)
 target_link_libraries(mulciber_geometry PRIVATE manifold meshoptimizer)
@@ -29,7 +29,7 @@ add_core_library(mulciber_document core/document/arrange.cc
                  core/document/paint_tree.cc
                  core/document/organize.cc core/document/part_edit.cc core/document/plates.cc core/document/printers.cc
                  core/document/repair_comparison.cc core/document/repair_objects.cc core/document/simplify_objects.cc
-                 core/document/object_operation.cc core/document/smooth_objects.cc core/document/thicken_objects.cc core/document/offset_objects.cc core/document/edge_rounding.cc
+                 core/document/object_operation.cc core/document/smooth_objects.cc core/document/thicken_objects.cc core/document/offset_objects.cc core/document/edge_rounding.cc core/document/thread_place.cc
                  core/document/extrude_objects.cc core/document/coloring.cc
                  core/document/face_selection.cc core/document/mesh_change.cc core/document/saved_selection.cc core/document/mesh_edit.cc core/document/mesh_extract.cc core/geometry/shell_facts.cc core/geometry/mesh_faults.cc)
 target_link_libraries(mulciber_document PUBLIC mulciber_geometry mulciber_mesh_ops)
@@ -135,7 +135,7 @@ qt_add_shaders(
 # ui/: QML files, and the C++ types that they use.
 qt_add_library(mulciber_ui STATIC)
 set(UI_QML_FILES ui/AboutDialog.qml ui/ActionButton.qml ui/ActionItem.qml ui/ActionMenu.qml ui/AlignMenu.qml ui/AddDialog.qml ui/ColorsPage.qml ui/ControlsPage.qml ui/FaceSelectBar.qml ui/GroundDialog.qml ui/IconButton.qml ui/InputDialog.qml ui/Main.qml ui/MainToolBar.qml ui/ManyFilesDialog.qml ui/ObjectPanel.qml ui/PaintingPane.qml ui/PushMenu.qml ui/PluginDialog.qml ui/PluginsPage.qml ui/TryOutPane.qml ui/UpdateBar.qml ui/UpdateNotesDialog.qml ui/PresetDialog.qml ui/ProfileDialog.qml ui/ProfileProblemDialog.qml ui/ProgressPane.qml ui/SlicerSettings.qml ui/FileConflictDialog.qml ui/RecoverDialog.qml ui/ResetControlsDialog.qml ui/ListEdge.qml ui/RowButton.qml ui/RowPicture.qml ui/StateMark.qml ui/SaveNotesDialog.qml ui/SettingsDialog.qml ui/SolidToolBar.qml
-    ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/HollowBar.qml ui/ThickenBar.qml ui/PluginToolBar.qml ui/PluginMenu.qml ui/LineList.qml ui/OutlineBar.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/MeshEnterDialog.qml ui/MeshSaveDialog.qml ui/MeshExtractDialog.qml ui/MeshChangeBar.qml ui/MeshPanel.qml ui/MeshRepairMenu.qml ui/MeshLeaveDialog.qml ui/MeshToolBar.qml ui/NumberField.qml ui/OverhangBar.qml ui/ThinWallBar.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/RepairScriptsDialog.qml ui/ScrewBar.qml ui/SectionBar.qml ui/SimplifyBar.qml ui/SmoothBar.qml ui/OffsetBar.qml ui/EdgeBar.qml ui/ExtrudeBar.qml ui/ChoiceButton.qml ui/HelpTip.qml ui/PushButton.qml ui/ColorBar.qml ui/ColorListDialog.qml ui/ColorSwatch.qml ui/TickBox.qml ui/TransformBar.qml ui/UnitDialog.qml)
+    ui/BalanceBar.qml ui/CopiesBar.qml ui/FaceBar.qml ui/FitBar.qml ui/HollowBar.qml ui/ThickenBar.qml ui/PluginToolBar.qml ui/PluginMenu.qml ui/LineList.qml ui/OutlineBar.qml ui/TextBar.qml ui/TextPanel.qml ui/WorkPlaneBar.qml ui/MeasureBar.qml ui/MeshEnterDialog.qml ui/MeshSaveDialog.qml ui/MeshExtractDialog.qml ui/MeshChangeBar.qml ui/MeshPanel.qml ui/MeshRepairMenu.qml ui/MeshLeaveDialog.qml ui/MeshToolBar.qml ui/NumberField.qml ui/OverhangBar.qml ui/ThinWallBar.qml ui/PlaceBar.qml ui/PlaneField.qml ui/PlateDialog.qml ui/PrimitivePanel.qml ui/RepairBar.qml ui/RepairScriptsDialog.qml ui/ScrewBar.qml ui/SectionBar.qml ui/SimplifyBar.qml ui/SmoothBar.qml ui/OffsetBar.qml ui/EdgeBar.qml ui/ThreadBar.qml ui/ExtrudeBar.qml ui/ChoiceButton.qml ui/HelpTip.qml ui/PushButton.qml ui/ColorBar.qml ui/ColorListDialog.qml ui/ColorSwatch.qml ui/TickBox.qml ui/TransformBar.qml ui/UnitDialog.qml)
 set(UI_SOURCES
     ui/about_info.cc
     ui/about_info.h
@@ -217,6 +217,8 @@ set(UI_SOURCES
     ui/object_change_tool.h
     ui/simplify_tool.cc
     ui/simplify_tool.h
+    ui/thread_tool.cc
+    ui/thread_tool.h
     ui/edge_tool.cc
     ui/edge_tool.h
     ui/offset_tool.cc

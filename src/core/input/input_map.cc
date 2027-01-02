@@ -355,6 +355,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kSmooth, ActionKind::kOnce},
     ActionInfo{action::kOffset, ActionKind::kOnce},
     ActionInfo{action::kRoundEdges, ActionKind::kOnce},
+    ActionInfo{action::kThread, ActionKind::kOnce},
     ActionInfo{action::kExtrudeDown, ActionKind::kOnce},
     ActionInfo{action::kCutHoles, ActionKind::kOnce},
 };

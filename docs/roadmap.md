@@ -126,6 +126,8 @@ order can change.
 - **Done:** marking walls that are thinner than a limit, with how thin each object gets (VI8).
 - **Done:** growing and shrinking objects by an exact distance (DT14).
 - **Done:** rounding and beveling edges by an exact size (DT13).
+- **Done:** screw threads in holes, on pins and on faces, in metric and inch sizes (DT18). Bambu Studio slices an M12
+  hole with the right width and pitch. **Nobody has printed one** yet.
 - **Nobody has tried** the brush on a graphics card, or opening a painted document without filaments in Bambu Studio.
 - **Later:** tools that work on selected triangles and vertices, or call the app's mesh operations.
 - **Nobody has tried** the other slicers on Windows and macOS. Where they are installed there is known only from
