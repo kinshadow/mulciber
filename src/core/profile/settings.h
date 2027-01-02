@@ -293,6 +293,7 @@ struct Settings {
   Appearance appearance = Appearance::kSystem;
   LengthUnit units = LengthUnit::kMillimeters;
   bool show_faults = true;
+  bool show_dimensions = true;  // Measurements that were kept.
   bool show_cube = true;
   bool show_tool_names = true;  // Below the icons of the toolbar.
   bool show_tooltips = true;

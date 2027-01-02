@@ -707,6 +707,13 @@ ToolBar {
                             usable: bar.view.visible
                         }
                         Tool {
+                            actionId: "view.dimensions"
+                            text: qsTr("Dimensions")
+                            isToggle: true
+                            isOn: UserSettings.showDimensions
+                            usable: bar.view.visible
+                        }
+                        Tool {
                             actionId: "view.section"
                             text: qsTr("Section")
                             isToggle: true

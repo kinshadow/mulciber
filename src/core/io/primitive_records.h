@@ -1,8 +1,10 @@
 #ifndef MULCIBER_CORE_IO_PRIMITIVE_RECORDS_H_
 #define MULCIBER_CORE_IO_PRIMITIVE_RECORDS_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -67,6 +69,17 @@ struct OtherPartRecord {
   friend bool operator==(const OtherPartRecord&, const OtherPartRecord&) = default;
 };
 
+// A dimension whose ends are in objects of the file.
+struct DimensionRecord {
+  Dimension dimension;  // The objects in it mean nothing, but the numbers of the copies do.
+  std::array<std::uint32_t, 2> objects = {};
+
+  friend bool operator==(const DimensionRecord&, const DimensionRecord&) = default;
+};
+// `number_of` is the number in the file of an object in the scene, by its place there.
+[[nodiscard]] std::vector<DimensionRecord> DimensionRecordsOf(
+    const Scene& scene, const std::function<std::uint32_t(std::size_t)>& number_of);
+
 struct OwnData {
   PrimitiveRecords primitives = {};
   std::vector<OtherPartRecord> other_parts = {};  // By object, and then by place.
@@ -75,6 +88,7 @@ struct OwnData {
   Bed bed = {};
   TextRecords texts = {};
   OutlineRecords outlines = {};
+  std::vector<DimensionRecord> dimensions = {};
   std::vector<Color> palette = {};  // Of a file without filaments. See palette.h.
 
   // More than one, or a name.
@@ -82,7 +96,7 @@ struct OwnData {
   // Whether there is nothing worth keeping.
   bool empty() const {
     return primitives.empty() && texts.empty() && outlines.empty() && other_parts.empty() &&
-           !HasPlates() && bed == Bed{} && palette.empty();
+           !HasPlates() && bed == Bed{} && palette.empty() && dimensions.empty();
   }
   friend bool operator==(const OwnData&, const OwnData&) = default;
 };

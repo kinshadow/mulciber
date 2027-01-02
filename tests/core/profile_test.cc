@@ -76,6 +76,7 @@ Settings AllChanged() {
       .appearance = Appearance::kDark,
       .units = LengthUnit::kInches,
       .show_faults = false,
+      .show_dimensions = false,
       .show_cube = false,
       .show_tool_names = false,
       .show_tooltips = false,

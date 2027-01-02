@@ -2438,6 +2438,15 @@ ApplicationWindow {
                 actionId: "view.measure"
             }
             ActionItem {
+                objectName: "dimensionsItem"
+                text: qsTr("&Dimensions")
+                actionId: "view.dimensions"
+                checkable: true
+                checked: UserSettings.showDimensions
+                enabled: viewport.visible
+                onTriggered: viewport.trigger("view.dimensions")
+            }
+            ActionItem {
                 action: sectionAction
                 actionId: "view.section"
             }
@@ -2893,6 +2902,7 @@ ApplicationWindow {
         coveredAreas: [modeSwitch, paintingPane, viewCube, transformBar, sectionBar, workPlaneSign, fitBar, balanceBar, overhangBar, thinWallBar].filter(item => item.visible).map(item => Qt.rect(item.x - x, item.y - y, item.width, item.height)).concat(objectPanel.hasCard ? [objectPanel.cardArea] : [])
         selectionColor: ViewColors.selection
         cutterColor: ViewColors.cut
+        dimensionColor: ViewColors.ink
         negativeColor: ViewColors.hole
         edgeColor: Qt.alpha(ViewColors.ink, 0.6)
         holeColor: ViewColors.opening
@@ -2992,6 +3002,17 @@ ApplicationWindow {
                 radius: width / 2
                 color: "transparent"
                 border.color: ViewColors.background
+            }
+        }
+
+        Repeater {
+            model: viewport.dimensionLabels
+
+            DimensionLabel {
+                objectName: "dimensionLabel" + index
+                lineColor: viewport.dimensionColor
+                canRemove: measureTool.isActive
+                onRemoved: measureTool.removeDimension(axis)
             }
         }
 

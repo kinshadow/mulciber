@@ -64,6 +64,7 @@ void ForEachSetting(const Visit& visit) {
   visit({"general"}, "appearance", [](auto& s) -> auto& { return s.appearance; });
   visit({"general"}, "units", [](auto& s) -> auto& { return s.units; });
   visit({"view"}, "showFaults", [](auto& s) -> auto& { return s.show_faults; });
+  visit({"view"}, "showDimensions", [](auto& s) -> auto& { return s.show_dimensions; });
   visit({"view"}, "showCube", [](auto& s) -> auto& { return s.show_cube; });
   visit({"view"}, "showToolNames", [](auto& s) -> auto& { return s.show_tool_names; });
   visit({"view"}, "showTooltips", [](auto& s) -> auto& { return s.show_tooltips; });

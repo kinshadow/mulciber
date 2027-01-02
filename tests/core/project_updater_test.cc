@@ -20,6 +20,7 @@
 #include "core/document/arrange.h"
 #include "core/document/coloring.h"
 #include "core/document/combine.h"
+#include "core/document/dimensions.h"
 #include "core/document/mesh_extract.h"
 #include "core/document/organize.h"
 #include "core/document/part_edit.h"
@@ -598,6 +599,29 @@ TEST_F(ProjectUpdaterTest, NewObjectsGetSettingsAndStayPrimitives) {
   Save();
   EXPECT_FALSE(after().contains("Metadata/mulciber.json"));
   EXPECT_EQ(after().at("_rels/.rels").find("mulciber"), std::string::npos);
+}
+
+TEST_F(ProjectUpdaterTest, KeepsDimensionsInAnOwnPart) {
+  Open(BambuParts());
+  scene().objects[0].id = NewId();
+  scene().objects[1].id = NewId();
+  const InstanceId first{scene().objects[0].id, 0};
+  const InstanceId second{scene().objects[1].id, 0};
+  const auto corner = [this](const InstanceId& id) {
+    return scene().WorldBounds(Selection{id})->minimum;
+  };
+  const double length = Length(corner(first) - corner(second));
+  scene().dimensions = {{Dimension::Kind::kDistance,
+                         {MakeDimensionEnd(scene(), first, corner(first)),
+                          MakeDimensionEnd(scene(), second, corner(second))}}};
+  Save();
+  ASSERT_EQ(saved().dimensions.size(), 1U);
+  const auto line = LineOf(saved(), saved().dimensions[0]);
+  ASSERT_TRUE(line);
+  EXPECT_NEAR(line->Length(), length, 1e-3);
+  scene().dimensions.clear();
+  Save();
+  EXPECT_FALSE(after().contains("Metadata/mulciber.json"));
 }
 
 TEST_F(ProjectUpdaterTest, NewTextStaysText) {

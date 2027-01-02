@@ -3263,6 +3263,12 @@ TestCase {
         tryVerify(() => tool.names.length === 6);
         waitForItemPolished(measureBar);
         verify(measureBar.width <= view.width, `${measureBar.width} is wider than ${view.width}`);
+        mouseClick(findChild(measureBar, "measureKeepButton"));
+        compare(view.document.undoName, "Keep Dimension");
+        waitForPolish(window);
+        mouseClick(findChild(view, "dimensionRemove0"));
+        compare(view.document.undoName, "Remove Dimension");
+        compare(findChild(view, "dimensionLabel0"), null);
         mouseClick(findChild(measureBar, "measureCloseButton"));
         verify(!measureBar.visible);
     }

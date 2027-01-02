@@ -34,6 +34,9 @@ constexpr std::array<std::string_view, 3> kTextAligns = {"left", "middle", "righ
 constexpr std::array<std::string_view, 3> kOutlineKinds = {"rectangle", "circle", "path"};
 constexpr std::array<std::string_view, 3> kOutlineUses = {"raise", "cut", "turn"};
 
+// In the order of Dimension::Kind.
+constexpr std::array<std::string_view, 3> kDimensionKinds = {"distance", "planes", "diameter"};
+
 std::string_view NameOf(PartRole role) {
   for (const auto& [name, named_role] : kRoles) {
     if (named_role == role) {
@@ -393,6 +396,73 @@ OutlineRecords ToOutlines(const nlohmann::json& list) {
   return result;
 }
 
+nlohmann::json ToEntry(const DimensionRecord& record) {
+  nlohmann::json ends = nlohmann::json::array();
+  for (std::size_t i = 0; i < record.objects.size(); ++i) {
+    const DimensionEnd& end = record.dimension.ends.at(i);
+    nlohmann::json entry = {{"object", record.objects.at(i)},
+                            {"copy", end.copy.index},
+                            {"place", {end.place.x, end.place.y, end.place.z}},
+                            {"on_surface", {end.on_surface.x, end.on_surface.y, end.on_surface.z}}};
+    if (end.outward != Vec3d{}) {
+      entry["outward"] = {end.outward.x, end.outward.y, end.outward.z};
+    }
+    ends.push_back(std::move(entry));
+  }
+  return {{"kind", kDimensionKinds.at(static_cast<std::size_t>(record.dimension.kind))},
+          {"ends", std::move(ends)}};
+}
+
+std::optional<DimensionRecord> ToDimension(const nlohmann::json& entry) {
+  if (!entry.is_object()) {
+    return std::nullopt;
+  }
+  const auto kind = PlaceIn(kDimensionKinds, Value(entry, "kind"));
+  const nlohmann::json& ends = Value(entry, "ends");
+  DimensionRecord result;
+  if (!kind || !ends.is_array() || ends.size() != result.objects.size()) {
+    return std::nullopt;
+  }
+  result.dimension.kind = static_cast<Dimension::Kind>(*kind);
+  for (std::size_t i = 0; i < result.objects.size(); ++i) {
+    const nlohmann::json& from = ends[i];
+    if (!from.is_object()) {
+      return std::nullopt;
+    }
+    const nlohmann::json& object = Value(from, "object");
+    const nlohmann::json& copy = Value(from, "copy");
+    if (!object.is_number_unsigned() || !copy.is_number_unsigned()) {
+      return std::nullopt;
+    }
+    const auto vector = [&from](const char* key) {
+      const nlohmann::json& numbers = Value(from, key);
+      return Vec3d{NumberAt(numbers, 0), NumberAt(numbers, 1), NumberAt(numbers, 2)};
+    };
+    result.objects.at(i) = object.get<std::uint32_t>();
+    DimensionEnd& end = result.dimension.ends.at(i);
+    end.copy.index = copy.get<std::size_t>();
+    end.place = vector("place");
+    end.on_surface = vector("on_surface");
+    end.outward = vector("outward");
+  }
+  return result;
+}
+
+std::vector<DimensionRecord> ToDimensions(const nlohmann::json& list) {
+  constexpr std::size_t kMost = 10000;  // So that a faulty file can't take all memory.
+  std::vector<DimensionRecord> result;
+  if (!list.is_array()) {
+    return result;
+  }
+  for (const nlohmann::json& entry : list) {
+    auto record = ToDimension(entry);
+    if (record && result.size() < kMost) {
+      result.push_back(*record);
+    }
+  }
+  return result;
+}
+
 PrimitiveRecords ToPrimitives(const nlohmann::json& list) {
   PrimitiveRecords result;
   if (!list.is_array()) {
@@ -472,6 +542,28 @@ std::vector<Color> ToPalette(const nlohmann::json& list) {
   return result;
 }
 
+std::vector<DimensionRecord> DimensionRecordsOf(
+    const Scene& scene, const std::function<std::uint32_t(std::size_t)>& number_of) {
+  std::vector<DimensionRecord> result;
+  for (const Dimension& dimension : scene.dimensions) {
+    DimensionRecord record{dimension, {}};
+    bool is_complete = true;
+    for (std::size_t i = 0; i < record.objects.size(); ++i) {
+      DimensionEnd& end = record.dimension.ends.at(i);
+      const auto object = std::ranges::find(scene.objects, end.copy.object, &Object::id);
+      is_complete = is_complete && object != scene.objects.end();
+      if (is_complete) {
+        record.objects.at(i) = number_of(static_cast<std::size_t>(object - scene.objects.begin()));
+        end.copy.object = {};
+      }
+    }
+    if (is_complete) {
+      result.push_back(record);
+    }
+  }
+  return result;
+}
+
 std::string ToJson(const OwnData& data) {
   nlohmann::json list = nlohmann::json::array();
   for (const auto& [object, record] : data.primitives) {
@@ -494,6 +586,9 @@ std::string ToJson(const OwnData& data) {
   }
   for (const auto& [object, record] : data.outlines) {
     root["outlines"].push_back(ToEntry(object, record));
+  }
+  for (const DimensionRecord& record : data.dimensions) {
+    root["dimensions"].push_back(ToEntry(record));
   }
   if (!data.other_parts.empty()) {
     nlohmann::json& others = root["other_parts"];
@@ -556,6 +651,7 @@ OwnData ParseOwnData(std::string_view json) {
   if (const auto bed = ToBed(Value(root, "bed"))) {
     result.bed = *bed;
   }
+  result.dimensions = ToDimensions(Value(root, "dimensions"));
   result.palette = ToPalette(Value(root, "palette"));
   return result;
 }

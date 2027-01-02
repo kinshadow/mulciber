@@ -1,6 +1,7 @@
 #ifndef MULCIBER_CORE_DOCUMENT_DOCUMENT_H_
 #define MULCIBER_CORE_DOCUMENT_DOCUMENT_H_
 
+#include <array>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
@@ -109,6 +110,29 @@ struct Bed {
 // False if a size is nothing that a printer could have, so that it must be a mistake.
 [[nodiscard]] bool IsUsable(const Bed& bed);
 
+// One end of a measurement that stays in view. All of it is in the coordinates of the object.
+struct DimensionEnd {
+  InstanceId copy;
+  Vec3d place;       // Such as the middle of a hole.
+  Vec3d on_surface;  // The nearest point there, to find it again after the mesh has changed.
+  Vec3d outward;     // From its face, with length 1. 0 if it isn't on one.
+
+  friend bool operator==(const DimensionEnd&, const DimensionEnd&) = default;
+};
+
+// See dimensions.h.
+struct Dimension {
+  enum class Kind {
+    kDistance,
+    kBetweenPlanes,  // Straight from one face to the plane of another that is parallel.
+    kDiameter,
+  };
+  Kind kind = Kind::kDistance;
+  std::array<DimensionEnd, 2> ends;
+
+  friend bool operator==(const Dimension&, const Dimension&) = default;
+};
+
 // Everything that can be undone. Copying it is cheap, since meshes are shared.
 struct Scene {
   std::vector<Color> filaments;
@@ -117,6 +141,7 @@ struct Scene {
   std::vector<Plate> plates = {{}};  // Never empty.
   Bed bed;                           // Of every plate.
   std::vector<Object> objects;
+  std::vector<Dimension> dimensions = {};
 
   // The front left corner of a plate. Plates lie side by side in one world, in rows that go to the
   // right and then toward the front, as Bambu Studio places them.
@@ -157,12 +182,12 @@ class Document {
   void Reset(Scene scene);
 
   // Makes `scene` the current one, as a single undo step. `name` is for the undo menu, such as "Add
-  // Box". Forgets the steps that could be redone.
+  // Box". Forgets the steps that could be redone. Dimensions follow what they measured.
   void Commit(std::string name, Scene scene);
 
   // Puts `scene` in the place of the current one, as a part of the same undo step. For something
   // that is done bit by bit, such as typing.
-  void Amend(Scene scene) { scene_ = std::make_shared<const Scene>(std::move(scene)); }
+  void Amend(Scene scene);
 
   // Forgets the oldest steps when they keep more than about this much alive that the current scene
   // doesn't need. The latest step always stays.

@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/document/dimensions.h"
 #include "core/document/palette.h"
 #include "core/io/bambu_settings.h"
 #include "core/io/model_parser.h"
@@ -609,6 +610,27 @@ LoadedProject Loader::Load() {
                                                                            : Kind::kNothingToShow);
   }
   FinishIndex(scene);
+  if (!own_.dimensions.empty()) {
+    std::map<std::uint32_t, ObjectId> ids;
+    for (const auto& [key, entry] : entries) {
+      if (!entry.shapes.empty()) {
+        const ObjectId id{entry.index + 1};
+        scene.objects[entry.index].id = id;
+        ids.try_emplace(key.second, id);
+      }
+    }
+    for (const DimensionRecord& record : own_.dimensions) {
+      Dimension dimension = record.dimension;
+      for (std::size_t i = 0; i < record.objects.size(); ++i) {
+        const auto id = ids.find(record.objects.at(i));
+        dimension.ends.at(i).copy.object = id != ids.end() ? id->second : ObjectId{};
+      }
+      // Another program may have changed the meshes.
+      if (IsAttached(scene, dimension)) {
+        scene.dimensions.push_back(dimension);
+      }
+    }
+  }
   if (index_->has_settings) {
     index_->sliced_plates = bambu_.SlicedPlates(package_.part_names());
   }

@@ -265,6 +265,72 @@ TestCase {
         verify(!tool.isActive);
     }
 
+    function test_kept_dimensions_follow_their_objects() {
+        const [model, view, section, tool] = make(["box"]);
+        const labels = view.dimensionLabels;
+        const textOf = row => labels.data(labels.index(row, 0), Qt.UserRole);
+        view.trigger("view.measure");
+        verify(!tool.canKeep);
+        view.trigger("view.top");
+        mouseClick(view, 200, 150);
+        tryVerify(() => tool.things.length === 1);
+        // A face alone has no length.
+        verify(!tool.canKeep);
+        view.trigger("view.bottom");
+        mouseClick(view, 200, 150);
+        tryVerify(() => tool.canKeep);
+        tool.keep();
+        compare(model.undoName, "Keep Dimension");
+        compare(tool.things.length, 0);
+        compare(labels.rowCount(), 1);
+        compare(textOf(0), "20.00 mm");
+
+        // It is there without the tool too, unless it is switched off.
+        tool.isActive = false;
+        compare(labels.rowCount(), 1);
+        view.trigger("view.dimensions");
+        compare(labels.rowCount(), 0);
+        view.trigger("view.dimensions");
+        compare(labels.rowCount(), 1);
+
+        model.selectAll();
+        model.hideSelection();
+        compare(labels.rowCount(), 0);
+        model.undo();
+        compare(labels.rowCount(), 1);
+
+        tool.isActive = true;
+        tool.removeDimension(0);
+        compare(model.undoName, "Remove Dimension");
+        compare(labels.rowCount(), 0);
+        model.undo();
+        compare(labels.rowCount(), 1);
+        model.selectAll();
+        model.deleteSelection();
+        compare(labels.rowCount(), 0);
+    }
+
+    function test_dimensions_are_saved() {
+        const [model, view, section, tool] = make(["cylinder"]);
+        view.trigger("view.front");
+        view.trigger("view.measure");
+        mouseClick(view, 200, 150);
+        tryVerify(() => tool.canKeep);
+        tool.keep();
+        const labels = view.dimensionLabels;
+        const text = labels.data(labels.index(0, 0), Qt.UserRole);
+        compare(text, "⌀ 20.00 mm");
+        const file = testFiles.url("dimension.3mf");
+        model.saveAs(file);
+        tryVerify(() => !model.hasChanges);
+        const other = createTemporaryObject(modelComponent, testCase);
+        view.document = other;
+        compare(labels.rowCount(), 0);
+        other.open(file);
+        tryVerify(() => labels.rowCount() === 1);
+        compare(labels.data(labels.index(0, 0), Qt.UserRole), text);
+    }
+
     function test_typing_a_distance_moves_one_of_them() {
         const [model, view, section, tool] = make(["box", "box"]);
         view.trigger("view.top");

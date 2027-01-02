@@ -127,7 +127,10 @@ order can change.
 - **Done:** growing and shrinking objects by an exact distance (DT14).
 - **Done:** rounding and beveling edges by an exact size (DT13).
 - **Done:** screw threads in holes, on pins and on faces, in metric and inch sizes (DT18). Bambu Studio slices an M12
-  hole with the right width and pitch. **Nobody has printed one** yet.
+  hole with the right width and pitch. A printed screw fits its printed hole with the usual allowance. Rounded and
+  beveled edges were printed too.
+- **Done:** measurements that stay in view as dimension lines, follow the objects and are saved (DT16). Bambu Studio
+  slices a file the same with and without them.
 - **Nobody has tried** the brush on a graphics card, or opening a painted document without filaments in Bambu Studio.
 - **Later:** tools that work on selected triangles and vertices, or call the app's mesh operations.
 - **Nobody has tried** the other slicers on Windows and macOS. Where they are installed there is known only from

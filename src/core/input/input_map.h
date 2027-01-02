@@ -67,6 +67,7 @@ inline constexpr std::string_view kXray = "view.xray";
 inline constexpr std::string_view kSmoothShading = "view.smooth_shading";
 inline constexpr std::string_view kSection = "view.section";
 inline constexpr std::string_view kMeasure = "view.measure";
+inline constexpr std::string_view kDimensions = "view.dimensions";
 inline constexpr std::string_view kWorkPlane = "view.work_plane";
 inline constexpr std::string_view kCheckFit = "view.check_fit";
 inline constexpr std::string_view kBalance = "view.balance";

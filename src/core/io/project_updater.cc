@@ -1200,6 +1200,8 @@ void Updater::UpdateOwnData() {
       }
     }
   }
+  own.dimensions =
+      DimensionRecordsOf(scene_, [this](std::size_t i) { return targets_[i].key.second; });
   const std::string name(kOwnDataName);
   if (own.empty()) {
     RemovePart(name);

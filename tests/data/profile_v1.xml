@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="dark" units="in" />
-  <view showFaults="false" showCube="false" showToolNames="false" showTooltips="false" listWidth="345" style="wireframe" shading="smooth" projection="orthographic" mode="design" overhangAngle="42.5" thinWall="1.25" />
+  <view showFaults="false" showDimensions="false" showCube="false" showToolNames="false" showTooltips="false" listWidth="345" style="wireframe" shading="smooth" projection="orthographic" mode="design" overhangAngle="42.5" thinWall="1.25" />
   <undo memoryMiB="256" />
   <repair memoryLimitMiB="4096" warnAboutMemory="false" showProgress="false">
     <script name="My &quot;scans&quot;">

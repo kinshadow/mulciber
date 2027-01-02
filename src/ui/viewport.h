@@ -17,6 +17,7 @@
 #include "balance_tool.h"
 #include "color_tool.h"
 #include "copy_tool.h"
+#include "core/document/dimensions.h"
 #include "core/view/camera.h"
 #include "core/view/handles.h"
 #include "core/view/paint_layer.h"
@@ -133,6 +134,9 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   Q_PROPERTY(QList<QPointF> plateSpots READ plateSpots NOTIFY plateSpotsChanged)
   // The letters and distances on the axes in design.
   Q_PROPERTY(mulciber::AxisLabelModel* axisLabels READ axisLabels CONSTANT)
+  // The same for measurements that were kept. Their `axis` is the place in Scene::dimensions.
+  Q_PROPERTY(mulciber::AxisLabelModel* dimensionLabels READ dimensionLabels CONSTANT)
+  Q_PROPERTY(QColor dimensionColor MEMBER dimension_color_ NOTIFY colorsChanged)
   // Where other items lie on this one, so that they don't hide labels.
   Q_PROPERTY(QList<QRectF> coveredAreas MEMBER covered_areas_ NOTIFY coveredAreasChanged)
   // Numbers of PaintLayer: which painting is shown, and what the document has. That of colors is
@@ -249,6 +253,7 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void setPaintLayer(int layer);
   QList<int> paintLayers() const;
   AxisLabelModel* axisLabels() { return &axis_labels_; }
+  AxisLabelModel* dimensionLabels() { return &dimension_labels_; }
 
   RepairTool* repairTool() const { return repair_tool_; }
   void setRepairTool(RepairTool* tool);
@@ -481,6 +486,10 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   void UpdatePlateLabels();
   void UpdatePaintLayers();
   void UpdateAxisLabels();
+  void UpdateDimensionLabels();
+  // Nothing if one of its objects isn't shown.
+  std::optional<DimensionLine> ShownLine(const Scene& scene, const Dimension& dimension) const;
+  void AddDimensions(ViewportFrame& frame) const;
   // Between the lines of the grid that is shown, which in design may depend on the zoom.
   double GridStepNow() const;
   // The work plane, or else the ground.
@@ -616,6 +625,8 @@ class Viewport : public QQuickRhiItem, public ViewportFrameSource {
   QColor grid_color_ = Qt::gray;
   QStringList plate_labels_;
   AxisLabelModel axis_labels_;
+  AxisLabelModel dimension_labels_;
+  QColor dimension_color_ = Qt::black;
   QList<QRectF> covered_areas_;
   QColor object_color_ = Qt::lightGray;
   QColor unpainted_color_ = Qt::lightGray;

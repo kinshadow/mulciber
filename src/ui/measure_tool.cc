@@ -6,6 +6,7 @@
 
 #include "background.h"
 #include "core/document/arrange.h"
+#include "core/document/dimensions.h"
 #include "user_settings.h"
 
 namespace mulciber {
@@ -396,6 +397,41 @@ void MeasureTool::moveTo(double millimeters) {
   moving_ = moving;
   StartMeasuring();
   emit changed();
+}
+
+bool MeasureTool::canKeep() const {
+  if (clicked_.size() == 2) {
+    constexpr double kTouching = 1e-6;
+    return measurement_ && movableDistance() > kTouching;
+  }
+  return clicked_.size() == 1 && !clicked_[0].object &&
+         (clicked_[0].feature.kind == Feature::Kind::kEdge || clicked_[0].feature.uses_middle());
+}
+
+void MeasureTool::keep() {
+  if (!canKeep()) {
+    return;
+  }
+  const ScenePtr scene = document_->scene();
+  std::optional<Dimension> dimension;
+  if (clicked_.size() == 2 && measurement_) {
+    dimension = DimensionBetween(*scene, {clicked_[0].feature, clicked_[1].feature},
+                                 {owners_[0], owners_[1]}, *measurement_);
+  } else {
+    dimension = DimensionOf(*scene, clicked_[0].feature, owners_[0]);
+  }
+  if (dimension) {
+    UserSettings::Instance().setShowDimensions(true);
+    document_->CommitPreview(tr("Keep Dimension"), WithDimension(*scene, *dimension));
+  }
+}
+
+void MeasureTool::removeDimension(int index) {
+  const ScenePtr scene = document_ ? document_->scene() : nullptr;
+  if (scene && index >= 0 && static_cast<std::size_t>(index) < scene->dimensions.size()) {
+    document_->CommitPreview(tr("Remove Dimension"),
+                             WithoutDimension(*scene, static_cast<std::size_t>(index)));
+  }
 }
 
 QString MeasureTool::selectionText() const {

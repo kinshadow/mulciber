@@ -237,6 +237,8 @@ constexpr std::array kTexts = {
         "view.section",
         QT_TRANSLATE_NOOP("Tips", "Cuts the view open to look inside. The objects stay whole.")},
     ToolText{"view.measure", QT_TRANSLATE_NOOP("Tips", "Measures distances, angles and holes.")},
+    ToolText{"view.dimensions",
+             QT_TRANSLATE_NOOP("Tips", "Shows the measurements that you kept, or hides them.")},
     ToolText{
         "view.check_fit",
         QT_TRANSLATE_NOOP("Tips", "Marks where objects overlap, or are too close to each other.")},

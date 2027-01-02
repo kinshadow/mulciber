@@ -114,6 +114,7 @@ Each part keeps its Manifold form in a cache, because building it takes time.
 | Extrude (AE14) | Move the selection, and join its outline to the old surface with new triangles |
 | Baking (BK) | Sample the texture over each triangle, and split until each piece has one filament |
 | Measuring (VI6, DT1) | Own; corners, edges, faces and round holes are found from the bends of the mesh, 0.1 s for 1.2 million triangles. Shortest distances with a tree of boxes, in the background |
+| Dimensions (DT16) | Own; each end is kept in the coordinates of its object, with the nearest point of the surface. `Document` takes them along with each change: with the part, with the size of a primitive, or by finding the same place on a new mesh. Only changed meshes are looked at |
 | Text (ME4) | Qt gives the font's outlines, `core/` makes the solid. Outlines are saved, so the font isn't needed again (ME7) |
 | Picking, thin walls | Bounding volume tree for each mesh |
 

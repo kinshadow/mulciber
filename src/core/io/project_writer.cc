@@ -89,6 +89,7 @@ class ModelWriter {
         out_ << "/>\n";
       }
     }
+    own_.dimensions = DimensionRecordsOf(scene, [&](std::size_t i) { return numbers[i]; });
     out_ << " </build>\n</model>\n";
     return std::move(out_).str();
   }

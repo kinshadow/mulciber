@@ -440,6 +440,8 @@ void UserSettings::SetSkippedVersion(const std::string& version) {
 
 void UserSettings::setShowFaults(bool value) { Set(settings_.show_faults, value); }
 
+void UserSettings::setShowDimensions(bool value) { Set(settings_.show_dimensions, value); }
+
 void UserSettings::setViewStyle(int value) {
   if (value >= 0 && value <= static_cast<int>(ViewStyle::kXray)) {
     Set(settings_.view_style, static_cast<ViewStyle>(value));

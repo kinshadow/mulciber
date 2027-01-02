@@ -45,7 +45,7 @@ These work now, and are defined in [`profile.xsd`](profile.xsd):
 <?xml version="1.0" encoding="UTF-8"?>
 <mulciberProfile version="1">
   <general appearance="system" units="mm" />
-  <view showFaults="true" showCube="true" showToolNames="true" showTooltips="true"
+  <view showFaults="true" showDimensions="true" showCube="true" showToolNames="true" showTooltips="true"
         style="shaded" shading="flat" projection="perspective" mode="preview"
         overhangAngle="30" thinWall="0.8" listWidth="280" /> <!-- mode: or design. listWidth 0: only pictures -->
   <undo memoryMiB="1024" />

@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <set>
 #include <utility>
+
+#include "core/document/dimensions.h"
 
 namespace mulciber {
 namespace {
@@ -145,15 +148,28 @@ std::optional<Color> Scene::PartColor(const Part& part) const {
 }
 
 void Document::Reset(Scene scene) {
+  std::map<ObjectId, ObjectId> new_ids;
   for (Object& object : scene.objects) {
-    object.id = NewId();
+    const ObjectId id = NewId();
+    new_ids[object.id] = id;
+    object.id = id;
+  }
+  for (Dimension& dimension : scene.dimensions) {
+    for (DimensionEnd& end : dimension.ends) {
+      end.copy.object = new_ids[end.copy.object];
+    }
   }
   undo_.clear();
   redo_.clear();
   scene_ = std::make_shared<const Scene>(std::move(scene));
 }
 
+void Document::Amend(Scene scene) {
+  scene_ = std::make_shared<const Scene>(WithDimensionsFollowing(*scene_, std::move(scene)));
+}
+
 void Document::Commit(std::string name, Scene scene) {
+  scene = WithDimensionsFollowing(*scene_, std::move(scene));
   undo_.push_back({std::move(name), std::move(scene_)});
   redo_.clear();
   scene_ = std::make_shared<const Scene>(std::move(scene));

@@ -66,10 +66,10 @@ folder is removed when the document is closed. The copy is removed when it is sa
 
 ### Data that Mulciber adds
 
-Primitive sizes, holes that aren't cut yet, text settings and drawn outlines (PR3, PR5, ME7, DT12) go in `Metadata/mulciber.json`, linked by a
-relationship with our own type. Each entry holds a hash of the mesh it describes. If another program
-has changed the mesh, the hash differs, and the entry is ignored. If another program removes the
-file, the model is still complete, but its primitives are plain meshes.
+Primitive sizes, holes that aren't cut yet, text settings, drawn outlines and dimensions (PR3, PR5, ME7, DT12,
+DT16) go in `Metadata/mulciber.json`, linked by a relationship with our own type. Each entry but the dimensions holds
+a hash of the mesh it describes. If another program has changed the mesh, the hash differs, and the entry is ignored.
+If another program removes the file, the model is still complete, but its primitives are plain meshes.
 
 ```json
 {
@@ -101,6 +101,13 @@ file, the model is still complete, but its primitives are plain meshes.
   - `circle` with its diameter as `width`, and its middle as the place;
   - `path` with its start as the place. Each of its `steps` is `[x, y, bulge]`: where it ends, and the tangent of a
     quarter of the angle of its arc. That is 0 for a line, and positive for arcs that go counterclockwise.
+- `dimensions` are measurements that stay in view: `{"kind": "planes", "ends": [{"object": 7, "copy": 0, "place": [5, 0, 1],
+  "on_surface": [5, 0, 1], "outward": [1, 0, 0]}, {…}]}`.
+  - `kind` is `distance`, `planes` (straight between parallel faces) or `diameter`.
+  - `object` is the number of the object that is on the plate, and `copy` counts its items in the file from 0.
+  - `place` is an end of the line, and `on_surface` the nearest point of the mesh. `outward` is only there for an end on
+    a face. All are in the coordinates of the object.
+  - A dimension is only read if both points are still at the surface of the meshes.
 - `palette` has the painted colors of a file that isn't a Bambu project, as `[red, green, blue]`. See
   [painting](#painting).
 - Files with none of these don't have this part.

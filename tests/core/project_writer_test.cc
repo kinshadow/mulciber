@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "core/document/arrange.h"
+#include "core/document/dimensions.h"
 #include "core/geometry/primitives.h"
 #include "core/io/package.h"
 #include "core/io/primitive_records.h"
@@ -246,6 +247,35 @@ TEST_F(ProjectWriterTest, TellsWhatAPlainFileCannotHave) {
   ASSERT_FALSE(WriteProject(scene, path, "1.0"));
   const LoadedProject project = MustLoad(path);
   EXPECT_EQ(project.scene.objects.at(0).parts.at(0).color, (Color{1, 2, 3, 255}));
+}
+
+TEST_F(ProjectWriterTest, KeepsDimensionsWhileTheirPlaceIsThere) {
+  Scene scene;
+  // Numbers in the file differ from places in the list, since a hole has its own.
+  Part hole = MakePart("Hole", MakeBox({2, 2, 2}));
+  hole.role = PartRole::kNegative;
+  const Matrix4 away = Matrix4::Translation({40, 0, 0});
+  scene.objects.push_back({ObjectId{5}, "A", {MakePart("A", MakeBox({10, 10, 10})), hole}, {{}}});
+  scene.objects.push_back(
+      {ObjectId{3}, "B", {MakePart("B", MakeBox({4, 4, 4}))}, {{0, away * away}, {0, away}}});
+  scene.dimensions = {{Dimension::Kind::kBetweenPlanes,
+                       {MakeDimensionEnd(scene, {ObjectId{5}, 0}, {5, 0, 1}, {1, 0, 0}),
+                        MakeDimensionEnd(scene, {ObjectId{3}, 1}, {38, 1, 3}, {-1, 0, 0})}}};
+  const fs::path path = folder() / "a.3mf";
+  ASSERT_FALSE(WriteProject(scene, path, "1.2.3"));
+  Document document;
+  document.Reset(MustLoad(path).scene);
+  const Scene& read = *document.scene();
+  ASSERT_EQ(read.dimensions.size(), 1U);
+  EXPECT_EQ(read.dimensions[0].ends[1].copy, (InstanceId{read.objects[1].id, 1}));
+  const auto line = LineOf(read, read.dimensions[0]);
+  ASSERT_TRUE(line);
+  EXPECT_NEAR(line->Length(), 33, 1e-5);
+
+  // As if another program had changed a mesh.
+  scene.dimensions[0].ends[0].on_surface.x += 1;
+  ASSERT_FALSE(WriteProject(scene, path, "1.2.3"));
+  EXPECT_TRUE(MustLoad(path).scene.dimensions.empty());
 }
 
 TEST_F(ProjectWriterTest, KeepsPlatesAndTheirSize) {

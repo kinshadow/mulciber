@@ -121,6 +121,7 @@ Newest last. When one changes, add a new entry and mark the old one as replaced.
 | D115 | Growing and shrinking moves flat faces by the distance, and keeps edges sharp | Proposed | A peg and its hole stay the same shape, with the same gap at every side. Triangles, colors and painting stay | The same distance from every point of the old surface, which rounds all outer edges; a distance field, as for hollowing, which is too coarse for gaps of 0.2 mm in large parts |
 | D116 | Rounded edges are made with Boolean operations on the mesh, for edges that bend by at least 25°, and nothing changes if one of them doesn't fit | Proposed | It works for any closed mesh, and the result stays closed. Nobody has to look for edges that were left out | Moving the corners beside an edge, which needs a fine mesh; only bevels; skipping edges that don't fit |
 | D117 | A thread is a part that takes material away or is added, and a click on a hole or pin chooses its size | Proposed | It can still be moved and deleted, as screw holes, and the slicer cuts it. Nobody has to measure a hole | Cutting the mesh at once; only offering new holes |
+| D118 | A dimension whose place is gone is deleted, and isn't moved to something near | Proposed | A wrong number is worse than none, and undo brings it back | Finding the nearest corner or face again; keeping it without a number |
 
 \* From memory; check before relying on it.
 

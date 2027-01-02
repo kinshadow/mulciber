@@ -35,7 +35,7 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Combine** | Merge, join touching; subtract, subtract from all, intersect, cut holes; group, ungroup, separate pieces |
 | **Modify** | Split, move face, extrude down, hollow, thicken; simplify, smooth surface, repair, repair scripts, edit mesh |
 | **Paint** | Brush, color, select faces. Textures follow in M6 |
-| **Check** | Measure, section; overhangs, check fit, center of mass, faults |
+| **Check** | Measure, dimensions, section; overhangs, check fit, center of mass, faults |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; only the selection; view cube |
 
 **Groups and names** (U16, D64). Each tab has the name of a menu, and some of what is in it. What a command does
@@ -323,6 +323,22 @@ Both change nothing in the document.
 - Clicking a third thing starts again. Escape forgets what was clicked, and then closes the tool.
 - For the selection, the bar shows size, volume and surface. Objects are counted one by one, so volume
   that two of them share counts twice.
+
+### Dimensions that stay
+
+**Keep** in the bar for measuring (DT16) turns what it shows into a dimension: a line in the view with its length. It is
+one step to undo, and is there without the tool too.
+
+- It works between two things, and for one edge (its length) or one hole, pin or circle (its diameter, with ⌀).
+- It **follows** what was measured: when an object moves, also while it is dragged, turns or gets another size, or when
+  it goes into a group. Between two faces that are parallel it shows the distance between them, with a second line to
+  the face if they aren't opposite each other. If they aren't parallel any more, it is from point to point.
+- It is **deleted** with its object, and when a change takes away the place that it was at. Undo brings it back.
+- It is hidden while one of its objects is hidden, and in mesh editing.
+- **Check → Dimensions**, also on the Check tab, shows all of them or none. This is remembered.
+- The **✕** at its number removes it. That is there while measuring, so that no click hits it by accident.
+- It is saved in the 3MF file, and other programs ignore it. Bambu Studio leaves it out of files that it saves. Copies of
+  an object, and files that are added to another one, don't bring their dimensions along.
 
 ## Repairing
 

@@ -45,6 +45,8 @@ class MeasureTool : public QObject {
   Q_PROPERTY(double movableDistance READ movableDistance NOTIFY changed)
   // Size, volume and surface of what is selected, or empty.
   Q_PROPERTY(QString selectionText READ selectionText NOTIFY changed)
+  // Whether keep() can do something: between two things, or for an edge, a hole or a circle.
+  Q_PROPERTY(bool canKeep READ canKeep NOTIFY changed)
   // True while something is being worked out.
   Q_PROPERTY(bool isWorking READ isWorking NOTIFY changed)
 
@@ -71,6 +73,12 @@ class MeasureTool : public QObject {
   QString selectionText() const;
   bool isWorking() const { return running_ != nullptr || !waiting_clicks_.empty(); }
 
+  bool canKeep() const;
+
+  // Adds what is measured to the document, as a dimension that stays in view.
+  Q_INVOKABLE void keep();
+  // By its place among all of the document.
+  Q_INVOKABLE void removeDimension(int index);
   // Moves one of the two objects, as one undo step. Then what was clicked is measured again.
   Q_INVOKABLE void moveTo(double millimeters);
   // Lets the other one move.

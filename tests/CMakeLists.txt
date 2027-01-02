@@ -87,6 +87,7 @@ add_executable(
   core/offset_objects_test.cc
   core/edge_rounding_test.cc
   core/thread_place_test.cc
+  core/dimensions_test.cc
   core/smooth_test.cc
   core/command_line_test.cc
   core/slicer_test.cc

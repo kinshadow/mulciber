@@ -42,6 +42,7 @@ class UserSettings : public QObject {
   Q_PROPERTY(double overhangAngle READ overhangAngle WRITE setOverhangAngle NOTIFY changed)
   Q_PROPERTY(bool showCube READ showCube WRITE setShowCube NOTIFY changed)
   Q_PROPERTY(bool showFaults READ showFaults WRITE setShowFaults NOTIFY changed)
+  Q_PROPERTY(bool showDimensions READ showDimensions WRITE setShowDimensions NOTIFY changed)
   // A number from mulciber::ViewStyle.
   Q_PROPERTY(int viewStyle READ viewStyle WRITE setViewStyle NOTIFY changed)
   Q_PROPERTY(bool smoothShading READ smoothShading WRITE setSmoothShading NOTIFY changed)
@@ -203,6 +204,8 @@ class UserSettings : public QObject {
   bool snapsToGrid() const { return settings_.snaps_to_grid; }
   void setSnapsToGrid(bool value);
   bool showFaults() const { return settings_.show_faults; }
+  bool showDimensions() const { return settings_.show_dimensions; }
+  void setShowDimensions(bool value);
   void setShowFaults(bool value);
   int viewStyle() const { return static_cast<int>(settings_.view_style); }
   void setViewStyle(int value);

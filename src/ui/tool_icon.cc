@@ -822,6 +822,15 @@ void Measure(Sketch& s) {
   s.Arrow({12, 6}, {2.5, 6});
 }
 
+void Dimensions(Sketch& s) {
+  // As in a drawing: a box, and how wide it is.
+  s.Shape(Sketch::Rectangle(4, 12, 16, 9), Fill::kLight);
+  s.Line({{4, 3}, {4, 10}});
+  s.Line({{20, 3}, {20, 10}});
+  s.Arrow({12, 6}, {19.5, 6});
+  s.Arrow({12, 6}, {4.5, 6});
+}
+
 void WorkPlane(Sketch& s) {
   s.Polygon({{2, 16}, {9, 9}, {22, 9}, {15, 16}}, Fill::kLight);
   s.Line({{8.5, 16}, {15.5, 9}});
@@ -1002,6 +1011,7 @@ constexpr std::array kPictures = {
     Picture{action::kSmoothShading, SmoothShading},
     Picture{action::kSection, Section},
     Picture{action::kMeasure, Measure},
+    Picture{action::kDimensions, Dimensions},
     Picture{action::kWorkPlane, WorkPlane},
     Picture{action::kCheckFit, CheckFit},
     Picture{action::kBalance, CenterOfMass},

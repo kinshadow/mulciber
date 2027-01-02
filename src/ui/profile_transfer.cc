@@ -68,6 +68,7 @@ constexpr std::array kSettings = {
     Word{"cutting/newSurfaces", QT_TRANSLATE_NOOP("Settings", "Color inside a cut")},
     Word{"cutting/filament", QT_TRANSLATE_NOOP("Settings", "Filament inside a cut")},
     Word{"view/showFaults", QT_TRANSLATE_NOOP("Settings", "Show faults")},
+    Word{"view/showDimensions", QT_TRANSLATE_NOOP("Settings", "Show dimensions")},
     Word{"view/showCube", QT_TRANSLATE_NOOP("Settings", "Show the view cube")},
     Word{"view/showToolNames", QT_TRANSLATE_NOOP("Settings", "Show names in the toolbar")},
     Word{"view/showTooltips", QT_TRANSLATE_NOOP("Settings", "Show tooltips")},

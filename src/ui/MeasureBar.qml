@@ -55,6 +55,15 @@ Pane {
                 }
             }
             PushButton {
+                objectName: "measureKeepButton"
+                focusPolicy: Qt.TabFocus
+                text: qsTr("Keep")
+                tip: qsTr("Keeps it in view as a dimension that follows the objects, and saves it in the file.")
+                need: qsTr("Measure between two things first, or click an edge or a hole.")
+                enabled: bar.tool.canKeep
+                onClicked: bar.tool.keep()
+            }
+            PushButton {
                 objectName: "measureClearButton"
                 focusPolicy: Qt.TabFocus
                 text: qsTr("Clear")

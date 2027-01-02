@@ -170,6 +170,7 @@ constexpr std::array kTexts = {
                QT_TRANSLATE_NOOP("Actions", "Flat or smooth shading")},
     ActionText{action::kSection, kViews, QT_TRANSLATE_NOOP("Actions", "Section")},
     ActionText{action::kMeasure, kViews, QT_TRANSLATE_NOOP("Actions", "Measure")},
+    ActionText{action::kDimensions, kViews, QT_TRANSLATE_NOOP("Actions", "Show dimensions or not")},
     ActionText{action::kWorkPlane, kViews, QT_TRANSLATE_NOOP("Actions", "Choose a work plane")},
     ActionText{action::kCheckFit, kViews, QT_TRANSLATE_NOOP("Actions", "Check fit")},
     ActionText{action::kBalance, kViews, QT_TRANSLATE_NOOP("Actions", "Show the center of mass")},

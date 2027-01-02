@@ -113,6 +113,7 @@ Viewport::Viewport(QQuickItem* parent) : QQuickRhiItem(parent) {
   connect(this, &Viewport::cameraChanged, this, &Viewport::plateSpotsChanged);
   connect(this, &Viewport::plateSpotsChanged, this, &Viewport::UpdateAxisLabels);
   connect(this, &Viewport::coveredAreasChanged, this, &Viewport::UpdateAxisLabels);
+  connect(this, &Viewport::plateSpotsChanged, this, &Viewport::UpdateDimensionLabels);
   constexpr int kRestMs = 40;
   hover_timer_.setInterval(kRestMs);
   hover_timer_.setSingleShot(true);
@@ -239,6 +240,57 @@ void Viewport::UpdateAxisLabels() {
   axis_labels_.Show(std::move(rows));
 }
 
+void Viewport::UpdateDimensionLabels() {
+  std::vector<AxisLabelModel::Row> rows;
+  const ScenePtr scene = ShownScene();
+  if (!UserSettings::Instance().showDimensions() || IsEditingMesh()) {
+    dimension_labels_.Show({});
+    return;
+  }
+  for (std::size_t i = 0; i < scene->dimensions.size(); ++i) {
+    const Dimension& dimension = scene->dimensions[i];
+    const auto shown = ShownLine(*scene, dimension);
+    if (!shown) {
+      continue;
+    }
+    const Vec3d middle = (shown->line.on_first + shown->line.on_second) * 0.5;
+    const auto seen = camera_.Seen(camera_.ViewMatrix().TransformPoint(middle), AspectRatio());
+    if (seen && seen->x >= 0 && seen->x <= 1 && seen->y >= 0 && seen->y <= 1) {
+      const QString length = UserSettings::Instance().LengthText(shown->Length());
+      rows.push_back(
+          {dimension.kind == Dimension::Kind::kDiameter ? tr("⌀ %1").arg(length) : length,
+           seen->x * width(), seen->y * height(), static_cast<int>(i)});
+    }
+  }
+  dimension_labels_.Show(std::move(rows));
+}
+
+std::optional<DimensionLine> Viewport::ShownLine(const Scene& scene,
+                                                 const Dimension& dimension) const {
+  const Selection hidden = document_ ? document_->Hidden(scene) : Selection();
+  const bool is_hidden = std::ranges::any_of(
+      dimension.ends, [&](const DimensionEnd& end) { return hidden.contains(end.copy); });
+  return is_hidden ? std::nullopt : LineOf(scene, dimension);
+}
+
+void Viewport::AddDimensions(ViewportFrame& frame) const {
+  const ScenePtr scene = ShownScene();
+  Outline outline{{}, dimension_color_};
+  for (const Dimension& dimension : scene->dimensions) {
+    if (const auto shown = ShownLine(*scene, dimension)) {
+      outline.lines.push_back({shown->line.on_first, shown->line.on_second});
+      outline.markers.push_back(shown->line.on_first);
+      outline.markers.push_back(shown->line.on_second);
+      if (shown->extension) {
+        outline.lines.push_back(*shown->extension);
+      }
+    }
+  }
+  if (!outline.lines.empty()) {
+    frame.outlines.push_back(std::move(outline));
+  }
+}
+
 QList<QPointF> Viewport::plateSpots() const {
   QList<QPointF> result;
   if (!document_ || DocumentModel::IsDesign()) {
@@ -335,6 +387,7 @@ void Viewport::setDocument(DocumentModel* document) {
     connect(document_, &DocumentModel::meshesChecked, this, &QQuickItem::update);
     connect(document_, &DocumentModel::isolationChanged, this, [this] {
       anchor_position_.reset();
+      UpdateDimensionLabels();
       update();
     });
     connect(document_, &DocumentModel::opened, this, [this] {
@@ -505,6 +558,7 @@ void Viewport::setMeshEditTool(MeshEditTool* tool) {
     connect(mesh_edit_tool_, &MeshEditTool::changed, this, [this] {
       UpdateCursor();
       MoveBrush(brush_position_);
+      UpdateDimensionLabels();
       update();
     });
   }
@@ -2001,6 +2055,10 @@ void Viewport::trigger(const QString& action) {
     setPaintLayer(static_cast<int>(next == paint_layers_.end() ? PaintLayer::kColors : *next));
     return;
   }
+  if (id == action::kDimensions) {
+    settings.setShowDimensions(!settings.showDimensions());
+    return;
+  }
   if (id == action::kSnapToObjects) {
     settings.setSnapsToObjects(!settings.snapsToObjects());
     return;
@@ -2558,6 +2616,7 @@ void Viewport::MoveHandle(const QPointF& position, Qt::KeyboardModifiers held) {
   }
   handle_drag_ = moved;
   preview_ = std::make_shared<const Scene>(*std::move(scene));
+  UpdateDimensionLabels();
   ShowDragText(moved);
   update();
 }
@@ -2773,6 +2832,7 @@ void Viewport::CancelHandleDrag() {
       mesh_change_tool_->reset();
     }
     preview_.reset();
+    UpdateDimensionLabels();
     SetDragText({});
     update();
   }
@@ -3370,6 +3430,9 @@ ViewportFrame Viewport::frame() const {
     if (plane_use() == PlaneUse::kSection) {
       result.outlines.push_back({ClosedLine(section_->PlaneOutline()), cutter_color_});
     }
+  }
+  if (UserSettings::Instance().showDimensions() && !IsEditingMesh()) {
+    AddDimensions(result);
   }
   if (IsMeasuring()) {
     AddMeasuring(result);
