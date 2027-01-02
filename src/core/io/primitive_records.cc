@@ -9,6 +9,7 @@
 #include <optional>
 #include <utility>
 
+#include "core/document/palette.h"
 #include "core/document/plates.h"
 
 namespace mulciber {
@@ -350,6 +351,28 @@ std::string HashOf(const Mesh& mesh) {
   return result;
 }
 
+std::vector<Color> ToPalette(const nlohmann::json& list) {
+  std::vector<Color> result;
+  if (!list.is_array() || list.size() > kMostPaletteColors) {
+    return result;
+  }
+  for (const nlohmann::json& entry : list) {
+    std::array<std::uint8_t, 3> channels{};
+    // Leaving one out would change the numbers of the others.
+    if (!entry.is_array() || entry.size() != channels.size()) {
+      return {};
+    }
+    for (std::size_t i = 0; i < channels.size(); ++i) {
+      if (!entry[i].is_number_unsigned() || entry[i].get<unsigned>() > 255) {
+        return {};
+      }
+      channels.at(i) = entry[i].get<std::uint8_t>();
+    }
+    result.push_back({channels[0], channels[1], channels[2], 255});
+  }
+  return result;
+}
+
 std::string ToJson(const OwnData& data) {
   nlohmann::json list = nlohmann::json::array();
   for (const auto& [object, record] : data.primitives) {
@@ -396,6 +419,9 @@ std::string ToJson(const OwnData& data) {
       bed["blocked"].push_back({area.minimum.x, area.minimum.y, area.maximum.x, area.maximum.y});
     }
   }
+  for (const Color& color : data.palette) {
+    root["palette"].push_back({color.red, color.green, color.blue});
+  }
   return root.dump(1) + "\n";
 }
 
@@ -427,6 +453,7 @@ OwnData ParseOwnData(std::string_view json) {
   if (const auto bed = ToBed(Value(root, "bed"))) {
     result.bed = *bed;
   }
+  result.palette = ToPalette(Value(root, "palette"));
   return result;
 }
 

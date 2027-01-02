@@ -553,6 +553,17 @@ TEST_F(ProfileTest, TellsWhatIsDifferent) {
           {ProfileSection::kSlicer, "slicer/linux/custom", {}, {"/bin/slicer {file}", "stl"}}}));
 }
 
+TEST_F(ProfileTest, ToolsOfPluginsHaveInputsToo) {
+  const std::string tool = "plugin:a.b:drill";
+  Settings changed;
+  changed.controls.inputs = {{tool, {"Ctrl+J"}}};
+  EXPECT_EQ(Differences({}, changed),
+            (std::vector<SettingChange>{{ProfileSection::kInputs, tool, {}, {"Ctrl+J"}}}));
+  Settings other;
+  other.show_faults = false;
+  EXPECT_EQ(Merge({}, changed, other).controls.inputs, changed.controls.inputs);
+}
+
 TEST_F(ProfileTest, MergingKeepsTheChangesOfBothSides) {
   Settings base;
   base.controls.inputs = {{"view.front", {"F"}}, {"view.top", {"T"}}};

@@ -60,7 +60,8 @@ class ObjectChangeTool : public QObject {
   void progressChanged();
 
  protected:
-  using Result = std::variant<std::shared_ptr<const ChangedObjects>, ObjectChangeError>;
+  // A text says what went wrong.
+  using Result = std::variant<std::shared_ptr<const ChangedObjects>, ObjectChangeError, QString>;
   // Runs on another thread.
   using Job = std::function<Result(const Scene&, SolidProgress&)>;
 
@@ -71,6 +72,10 @@ class ObjectChangeTool : public QObject {
   // Of the undo step.
   virtual QString name() const = 0;
   virtual QString TextOf(ObjectChangeError error) const = 0;
+  // True if it also works without any objects.
+  virtual bool worksWithoutObjects() const { return false; }
+  // Makes the result the document, as one undo step.
+  virtual void Commit(const ChangedObjects& result);
   // Other objects were selected.
   virtual void ObjectsChanged() {}
 

@@ -19,6 +19,7 @@
 #include <utility>
 #include <variant>
 
+#include "core/input/input_map.h"
 #include "user_settings.h"
 
 namespace mulciber {
@@ -39,19 +40,26 @@ QVariantMap Describe(const PluginInfo& plugin) {
       exports.append(QString::fromStdString(format.name));
     }
   }
-  QStringList formats;
+  QStringList tools;
+  for (const PluginInfo::Tool& tool : plugin.tools) {
+    tools.append(QString::fromStdString(tool.name));
+  }
+  QStringList abilities;
   if (!opens.isEmpty()) {
-    formats.append(Plugins::tr("Opens %1").arg(opens.join(", ")));
+    abilities.append(Plugins::tr("Opens %1").arg(opens.join(", ")));
   }
   if (!exports.isEmpty()) {
-    formats.append(Plugins::tr("Exports %1").arg(exports.join(", ")));
+    abilities.append(Plugins::tr("Exports %1").arg(exports.join(", ")));
+  }
+  if (!tools.isEmpty()) {
+    abilities.append(Plugins::tr("Tools: %1").arg(tools.join(", ")));
   }
   return {{"id", QString::fromStdString(plugin.id)},
           {"name", QString::fromStdString(plugin.name)},
           {"version", QString::fromStdString(plugin.version)},
           {"author", QString::fromStdString(plugin.author)},
           {"license", QString::fromStdString(plugin.license)},
-          {"formats", formats.join(". ")},
+          {"abilities", abilities.join(". ")},
           {"isIncluded", plugin.is_included},
           {"isEnabled", plugin.is_enabled},
           {"fits", plugin.fits}};
@@ -126,6 +134,35 @@ void Plugins::FollowSettings() {
 const PluginInfo* Plugins::Find(const std::string& id) const {
   const auto found = std::ranges::find(list_->all(), id, &PluginInfo::id);
   return found != list_->all().end() ? &*found : nullptr;
+}
+
+std::vector<Plugins::FoundTool> Plugins::AllTools() const {
+  std::vector<FoundTool> result;
+  for (const PluginInfo& plugin : list_->plugins()) {
+    for (const PluginInfo::Tool& tool : plugin.tools) {
+      std::string action(kPluginPrefix);
+      action.append(plugin.id).append(":").append(tool.id);
+      result.push_back({std::move(action), &plugin, &tool});
+    }
+  }
+  return result;
+}
+
+std::optional<Plugins::FoundTool> Plugins::FindTool(std::string_view action) const {
+  std::vector<FoundTool> all = AllTools();
+  const auto found = std::ranges::find(all, action, &FoundTool::action);
+  return found != all.end() ? std::optional(std::move(*found)) : std::nullopt;
+}
+
+QVariantList Plugins::tools() const {
+  QVariantList result;
+  for (const FoundTool& found : AllTools()) {
+    result.append(QVariantMap{{"actionId", QString::fromStdString(found.action)},
+                              {"name", QString::fromStdString(found.tool->name)},
+                              {"about", QString::fromStdString(found.tool->about)},
+                              {"needsSelection", found.tool->needs_selection}});
+  }
+  return result;
 }
 
 QVariantList Plugins::items() const {
@@ -278,6 +315,13 @@ void Plugins::Forget(const std::string& id) {
   std::erase_if(settings.to_open, is_for_it);
   std::erase_if(settings.to_export, is_for_it);
   UserSettings::Instance().SetPlugins(settings);
+  // Otherwise nothing would show why these keys do nothing.
+  CustomInputs inputs = UserSettings::Instance().settings().controls.inputs;
+  const std::string start = std::string(kPluginPrefix) + id + ":";
+  if (std::erase_if(inputs,
+                    [&start](const auto& entry) { return entry.first.starts_with(start); }) > 0) {
+    UserSettings::Instance().SetInputs(inputs);
+  }
 }
 
 void Plugins::HandleRun(const QString& plugin_id, bool crashed) {

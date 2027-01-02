@@ -3,6 +3,8 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -31,6 +33,40 @@ bool ReadPaint(std::string_view text, const std::array<Vec3f, 3>& corners,
 // gets the state `unpainted`. The text must be one that can be read.
 [[nodiscard]] std::string TurnedPaint(std::string_view text, std::size_t first,
                                       std::size_t unpainted);
+
+// The same painting with other states. `new_state` is asked for each of them, 0 included. The text
+// must be one that can be read.
+[[nodiscard]] std::string RenumberedPaint(std::string_view text,
+                                          const std::function<std::size_t(std::size_t)>& new_state);
+
+// Whether the triangle has more than one piece.
+[[nodiscard]] bool IsDivided(std::string_view text);
+
+// Painting that can be changed.
+struct PaintNode {
+  std::size_t state = 0;  // If it isn't divided.
+  // How it is divided, and the parts in the order of the text. None if it isn't.
+  unsigned split_sides = 0;
+  std::size_t special = 0;
+  std::vector<PaintNode> parts;
+
+  friend bool operator==(const PaintNode&, const PaintNode&) = default;
+};
+
+[[nodiscard]] std::optional<PaintNode> ReadPaintNode(std::string_view text);
+[[nodiscard]] std::string WritePaintNode(const PaintNode& node);
+
+// Something to paint.
+struct PaintArea {
+  enum class Relation { kOutside, kPartly, kInside };
+
+  std::size_t state = 0;
+  // Of a triangle, which is divided if it is partly inside. So small ones must be one or the other.
+  std::function<Relation(const std::array<Vec3d, 3>&)> relation;
+};
+
+// Gives the state to everything inside, and puts parts together again that became the same.
+void PaintInside(PaintNode& node, const std::array<Vec3d, 3>& corners, const PaintArea& area);
 
 // Where a new triangle lies on a painted one.
 struct PaintTarget {

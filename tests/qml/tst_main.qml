@@ -415,7 +415,7 @@ TestCase {
 
     // Opens a tab of the toolbar.
     function showTab(window: var, name: string) {
-        const names = ["Insert", "Arrange", "Combine", "Modify", "Check", "View"];
+        const names = ["Insert", "Arrange", "Combine", "Modify", "Paint", "Check", "View"];
         findChild(window, "mainToolBar").currentTab = names.indexOf(name);
         verify(waitForPolish(window));
     }
@@ -443,7 +443,7 @@ TestCase {
             compare(letters.length, new Set(letters).size, menu.title + " " + letters);
         };
         const menus = window.menuBar.menus;
-        compare(menus.map(menu => menu.title.replace("&", "")), ["File", "Edit", "Insert", "Object", "Arrange", "Combine", "Modify", "Check", "View", "Help"]);
+        compare(menus.map(menu => menu.title.replace("&", "")), ["File", "Edit", "Insert", "Object", "Arrange", "Combine", "Modify", "Paint", "Check", "View", "Help"]);
         compare(new Set(menus.map(menu => menu.title.match(/&(.)/)[1].toLowerCase())).size, menus.length);
         menus.forEach(look);
         compare(found.length, new Set(found).size);
@@ -2634,7 +2634,7 @@ TestCase {
         view.trigger("insert.box");
         verify(item.enabled);
         view.trigger("edit.move_face");
-        showTab(window, "Modify");
+        showTab(window, "Paint");
         clickTool(window, toolOf(window, "edit.color"));
         verify(tool.isActive && item.checked);
         verify(!findChild(window, "faceTool").isActive);
@@ -2652,6 +2652,34 @@ TestCase {
         compare(view.document.selectedCount, 1);
     }
 
+    function test_paints_with_a_brush_from_the_toolbar() {
+        const window = createTemporaryObject(mainComponent, testCase);
+        const view = findChild(window, "viewport") as Viewport;
+        const bar = findChild(window, "colorBar");
+        const tool = findChild(window, "colorTool");
+        view.trigger("insert.box");
+        view.trigger("select.clear");
+        showTab(window, "Paint");
+        clickTool(window, toolOf(window, "edit.paint_brush"));
+        verify(tool.isActive && findChild(window, "paintBrushItem").checked);
+        verify(!findChild(window, "colorItem").checked);
+        waitForItemPolished(bar);
+        verify(bar.visible && bar.width <= view.width, `${bar.width} is wider than ${view.width}`);
+        window.requestActivate();
+        tryCompare(window, "active", true);
+        view.forceActiveFocus();
+        const size = tool.brushSize;
+        keyClick(Qt.Key_BracketRight);
+        verify(tool.brushSize > size);
+        keyClick(Qt.Key_BracketLeft);
+        fuzzyCompare(tool.brushSize, size, 1e-6);
+        mouseClick(view, view.width / 2, view.height / 2);
+        tryCompare(view.document, "undoName", "Paint");
+        // The other tool goes on with the same colors.
+        clickTool(window, toolOf(window, "edit.color"));
+        tryVerify(() => !findChild(window, "paintBrushItem").checked);
+    }
+
     function test_selects_faces_and_colors_them() {
         const window = createTemporaryObject(mainComponent, testCase);
         const view = findChild(window, "viewport") as Viewport;
@@ -2659,7 +2687,7 @@ TestCase {
         const tool = findChild(window, "faceSelectTool");
         view.trigger("insert.box");
         view.trigger("edit.color");
-        showTab(window, "Modify");
+        showTab(window, "Paint");
         clickTool(window, toolOf(window, "select.faces"));
         verify(tool.isActive && findChild(window, "selectFacesItem").checked);
         verify(!findChild(window, "colorTool").isActive);

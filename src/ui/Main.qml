@@ -322,7 +322,20 @@ ApplicationWindow {
     }
 
     // While a mesh is edited, some keys mean something else.
-    readonly property var shortcuts: meshEditTool.isActive ? Controls.meshShortcuts : Controls.shortcuts
+    readonly property var shortcuts: meshEditTool.isActive ? Controls.meshShortcuts : colorTool.isActive && colorTool.target === ColorTool.Brush ? brushShortcuts : Controls.shortcuts
+    // The keys for the size of the brush mean nothing else while it is used.
+    readonly property var brushShortcuts: {
+        const ids = ["mesh.brush_bigger", "mesh.brush_smaller"];
+        const taken = ids.reduce((keys, id) => keys.concat(Controls.meshShortcuts[id] ?? []), []);
+        const result = {};
+        for (const id in Controls.shortcuts)
+            result[id] = Controls.shortcuts[id].filter(key => !taken.includes(key));
+        ids.forEach(id => result[id] = Controls.meshShortcuts[id] ?? []);
+        return result;
+    }
+
+    // Nothing else has the keyboard.
+    readonly property bool viewHasKeys: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !pluginToolBar.hasKeyboard && !smoothBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard
 
     // Every shortcut comes from the table of actions.
     Instantiator {
@@ -332,8 +345,20 @@ ApplicationWindow {
             required property string modelData
 
             sequences: window.shortcuts[modelData]
-            enabled: window.viewportAvailable && !window.hasOpenDialog && !transformBar.hasKeyboard && !solidToolBar.hasKeyboard && !objectPanel.hasKeyboard && !sectionBar.hasKeyboard && !placeBar.hasKeyboard && !screwBar.hasKeyboard && !faceBar.hasKeyboard && !colorBar.hasKeyboard && !faceSelectBar.hasKeyboard && !meshToolBar.hasKeyboard && !meshChangeBar.hasKeyboard && !hollowBar.hasKeyboard && !simplifyBar.hasKeyboard && !smoothBar.hasKeyboard && !thickenBar.hasKeyboard && !extrudeBar.hasKeyboard && !copiesBar.hasKeyboard && !workPlaneBar.hasKeyboard && !fitBar.hasKeyboard && !overhangBar.hasKeyboard && !measureBar.hasKeyboard && !repairBar.hasKeyboard && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
+            enabled: window.viewHasKeys && (modelData !== "select.clear" || documentModel.selectedCount > 0 || viewport.picking !== 0 || measureTool.isActive || placeTool.isActive || screwTool.isActive || faceTool.isActive || colorTool.isActive || faceSelectTool.isActive || meshEditTool.isActive || hollowTool.isActive || simplifyTool.isActive || pluginTool.isActive || copyTool.isActive || workPlaneTool.isActive || textTool.isActive || repairTool.state !== 0)
             onActivated: viewport.trigger(modelData)
+        }
+    }
+
+    Instantiator {
+        model: Plugins.tools
+
+        Shortcut {
+            required property var modelData
+
+            sequences: window.shortcuts[modelData.actionId] ?? []
+            enabled: window.viewHasKeys
+            onActivated: viewport.trigger(modelData.actionId)
         }
     }
 
@@ -901,6 +926,13 @@ ApplicationWindow {
         id: hollowTool
 
         objectName: "hollowTool"
+        document: documentModel
+    }
+
+    PluginTool {
+        id: pluginTool
+
+        objectName: "pluginTool"
         document: documentModel
     }
 
@@ -2283,23 +2315,46 @@ ApplicationWindow {
                 }
             }
             MenuSeparator {}
+            PluginMenu {
+                objectName: "pluginToolMenu"
+                title: qsTr("Tools of Plugi&ns")
+                enabled: window.viewportAvailable && Plugins.tools.length > 0
+                hasSelection: documentModel.selectedCount > 0
+                onActionChosen: id => viewport.trigger(id)
+            }
+        }
+
+        ActionMenu {
+            objectName: "paintMenu"
+            title: qsTr("&Paint")
+
+            ActionItem {
+                objectName: "paintBrushItem"
+                text: qsTr("&Brush…")
+                actionId: "edit.paint_brush"
+                checkable: true
+                checked: colorTool.isActive && colorTool.target === ColorTool.Brush
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("edit.paint_brush")
+            }
+            ActionItem {
+                objectName: "colorItem"
+                text: qsTr("&Color…")
+                actionId: "edit.color"
+                checkable: true
+                checked: colorTool.isActive && colorTool.target !== ColorTool.Brush
+                enabled: window.viewportAvailable && documentModel.objectCount > 0
+                onTriggered: viewport.trigger("edit.color")
+            }
+            MenuSeparator {}
             ActionItem {
                 objectName: "selectFacesItem"
-                text: qsTr("Sel&ect Faces…")
+                text: qsTr("&Select Faces…")
                 actionId: "select.faces"
                 checkable: true
                 checked: faceSelectTool.isActive
                 enabled: window.viewportAvailable && documentModel.objectCount > 0
                 onTriggered: viewport.trigger("select.faces")
-            }
-            ActionItem {
-                objectName: "colorItem"
-                text: qsTr("C&olor…")
-                actionId: "edit.color"
-                checkable: true
-                checked: colorTool.isActive
-                enabled: window.viewportAvailable && documentModel.objectCount > 0
-                onTriggered: viewport.trigger("edit.color")
             }
         }
 
@@ -2597,10 +2652,12 @@ ApplicationWindow {
             placeIsOn: placeTool.isActive
             screwIsOn: screwTool.isActive
             faceIsOn: faceTool.isActive
-            colorIsOn: colorTool.isActive
+            colorIsOn: colorTool.isActive && colorTool.target !== ColorTool.Brush
+            paintBrushIsOn: colorTool.isActive && colorTool.target === ColorTool.Brush
             faceSelectIsOn: faceSelectTool.isActive
             hollowIsOn: hollowTool.isActive
             simplifyIsOn: simplifyTool.isActive
+            pluginToolIsOn: pluginTool.isActive
             smoothIsOn: smoothTool.isActive
             thickenIsOn: thickenTool.isActive
             extrudeIsOn: extrudeTool.isActive
@@ -2720,6 +2777,7 @@ ApplicationWindow {
         meshFaults: meshFaultModel
         hollowTool: hollowTool
         simplifyTool: simplifyTool
+        pluginTool: pluginTool
         smoothTool: smoothTool
         thickenTool: thickenTool
         extrudeTool: extrudeTool
@@ -2975,7 +3033,7 @@ ApplicationWindow {
         anchors.horizontalCenter: viewport.horizontalCenter
         anchors.bottom: viewport.bottom
         anchors.bottomMargin: 12
-        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !smoothTool.isActive && !thickenTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
+        visible: window.viewportAvailable && documentModel.selectedCount > 0 && solidTool.mode < 0 && !measureTool.isActive && !placeTool.isActive && !screwTool.isActive && !faceTool.isActive && !colorTool.isActive && !faceSelectTool.isActive && !meshEditTool.isActive && !hollowTool.isActive && !simplifyTool.isActive && !pluginTool.isActive && !smoothTool.isActive && !thickenTool.isActive && !extrudeTool.isActive && !copyTool.isActive && !workPlaneTool.isActive && !textTool.isActive && repairTool.state === 0
         view: viewport
     }
 
@@ -3101,6 +3159,18 @@ ApplicationWindow {
         anchors.bottomMargin: 12
         visible: window.viewportAvailable && hollowTool.isActive
         tool: hollowTool
+        onEscaped: viewport.forceActiveFocus()
+    }
+
+    PluginToolBar {
+        id: pluginToolBar
+
+        objectName: "pluginToolBar"
+        anchors.horizontalCenter: viewport.horizontalCenter
+        anchors.bottom: viewport.bottom
+        anchors.bottomMargin: 12
+        visible: window.viewportAvailable && pluginTool.isActive
+        tool: pluginTool
         onEscaped: viewport.forceActiveFocus()
     }
 
@@ -3285,6 +3355,7 @@ ApplicationWindow {
             meshEditTool.isActive = false;
             hollowTool.isActive = false;
             simplifyTool.isActive = false;
+            pluginTool.isActive = false;
             smoothTool.isActive = false;
             thickenTool.isActive = false;
             extrudeTool.isActive = false;

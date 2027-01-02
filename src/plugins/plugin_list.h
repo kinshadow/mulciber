@@ -3,10 +3,12 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/profile/settings.h"
@@ -22,6 +24,32 @@ struct PluginInfo {
     std::vector<std::string> companions;
   };
 
+  // Something that the user can set before a tool runs.
+  struct Setting {
+    enum class Kind { kNumber, kSwitch, kChoice, kText, kColor, kFilament };
+
+    std::string id;
+    std::string name;
+    Kind kind = Kind::kNumber;
+    std::string about = {};  // A sentence, or nothing.
+    // As in ToolValues, except that a filament has none.
+    std::string initial;
+    // Only for a number.
+    double minimum = 0;
+    double maximum = 0;
+    bool is_whole = false;
+    std::string unit = {};  // "mm", "deg", "%" or nothing.
+    // Only for a choice: the ID and the name of each.
+    std::vector<std::pair<std::string, std::string>> choices = {};
+  };
+  struct Tool {
+    std::string id;
+    std::string name;
+    std::string about;  // A sentence, or nothing.
+    bool needs_selection = true;
+    std::vector<Setting> settings;
+  };
+
   enum class Kind { kNative, kPython };
 
   std::string id;
@@ -30,6 +58,7 @@ struct PluginInfo {
   std::string author;
   std::string license;
   std::vector<Format> formats;
+  std::vector<Tool> tools;
   bool imports = false;
   bool exports = false;
   Kind kind = Kind::kNative;
@@ -45,6 +74,15 @@ struct PluginInfo {
   // The format to write for this extension, or null.
   const Format* FormatToWrite(std::string_view extension) const;
 };
+
+// The settings of a tool by their IDs. A number has a point for its decimals, a switch is "0" or
+// "1", a choice is its ID, a color is like "#ff8000", and a filament is its number, counted from 1.
+using ToolValues = std::map<std::string, std::string, std::less<>>;
+
+// A value that the tool can work with: this one if it can be used, or the nearest to it, or the
+// first value of the setting.
+[[nodiscard]] std::string CorrectedValue(const PluginInfo::Setting& setting,
+                                         const std::string& value);
 
 // What plugin.json in this folder says. Its text is made safe to show. Nothing if it can't be used
 // by any version of the app.

@@ -95,7 +95,8 @@ const Color& ColorOf(const PaintPiece& piece, std::span<const Color> filaments, 
 }
 
 // Calls `add_triangle` with the number of a triangle and the colors of its corners, or
-// `add_pieces` with the number and the pieces if painting divides it.
+// `add_pieces` with the number, the pieces if painting divides it, and the color of what isn't
+// painted.
 template <typename AddTriangle, typename AddPieces>
 void ForEachTriangle(const Mesh& mesh, const SurfaceColors& colors, const Color& base,
                      std::span<const Color> filaments, const AddTriangle& add_triangle,
@@ -118,7 +119,7 @@ void ForEachTriangle(const Mesh& mesh, const SurfaceColors& colors, const Color&
       pieces.clear();
       if (ReadPaint(text, positions, pieces)) {
         if (pieces.size() > 1) {
-          add_pieces(i, pieces);
+          add_pieces(i, pieces, MeanOf(triangle_colors));
           continue;
         }
         if (pieces.front().state > 0) {
@@ -146,9 +147,9 @@ ColoredSurface MakeColoredSurface(const Mesh& mesh, const SurfaceColors& colors,
       [&](std::size_t i, const std::array<Color, 3>& triangle_colors) {
         builder.Add(i, triangle_colors);
       },
-      [&](std::size_t i, const std::vector<PaintPiece>& pieces) {
+      [&](std::size_t i, const std::vector<PaintPiece>& pieces, const Color& rest) {
         for (const PaintPiece& piece : pieces) {
-          builder.Add(i, piece.corners, ColorOf(piece, filaments, base));
+          builder.Add(i, piece.corners, ColorOf(piece, filaments, rest));
         }
       });
   return builder.Finish();
@@ -163,14 +164,14 @@ CornerColors MakeCornerColors(const Mesh& mesh, const SurfaceColors& colors,
       [&](std::size_t i, const std::array<Color, 3>& triangle_colors) {
         result.triangles[i] = triangle_colors;
       },
-      [&](std::size_t i, const std::vector<PaintPiece>& pieces) {
+      [&](std::size_t i, const std::vector<PaintPiece>& pieces, const Color& rest) {
         std::map<std::size_t, double> areas;
         for (const PaintPiece& piece : pieces) {
           areas[piece.state] += AreaOf(piece.corners);
         }
         const auto largest =
             std::ranges::max_element(areas, {}, [](const auto& entry) { return entry.second; });
-        result.triangles[i].fill(ColorOf({{}, largest->first}, filaments, base));
+        result.triangles[i].fill(ColorOf({{}, largest->first}, filaments, rest));
         result.is_approximate = result.is_approximate || areas.size() > 1;
       });
   return result;

@@ -126,7 +126,7 @@ Dialog {
                 text: qsTr("Does")
             }
             Fact {
-                text: dialog.offered.formats || qsTr("unknown")
+                text: dialog.offered.abilities || qsTr("unknown")
             }
         }
         Label {

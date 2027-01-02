@@ -11,6 +11,7 @@
 #include <system_error>
 #include <utility>
 
+#include "core/document/palette.h"
 #include "core/io/model_text.h"
 #include "core/io/package.h"
 #include "core/io/primitive_records.h"
@@ -49,6 +50,9 @@ Scene WithPlainColors(const Scene& scene) {
     for (Part& part : object.parts) {
       part.color = scene.PartColor(part);
       part.filament.reset();
+      if (scene.has_palette) {
+        part = ForOtherPrograms(part, scene);
+      }
     }
   }
   return result;
@@ -65,6 +69,9 @@ class ModelWriter {
   std::string Write(const Scene& scene, std::string_view version) {
     own_.plates = scene.plates;
     own_.bed = scene.bed;
+    if (scene.has_palette) {
+      own_.palette = scene.filaments;
+    }
     out_ << R"(<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
  <metadata name="Application">)"

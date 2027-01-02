@@ -20,10 +20,12 @@ struct Color {
   friend bool operator==(const Color&, const Color&) = default;
 };
 
+[[nodiscard]] Color MeanOf(const std::array<Color, 3>& colors);
+
 // Colors of single triangles of a mesh. Both lists are in the order of the triangles, and leave out
 // those that have the color of the part.
 struct SurfaceColors {
-  // One color for each corner, blended between them.
+  // One color for each corner, blended between them. Painting is over them.
   struct Corners {
     std::uint32_t triangle = 0;
     std::array<Color, 3> colors;

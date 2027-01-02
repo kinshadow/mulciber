@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <initializer_list>
 #include <span>
 #include <string>
@@ -14,7 +15,6 @@
 #include <vector>
 
 #include "core/io/load_error.h"
-#include "core/io/project_reader.h"
 #include "plugins/plugin_list.h"
 #include "plugins/worker_protocol.h"
 
@@ -42,8 +42,9 @@ std::uint64_t DefaultMemoryLimit();
 // PluginFailure.
 class WorkerProcess {
  public:
-  // `plugin` is one of `plugins`.
-  WorkerProcess(const PluginList& plugins, const PluginInfo& plugin, LoadProgress& progress);
+  // `plugin` is one of `plugins`. `is_canceled` is asked now and then.
+  WorkerProcess(const PluginList& plugins, const PluginInfo& plugin,
+                std::function<bool()> is_canceled);
   WorkerProcess(const WorkerProcess&) = delete;
   WorkerProcess& operator=(const WorkerProcess&) = delete;
   ~WorkerProcess() { Stop(); }
@@ -92,7 +93,7 @@ class WorkerProcess {
 
   const PluginList& plugins_;
   const PluginInfo& plugin_;
-  LoadProgress& progress_;
+  std::function<bool()> is_canceled_;
   QProcess process_;
 };
 

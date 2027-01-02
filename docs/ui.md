@@ -33,10 +33,10 @@ above a big viewport, a list on the side, and numbers at the bottom.
 | **Insert** | Add files; the ten shapes; text, text on a face; screw hole, hole; copies. SVG drawings come in with add files, see [`file-formats.md`](file-formats.md#svg) |
 | **Arrange** | Move, rotate, scale, mirror; settle, lay face, place against, push together, align; snapping, work plane; auto-arrange |
 | **Combine** | Merge, join touching; subtract, subtract from all, intersect, cut holes; group, ungroup, separate pieces |
-| **Modify** | Split, move face, extrude down, hollow, thicken; simplify, smooth surface, repair, repair scripts, edit mesh; select faces, color |
+| **Modify** | Split, move face, extrude down, hollow, thicken; simplify, smooth surface, repair, repair scripts, edit mesh |
+| **Paint** | Brush, color, select faces. Textures follow in M6 |
 | **Check** | Measure, section; overhangs, check fit, center of mass, faults |
 | **View** | Zoom; shaded, edges, wireframe or X-ray; smooth shading; perspective or orthographic; only the selection; view cube |
-| **Paint** (from M6) | Brush, textures and more. Until then, **Color** and **Select Faces** are on the Modify tab |
 
 **Groups and names** (U16, D64). Each tab has the name of a menu, and some of what is in it. What a command does
 to the model decides where it is:
@@ -49,7 +49,8 @@ to the model decides where it is:
 | **Object** | How objects are listed, locked and shown |
 | **Arrange** | Where objects are, and how they are turned |
 | **Combine** | Several objects become one, or the reverse |
-| **Modify** | Changes the shape or color of an object |
+| **Modify** | Changes the shape of an object |
+| **Paint** | Changes its colors |
 | **Check** | Shows whether it will print and fit. Never changes the model |
 | **View** | How the model is seen |
 | **Help** | Mulciber itself |
@@ -491,6 +492,24 @@ takes from less than a second to about half a minute. **Apply** makes it one und
 - All copies of the object change. If they have other sizes, the wall is that thick in the selected one.
   The object must be closed.
 
+### Tools of plugins
+
+**Modify → Tools of Plugins**, and **Plugin Tools** on the Modify tab if there are any. A bar at the bottom of the view has
+the name of the tool, what it does, its settings, and what comes out:
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Drill a Grid of Holes                                        │
+│ Drills holes at equal distances, from above and through …    │
+│ Shape [Round ▾]  Width [5.00] mm  Wall between [3.00] mm     │
+│ Changed objects: 1.                       [Cancel]  [Apply]  │
+└──────────────────────────────────────────────────────────────┘
+```
+
+The view shows the result while the settings change. They stay until the app is closed. If the plugin stops or can't do
+it, the bar says so, and nothing is changed. New objects are selected after **Apply**. What tools may do is in
+[`plugins.md`](plugins.md#what-tools-may-do).
+
 ### Simplifying
 
 **Modify → Simplify**, also on the Modify tab, with one or more objects selected. The view shows the result
@@ -553,7 +572,7 @@ one undo step.
 
 ### Selecting faces
 
-**Modify → Select Faces**, also on the Modify tab. Click a face to select it, and add or remove others with the key
+**Paint → Select Faces**, also on the Paint tab. Click a face to select it, and add or remove others with the key
 that does it for objects, Ctrl at first. The view shows the outline before the click.
 
 - **Triangle** selects one triangle, **Flat** everything around it in the same plane, and **Smooth** everything
@@ -571,12 +590,13 @@ that does it for objects, Ctrl at first. The view shows the outline before the c
 
 ### Coloring
 
-**Modify → Color**, also on the Modify tab. Choose a color, then what a click gives it to. Each click is one undo
+**Paint → Color**, also on the Paint tab. Choose a color, then what a click gives it to. Each click is one undo
 step, and the tool stays on until **Close** or the Escape key.
 
 - **Object** colors everything of it that is printed, and **Part** only that part. All copies change.
 - **Face** colors everything around the place up to sharp edges, at first those of more than 30°. So the wall
   of a hole is one face, and with 0° only what is flat. The view shows the outline before the click.
+- **Brush** paints where you drag, as **Paint → Brush** does. See [below](#painting-with-the-brush).
 - **Color Selection** colors all selected objects, or the selected part.
 - With **Keep painting**, faces that have a color keep it when their object or part gets one. If nothing of
   the new color would be seen, the bar says so.
@@ -593,6 +613,22 @@ step, and the tool stays on until **Close** or the Escape key.
   colors that were opened or saved last. A preset has up to ten colors; filaments after that keep theirs.
 - Painting for supports, the seam and fuzzy skin stays.
 - Changing the size of a basic shape keeps the colors of its faces. With another number of sides, they go.
+
+### Painting with the brush
+
+**Paint → Brush** (CO4), also on the Paint tab, or **Brush** in the bar of the Color tool. A circle at the pointer shows
+what it covers.
+
+- The brush has a **Width** in millimeters on the model, from 0.2 to 200, so a line is as wide wherever it is seen
+  from. Shift+wheel, ] and [ change it too.
+- Its edge is round, also on large triangles. It follows the surface around edges, and never goes through to the
+  other side of a thin wall.
+- Each stroke is one undo step. Escape drops the stroke that is being painted.
+- Ctrl+left drag takes painting away, and so does the first color. What the object or the face had before the
+  painting is seen again.
+- A drag that starts beside the model does what it does without the brush. These inputs are those of the brush for
+  selecting in a mesh, and can be changed in the settings.
+- A document without filaments can have up to 32 painted colors. All copies of an object have the same painting.
 
 ### Screw holes
 
@@ -1012,7 +1048,7 @@ slicer, plugins, updates, and language.
 
 All of it is kept in the [user profile](user-profile.md). A **Profile** page shows which file is in
 use and why, with Export, Import and Reset. A **Plugins** page lists the [plugins](plugins.md) with name,
-version, author, license and formats, with a box to turn each off. Those that the user installed can be
+version, author, license, formats and tools, with a box to turn each off. Those that the user installed can be
 removed. **Install…** asks first, with a warning (PL7).
 
 ## Accessibility

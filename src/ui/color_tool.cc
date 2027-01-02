@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <memory>
 #include <set>
+#include <string>
 #include <utility>
 
 #include "color_presets.h"
+#include "core/document/palette.h"
 #include "core/document/part_edit.h"
 #include "user_settings.h"
 
@@ -27,6 +31,9 @@ ColorTool::ColorTool(QObject* parent) : QObject(parent) {
   connect(&UserSettings::Instance(), &UserSettings::changed, this, &ColorTool::UpdateColors);
   connect(&features_, &FeatureCache::ready, this, [this] {
     UseWaitingClick();
+    if (stroke_ && UseWaitingSpots(*stroke_) && finishes_stroke_) {
+      FinishStroke();
+    }
     UpdateArea();
     emit changed();
   });
@@ -72,13 +79,17 @@ void ColorTool::Forget() {
   waiting_click_.reset();
   hovered_area_.reset();
   area_hit_.reset();
+  stroke_.reset();
+  finishes_stroke_ = false;
   problem_.clear();
 }
 
 void ColorTool::UpdateColors() {
   QList<ColorItem> colors;
-  const std::vector<Color> filaments =
-      document_ ? document_->scene()->filaments : std::vector<Color>();
+  // A palette only has what was used, which isn't what the user wants to choose from.
+  const std::vector<Color> filaments = document_ && !document_->scene()->has_palette
+                                           ? document_->scene()->filaments
+                                           : std::vector<Color>();
   has_filaments_ = !filaments.empty();
   if (has_filaments_) {
     colors.push_back({tr("Remove painting"), Qt::transparent});
@@ -316,7 +327,7 @@ void ColorTool::restoreColors() {
 
 void ColorTool::setTarget(int target) {
   const auto chosen = static_cast<Target>(target);
-  if (chosen != target_ && target >= 0 && target <= static_cast<int>(Target::Face)) {
+  if (chosen != target_ && target >= 0 && target <= static_cast<int>(Target::Brush)) {
     target_ = chosen;
     Forget();
     emit changed();
@@ -331,6 +342,17 @@ void ColorTool::setAngle(double degrees) {
   if (angle != angle_) {
     angle_ = angle;
     Forget();
+    emit changed();
+  }
+}
+
+void ColorTool::setBrushSize(double millimeters) {
+  if (!std::isfinite(millimeters)) {
+    return;
+  }
+  const double size = std::clamp(millimeters, 0.2, 200.0);
+  if (size != brush_size_) {
+    brush_size_ = size;
     emit changed();
   }
 }
@@ -358,6 +380,10 @@ void ColorTool::Hover(const std::optional<PickHit>& hit) {
     return;
   }
   hovered_hit_ = hit && !hit->is_on_cut ? hit : std::nullopt;
+  if (hovered_hit_ && CanBrush()) {
+    features_.FeaturesOf(*document_->scene(),
+                         *hovered_hit_);  // So that the first stroke can start.
+  }
   UpdateArea();
   emit changed();
 }
@@ -379,7 +405,8 @@ void ColorTool::UpdateArea() {
 }
 
 std::optional<Bounds> ColorTool::HoveredBounds() const {
-  if (!is_active_ || is_sampling_ || !hovered_hit_ || target_ == Target::Face) {
+  if (!is_active_ || is_sampling_ || !hovered_hit_ || target_ == Target::Face ||
+      target_ == Target::Brush) {
     return std::nullopt;
   }
   const Scene& scene = *document_->scene();
@@ -392,7 +419,7 @@ std::optional<Bounds> ColorTool::HoveredBounds() const {
 }
 
 void ColorTool::Click(const PickHit& hit) {
-  if (!is_active_ || hit.is_on_cut) {
+  if (!is_active_ || hit.is_on_cut || CanBrush()) {
     return;
   }
   problem_.clear();
@@ -428,6 +455,148 @@ bool ColorTool::CanEdit(ObjectId object) {
   }
   problem_ = tr("A copy of that object is locked.");
   return false;
+}
+
+void ColorTool::StartStroke(const PickHit& hit, bool removes) {
+  if (!CanBrush()) {
+    return;
+  }
+  FinishStroke();
+  problem_.clear();
+  Stroke stroke;
+  stroke.scene = *document_->scene();
+  const ColorChoice choice = removes ? NoColor{} : Choice();
+  if (const auto* const filament = std::get_if<std::size_t>(&choice)) {
+    stroke.state = *filament + 1;
+  } else if (const auto* const color = std::get_if<Color>(&choice)) {
+    const std::optional<std::size_t> number = AddToPalette(stroke.scene, *color);
+    if (!number) {
+      problem_ = tr("This document already has %1 painted colors. Use one of those.")
+                     .arg(kMostPaletteColors);
+      emit changed();
+      return;
+    }
+    stroke.state = *number + 1;
+  }
+  if (stroke_) {
+    // The last one still waits for the features of a large mesh. Both become one step.
+    if (stroke_->state != stroke.state) {
+      return;
+    }
+    finishes_stroke_ = false;
+    StrokeTo(std::nullopt);
+  } else {
+    stroke_ = std::move(stroke);
+  }
+  StrokeTo(hit);
+}
+
+void ColorTool::StrokeTo(const std::optional<PickHit>& hit) {
+  if (!stroke_ || finishes_stroke_) {
+    return;
+  }
+  stroke_->waiting.push_back(hit && !hit->is_on_cut ? hit : std::nullopt);
+  UseWaitingSpots(*stroke_);
+  emit changed();
+}
+
+bool ColorTool::UseWaitingSpots(Stroke& stroke) {
+  std::vector<std::optional<PickHit>>& waiting = stroke.waiting;
+  std::size_t used = 0;
+  for (; used < waiting.size(); ++used) {
+    const std::optional<PickHit>& spot = waiting[used];
+    if (spot && !features_.FeaturesOf(stroke.scene, *spot)) {
+      break;
+    }
+    if (spot) {
+      AddToStroke(stroke, *spot);
+    }
+    stroke.last = spot;
+  }
+  waiting.erase(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(used));
+  return waiting.empty();
+}
+
+void ColorTool::AddToStroke(Stroke& stroke, const PickHit& hit) {
+  const auto same = std::ranges::find_if(stroke.parts, [&hit](const PartStroke& item) {
+    return item.copy.object == hit.instance.object && item.part == hit.part;
+  });
+  auto part = same;
+  if (part == stroke.parts.end()) {
+    if (!CanEdit(hit.instance.object)) {
+      return;
+    }
+    const Scene& scene = stroke.scene;
+    const auto object = std::ranges::find(scene.objects, hit.instance.object, &Object::id);
+    const Part& painted = object->parts[hit.part];
+    part = stroke.parts.insert(
+        part, {hit.instance, hit.part,
+               PaintStroke(
+                   painted, features_.FeaturesOf(scene, hit),
+                   scene.WorldTransform(object->instances[hit.instance.index]) * painted.transform,
+                   brush_size_ / 2, stroke.state)});
+  } else if (part->copy != hit.instance) {
+    return;  // Another copy of the same thing. It has the same painting anyway.
+  }
+  // Not through the air, if it was somewhere else in between.
+  const bool is_apart =
+      !stroke.last || stroke.last->instance != hit.instance || stroke.last->part != hit.part;
+  part->stroke.MoveTo({static_cast<std::uint32_t>(hit.triangle), hit.point}, is_apart);
+  stroke.preview = nullptr;
+}
+
+const ScenePtr& ColorTool::stroke_scene() {
+  static const ScenePtr none;
+  if (!stroke_ || stroke_->parts.empty()) {
+    return none;
+  }
+  if (!stroke_->preview) {
+    Scene scene = stroke_->scene;
+    for (const PartStroke& item : stroke_->parts) {
+      const auto object = std::ranges::find(scene.objects, item.copy.object, &Object::id);
+      object->parts[item.part].surface = item.stroke.Result();
+    }
+    stroke_->preview = std::make_shared<const Scene>(std::move(scene));
+  }
+  return stroke_->preview;
+}
+
+void ColorTool::FinishStroke() {
+  if (!stroke_) {
+    return;
+  }
+  if (!stroke_->waiting.empty() && !UseWaitingSpots(*stroke_)) {
+    finishes_stroke_ = true;
+    return;
+  }
+  const ScenePtr scene = stroke_scene();
+  const QString name = stroke_->state == 0 ? tr("Remove Painting") : tr("Paint");
+  stroke_.reset();
+  finishes_stroke_ = false;
+  // If nothing was painted, a color that is new in the palette is no change.
+  const auto surface_of = [](const Part& part) {
+    return part.surface ? *part.surface : SurfaceColors();
+  };
+  const bool is_changed =
+      scene &&
+      !std::ranges::equal(scene->objects, document_->scene()->objects,
+                          [&surface_of](const Object& a, const Object& b) {
+                            return std::ranges::equal(a.parts, b.parts, {}, surface_of, surface_of);
+                          });
+  if (is_changed) {
+    document_->CommitPreview(name, *scene);
+  }
+  emit changed();
+}
+
+bool ColorTool::CancelStroke() {
+  if (!stroke_) {
+    return false;
+  }
+  stroke_.reset();
+  finishes_stroke_ = false;
+  emit changed();
+  return true;
 }
 
 void ColorTool::ColorFace(const PickHit& hit, const SurfaceArea& area) {

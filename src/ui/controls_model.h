@@ -5,8 +5,7 @@
 #include <QString>
 #include <QVariantList>
 #include <QtQmlIntegration>
-#include <cstddef>
-#include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -84,13 +83,23 @@ class ControlsModel : public QAbstractListModel {
   void inputsChanged();
 
  private:
+  struct Row {
+    std::string id;
+    QString name;
+    QString group;
+
+    friend bool operator==(const Row&, const Row&) = default;
+  };
+
+  // Also the tools of the plugins that are in use.
+  static std::vector<Row> AllRows();
   void Rebuild();
-  std::vector<std::size_t> FindRows() const;
-  static QString Reset(std::span<const std::string_view> actions);
+  std::vector<Row> FindRows() const;
+  static QString Reset(const std::vector<std::string>& actions);
 
   QString search_;
   QString searched_input_;
-  std::vector<std::size_t> rows_;  // Numbers of actions.
+  std::vector<Row> rows_;
 };
 
 }  // namespace mulciber

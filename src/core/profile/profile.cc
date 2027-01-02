@@ -1220,12 +1220,22 @@ std::vector<SettingChange> Differences(const Settings& before, const Settings& a
   });
   const InputMap old_map(before.controls.inputs);
   const InputMap new_map(after.controls.inputs);
-  for (const ActionInfo& action : AllActions()) {
-    std::vector<std::string> old_inputs = old_map.InputsFor(action.id);
-    std::vector<std::string> new_inputs = new_map.InputsFor(action.id);
+  const auto compare_inputs = [&](std::string_view action) {
+    std::vector<std::string> old_inputs = old_map.InputsFor(action);
+    std::vector<std::string> new_inputs = new_map.InputsFor(action);
     if (old_inputs != new_inputs) {
-      result.push_back({ProfileSection::kInputs, std::string(action.id), std::move(old_inputs),
+      result.push_back({ProfileSection::kInputs, std::string(action), std::move(old_inputs),
                         std::move(new_inputs)});
+    }
+  };
+  for (const ActionInfo& action : AllActions()) {
+    compare_inputs(action.id);
+  }
+  CustomInputs custom = before.controls.inputs;
+  custom.insert(after.controls.inputs.begin(), after.controls.inputs.end());
+  for (const auto& [action, inputs] : custom) {
+    if (IsPluginTool(action)) {
+      compare_inputs(action);
     }
   }
   ForEachPluginMap([&](const char* element, const char* /*key*/, const char* /*value*/,

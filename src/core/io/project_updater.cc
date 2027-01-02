@@ -9,6 +9,7 @@
 #include <exception>
 #include <locale>
 #include <map>
+#include <memory>
 #include <new>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -22,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/document/palette.h"
 #include "core/io/bambu_settings.h"
 #include "core/io/model_outline.h"
 #include "core/io/model_text.h"
@@ -322,6 +324,9 @@ Key Updater::KeyFor(const Part& part) {
     auto surface = std::make_shared<SurfaceColors>(*written.surface);
     surface->painted.clear();
     written.surface = std::move(surface);
+  }
+  if (!index_.has_settings && scene_.has_palette) {
+    written = ForOtherPrograms(part, scene_);
   }
   // Bambu Studio shares meshes between objects by their number alone, so that must be new in the
   // whole package.
@@ -1176,6 +1181,9 @@ void Updater::UpdateOwnData() {
   if (!index_.has_settings) {
     own.plates = scene_.plates;
     own.bed = scene_.bed;
+    if (scene_.has_palette) {
+      own.palette = scene_.filaments;
+    }
   }
   for (const Object& object : scene_.objects) {
     for (const Part& part : object.parts) {

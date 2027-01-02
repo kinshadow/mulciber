@@ -4,9 +4,32 @@
   "version": "0.1.0",
   "author": "Mulciber",
   "license": "Apache-2.0",
-  "interface": "0.3",
+  "interface": "0.4",
   "kind": "python",
-  "provides": ["importer", "exporter"],
+  "provides": ["importer", "exporter", "tool"],
   "entry": "bad_python",
-  "formats": [{ "name": "Bad Python", "extensions": ["badpy"], "companions": ["txt"] }]
+  "formats": [{ "name": "Bad Python", "extensions": ["badpy"], "companions": ["txt"] }],
+  "tools": [
+    {
+      "id": "check",
+      "name": "Check é",
+      "about": "Says what it gets.",
+      "settings": [
+        { "id": "length", "name": "Length", "kind": "number", "default": 1.5, "minimum": 1, "maximum": 9 },
+        { "id": "count", "name": "Count", "kind": "number", "whole": true, "default": 3, "maximum": 9 },
+        { "id": "yes", "name": "Yes", "kind": "switch", "default": true },
+        { "id": "side", "name": "Side", "kind": "choice", "choices": [{ "id": "left", "name": "Left" }] },
+        { "id": "text", "name": "Text", "kind": "text", "default": "a é" },
+        { "id": "color", "name": "Color", "kind": "color", "default": "#FF8000" },
+        { "id": "filament", "name": "Filament", "kind": "filament" }
+      ]
+    },
+    {
+      "id": "act",
+      "name": "Act",
+      "needs_selection": false,
+      "settings": [{ "id": "action", "name": "Action", "kind": "text" }]
+    },
+    { "id": "missing", "name": "Missing" }
+  ]
 }

@@ -4,9 +4,33 @@
   "version": "0.1.0",
   "author": "Mulciber",
   "license": "Apache-2.0",
-  "interface": "0.3",
+  "interface": "0.4",
   "kind": "native",
-  "provides": ["importer", "exporter"],
+  "provides": ["importer", "exporter", "tool"],
   "entry": "bad",
-  "formats": [{ "name": "Bad", "extensions": ["bad"] }]
+  "formats": [{ "name": "Bad", "extensions": ["bad"] }],
+  "tools": [
+    {
+      "id": "everything",
+      "name": "Everything",
+      "about": "Uses all there is.",
+      "settings": [
+        { "id": "number", "name": "Number", "kind": "number", "default": 2.5, "maximum": 10, "unit": "mm" },
+        {
+          "id": "word",
+          "name": "Word",
+          "kind": "choice",
+          "choices": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }],
+          "default": "two"
+        }
+      ]
+    },
+    { "id": "nothing", "name": "Nothing" },
+    { "id": "crash", "name": "Crash" },
+    { "id": "wait", "name": "Wait" },
+    { "id": "move_selected", "name": "Move selected" },
+    { "id": "wrong_index", "name": "Wrong index" },
+    { "id": "wrong_role", "name": "Wrong role" },
+    { "id": "wrong_filament", "name": "Wrong filament" }
+  ]
 }

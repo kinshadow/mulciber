@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <utility>
 
 #include "mulciber_plugin.h"
 #include "platform/process.h"
@@ -34,8 +35,8 @@ std::uint64_t DefaultMemoryLimit() {
 }
 
 WorkerProcess::WorkerProcess(const PluginList& plugins, const PluginInfo& plugin,
-                             LoadProgress& progress)
-    : plugins_(plugins), plugin_(plugin), progress_(progress) {
+                             std::function<bool()> is_canceled)
+    : plugins_(plugins), plugin_(plugin), is_canceled_(std::move(is_canceled)) {
   if (plugin.kind == PluginInfo::Kind::kPython) {
     process_.setProgram(ToText(plugins.python()));
     // Ignores the user's own Python and its settings, and writes nothing beside the plugin.
@@ -80,7 +81,7 @@ void WorkerProcess::Write(std::span<const std::byte> bytes) {
     process_.write(reinterpret_cast<const char*>(step.data()), static_cast<qint64>(step.size()));
     bytes = bytes.subspan(step.size());
     while (process_.bytesToWrite() > static_cast<qint64>(kStep)) {
-      if (progress_.canceled) {
+      if (is_canceled_()) {
         throw PluginFailure(Kind::kCanceled);
       }
       process_.readAllStandardError();
@@ -95,7 +96,7 @@ void WorkerProcess::Write(std::span<const std::byte> bytes) {
 void WorkerProcess::Read(std::span<std::byte> bytes) {
   constexpr int kWaitMs = 50;
   while (!bytes.empty()) {
-    if (progress_.canceled) {
+    if (is_canceled_()) {
       throw PluginFailure(Kind::kCanceled);
     }
     const qint64 count =

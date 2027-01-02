@@ -244,6 +244,10 @@ class DocumentModel : public QObject {
 
   // For a scene that is made from this one. Never used twice.
   ObjectId NewObjectId() { return document_.NewId(); }
+  // The first of as many that follow each other.
+  ObjectId NewObjectIds(std::uint64_t count) { return document_.NewIds(count); }
+  // For FreePlace(), as the document is now.
+  FreePlaceOptions PlaceOptions() const;
   // Uses a scene that was made from this one, as one undo step, and selects `selection`.
   void Apply(const QString& name, Scene scene, Selection selection);
 
@@ -476,7 +480,6 @@ class DocumentModel : public QObject {
 
   void SceneChanged();
   void UpdateOrigin();
-  FreePlaceOptions PlaceOptions() const;
   void Select(Selection selection, std::optional<std::size_t> part);
   void UsePart(std::optional<std::size_t> part);
   // One undo step for a change to selection() in arranged_scene().

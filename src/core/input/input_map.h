@@ -99,7 +99,7 @@ inline constexpr std::string_view kMeshShells = "mesh.shells";
 inline constexpr std::string_view kMeshBrush = "mesh.brush";
 inline constexpr std::string_view kMeshBrushBigger = "mesh.brush_bigger";
 inline constexpr std::string_view kMeshBrushSmaller = "mesh.brush_smaller";
-// These count only while the brush is used.
+// These count only while a brush is used, also the one for painting.
 inline constexpr std::string_view kMeshBrushAdd = "mesh.brush_add";
 inline constexpr std::string_view kMeshBrushRemove = "mesh.brush_remove";
 inline constexpr std::string_view kMeshBrushSize = "mesh.brush_size";
@@ -188,6 +188,7 @@ inline constexpr std::string_view kIntersect = "edit.intersect";
 inline constexpr std::string_view kSplit = "edit.split";
 inline constexpr std::string_view kMoveFace = "edit.move_face";
 inline constexpr std::string_view kColor = "edit.color";
+inline constexpr std::string_view kPaintBrush = "edit.paint_brush";
 inline constexpr std::string_view kHollow = "edit.hollow";
 inline constexpr std::string_view kThicken = "edit.thicken";
 inline constexpr std::string_view kSimplify = "edit.simplify";
@@ -258,6 +259,16 @@ struct ActionInfo {
 
 // Every action there is, those that belong together beside each other.
 [[nodiscard]] std::span<const ActionInfo> AllActions();
+
+// The tools of plugins are actions as well: they have this, the ID of the plugin, a colon and the
+// ID of the tool. They happen once, and have no inputs until the user gives them some.
+inline constexpr std::string_view kPluginPrefix = "plugin:";
+[[nodiscard]] constexpr bool IsPluginTool(std::string_view action) {
+  return action.starts_with(kPluginPrefix);
+}
+
+// What an action is started by, or nothing if it doesn't exist. Any tool of a plugin might.
+[[nodiscard]] std::optional<ActionKind> KindOf(std::string_view action);
 
 // True if its inputs count only while a mesh is edited. They have a list of their own, so an input
 // can also belong to one of the other actions, which has to wait until then.

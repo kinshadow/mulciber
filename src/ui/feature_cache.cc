@@ -58,6 +58,12 @@ std::optional<SurfaceArea> FeatureCache::AreaAt(const Scene& scene, const PickHi
                : std::nullopt;
 }
 
+std::shared_ptr<const MeshFeatures> FeatureCache::FeaturesOf(const Scene& scene,
+                                                             const PickHit& hit) {
+  const auto found = Find(scene, hit);
+  return found ? found->features : nullptr;
+}
+
 void FeatureCache::KeepOnly(const Scene& scene) {
   std::map<MeshPtr, Features> kept;
   for (const Object& object : scene.objects) {

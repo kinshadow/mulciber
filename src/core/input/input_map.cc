@@ -346,6 +346,7 @@ constexpr std::array kActions = {
     ActionInfo{action::kSplit, ActionKind::kOnce},
     ActionInfo{action::kMoveFace, ActionKind::kOnce},
     ActionInfo{action::kColor, ActionKind::kOnce},
+    ActionInfo{action::kPaintBrush, ActionKind::kOnce},
     ActionInfo{action::kHollow, ActionKind::kOnce},
     ActionInfo{action::kThicken, ActionKind::kOnce},
     ActionInfo{action::kSimplify, ActionKind::kOnce},
@@ -353,10 +354,6 @@ constexpr std::array kActions = {
     ActionInfo{action::kExtrudeDown, ActionKind::kOnce},
     ActionInfo{action::kCutHoles, ActionKind::kOnce},
 };
-
-bool IsAction(std::string_view action) {
-  return std::ranges::find(kActions, action, &ActionInfo::id) != kActions.end();
-}
 
 constexpr std::array<std::string_view, 3> kHeldKeys = {"Ctrl", "Shift", "Alt"};
 constexpr std::array<std::string_view, 5> kButtons = {"Left", "Right", "Middle", "Back", "Forward"};
@@ -410,7 +407,7 @@ std::vector<std::string_view> SplitWords(std::string_view text) {
 InputMap::InputMap(const CustomInputs& custom) {
   // emplace() keeps what is there, so what is added first wins.
   for (const auto& [action, inputs] : custom) {
-    if (IsAction(action)) {
+    if (KindOf(action)) {
       for (const std::string& input : inputs) {
         ListOf(action).emplace(input, action);
       }
@@ -479,6 +476,14 @@ std::optional<std::string> NormalizeInput(std::string_view text) {
 }
 
 std::span<const ActionInfo> AllActions() { return kActions; }
+
+std::optional<ActionKind> KindOf(std::string_view action) {
+  if (IsPluginTool(action)) {
+    return ActionKind::kOnce;
+  }
+  const auto found = std::ranges::find(kActions, action, &ActionInfo::id);
+  return found != kActions.end() ? std::optional(found->kind) : std::nullopt;
+}
 
 bool IsForMesh(std::string_view action) { return action.starts_with("mesh."); }
 

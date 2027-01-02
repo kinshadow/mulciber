@@ -37,6 +37,10 @@ struct ViewSize {
   friend bool operator==(const ViewSize&, const ViewSize&) = default;
 };
 
+// How many millimeters a point of the view is at this distance.
+[[nodiscard]] double MillimetersPerPoint(const Camera& camera, const Vec3d& place,
+                                         const ViewSize& size);
+
 // How long handles are, in millimeters, so that they have the usual size on the screen.
 [[nodiscard]] double HandleLength(const Camera& camera, const Vec3d& pivot, const ViewSize& size);
 

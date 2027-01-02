@@ -9,6 +9,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/document/file_data.h"
@@ -107,6 +108,8 @@ struct Bed {
 // Everything that can be undone. Copying it is cheap, since meshes are shared.
 struct Scene {
   std::vector<Color> filaments;
+  // `filaments` are only the colors that were painted, and not those of a project. See palette.h.
+  bool has_palette = false;
   std::vector<Plate> plates = {{}};  // Never empty.
   Bed bed;                           // Of every plate.
   std::vector<Object> objects;
@@ -140,7 +143,11 @@ class Document {
   // Never null.
   const ScenePtr& scene() const { return scene_; }
 
-  ObjectId NewId() { return ObjectId{next_id_++}; }
+  ObjectId NewId() { return NewIds(1); }
+  // The first of as many that follow each other.
+  ObjectId NewIds(std::uint64_t count) {
+    return ObjectId{std::exchange(next_id_, next_id_ + count)};
+  }
 
   // Replaces everything with `scene`, whose objects get new IDs. Can't be undone.
   void Reset(Scene scene);

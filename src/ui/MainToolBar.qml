@@ -16,9 +16,11 @@ ToolBar {
     required property bool screwIsOn
     required property bool faceIsOn
     required property bool colorIsOn
+    required property bool paintBrushIsOn
     required property bool faceSelectIsOn
     required property bool hollowIsOn
     required property bool simplifyIsOn
+    required property bool pluginToolIsOn
     required property bool smoothIsOn
     required property bool thickenIsOn
     required property bool extrudeIsOn
@@ -130,7 +132,7 @@ ToolBar {
 
                 Repeater {
                     // Each has the name of a menu, and some of what is in it.
-                    model: [qsTr("Insert"), qsTr("Arrange"), qsTr("Combine"), qsTr("Modify"), qsTr("Check"), qsTr("View")]
+                    model: [qsTr("Insert"), qsTr("Arrange"), qsTr("Combine"), qsTr("Modify"), qsTr("Paint"), qsTr("Check"), qsTr("View")]
 
                     TabButton {
                         required property string modelData
@@ -596,12 +598,40 @@ ToolBar {
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }
-                        Gap {}
+                        Gap {
+                            visible: pluginTools.visible
+                        }
                         Tool {
-                            actionId: "select.faces"
-                            text: qsTr("Select Faces")
+                            id: pluginTools
+
+                            actionId: "plugin_tools"
+                            text: qsTr("Plugin Tools")
+                            visible: Plugins.tools.length > 0
                             isToggle: true
-                            isOn: bar.faceSelectIsOn
+                            isOn: bar.pluginToolIsOn
+                            usable: bar.view.visible
+                            menu: pluginMenu
+
+                            PluginMenu {
+                                id: pluginMenu
+
+                                objectName: "toolPluginMenu"
+                                hasSelection: bar.hasSelection
+                                onActionChosen: id => bar.actionChosen(id)
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        height: pages.height
+                        visible: tabs.currentIndex === 4
+                        spacing: 1
+
+                        Tool {
+                            actionId: "edit.paint_brush"
+                            text: qsTr("Brush")
+                            isToggle: true
+                            isOn: bar.paintBrushIsOn
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }
@@ -613,13 +643,22 @@ ToolBar {
                             usable: bar.hasObjects
                             need: bar.needsObject
                         }
+                        Gap {}
+                        Tool {
+                            actionId: "select.faces"
+                            text: qsTr("Select Faces")
+                            isToggle: true
+                            isOn: bar.faceSelectIsOn
+                            usable: bar.hasObjects
+                            need: bar.needsObject
+                        }
                     }
 
                     RowLayout {
                         id: checkPage
 
                         height: pages.height
-                        visible: tabs.currentIndex === 4
+                        visible: tabs.currentIndex === 5
                         spacing: 1
 
                         Tool {
@@ -674,7 +713,7 @@ ToolBar {
                         id: viewPage
 
                         height: pages.height
-                        visible: tabs.currentIndex === 5
+                        visible: tabs.currentIndex === 6
                         spacing: 1
 
                         Tool {

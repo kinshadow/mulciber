@@ -6,8 +6,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLoggingCategory>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <iterator>
 #include <map>
@@ -80,6 +83,113 @@ std::optional<PluginInfo::Format> ReadFormat(const QJsonObject& object) {
   return result;
 }
 
+constexpr std::size_t kMaxTools = 50;
+constexpr std::size_t kMaxSettings = 30;
+constexpr std::size_t kMaxChoices = 100;
+
+std::string ToText(double number) {
+  constexpr int kDigits = 15;
+  return QString::number(number, 'g', kDigits).toStdString();
+}
+
+// The ID and the name that tools, settings and choices have. False if they can't be used.
+bool ReadNames(const QJsonObject& object, std::string& id, std::string& name) {
+  id = object.value(QLatin1StringView("id")).toString().toStdString();
+  name = SafeText(object.value(QLatin1StringView("name")).toString());
+  return IsModuleName(id) && !name.empty();
+}
+
+bool ReadNumber(const QJsonObject& object, PluginInfo::Setting& setting) {
+  constexpr double kFarthest = 1e9;
+  setting.minimum = object.value(QLatin1StringView("minimum")).toDouble(0);
+  setting.maximum = object.value(QLatin1StringView("maximum")).toDouble(kFarthest);
+  setting.is_whole = object.value(QLatin1StringView("whole")).toBool();
+  setting.unit = object.value(QLatin1StringView("unit")).toString().toStdString();
+  constexpr std::array<std::string_view, 4> kUnits = {"", "mm", "deg", "%"};
+  return setting.minimum <= setting.maximum && setting.minimum >= -kFarthest &&
+         setting.maximum <= kFarthest && std::ranges::count(kUnits, setting.unit) == 1;
+}
+
+bool ReadChoices(const QJsonObject& object, PluginInfo::Setting& setting) {
+  const QJsonArray choices = object.value(QLatin1StringView("choices")).toArray();
+  for (const auto& value : choices) {
+    auto& [id, name] = setting.choices.emplace_back();
+    if (!ReadNames(value.toObject(), id, name)) {
+      return false;
+    }
+  }
+  return !setting.choices.empty() && setting.choices.size() <= kMaxChoices;
+}
+
+std::optional<PluginInfo::Setting> ReadSetting(const QJsonObject& object) {
+  using Setting = PluginInfo::Setting;
+  Setting setting;
+  const QString kind = object.value(QLatin1StringView("kind")).toString();
+  const QJsonValue initial = object.value(QLatin1StringView("default"));
+  std::string value = initial.toString().toStdString();
+  bool is_fine = ReadNames(object, setting.id, setting.name);
+  setting.about = SafeText(object.value(QLatin1StringView("about")).toString());
+  if (kind == "number") {
+    setting.kind = Setting::Kind::kNumber;
+    is_fine = is_fine && ReadNumber(object, setting);
+    setting.initial = ToText(setting.minimum);
+    value = ToText(initial.toDouble(setting.minimum));
+  } else if (kind == "switch") {
+    setting.kind = Setting::Kind::kSwitch;
+    setting.initial = "0";
+    value = initial.toBool() ? "1" : "0";
+  } else if (kind == "choice") {
+    setting.kind = Setting::Kind::kChoice;
+    is_fine = is_fine && ReadChoices(object, setting);
+    setting.initial = is_fine ? setting.choices.front().first : std::string();
+  } else if (kind == "text") {
+    setting.kind = Setting::Kind::kText;
+  } else if (kind == "color") {
+    setting.kind = Setting::Kind::kColor;
+    setting.initial = "#808080";
+  } else if (kind == "filament") {
+    setting.kind = Setting::Kind::kFilament;
+  } else {
+    is_fine = false;
+  }
+  if (!is_fine) {
+    return std::nullopt;
+  }
+  setting.initial = CorrectedValue(setting, value);
+  return setting;
+}
+
+std::optional<PluginInfo::Tool> ReadTool(const QJsonObject& object) {
+  PluginInfo::Tool tool;
+  if (!ReadNames(object, tool.id, tool.name)) {
+    return std::nullopt;
+  }
+  tool.about = SafeText(object.value(QLatin1StringView("about")).toString());
+  tool.needs_selection = object.value(QLatin1StringView("needs_selection")).toBool(true);
+  for (const auto& value : object.value(QLatin1StringView("settings")).toArray()) {
+    auto setting = ReadSetting(value.toObject());
+    if (!setting || tool.settings.size() == kMaxSettings ||
+        std::ranges::count(tool.settings, setting->id, &PluginInfo::Setting::id) > 0) {
+      return std::nullopt;
+    }
+    tool.settings.push_back(*std::move(setting));
+  }
+  return tool;
+}
+
+// False if one can't be used.
+bool ReadTools(const QJsonArray& array, std::vector<PluginInfo::Tool>& tools) {
+  for (const auto& value : array) {
+    auto tool = ReadTool(value.toObject());
+    if (!tool || tools.size() == kMaxTools ||
+        std::ranges::count(tools, tool->id, &PluginInfo::Tool::id) > 0) {
+      return false;
+    }
+    tools.push_back(*std::move(tool));
+  }
+  return true;
+}
+
 // The chosen one first.
 std::vector<const PluginInfo*> WithChosenFirst(
     std::vector<const PluginInfo*> plugins,
@@ -112,6 +222,7 @@ std::optional<PluginInfo> ReadPluginInfo(const std::filesystem::path& folder, bo
                   .author = SafeText(text("author")),
                   .license = SafeText(text("license")),
                   .formats = {},
+                  .tools = {},
                   .imports = false,
                   .exports = false,
                   .folder = folder,
@@ -143,7 +254,52 @@ std::optional<PluginInfo> ReadPluginInfo(const std::filesystem::path& folder, bo
     }
     info.formats.push_back(*std::move(format));
   }
+  if (provides.contains(QLatin1StringView("tool")) &&
+      !ReadTools(root.value(QLatin1StringView("tools")).toArray(), info.tools)) {
+    return std::nullopt;
+  }
   return info;
+}
+
+std::string CorrectedValue(const PluginInfo::Setting& setting, const std::string& value) {
+  using Kind = PluginInfo::Setting::Kind;
+  const QString text = QString::fromStdString(value);
+  switch (setting.kind) {
+    case Kind::kNumber: {
+      bool is_number = false;
+      double number = text.toDouble(&is_number);
+      if (!is_number || !std::isfinite(number)) {
+        return setting.initial;
+      }
+      if (setting.is_whole) {
+        number = std::round(number);
+      }
+      return ToText(std::clamp(number, setting.minimum, setting.maximum));
+    }
+    case Kind::kSwitch:
+      return value == "0" || value == "1" ? value : setting.initial;
+    case Kind::kChoice:
+      return std::ranges::any_of(setting.choices,
+                                 [&value](const auto& choice) { return choice.first == value; })
+                 ? value
+                 : setting.initial;
+    case Kind::kText: {
+      QString safe = text;
+      constexpr qsizetype kMaxLength = 1000;
+      std::ranges::replace_if(safe, [](QChar c) { return c.unicode() < u' '; }, QChar(u' '));
+      return safe.left(kMaxLength).toStdString();
+    }
+    case Kind::kColor: {
+      static const QRegularExpression color("^#[0-9a-fA-F]{6}$");
+      return color.match(text).hasMatch() ? text.toLower().toStdString() : setting.initial;
+    }
+    case Kind::kFilament: {
+      bool is_number = false;
+      const int number = text.toInt(&is_number);
+      return is_number && number >= 1 ? std::to_string(number) : std::string("1");
+    }
+  }
+  return setting.initial;
 }
 
 bool PluginInfo::Reads(std::string_view extension) const {

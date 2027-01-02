@@ -1,4 +1,4 @@
-"""Runs one import or export of one Python plugin, as src/worker/main.cc does for the others.
+"""Runs one import, export or tool of one Python plugin, as src/worker/main.cc does for the others.
 
 Started by the app with `python -I -B -X utf8 -m mulciber._worker`. See src/plugins/worker_protocol.h.
 """
@@ -14,10 +14,13 @@ import pathlib
 import struct
 import sys
 import traceback
+import types
+from collections.abc import Iterator
 from typing import Any, BinaryIO, NoReturn
 
 import mulciber
 import numpy as np
+from mulciber._library import load
 
 EXIT_CANCELED = 41
 STATUS_FAILED = 1
@@ -27,6 +30,7 @@ NOT_MINE = 0
 OBJECT = 3
 PART = 5
 DONE = 10
+FILAMENT = 11
 # A MessageHeader: the kind, nothing, and the length.
 MESSAGE = struct.Struct("=IIQ")
 
@@ -37,14 +41,7 @@ class AppIsGone(BaseException):
 
 def load_native() -> ctypes.CDLL:
     """What Python can't do well itself: watch memory and input while a plugin is busy."""
-    here = pathlib.Path(__file__).resolve().parent
-    if sys.platform == "win32":
-        # The app's folder has the C++ runtime that the library needs.
-        os.add_dll_directory(str(pathlib.Path(sys.prefix).parent))
-        name = "_native.dll"
-    else:
-        name = "_native.dylib" if sys.platform == "darwin" else "_native.so"
-    library = ctypes.CDLL(str(here / name))
+    library = load("_native")
     library.mulciber_watch_memory.argtypes = [ctypes.c_uint64]
     library.mulciber_watch_memory.restype = None
     library.mulciber_watch_input.argtypes = []
@@ -141,38 +138,92 @@ def has_extension(entry: pathlib.Path, extension: str) -> bool:
                for listed in listed_format.get("extensions", []))
 
 
-def read_model(source: BinaryIO) -> mulciber.Model:
-    def read_array(shape: tuple[int, ...], kind: Any) -> np.ndarray:
+class Parts:
+    """Reads what the app sends for an export or a tool."""
+
+    def __init__(self, source: BinaryIO):
+        self._source = source
+
+    def messages(self) -> Iterator[tuple[int, Any]]:
+        """Each message with its text, its color, or the header and the mesh of a part."""
+        while True:
+            kind, _, length = MESSAGE.unpack(read_bytes(self._source, MESSAGE.size))
+            if kind == DONE:
+                return
+            if kind == OBJECT:
+                yield kind, read_bytes(self._source, length).decode()
+            elif kind == FILAMENT:
+                yield kind, tuple(read_bytes(self._source, length))
+            else:
+                yield kind, self._read_part()
+
+    def _read_part(self) -> tuple[Any, ...]:
+        header = np.frombuffer(read_bytes(self._source, mulciber.PART_HEADER.itemsize),
+                               mulciber.PART_HEADER)[0]
+        name = read_bytes(self._source, int(header["name_length"])).decode()
+        triangle_count = int(header["triangle_count"])
+        vertices = self._read_array((int(header["vertex_count"]), 3), np.float32)
+        triangles = self._read_array((triangle_count, 3), np.uint32)
+        corners = (self._read_array((triangle_count, 3, 4), np.uint8)
+                   if header["has_corner_colors"] else None)
+        color = tuple(header["color"].tolist()) if header["has_color"] else None
+        return header, name, vertices, triangles, color, corners
+
+    def _read_array(self, shape: tuple[int, ...], kind: Any) -> np.ndarray:
         array = np.empty(shape, kind)
         if array.size:
-            read_exactly(source, array.reshape(-1))
+            read_exactly(self._source, array.reshape(-1))
         array.flags.writeable = False
         return array
 
+
+def read_model(source: BinaryIO) -> mulciber.Model:
     model = mulciber.Model()
-    while True:
-        kind, _, length = MESSAGE.unpack(read_bytes(source, MESSAGE.size))
-        if kind == DONE:
-            return model
+    for kind, content in Parts(source).messages():
         if kind == OBJECT:
-            model.objects.append(mulciber.ModelObject(read_bytes(source, length).decode()))
-            continue
-        header = np.frombuffer(read_bytes(source, mulciber.PART_HEADER.itemsize),
-                               mulciber.PART_HEADER)[0]
-        name = read_bytes(source, int(header["name_length"])).decode()
-        triangle_count = int(header["triangle_count"])
-        vertices = read_array((int(header["vertex_count"]), 3), np.float32)
-        triangles = read_array((triangle_count, 3), np.uint32)
-        corners = (read_array((triangle_count, 3, 4), np.uint8)
-                   if header["has_corner_colors"] else None)
-        color = tuple(header["color"].tolist()) if header["has_color"] else None
-        model.objects[int(header["object"])].parts.append(
-            mulciber.ModelPart(name, vertices, triangles, color, corners))
+            model.objects.append(mulciber.ModelObject(content))
+        else:
+            header, *mesh = content
+            model.objects[int(header["object"])].parts.append(mulciber.ModelPart(*mesh))
+    return model
 
 
-def run_import(host: Host, entry: pathlib.Path, path: pathlib.Path, extension: str,
-               lowest_score: int) -> bool:
+def read_selection(source: BinaryIO, host: Host) -> mulciber.Selection:
+    colors: list[tuple[int, int, int, int]] = []
+    objects: list[mulciber.SelectedObject] = []
+    filaments = mulciber._Filaments(0)
+    part_count = 0
+    for kind, content in Parts(source).messages():
+        if kind == FILAMENT:
+            colors.append(content)
+            filaments = mulciber._Filaments(len(colors))
+        elif kind == OBJECT:
+            objects.append(mulciber.SelectedObject(host, len(objects), filaments, content))
+        else:
+            header, *mesh = content
+            objects[int(header["object"])].parts.append(mulciber.SelectedPart(
+                host, part_count, filaments, mulciber.ROLES[int(header["role"])],
+                int(header["filament"]) or None, bool(header["is_selected"]), *mesh))
+            part_count += 1
+    selection = mulciber.Selection(host, colors)
+    selection.objects.extend(objects)
+    return selection
+
+
+def read_settings(fields: list[str]) -> types.SimpleNamespace:
+    """From three texts for each: the ID, a SettingKind and the value."""
+    read = {"n": float, "i": lambda text: int(float(text)), "b": lambda text: text == "1", "s": str,
+            "c": lambda text: tuple(bytes.fromhex(text.removeprefix("#"))),
+            "f": lambda text: int(text) or None}
+    return types.SimpleNamespace(**{name: read[kind](value) for name, kind, value in
+                                    zip(fields[::3], fields[1::3], fields[2::3], strict=True)})
+
+
+def run_import(host: Host, native: ctypes.CDLL, entry: pathlib.Path, path: pathlib.Path,
+               extension: str, lowest_score: int) -> bool:
     """False if it isn't a file for this plugin."""
+    native.mulciber_watch_input()
+
     def open_neighbor(name: str) -> bytes:
         largest = 1 << 30
         neighbor = path.parent / name.replace("\\", "/")
@@ -206,7 +257,7 @@ def run_import(host: Host, entry: pathlib.Path, path: pathlib.Path, extension: s
 
 def run(source: BinaryIO, output: BinaryIO) -> None:
     fields = read_bytes(source, *struct.unpack("=Q", read_bytes(source, 8))).split(b"\0")
-    action, entry_text, file_text, extension, lowest_score, memory_limit, _ = (
+    action, entry_text, file_text, extension, lowest_score, memory_limit, *settings, _ = (
         field.decode() for field in fields)
     native = load_native()
     native.mulciber_watch_memory(int(memory_limit))
@@ -215,16 +266,25 @@ def run(source: BinaryIO, output: BinaryIO) -> None:
     status = 0
     message = ""
     try:
-        is_export = action == "export"
-        model = read_model(source) if is_export else None
-        native.mulciber_watch_input()
-        if model is not None:
+        registered = mulciber._Registered
+        job = mulciber.Job(host)
+        if action == "export":
+            model = read_model(source)
+            native.mulciber_watch_input()
             load_plugin(entry)
-            if mulciber._Registered.exporter is None:
+            if registered.exporter is None:
                 raise mulciber.PluginError("The plugin has no function with @mulciber.exporter.")
-            mulciber._Registered.exporter(mulciber.ExportFile(host, file_text, extension), model,
-                                          mulciber.Job(host))
-        elif not run_import(host, entry, pathlib.Path(file_text), extension, int(lowest_score)):
+            registered.exporter(mulciber.ExportFile(host, file_text, extension), model, job)
+        elif action == "tool":
+            selection = read_selection(source, host)
+            native.mulciber_watch_input()
+            load_plugin(entry)
+            if file_text not in registered.tools:
+                raise mulciber.PluginError(
+                    f"The plugin has no function {file_text} with @mulciber.tool.")
+            registered.tools[file_text](selection, read_settings(settings), job)
+        elif not run_import(host, native, entry, pathlib.Path(file_text), extension,
+                            int(lowest_score)):
             host.send(NOT_MINE)
             host.flush()
             return

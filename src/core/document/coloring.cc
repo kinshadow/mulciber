@@ -6,7 +6,9 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "core/document/paint_tree.h"
 
@@ -173,7 +175,7 @@ ColorChoice ColorAt(const Scene& scene, const InstanceId& copy, std::size_t part
       };
       const std::size_t state = std::ranges::max_element(pieces, {}, depth)->state;
       if (state > 0 && state <= scene.filaments.size()) {
-        return state - 1;
+        return scene.has_palette ? ColorChoice(scene.filaments[state - 1]) : state - 1;
       }
     }
     if (const auto* const colored = entry(found.surface->corners)) {

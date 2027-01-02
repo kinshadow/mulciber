@@ -125,6 +125,20 @@ TEST(InputMapTest, ResettingLeavesOtherActionsAsTheyAre) {
   EXPECT_EQ(InputMap(custom).ActionFor("1"), action::kPan);
 }
 
+TEST(InputMapTest, ToolsOfPluginsAreActionsWithoutDefaults) {
+  const std::string tool = "plugin:a.b:drill";
+  EXPECT_EQ(KindOf(tool), ActionKind::kOnce);
+  EXPECT_EQ(KindOf("unknown"), std::nullopt);
+  EXPECT_TRUE(InputMap().InputsFor(tool).empty());
+  // Takes a key from an action of the app, and gives it back.
+  const std::vector<std::string> undo = InputMap().InputsFor(action::kUndo);
+  ASSERT_FALSE(undo.empty());
+  const CustomInputs custom = WithInput({}, tool, undo[0]);
+  EXPECT_EQ(InputMap(custom).ActionFor(undo[0]), tool);
+  const CustomInputs without = WithoutInput(custom, tool, undo[0]);
+  EXPECT_FALSE(without.contains(tool));
+}
+
 TEST(InputMapTest, MeshEditingHasInputsOfItsOwn) {
   const InputMap map;
   EXPECT_EQ(map.ActionFor("1"), action::kFront);

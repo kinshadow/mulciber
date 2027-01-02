@@ -331,6 +331,20 @@ void Push(Sketch& s) {
   s.Line({{20.5, 3}, {20.5, 21}});
 }
 
+// A piece of a jigsaw puzzle.
+void PluginTools(Sketch& s) {
+  QPainterPath path(QPointF(3, 8));
+  path.lineTo(8, 8);
+  path.arcTo(QRectF(7.5, 2.5, 6, 6), 215, -250);
+  path.lineTo(18, 8);
+  path.lineTo(18, 12);
+  path.arcTo(QRectF(16.5, 11.5, 5.5, 5.5), 125, -250);
+  path.lineTo(18, 21.5);
+  path.lineTo(3, 21.5);
+  path.closeSubpath();
+  s.Shape(path, Fill::kLight);
+}
+
 void Align(Sketch& s) {
   s.Line({{3.5, 2.5}, {3.5, 21.5}});
   s.Shape(Sketch::Rectangle(3.5, 5, 9, 5.5), Fill::kLight);
@@ -507,6 +521,19 @@ void PaintColor(Sketch& s) {
   tip.cubicTo(9.5, 15.5, 8.5, 11.5, 12.5, 11);
   s.Shape(tip, Sketch::Fill::kFull);
   s.Line({{3, 21}, {21, 21}});
+}
+
+void PaintBrush(Sketch& s) {
+  // A line that is still wet, and the round brush at its end.
+  QPainterPath line(QPointF(3, 19));
+  line.cubicTo(5, 11, 9, 20, 13, 13);
+  line.lineTo(16, 16);
+  line.cubicTo(11, 24, 8, 16, 7, 21);
+  line.closeSubpath();
+  s.Shape(line, Sketch::Fill::kFull);
+  s.Polygon(
+      {{16, 4}, {19.5, 5.5}, {21, 9}, {19.5, 12.5}, {16, 14}, {12.5, 12.5}, {11, 9}, {12.5, 5.5}},
+      Sketch::Fill::kLight);
 }
 
 void Repair(Sketch& s) {
@@ -872,6 +899,7 @@ constexpr std::array kPictures = {
     Picture{action::kSmooth, Smooth},
     Picture{action::kExtrudeDown, ExtrudeDown},
     Picture{action::kColor, PaintColor},
+    Picture{action::kPaintBrush, PaintBrush},
     Picture{action::kSelectFaces, SelectFaces},
     Picture{action::kCutHoles, CutHoles},
     Picture{action::kRepair, Repair},
@@ -922,6 +950,7 @@ constexpr std::array kPictures = {
     Picture{"holes", AsHole},
     Picture{"mirror", Mirror},
     Picture{"push", Push},
+    Picture{"plugin_tools", PluginTools},
     Picture{"mesh.repair", Repair},
     Picture{"align", Align},
     Picture{"perspective", Perspective},

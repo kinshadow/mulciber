@@ -168,10 +168,158 @@ static MulciberStatus export_file(MulciberJob* job, MulciberString extension) {
   return MULCIBER_OK;
 }
 
+/* A tool with the name of what it does wrong, except for the first two. */
+static int is(MulciberString value, const char* expected) {
+  return value.length == strlen(expected) && memcmp(value.data, expected, strlen(expected)) == 0;
+}
+
+/* Cuts off one triangle, paints the first, and adds a hole and a new object with two copies. */
+static MulciberStatus do_everything(MulciberJob* job) {
+  static const double moved[] = {1, 0, 0, 100, 0, 1, 0, 0, 0, 0, 1, 0};
+  static uint32_t filaments[1000];
+  MulciberPart part;
+  MulciberPart added;
+  MulciberString word;
+  uint8_t color[4];
+  double number = 0;
+  uint32_t object = 0;
+  MulciberStatus status;
+  part.struct_size = sizeof(part);
+  if (host->object_count(job) != 1 || host->part_count(job) != 2 ||
+      host->get_part(job, 1, &part) != MULCIBER_OK || part.role != MULCIBER_ROLE_MODIFIER ||
+      host->get_part(job, 0, &part) != MULCIBER_OK || !part.is_selected || part.filament != 2 ||
+      part.triangle_count > 1000) {
+    host->set_error(job, text("the selection is wrong"));
+    return MULCIBER_FAILED;
+  }
+  if (host->get_number(job, text("number"), &number) != MULCIBER_OK || number != 2.5 ||
+      host->get_text(job, text("word"), &word) != MULCIBER_OK || !is(word, "two") ||
+      host->get_number(job, text("word"), &number) == MULCIBER_OK ||
+      host->get_text(job, text("number"), &word) == MULCIBER_OK ||
+      host->get_number(job, text("missing"), &number) == MULCIBER_OK) {
+    host->set_error(job, text("the settings are wrong"));
+    return MULCIBER_FAILED;
+  }
+  if (host->filament_count(job) != 2 || host->get_filament(job, 0, color) == MULCIBER_OK ||
+      host->get_filament(job, 3, color) == MULCIBER_OK ||
+      host->get_filament(job, 2, color) != MULCIBER_OK || color[1] != 255) {
+    host->set_error(job, text("the filaments are wrong"));
+    return MULCIBER_FAILED;
+  }
+  filaments[0] = 1;
+  part.triangle_filaments = filaments;
+  part.triangle_count -= 1;
+  status = host->replace_part(job, 0, &part);
+  if (status == MULCIBER_OK) {
+    status = host->remove_part(job, 1);
+  }
+  memset(&added, 0, sizeof(added));
+  added.struct_size = sizeof(added);
+  added.positions = positions;
+  added.vertex_count = 4;
+  added.triangles = triangles;
+  added.triangle_count = 4;
+  added.role = MULCIBER_ROLE_HOLE;
+  if (status == MULCIBER_OK) {
+    status = host->add_part(job, &added);
+  }
+  if (status == MULCIBER_OK) {
+    status = add_mesh(job, triangles, 4);
+  }
+  if (host->replace_part(job, 2, &part) == MULCIBER_OK ||
+      host->remove_part(job, 2) == MULCIBER_OK ||
+      host->add_object(job, text(""), &object) != MULCIBER_OK || object != 2) {
+    host->set_error(job, text("accepted something wrong"));
+    return MULCIBER_FAILED;
+  }
+  return status == MULCIBER_OK ? host->add_copy(job, 1, moved) : status;
+}
+
+/* Removes the selected part if its switch says so, paints it with a filament or takes a triangle
+ * away if there is none, and repeats a text. For tests of how the app shows settings. */
+static MulciberStatus do_as_told(MulciberJob* job) {
+  static uint32_t filaments[1000];
+  MulciberPart part;
+  MulciberString word;
+  double removes = 0;
+  double filament = 0;
+  double size = 0;
+  char line[200];
+  uint64_t i;
+  part.struct_size = sizeof(part);
+  if (host->get_part(job, 0, &part) != MULCIBER_OK || part.triangle_count > 1000 ||
+      host->get_number(job, text("removes"), &removes) != MULCIBER_OK ||
+      host->get_number(job, text("filament"), &filament) != MULCIBER_OK ||
+      host->get_number(job, text("size"), &size) != MULCIBER_OK ||
+      host->get_text(job, text("word"), &word) != MULCIBER_OK || word.length > 100) {
+    return MULCIBER_FAILED;
+  }
+  snprintf(line, sizeof(line), "%.*s %.2f", (int)word.length, word.data, size);
+  host->add_warning(job, text(line));
+  if (removes != 0) {
+    return host->remove_part(job, 0);
+  }
+  for (i = 0; i < part.triangle_count; ++i) {
+    filaments[i] = (uint32_t)filament;
+  }
+  part.triangle_filaments = filaments;
+  if (filament == 0) {
+    part.triangle_count -= 1;
+  }
+  return host->replace_part(job, 0, &part);
+}
+
+static MulciberStatus run_tool(MulciberJob* job, MulciberString tool) {
+  static const double moved[] = {1, 0, 0, 100, 0, 1, 0, 0, 0, 0, 1, 0};
+  static const uint32_t missing_filament[] = {99, 99, 99, 99};
+  MulciberPart part;
+  if (is(tool, "everything")) {
+    return do_everything(job);
+  }
+  if (is(tool, "told")) {
+    return do_as_told(job);
+  }
+  if (is(tool, "add")) {
+    return add_mesh(job, triangles, 4);
+  }
+  if (is(tool, "nothing")) {
+    return MULCIBER_OK;
+  }
+  if (is(tool, "crash")) {
+    host->remove_part(job, 0);
+    abort();
+  }
+  if (is(tool, "wait")) {
+    while (!host->report_progress(job, 0.5)) {
+    }
+    return MULCIBER_CANCELED;
+  }
+  if (is(tool, "move_selected")) {
+    return host->add_copy(job, 0, moved);
+  }
+  memset(&part, 0, sizeof(part));
+  part.struct_size = sizeof(part);
+  part.positions = positions;
+  part.vertex_count = 4;
+  part.triangles = is(tool, "wrong_index") ? wrong_triangles : triangles;
+  part.triangle_count = is(tool, "wrong_index") ? 2 : 4;
+  part.role = is(tool, "wrong_role") ? 77 : MULCIBER_ROLE_SOLID;
+  part.triangle_filaments = is(tool, "wrong_filament") ? missing_filament : NULL;
+  if (is(tool, "wrong_role")) {
+    return host->add_part(job, &part);
+  }
+  return host->replace_part(job, 0, &part);
+}
+
+static const MulciberTools tools = {sizeof(MulciberTools), run_tool};
 static const MulciberExporter exporter = {sizeof(MulciberExporter), export_file};
 static const MulciberImporter importer = {sizeof(MulciberImporter), probe, import_file};
-static const MulciberPlugin plugin = {sizeof(MulciberPlugin), MULCIBER_INTERFACE_MAJOR,
-                                      MULCIBER_INTERFACE_MINOR, &importer, &exporter};
+static const MulciberPlugin plugin = {sizeof(MulciberPlugin),
+                                      MULCIBER_INTERFACE_MAJOR,
+                                      MULCIBER_INTERFACE_MINOR,
+                                      &importer,
+                                      &exporter,
+                                      &tools};
 
 const MulciberPlugin* mulciber_plugin_init(const MulciberHost* plugin_host) {
   host = plugin_host;

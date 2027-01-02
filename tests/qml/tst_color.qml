@@ -289,6 +289,136 @@ TestCase {
         compare(model.primitiveSides, 12);
     }
 
+    // Drags over the view with the left button.
+    function drag(view: Item, from: point, to: point, modifiers: int) {
+        mousePress(view, from.x, from.y, Qt.LeftButton, modifiers);
+        for (let i = 1; i <= 5; ++i)
+            mouseMove(view, from.x + (to.x - from.x) * i / 5, from.y + (to.y - from.y) * i / 5, -1, Qt.LeftButton, modifiers);
+        mouseRelease(view, to.x, to.y, Qt.LeftButton, modifiers);
+    }
+
+    function test_paints_with_a_brush() {
+        const [model, view, tool] = make("box");
+        view.trigger("edit.paint_brush");
+        compare(tool.target, ColorTool.Brush);
+        verify(tool.isActive && tool.isFree);
+        tool.brushSize = 4;
+        tool.current = 3;
+        mouseMove(view, 200, 150);
+        tryVerify(() => view.brushCircle.width > 0);
+        const width = view.brushCircle.width;
+        drag(view, Qt.point(190, 150), Qt.point(210, 150), Qt.NoModifier);
+        tryCompare(model, "undoName", "Paint");
+        // The colors to choose from are still those of the user.
+        verify(tool.isFree && tool.colors.length > 5);
+        tool.isSampling = true;
+        mouseClick(view, 200, 150);
+        compare(tool.current, 3);
+        // The next to it has no color.
+        tool.isSampling = true;
+        mouseClick(view, 200, 150 + width);
+        verify(tool.problem !== "");
+        tool.isSampling = false;
+
+        // The same again is no change, and one step takes all of it back.
+        drag(view, Qt.point(190, 150), Qt.point(210, 150), Qt.NoModifier);
+        model.undo();
+        compare(model.undoName, "Add Box");
+        model.redo();
+        drag(view, Qt.point(180, 150), Qt.point(220, 150), Qt.ControlModifier);
+        tryCompare(model, "undoName", "Remove Painting");
+
+        // A click is enough for a spot.
+        mouseClick(view, 200, 150);
+        tryCompare(model, "undoName", "Paint");
+        // Beside the object, a drag moves the view or selects, as usual.
+        const steps = model.undoName;
+        drag(view, Qt.point(5, 5), Qt.point(30, 30), Qt.NoModifier);
+        compare(model.undoName, steps);
+        view.trigger("mesh.brush_bigger");
+        verify(tool.brushSize > 4);
+        mouseMove(view, 201, 150);
+        verify(view.brushCircle.width > width);
+        // Escape takes back what is being painted, and then closes the tool.
+        model.undo();
+        mousePress(view, 200, 150);
+        view.trigger("select.clear");
+        mouseRelease(view, 200, 150);
+        compare(model.undoName, "Remove Painting");
+        verify(tool.isActive);
+        view.trigger("edit.paint_brush");
+        verify(!tool.isActive);
+        compare(view.brushCircle.width, 0);
+    }
+
+    // The surface is still being prepared then.
+    function test_strokes_right_after_inserting_are_kept() {
+        const [model, view, tool] = make("box");
+        tool.target = ColorTool.Brush;
+        tool.brushSize = 2;
+        tool.current = 3;
+        mouseClick(view, 196, 150);
+        mouseClick(view, 204, 150);
+        tryCompare(model, "undoName", "Paint");
+        tryVerify(() => {
+            tool.current = 1;
+            tool.isSampling = true;
+            mouseClick(view, 196, 150);
+            return tool.current === 3;
+        });
+        tryVerify(() => {
+            tool.current = 1;
+            tool.isSampling = true;
+            mouseClick(view, 204, 150);
+            return tool.current === 3;
+        });
+    }
+
+    function test_painting_stays_when_a_document_is_saved() {
+        const [model, view, tool] = make("box");
+        view.trigger("edit.paint_brush");
+        tool.current = 3;
+        mouseClick(view, 200, 150);
+        tryCompare(model, "undoName", "Paint");
+        const file = testFiles.url("painted.3mf");
+        model.saveAs(file);
+        tryVerify(() => !model.hasChanges);
+        const other = createTemporaryObject(modelComponent, testCase);
+        other.open(file);
+        tryVerify(() => other.objectCount === 1);
+        view.document = other;
+        tool.document = other;
+        tool.isActive = true;
+        tool.isSampling = true;
+        tool.current = 1;
+        mouseClick(view, 200, 150);
+        compare(tool.current, 3);
+        testFiles.remove(file);
+    }
+
+    function test_the_bar_has_the_width_of_the_brush() {
+        const [model, , tool] = make("box");
+        const bar = createTemporaryObject(barComponent, testCase, {
+            tool: tool,
+            document: model
+        });
+        testCase.Window.window.requestActivate();
+        tryCompare(testCase.Window.window, "active", true);
+        waitForItemPolished(bar);
+        mouseClick(findChild(bar, "colorTarget3"));
+        compare(tool.target, ColorTool.Brush);
+        waitForItemPolished(bar);
+        const field = findChild(bar, "paintBrushSize") as TextField;
+        verify(field.visible && !findChild(bar, "colorAngle").visible && !findChild(bar, "colorKeeps").visible);
+        field.forceActiveFocus();
+        verify(bar.hasKeyboard);
+        field.selectAll();
+        keyClick(Qt.Key_7);
+        keyClick(Qt.Key_Return);
+        compare(tool.brushSize, 7);
+        verify(findChild(bar, "colorHint").text.includes("Ctrl"), findChild(bar, "colorHint").text);
+    }
+
     function test_the_bar() {
         const [model, , tool] = make("box");
         const bar = createTemporaryObject(barComponent, testCase, {

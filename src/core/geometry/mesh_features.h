@@ -65,6 +65,13 @@ class MeshFeatures {
   // is flat.
   SurfaceArea AreaAt(std::size_t triangle, const Matrix4& world, double most_degrees) const;
 
+  // The triangle at each side, starting at the first corner, or kNoNeighbor if there isn't exactly
+  // one.
+  static constexpr std::uint32_t kNoNeighbor = 0xffffffff;
+  const std::array<std::uint32_t, 3>& NeighborsOf(std::size_t triangle) const {
+    return neighbors_[triangle];
+  }
+
  private:
   friend class FeatureFinder;
 
